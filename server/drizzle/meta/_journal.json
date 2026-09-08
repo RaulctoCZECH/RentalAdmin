@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1788437268155,
+      "tag": "0000_massive_black_knight",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1757002800000,
+      "tag": "0001_device_lifecycle_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788471390467,
+      "tag": "0002_chief_mikhail_rasputin",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1788898594296,
+      "tag": "0003_complete_victor_mancha",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,285 @@
+export const DEFAULT_DEVICE_TYPES = [
+  'Multifunkční tiskárna',
+  'Velkoformátový plotter',
+  'Kávovar & automat',
+  'Serverový rack',
+  'POS pokladní systém',
+  'Výrobní 3D tiskárna',
+  'Průmyslový kompresor',
+  'Fotovoltaický měnič',
+] as const;
+
+export type DeviceType = (typeof DEFAULT_DEVICE_TYPES)[number] | (string & {});
+
+export type DeviceStatus =
+  | 'available'    // Skladem / volné k pronájmu
+  | 'rented'       // Aktivně pronajato
+  | 'archived'     // Vyřazeno z provozu
+  | 'sold'         // Prodáno zákazníkovi
+  // Zpětná kompatibilita se starými hodnotami z DB
+  | 'in_rental' | 'in_stock' | 'Aktivní' | 'Skladem' | 'V pronájmu' | 'Pozastavené' | 'Ukončené';
+
+export type ArchiveReason = 'scrapped_damage' | 'sold_to_customer' | 'lost' | 'other';
+
+export type DocumentType =
+  | 'contract'           // Nájemní smlouva
+  | 'handover_protocol'  // Předávací protokol
+  | 'return_protocol'    // Protokol o vrácení
+  | 'purchase_agreement' // Kupní smlouva / Odkup
+  | 'other';             // Ostatní
+
+export type ScheduleStatus = 'paid' | 'partially_paid' | 'unpaid' | 'overdue' | 'prepaid';
+
+export type BankTransactionStatus =
+  | 'paired' // 🟢 Zaplaceno / Spárováno
+  | 'partially_allocated' // 🟠 Částečně zaplaceno
+  | 'requires_confirmation' // ⚠️ Vyžaduje potvrzení
+  | 'unassigned'; // ⚪ Nepřiřazeno
+
+export type PaymentType = 'bank' | 'cash';
+
+export interface HandoverProtocol {
+  id?: string;
+  fileName: string;
+  fileSize?: string;
+  uploadedAt: string; // YYYY-MM-DD
+  docNumber?: string; // e.g. PROTOKOL-2026-089
+  fileType?: 'pdf' | 'docx' | 'image' | 'other';
+  note?: string;
+  fileDataUrl?: string;
+}
+
+export interface DeviceProtocolFile {
+  name: string;
+  url: string;
+  uploadDate: string; // YYYY-MM-DD
+  id?: string;
+  size?: string;
+  fileName?: string;
+  fileSize?: string;
+  uploadedAt?: string;
+  docNumber?: string;
+  fileType?: 'pdf' | 'docx' | 'image' | 'other';
+  fileDataUrl?: string;
+}
+
+export interface AssociatedBankAccount {
+  id: string;
+  accountNumber: string;
+  payerName: string;
+  relationship?: string; // e.g. "dcera", "syn", "manžel", "účetní", "hlavní účet"
+  addedAt: string; // YYYY-MM-DD
+  note?: string;
+}
+
+export interface CustomerBankAccountItem {
+  account: string;
+  note: string;
+}
+
+export type CustomerStatus = 'active' | 'paused' | 'inactive';
+
+export interface CustomerDocument {
+  id: string;
+  name: string;
+  size: string;
+  uploadDate: string; // YYYY-MM-DD or formatted date
+  deviceCode?: string;
+  deviceId?: string;
+  deviceName?: string;
+  fileUrl?: string;
+  type?: 'protokol' | 'smlouva' | string;
+}
+
+/** Centrální evidence dokumentů (nová tabulka /api/documents) */
+export interface Document {
+  id: string;
+  customerId: string;
+  deviceId?: string | null;
+  fileName: string;
+  fileUrl: string;
+  documentType: DocumentType;
+  createdAt: string;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  ico: string;
+  dic: string;
+  phone: string;
+  email: string;
+  address: string;
+  note: string;
+  createdDate: string;
+  variableSymbol: string; // Jednotný VS zákazníka
+  bankAccounts: CustomerBankAccountItem[] | any;
+  documents: CustomerDocument[];
+
+  // Zpětná kompatibilita pro stávající views a pomocné funkce
+  ic?: string;
+  street?: string;
+  city?: string;
+  zip?: string;
+  bankAccount?: string;
+  associatedAccounts?: AssociatedBankAccount[];
+  status?: CustomerStatus;
+  contactPerson?: string;
+  createdAt?: string;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  type: string;
+  code: string;
+  serialNumber?: string | null;
+  /** Interní kód (volitelný, skrytý v běžném UI) */
+  internalCode?: string | null;
+  status: DeviceStatus;
+  customerId: string | null;
+  customerName: string | null;
+  variableSymbol: string | null;
+  monthlyPrice: number | null;
+  paymentDay: number | null; // 1–28
+  rentStartDate: string | null; // YYYY-MM-DD
+  rentEndDate: string | null;
+  installationAddress: string | null;
+  protocolFile: DeviceProtocolFile | null;
+  /** Archivace */
+  archivedAt?: string | null;
+  archiveReason?: ArchiveReason | null;
+  soldPrice?: number | null;
+
+  // Zpětná kompatibilita pro stávající views
+  monthlyRent: number;
+  dueDay?: number;
+  startDate: string;
+  endDate?: string;
+  vs: string;
+  location?: string;
+  handoverProtocol?: HandoverProtocol;
+}
+
+export interface PaymentSchedule {
+  id: string;
+  period: string; // YYYY-MM (e.g. '2026-09')
+  deviceId: string;
+  customerId: string;
+  vs: string;
+  dueDate: string; // YYYY-MM-DD
+  scheduledAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  status: ScheduleStatus;
+  isPrepaid?: boolean;
+  lastPaymentDate?: string;
+  invoiceNumber?: string;
+}
+
+export interface PaymentAllocation {
+  id: string;
+  bankTransactionId: string;
+  paymentScheduleId: string;
+  customerId: string;
+  deviceId: string;
+  amount: number;
+  allocatedAt: string; // ISO or YYYY-MM-DD
+  paymentType?: PaymentType;
+  receiptNumber?: string; // e.g. PPD-2026-0012
+  note?: string;
+}
+
+export interface MatchCandidateSchedule {
+  scheduleId: string;
+  period: string;
+  scheduledAmount: number;
+  remainingAmount: number;
+  allocatedAmount: number;
+  vs: string;
+  deviceCode?: string;
+  deviceName?: string;
+}
+
+export interface MatchCandidate {
+  customerId: string;
+  customerName: string;
+  customerIc: string;
+  score: number;
+  isRecommended: boolean;
+  priority: 1 | 2 | 3 | 4;
+  reasons: string[]; // List of formatted reason strings, e.g. "✓ Bankovní účet je evidován u zákazníka (dcera: Jana Nováková)"
+  matchedSchedules: MatchCandidateSchedule[];
+  totalCoveredAmount: number;
+  isMultiSchedule: boolean;
+  suggestedAction: 'auto_pair' | 'requires_confirmation' | 'manual_review';
+  matchedAccount?: AssociatedBankAccount | { accountNumber: string; payerName: string; relationship?: string };
+  confidenceText: string;
+}
+
+export interface BankTransaction {
+  id: string;
+  date: string; // YYYY-MM-DD
+  amount: number;
+  counterAccount: string;
+  counterAccountName?: string;
+  vs: string;
+  message: string;
+  status: BankTransactionStatus;
+  paymentType?: PaymentType; // 'bank' | 'cash'
+  receiptNumber?: string; // For cash payments (Příjmový pokladní doklad)
+  cashierName?: string;
+  allocations: PaymentAllocation[];
+  isSuspiciousDuplicate?: boolean;
+  rawCsvRow?: string;
+  pairingReason?: string; // Zpětně dohledatelný důvod automatického spárování
+  pairingPriority?: 1 | 2 | 3 | 4;
+  suggestedCandidate?: MatchCandidate;
+  suggestedCandidates?: MatchCandidate[];
+}
+
+export interface AppSettings {
+  companyName: string;
+  ico: string;
+  dic: string;
+  address: string;
+  contactEmail: string;
+  contactPhone: string;
+  bankAccount: string;
+  bankCode: string;
+  receiptPrefix: string;
+  nextReceiptNumber: number;
+  
+  defaultDueDays: number;
+  overdueGraceDays: number; // tolerance po splatnosti
+  
+  autoPairByName: boolean;
+  allowPartialPayments: boolean;
+  
+  defaultPeriod: string;
+  currencyFormat: 'Kč' | 'CZK';
+  tableDensity: 'compact' | 'standard' | 'spacious';
+  autoPairToleranceDays: number; // keep it if used elsewhere
+  overdueThresholdDays: number; // keep it if used elsewhere
+}
+
+
+export type UserRole = 'admin' | 'cashier';
+
+export interface AppUser {
+  id: string;
+  login: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  email?: string;
+  requirePasswordChange?: boolean;
+}
+
+export type NavigationView =
+  | 'dashboard'
+  | 'devices'
+  | 'customers'
+  | 'payments'
+  | 'bank_import'
+  | 'settings';

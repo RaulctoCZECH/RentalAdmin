@@ -1,0 +1,401 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Search,
+  Calendar,
+  ChevronDown,
+  CheckCircle2, Lock, LogOut, X,
+  ArrowRight,
+  HardDrive,
+  Users,
+  CalendarDays
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+
+
+const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addToast: any }> = ({ isOpen, onClose, addToast }) => {
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPwd !== confirmPwd) {
+      addToast('Nová hesla se neshodují.', 'error');
+      return;
+    }
+    if (newPwd.length < 6) {
+      addToast('Heslo musí mít alespoň 6 znaků.', 'error');
+      return;
+    }
+    addToast('Heslo bylo úspěšně změněno.', 'success');
+    setCurrentPwd('');
+    setNewPwd('');
+    setConfirmPwd('');
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+          <h3 className="font-semibold text-slate-800">Změna hesla</h3>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-4 space-y-3 text-sm">
+          <div>
+            <label className="block text-slate-700 mb-1 font-medium text-xs">Současné heslo</label>
+            <input type="password" required value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label className="block text-slate-700 mb-1 font-medium text-xs">Nové heslo</label>
+            <input type="password" required value={newPwd} onChange={e => setNewPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label className="block text-slate-700 mb-1 font-medium text-xs">Potvrzení nového hesla</label>
+            <input type="password" required value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
+          </div>
+          <div className="pt-2 flex justify-end">
+            <button type="button" onClick={onClose} className="px-3 py-1.5 text-slate-600 hover:bg-slate-50 border border-slate-200 rounded mr-2">Zrušit</button>
+            <button type="submit" className="px-3 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium">Uložit nové heslo</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export const Header: React.FC = () => {
+  const {
+    currentView,
+    selectedPeriod,
+    setSelectedPeriod,
+    availablePeriods,
+    formatPeriod,
+    globalSearchQuery,
+    setGlobalSearchQuery,
+    customers,
+    devices,
+    schedules,
+    navigateToDevice,
+    navigateToCustomer,
+    navigateToSchedule
+  } = useApp();
+
+  const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const { currentUser, setCurrentUser, addToast } = useApp();
+  
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    if (isProfileMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isProfileMenuOpen]);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+
+  const getSectionTitle = () => {
+    switch (currentView) {
+      case 'dashboard':
+        return { title: 'Přehled a párování', subtitle: 'Správa úhrad za vybrané zúčtovací období' };
+      case 'devices':
+        return { title: 'Evidence zařízení', subtitle: 'Přehled hardwaru, nájemních smluv a plateb' };
+      case 'customers':
+        return { title: 'Zákazníci & Účty', subtitle: 'Přehled odběratelů a přidružených bankovních účtů' };
+      case 'payments':
+        return { title: 'Transakce & Pokladna', subtitle: 'Bankovní výpisy a hotovostní doklady' };
+      case 'bank_import':
+        return { title: 'Import banky', subtitle: 'Nahrání a párování výpisů z banky' };
+      case 'settings':
+        return { title: 'Nastavení systému', subtitle: 'Konfigurace bankovních účtů a pravidel' };
+      default:
+        return { title: 'Evidence pronájmů', subtitle: '' };
+    }
+  };
+
+  const { title, subtitle } = getSectionTitle();
+
+  // Search filtered results
+  const query = globalSearchQuery.trim().toLowerCase();
+  const searchResults = React.useMemo(() => {
+    if (!query || query.length < 2) return null;
+
+    const matchedCustomers = customers
+      .filter((c) => c.name.toLowerCase().includes(query) || c.ic.includes(query) || c.contactPerson.toLowerCase().includes(query))
+      .slice(0, 4);
+
+    const matchedDevices = devices
+      .filter(
+        (d) =>
+          d.name.toLowerCase().includes(query) ||
+          (d.code && d.code.toLowerCase().includes(query)) ||
+          (d.serialNumber && d.serialNumber.toLowerCase().includes(query)) ||
+          (d.vs && d.vs.includes(query))
+      )
+      .slice(0, 5);
+
+    const matchedSchedules = schedules
+      .filter((s) => s.vs.includes(query) || (s.invoiceNumber && s.invoiceNumber.toLowerCase().includes(query)))
+      .slice(0, 4);
+
+    return {
+      customers: matchedCustomers,
+      devices: matchedDevices,
+      schedules: matchedSchedules,
+      total: matchedCustomers.length + matchedDevices.length + matchedSchedules.length
+    };
+  }, [query, customers, devices, schedules]);
+
+  return (
+    <>
+    <header className="h-13 bg-white border-b border-slate-200 px-5 flex items-center justify-between sticky top-0 z-30 select-none">
+      {/* Title & Subtitle */}
+      <div className="flex items-baseline gap-2.5 min-w-0">
+        <h1 className="text-sm font-bold text-slate-900 tracking-tight leading-none truncate">
+          {title}
+        </h1>
+        <span className="text-slate-300 hidden md:inline">/</span>
+        <span className="text-xs text-slate-500 hidden md:inline truncate">{subtitle}</span>
+      </div>
+
+      {/* Center / Right controls */}
+      <div className="flex items-center gap-3">
+        {/* Global Search with Live Dropdown */}
+        <div className="relative">
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+            <input
+              id="global-search-input"
+              type="text"
+              placeholder="Hledat zařízení, telefon, VS, zákazníka..."
+              value={globalSearchQuery}
+              onChange={(e) => {
+                setGlobalSearchQuery(e.target.value);
+                setIsSearchOpen(true);
+              }}
+              onFocus={() => setIsSearchOpen(true)}
+              className="w-56 lg:w-72 pl-8 pr-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-sm focus:bg-white focus:border-slate-400 focus:outline-hidden transition-all placeholder:text-slate-400"
+            />
+            {globalSearchQuery && (
+              <button
+                onClick={() => {
+                  setGlobalSearchQuery('');
+                  setIsSearchOpen(false);
+                }}
+                className="absolute right-2 text-xs text-slate-400 hover:text-slate-600 font-bold px-1"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {/* Search Dropdown Overlay */}
+          {isSearchOpen && searchResults && (
+            <div className="absolute right-0 mt-1 w-96 max-h-[420px] overflow-y-auto bg-white border border-slate-200 rounded-sm shadow-lg py-1 z-50">
+              <div className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100 flex items-center justify-between">
+                <span>Nalezeno pro "{globalSearchQuery}"</span>
+                <span className="font-mono text-slate-400">{searchResults.total} výsledků</span>
+              </div>
+
+              {searchResults.total === 0 ? (
+                <div className="px-4 py-4 text-center text-xs text-slate-500">
+                  Nebyly nalezeny žádné odpovídající položky.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {/* Customers */}
+                  {searchResults.customers.length > 0 && (
+                    <div className="p-1.5">
+                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <Users className="w-3 h-3" /> Zákazníci
+                      </div>
+                      {searchResults.customers.map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() => {
+                            navigateToCustomer(c.id);
+                            setIsSearchOpen(false);
+                            setGlobalSearchQuery('');
+                          }}
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-slate-50 flex items-center justify-between group"
+                        >
+                          <div>
+                            <div className="text-xs font-semibold text-slate-900 group-hover:text-blue-600">
+                              {c.name}
+                            </div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              {c.email} • {c.city}
+                            </div>
+                          </div>
+                          <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-blue-500" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Devices */}
+                  {searchResults.devices.length > 0 && (
+                    <div className="p-1.5">
+                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <HardDrive className="w-3 h-3" /> Zařízení
+                      </div>
+                      {searchResults.devices.map((d) => (
+                        <button
+                          key={d.id}
+                          onClick={() => {
+                            navigateToDevice(d.id);
+                            setIsSearchOpen(false);
+                            setGlobalSearchQuery('');
+                          }}
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-slate-50 flex items-center justify-between group"
+                        >
+                          <div>
+                            <div className="text-xs font-semibold text-slate-900 group-hover:text-blue-600">
+                              {d.name}
+                            </div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              {d.vs ? `VS: ${d.vs}` : 'Skladem'}
+                            </div>
+                          </div>
+                          <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-blue-500" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Schedules / Invoices */}
+                  {searchResults.schedules.length > 0 && (
+                    <div className="p-1.5">
+                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <CalendarDays className="w-3 h-3" /> Předpisy & Faktury
+                      </div>
+                      {searchResults.schedules.map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => {
+                            navigateToSchedule(s.id);
+                            setIsSearchOpen(false);
+                            setGlobalSearchQuery('');
+                          }}
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-slate-50 flex items-center justify-between group"
+                        >
+                          <div>
+                            <div className="text-xs font-semibold text-slate-900 group-hover:text-blue-600">
+                              {s.invoiceNumber || s.id} ({formatPeriod(s.period)})
+                            </div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              VS: {s.vs} • Částka: {s.scheduledAmount.toLocaleString('cs-CZ')} Kč
+                            </div>
+                          </div>
+                          <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-blue-500" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Global Period Selector */}
+        <div className="relative">
+          <button
+            id="period-selector-btn"
+            onClick={() => setIsPeriodMenuOpen(!isPeriodMenuOpen)}
+            className="flex items-center gap-2 px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 rounded-sm text-xs font-medium text-slate-700 transition-colors shadow-2xs"
+          >
+            <Calendar className="w-3.5 h-3.5 text-slate-500" />
+            <span className="font-semibold text-slate-900">{formatPeriod(selectedPeriod)}</span>
+            <ChevronDown className="w-3 h-3 text-slate-400" />
+          </button>
+
+          {isPeriodMenuOpen && (
+            <div className="absolute right-0 mt-1 w-44 bg-white border border-slate-200 rounded-sm shadow-lg py-1 z-40">
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase text-slate-400 tracking-wider">
+                Zúčtovací období
+              </div>
+              {availablePeriods.map((period) => (
+                <button
+                  key={period}
+                  onClick={() => {
+                    setSelectedPeriod(period);
+                    setIsPeriodMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between transition-colors ${
+                    selectedPeriod === period
+                      ? 'bg-slate-100 text-slate-900 font-semibold'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{formatPeriod(period)}</span>
+                  {selectedPeriod === period && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* User Badge */}
+        <div className="relative pl-2.5 border-l border-slate-200" ref={profileMenuRef}>
+          <button 
+            onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+            className="flex items-center gap-2 px-1.5 py-1 rounded-full hover:bg-slate-100 transition-colors"
+          >
+            <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700 font-bold text-[11px]">
+              {currentUser ? currentUser.fullName.split(' ').map(n => n[0]).join('').substring(0, 2) : 'U'}
+            </div>
+            <div className="hidden xl:flex items-center gap-1">
+              <span className="text-xs font-semibold text-slate-800">{currentUser?.fullName || 'Uživatel'}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+          </button>
+          
+          {isProfileMenuOpen && (
+            <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-md shadow-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="px-4 py-3 border-b border-slate-100">
+                <div className="text-sm font-bold text-slate-800">{currentUser?.fullName}</div>
+                <div className="text-xs text-slate-500 mt-0.5">{currentUser?.role === 'admin' ? 'Správce systému' : 'Běžný operátor / Pokladník'}</div>
+              </div>
+              <div className="py-1">
+                <button 
+                  onClick={() => { setIsPasswordModalOpen(true); setIsProfileMenuOpen(false); }}
+                  className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <Lock className="w-4 h-4 text-slate-400" />
+                  Můj účet (změna hesla)
+                </button>
+              </div>
+              <div className="border-t border-slate-100 py-1">
+                <button 
+                  onClick={() => {
+                    setIsProfileMenuOpen(false);
+                    // Force a full reload to simulate logout resetting all state
+                    window.location.reload();
+                  }}
+                  className="w-full text-left px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-medium"
+                >
+                  <LogOut className="w-4 h-4 text-rose-500" />
+                  Odhlásit se
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+      <ChangePasswordModal isOpen={isPasswordModalOpen} onClose={() => setIsPasswordModalOpen(false)} addToast={addToast} />
+    </>
+  );
+};

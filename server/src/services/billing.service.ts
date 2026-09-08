@@ -1,0 +1,241 @@
+/**
+ * billing.service.ts
+ *
+ * Plně otypovaná utilita pro generování platebních plánů (payment schedules)
+ * při vytvoření nového pronájmu. Deterministicky vypočítá všechny minulé i
+ * aktuální platební periody od startDate do dnešního dne (včetně).
+ *
+ * Klíčové vlastnosti:
+ *  - Správné ošetření přechodu měsíců a roků
+ *  - Poměrná část prvního měsíce (pro-rata), pokud pronájem nezačal 1. dne
+ *  - Automatické přiřazení statusu 'overdue' nebo 'unpaid' podle dueDate vs. NOW()
+ *  - Čistý výstup kompatibilní s Drizzle ORM insert interface (paymentSchedules.$inferInsert)
+ */
+
+// ---------------------------------------------------------------------------
+// Typy
+// ---------------------------------------------------------------------------
+
+export interface BillingScheduleParams {
+  rentalId: string;
+  customerId: string;
+  startDate: string;          // 'YYYY-MM-DD' – datum zahájení pronájmu
+  monthlyPrice: string;       // desetinné číslo jako string, např. '4500.00'
+  billingDayInMonth: number;  // 1–28 – den splatnosti v rámci každého měsíce
+  variableSymbol?: string;
+  endDate?: string;           // 'YYYY-MM-DD' – pokud je nastaven, generujeme jen do tohoto data
+}
+
+export interface BillingPeriodRow {
+  rentalId: string;
+  customerId: string;
+  period: string;            // 'YYYY-MM'
+  periodMonth: number;       // 1–12
+  periodYear: number;        // plný rok
+  variableSymbol: string | null;
+  periodStartDate: string;   // 'YYYY-MM-DD'
+  periodEndDate: string;     // 'YYYY-MM-DD' (vždy poslední den daného měsíce nebo endDate)
+  dueDate: string;           // 'YYYY-MM-DD'
+  scheduledAmount: string;   // desetinné číslo jako string
+  paidAmount: string;        // vždy '0.00' při generování
+  remainingAmount: string;   // == scheduledAmount
+  status: 'overdue' | 'unpaid';
+  isPrepaid: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Pomocné funkce
+// ---------------------------------------------------------------------------
+
+/**
+ * Vrátí počet dnů v daném měsíci a roce.
+ * Využívá fakt, že new Date(year, month, 0) vrátí poslední den předchozího
+ * měsíce – tj. new Date(year, month, 0).getDate() = počet dnů v měsíci.
+ */
+function daysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate();
+}
+
+/**
+ * Naformátuje číslo jako datumový řetězec 'YYYY-MM-DD'.
+ */
+function toIsoDate(year: number, month: number, day: number): string {
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return `${year}-${mm}-${dd}`;
+}
+
+/**
+ * Parsuje datumový řetězec 'YYYY-MM-DD' a vrátí { year, month, day }.
+ * Záměrně nepoužívá `new Date()`, aby se předešlo problémům s časovými
+ * pásmy (UTC midnight vs. local midnight).
+ */
+function parseIsoDate(dateStr: string): { year: number; month: number; day: number } {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) {
+    throw new Error(`Invalid ISO date string: "${dateStr}"`);
+  }
+  const year = parseInt(parts[0], 10);
+  const month = parseInt(parts[1], 10);
+  const day = parseInt(parts[2], 10);
+  if (isNaN(year) || isNaN(month) || isNaN(day)) {
+    throw new Error(`Non-numeric parts in ISO date: "${dateStr}"`);
+  }
+  return { year, month, day };
+}
+
+/**
+ * Porovnání dvou datumových řetězců 'YYYY-MM-DD'.
+ * Vrátí záporné číslo, 0 nebo kladné číslo (similar to compareTo).
+ */
+function compareDateStr(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Vypočítá poměrnou část nájmu pro první (neúplný) měsíc.
+ *
+ * Logika: počet dní od startDay do konce měsíce / celkový počet dní v měsíci.
+ * Výsledek zaokrouhlen na 2 desetinná místa (bankers' rounding by toFixed).
+ *
+ * @param startDay - den zahájení (1–31)
+ * @param totalDays - celkový počet dní v daném měsíci
+ * @param fullMonthAmount - plná měsíční cena v Kč
+ */
+function prorataAmount(
+  startDay: number,
+  totalDays: number,
+  fullMonthAmount: number,
+): number {
+  if (startDay <= 1) {
+    return fullMonthAmount;
+  }
+  const remainingDays = totalDays - startDay + 1;
+  const ratio = remainingDays / totalDays;
+  return Math.round(fullMonthAmount * ratio * 100) / 100;
+}
+
+// ---------------------------------------------------------------------------
+// Hlavní funkce
+// ---------------------------------------------------------------------------
+
+/**
+ * Vygeneruje pole platebních period připravených k přímému vložení do DB.
+ *
+ * Algoritmus:
+ * 1. Rozloží startDate na { startYear, startMonth, startDay }.
+ * 2. Zjistí horní mez: buď endDate, nebo aktuální datum (today) – co nastane dříve.
+ * 3. Iteruje po měsících od startMonth/startYear do horní meze.
+ * 4. Pro každou periodu:
+ *    a. Vypočítá periodStartDate a periodEndDate.
+ *    b. Vypočítá dueDate (billingDayInMonth, oříznutý na poslední den měsíce).
+ *    c. Porovná dueDate s today → status 'overdue' nebo 'unpaid'.
+ *    d. U prvního měsíce – pokud startDay > 1 – aplikuje pro-rata.
+ */
+export function generateBillingSchedule(params: BillingScheduleParams): BillingPeriodRow[] {
+  const {
+    rentalId,
+    customerId,
+    startDate,
+    monthlyPrice,
+    billingDayInMonth,
+    variableSymbol,
+    endDate,
+  } = params;
+
+  const fullMonthAmount = parseFloat(monthlyPrice);
+  if (isNaN(fullMonthAmount) || fullMonthAmount < 0) {
+    throw new Error(`Invalid monthlyPrice: "${monthlyPrice}"`);
+  }
+
+  const effectiveBillingDay = Math.min(Math.max(1, Math.floor(billingDayInMonth)), 28);
+
+  const { year: startYear, month: startMonth, day: startDay } = parseIsoDate(startDate);
+
+  const today = new Date();
+  const todayStr = toIsoDate(today.getFullYear(), today.getMonth() + 1, today.getDate());
+
+  // Horní mez: aktuální datum (dnes) nebo endDate – co nastane dříve
+  let upperBoundStr = todayStr;
+  if (endDate && endDate.trim() !== '') {
+    if (compareDateStr(endDate, todayStr) < 0) {
+      upperBoundStr = endDate;
+    }
+  }
+
+  const { year: upperYear, month: upperMonth } = parseIsoDate(upperBoundStr);
+
+  const rows: BillingPeriodRow[] = [];
+
+  let curYear = startYear;
+  let curMonth = startMonth;
+
+  while (
+    curYear < upperYear ||
+    (curYear === upperYear && curMonth <= upperMonth)
+  ) {
+    const isFirstPeriod = curYear === startYear && curMonth === startMonth;
+
+    const totalDaysInMonth = daysInMonth(curYear, curMonth);
+
+    // Začátek periody: pro první měsíc startDay, jinak 1. den měsíce
+    const periodStartDay = isFirstPeriod ? startDay : 1;
+    const periodStartDateStr = toIsoDate(curYear, curMonth, periodStartDay);
+
+    // Konec periody: poslední den tohoto měsíce (nebo endDate pokud je v tomto měsíci)
+    let periodEndDay = totalDaysInMonth;
+    if (endDate && endDate.trim() !== '') {
+      const { year: eYear, month: eMonth, day: eDay } = parseIsoDate(endDate);
+      if (eYear === curYear && eMonth === curMonth) {
+        periodEndDay = Math.min(eDay, totalDaysInMonth);
+      }
+    }
+    const periodEndDateStr = toIsoDate(curYear, curMonth, periodEndDay);
+
+    // Datum splatnosti: billingDayInMonth oříznutý na max dní v měsíci
+    const effectiveDueDay = Math.min(effectiveBillingDay, totalDaysInMonth);
+    const dueDateStr = toIsoDate(curYear, curMonth, effectiveDueDay);
+
+    // Status: pokud dueDate < today → overdue, jinak unpaid
+    const status: 'overdue' | 'unpaid' = compareDateStr(dueDateStr, todayStr) < 0
+      ? 'overdue'
+      : 'unpaid';
+
+    // Výpočet částky – pro-rata pouze pro první měsíc a pouze tehdy, pokud startDay > 1
+    let amount: number;
+    if (isFirstPeriod && startDay > 1) {
+      amount = prorataAmount(startDay, totalDaysInMonth, fullMonthAmount);
+    } else {
+      amount = fullMonthAmount;
+    }
+
+    const amountStr = amount.toFixed(2);
+    const period = `${curYear}-${String(curMonth).padStart(2, '0')}`;
+
+    rows.push({
+      rentalId,
+      customerId,
+      period,
+      periodMonth: curMonth,
+      periodYear: curYear,
+      variableSymbol: variableSymbol ?? null,
+      periodStartDate: periodStartDateStr,
+      periodEndDate: periodEndDateStr,
+      dueDate: dueDateStr,
+      scheduledAmount: amountStr,
+      paidAmount: '0.00',
+      remainingAmount: amountStr,
+      status,
+      isPrepaid: false,
+    });
+
+    // Posun na další měsíc
+    curMonth += 1;
+    if (curMonth > 12) {
+      curMonth = 1;
+      curYear += 1;
+    }
+  }
+
+  return rows;
+}

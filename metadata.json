@@ -1,0 +1,6 @@
+{
+  "name": "Evidence pronájmů a plateb",
+  "description": "Profesionální interní systém pro správu pronajatých zařízení, kontrolu měsíčních plateb a párování bankovních transakcí.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

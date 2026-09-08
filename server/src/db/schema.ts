@@ -1,0 +1,466 @@
+import {
+  pgTable,
+  pgEnum,
+  text,
+  varchar,
+  integer,
+  numeric,
+  boolean,
+  timestamp,
+  date,
+  uuid,
+  unique,
+  index,
+} from 'drizzle-orm/pg-core';
+import { relations } from 'drizzle-orm';
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+/**
+ * Životní cyklus zařízení.
+ * Zařízení jsou zaměnitelné komodity – žádná sériová čísla ani štítky.
+ * Přechod do 'sold' se děje přes PATCH /:id/sell, nikoli fyzickým smazáním.
+ */
+export const equipmentStatusEnum = pgEnum('equipment_status', [
+  'available',    // na skladě, volné k pronájmu
+  'rented',       // aktivně pronajato
+  'maintenance',  // v servisu / mimo provoz
+  'sold',         // prodáno zákazníkovi
+  'archived',     // trvale vyřazeno z evidence
+]);
+
+/** Typ dokumentu v centrální evidenci */
+export const documentTypeEnum = pgEnum('document_type', [
+  'contract',           // nájemní smlouva
+  'handover_protocol',  // předávací protokol
+  'return_protocol',    // protokol o vrácení
+  'purchase_agreement', // kupní smlouva (prodej zařízení)
+  'identity_document',  // doklad totožnosti zákazníka
+  'invoice',            // faktura
+  'other',              // ostatní
+]);
+
+export const rentalStatusEnum = pgEnum('rental_status', [
+  'active',     // aktivní pronájem
+  'ended',      // ukončeno (vráceno)
+  'cancelled',  // zrušeno
+  'archived',   // archivováno
+]);
+
+export const scheduleStatusEnum = pgEnum('schedule_status', [
+  'paid',
+  'partially_paid',
+  'unpaid',
+  'overdue',
+  'prepaid',
+]);
+
+export const bankTransactionStatusEnum = pgEnum('bank_transaction_status', [
+  'paired',
+  'partially_allocated',
+  'requires_confirmation',
+  'unassigned',
+]);
+
+export const paymentTypeEnum = pgEnum('payment_type', ['bank', 'cash']);
+
+export const userRoleEnum = pgEnum('user_role', ['admin', 'cashier']);
+
+export const customerStatusEnum = pgEnum('customer_status', [
+  'active',
+  'paused',
+  'inactive',
+]);
+
+// ---------------------------------------------------------------------------
+// Customers
+// ---------------------------------------------------------------------------
+
+export const customers = pgTable('customers', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  ico: varchar('ico', { length: 20 }).notNull().unique(),
+  dic: varchar('dic', { length: 20 }),
+  phone: text('phone'),
+  email: text('email'),
+  address: text('address'),
+  note: text('note'),
+  createdDate: date('created_date'),
+  variableSymbol: varchar('variable_symbol', { length: 20 }).notNull(),
+  status: customerStatusEnum('status').default('active'),
+  contactPerson: text('contact_person'),
+  street: text('street'),
+  city: text('city'),
+  zip: varchar('zip', { length: 10 }),
+  bankAccount: text('bank_account'),
+  /** Soft-delete: při archivaci se nastaví true, záznamy zůstávají v DB */
+  isArchived: boolean('is_archived').default(false).notNull(),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Customer Bank Accounts (1:N)
+// ---------------------------------------------------------------------------
+
+export const customerBankAccounts = pgTable('customer_bank_accounts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  customerId: text('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  account: text('account').notNull(),
+  note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Equipment (dříve "devices")
+// Zaměnitelné komodity – BEZ sériových čísel, BEZ štítků.
+// ---------------------------------------------------------------------------
+
+export const equipment = pgTable(
+  'equipment',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    /**
+     * Interní kód generovaný backendem ve formátu EQ-0001.
+     * Slouží výhradně pro interní přehled admina – není exponován uživateli.
+     */
+    internalCode: varchar('internal_code', { length: 20 }).notNull().unique(),
+    name: text('name').notNull(),
+    type: text('type').notNull(),
+    description: text('description'),
+    monthlyPrice: numeric('monthly_price', { precision: 12, scale: 2 }).notNull().default('0'),
+    status: equipmentStatusEnum('status').default('available').notNull(),
+    /** Soft-delete flag */
+    isArchived: boolean('is_archived').default(false).notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /** Prodej zákazníkovi */
+    soldAt: timestamp('sold_at', { withTimezone: true }),
+    salePrice: numeric('sale_price', { precision: 12, scale: 2 }),
+    soldToCustomerId: text('sold_to_customer_id').references(() => customers.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    internalCodeIdx: index('idx_equipment_internal_code').on(t.internalCode),
+    statusIdx: index('idx_equipment_status').on(t.status),
+    isArchivedIdx: index('idx_equipment_is_archived').on(t.isArchived),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Rentals – každý pronájem = N kusů zařízení daného typu pro zákazníka
+// ---------------------------------------------------------------------------
+
+export const rentals = pgTable(
+  'rentals',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'restrict' }),
+    /**
+     * Volitelný odkaz na konkrétní kus zařízení. Protože jsou zařízení
+     * zaměnitelné, může být tento FK null (pronájem kategorie, ne kusu).
+     */
+    equipmentId: uuid('equipment_id').references(() => equipment.id, {
+      onDelete: 'set null',
+    }),
+    /** Počet kusů */
+    quantity: integer('quantity').notNull().default(1),
+    monthlyPrice: numeric('monthly_price', { precision: 12, scale: 2 }).notNull(),
+    /** Den splatnosti v měsíci (1–28) */
+    billingDayInMonth: integer('billing_day_in_month').notNull().default(15),
+    variableSymbol: varchar('variable_symbol', { length: 20 }),
+    installationAddress: text('installation_address'),
+    status: rentalStatusEnum('status').default('active').notNull(),
+    startDate: date('start_date').notNull(),
+    endDate: date('end_date'),
+    /** Skutečné datum ukončení (vrácení) */
+    returnedAt: date('returned_at'),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    customerIdx: index('idx_rentals_customer_id').on(t.customerId),
+    equipmentIdx: index('idx_rentals_equipment_id').on(t.equipmentId),
+    statusIdx: index('idx_rentals_status').on(t.status),
+    startDateIdx: index('idx_rentals_start_date').on(t.startDate),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Documents – centrální evidence dokumentů
+// Vázány VÝHRADNĚ na customerId (povinné) a rentalId (volitelné).
+// Dokumenty přežívají archivaci/zrušení pronájmu i zákazníka.
+// ---------------------------------------------------------------------------
+
+export const documents = pgTable(
+  'documents',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    /**
+     * Zákazník – povinný FK.
+     * onDelete: 'restrict' → zákazníka nelze fyzicky smazat, pokud má dokumenty.
+     * Archivace zákazníka (soft-delete) dokumenty neodstraní.
+     */
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'restrict' }),
+    /**
+     * Pronájem – volitelný FK.
+     * onDelete: 'set null' → po ukončení/archivaci pronájmu dokument zůstane
+     * dohledatelný přes customerId; rentalId se nulluje.
+     */
+    rentalId: uuid('rental_id').references(() => rentals.id, { onDelete: 'set null' }),
+    fileName: text('file_name').notNull(),
+    fileUrl: text('file_url').notNull(),
+    fileSizeBytes: integer('file_size_bytes'),
+    mimeType: varchar('mime_type', { length: 100 }),
+    documentType: documentTypeEnum('document_type').notNull().default('other'),
+    description: text('description'),
+    uploadedAt: timestamp('uploaded_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    customerIdx: index('idx_documents_customer_id').on(t.customerId),
+    rentalIdx: index('idx_documents_rental_id').on(t.rentalId),
+    documentTypeIdx: index('idx_documents_type').on(t.documentType),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Payment Schedules – platební předpisy generované při vytvoření pronájmu
+// ---------------------------------------------------------------------------
+
+export const paymentSchedules = pgTable(
+  'payment_schedules',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    rentalId: uuid('rental_id')
+      .notNull()
+      .references(() => rentals.id, { onDelete: 'restrict' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'restrict' }),
+    /** Fakturační období ve formátu 'YYYY-MM' */
+    period: varchar('period', { length: 7 }).notNull(),
+    periodMonth: integer('period_month').notNull(),
+    periodYear: integer('period_year').notNull(),
+    variableSymbol: varchar('variable_symbol', { length: 20 }),
+    /** Začátek fakturovaného období */
+    periodStartDate: date('period_start_date').notNull(),
+    /** Konec fakturovaného období */
+    periodEndDate: date('period_end_date').notNull(),
+    dueDate: date('due_date').notNull(),
+    scheduledAmount: numeric('scheduled_amount', { precision: 12, scale: 2 }).notNull(),
+    paidAmount: numeric('paid_amount', { precision: 12, scale: 2 }).default('0').notNull(),
+    remainingAmount: numeric('remaining_amount', { precision: 12, scale: 2 }).notNull(),
+    status: scheduleStatusEnum('status').default('unpaid').notNull(),
+    isPrepaid: boolean('is_prepaid').default(false),
+    lastPaymentDate: date('last_payment_date'),
+    invoiceNumber: varchar('invoice_number', { length: 50 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    uniqRentalPeriod: unique('uq_payment_schedule_rental_period').on(
+      t.rentalId,
+      t.periodMonth,
+      t.periodYear,
+    ),
+    rentalIdx: index('idx_payment_schedules_rental_id').on(t.rentalId),
+    customerIdx: index('idx_payment_schedules_customer_id').on(t.customerId),
+    statusIdx: index('idx_payment_schedules_status').on(t.status),
+    dueDateIdx: index('idx_payment_schedules_due_date').on(t.dueDate),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Bank Transactions
+// ---------------------------------------------------------------------------
+
+export const bankTransactions = pgTable('bank_transactions', {
+  id: text('id').primaryKey(),
+  date: date('date').notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  counterAccount: text('counter_account'),
+  counterAccountName: text('counter_account_name'),
+  vs: varchar('vs', { length: 20 }),
+  message: text('message'),
+  status: bankTransactionStatusEnum('status').default('unassigned').notNull(),
+  paymentType: paymentTypeEnum('payment_type').default('bank'),
+  receiptNumber: varchar('receipt_number', { length: 50 }),
+  cashierName: text('cashier_name'),
+  isSuspiciousDuplicate: boolean('is_suspicious_duplicate').default(false),
+  rawCsvRow: text('raw_csv_row'),
+  pairingReason: text('pairing_reason'),
+  pairingPriority: integer('pairing_priority'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Payment Allocations
+// ---------------------------------------------------------------------------
+
+export const paymentAllocations = pgTable('payment_allocations', {
+  id: text('id').primaryKey(),
+  bankTransactionId: text('bank_transaction_id')
+    .notNull()
+    .references(() => bankTransactions.id, { onDelete: 'cascade' }),
+  paymentScheduleId: uuid('payment_schedule_id')
+    .notNull()
+    .references(() => paymentSchedules.id, { onDelete: 'cascade' }),
+  customerId: text('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'restrict' }),
+  rentalId: uuid('rental_id').references(() => rentals.id, { onDelete: 'set null' }),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  allocatedAt: timestamp('allocated_at', { withTimezone: true }).defaultNow().notNull(),
+  paymentType: paymentTypeEnum('payment_type').default('bank'),
+  receiptNumber: varchar('receipt_number', { length: 50 }),
+  note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// App Users
+// ---------------------------------------------------------------------------
+
+export const appUsers = pgTable('app_users', {
+  id: text('id').primaryKey(),
+  login: varchar('login', { length: 100 }).notNull().unique(),
+  fullName: text('full_name').notNull(),
+  role: userRoleEnum('role').default('cashier').notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+  email: text('email'),
+  passwordHash: text('password_hash'),
+  requirePasswordChange: boolean('require_password_change').default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// App Settings (singleton – one row, id = 1)
+// ---------------------------------------------------------------------------
+
+export const appSettings = pgTable('app_settings', {
+  id: integer('id').primaryKey().default(1),
+  companyName: text('company_name'),
+  ico: varchar('ico', { length: 20 }),
+  dic: varchar('dic', { length: 20 }),
+  address: text('address'),
+  contactEmail: text('contact_email'),
+  contactPhone: text('contact_phone'),
+  bankAccount: text('bank_account'),
+  bankCode: varchar('bank_code', { length: 10 }),
+  receiptPrefix: varchar('receipt_prefix', { length: 30 }),
+  nextReceiptNumber: integer('next_receipt_number').default(1),
+  defaultDueDays: integer('default_due_days').default(15),
+  overdueGraceDays: integer('overdue_grace_days').default(14),
+  autoPairByName: boolean('auto_pair_by_name').default(true),
+  allowPartialPayments: boolean('allow_partial_payments').default(true),
+  defaultPeriod: varchar('default_period', { length: 7 }),
+  currencyFormat: varchar('currency_format', { length: 5 }).default('Kč'),
+  tableDensity: varchar('table_density', { length: 20 }).default('standard'),
+  autoPairToleranceDays: integer('auto_pair_tolerance_days').default(7),
+  overdueThresholdDays: integer('overdue_threshold_days').default(14),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Relations
+// ---------------------------------------------------------------------------
+
+export const customersRelations = relations(customers, ({ many }) => ({
+  bankAccounts: many(customerBankAccounts),
+  rentals: many(rentals),
+  documents: many(documents),
+  paymentSchedules: many(paymentSchedules),
+  soldEquipment: many(equipment, { relationName: 'soldToCustomer' }),
+}));
+
+export const customerBankAccountsRelations = relations(customerBankAccounts, ({ one }) => ({
+  customer: one(customers, {
+    fields: [customerBankAccounts.customerId],
+    references: [customers.id],
+  }),
+}));
+
+export const equipmentRelations = relations(equipment, ({ one, many }) => ({
+  soldToCustomer: one(customers, {
+    fields: [equipment.soldToCustomerId],
+    references: [customers.id],
+    relationName: 'soldToCustomer',
+  }),
+  rentals: many(rentals),
+}));
+
+export const rentalsRelations = relations(rentals, ({ one, many }) => ({
+  customer: one(customers, {
+    fields: [rentals.customerId],
+    references: [customers.id],
+  }),
+  equipment: one(equipment, {
+    fields: [rentals.equipmentId],
+    references: [equipment.id],
+  }),
+  documents: many(documents),
+  paymentSchedules: many(paymentSchedules),
+  paymentAllocations: many(paymentAllocations),
+}));
+
+export const documentsRelations = relations(documents, ({ one }) => ({
+  customer: one(customers, {
+    fields: [documents.customerId],
+    references: [customers.id],
+  }),
+  rental: one(rentals, {
+    fields: [documents.rentalId],
+    references: [rentals.id],
+  }),
+}));
+
+export const paymentSchedulesRelations = relations(paymentSchedules, ({ one, many }) => ({
+  rental: one(rentals, {
+    fields: [paymentSchedules.rentalId],
+    references: [rentals.id],
+  }),
+  customer: one(customers, {
+    fields: [paymentSchedules.customerId],
+    references: [customers.id],
+  }),
+  allocations: many(paymentAllocations),
+}));
+
+export const bankTransactionsRelations = relations(bankTransactions, ({ many }) => ({
+  allocations: many(paymentAllocations),
+}));
+
+export const paymentAllocationsRelations = relations(paymentAllocations, ({ one }) => ({
+  bankTransaction: one(bankTransactions, {
+    fields: [paymentAllocations.bankTransactionId],
+    references: [bankTransactions.id],
+  }),
+  paymentSchedule: one(paymentSchedules, {
+    fields: [paymentAllocations.paymentScheduleId],
+    references: [paymentSchedules.id],
+  }),
+  customer: one(customers, {
+    fields: [paymentAllocations.customerId],
+    references: [customers.id],
+  }),
+  rental: one(rentals, {
+    fields: [paymentAllocations.rentalId],
+    references: [rentals.id],
+  }),
+}));
+

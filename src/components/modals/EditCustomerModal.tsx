@@ -1,0 +1,604 @@
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Edit,
+  UserPlus,
+  Save,
+  CreditCard,
+  Plus,
+  Trash2,
+  AlertCircle,
+  User,
+  FileText
+} from 'lucide-react';
+import { Customer, CustomerStatus, AssociatedBankAccount } from '../../types';
+import { useApp } from '../../context/AppContext';
+
+interface AccountEntry {
+  id: string;
+  accountNumber: string;
+  payerName: string;
+}
+
+interface EditCustomerModalProps {
+  customer?: Customer | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess?: (savedCustomer: Customer) => void;
+}
+
+export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
+  customer,
+  isOpen,
+  onClose,
+  onSuccess,
+}) => {
+  const { addCustomer, updateCustomer } = useApp();
+  const isNew = !customer;
+
+  // Sekce 1: Základní & kontaktní údaje
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [status, setStatus] = useState<CustomerStatus>('active');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
+
+  // Sekce 2: Bankovní účty
+  const [accounts, setAccounts] = useState<AccountEntry[]>([]);
+  const [newAccNumber, setNewAccNumber] = useState('');
+  const [newBankCode, setNewBankCode] = useState('');
+  const [newPayerName, setNewPayerName] = useState('');
+  const [isPayerNameManuallyEdited, setIsPayerNameManuallyEdited] = useState(false);
+
+  // Sekce 3: Interní poznámka
+  const [note, setNote] = useState('');
+
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (customer) {
+      const rawName = (customer.name || '').trim();
+      const parts = rawName.split(/\s+/);
+      if (parts.length <= 1) {
+        setFirstName(rawName);
+        setLastName('');
+      } else {
+        const lName = parts.pop() || '';
+        const fName = parts.join(' ');
+        setFirstName(fName);
+        setLastName(lName);
+      }
+
+      setStatus(customer.status === 'paused' ? 'paused' : 'active');
+      setPhone(customer.phone || '');
+      setEmail(customer.email || '');
+      
+      // Merge address
+      const addrParts = [customer.street, customer.city, customer.zip].filter(Boolean);
+      setAddress(addrParts.join(', '));
+
+      setNote(customer.note || '');
+
+      // Parse existing accounts into a unified list
+      const loadedAccounts: AccountEntry[] = [];
+      const primaryAcc = customer.bankAccount?.trim();
+
+      if (customer.associatedAccounts && customer.associatedAccounts.length > 0) {
+        customer.associatedAccounts.forEach((acc, index) => {
+          loadedAccounts.push({
+            id: acc.id || `acc-${index}`,
+            accountNumber: acc.accountNumber,
+            payerName: acc.payerName || rawName,
+          });
+        });
+      }
+
+      // Add primary account if not present in associated list
+      if (primaryAcc && !loadedAccounts.some((a) => a.accountNumber === primaryAcc)) {
+        loadedAccounts.unshift({
+          id: `acc-pri-${Date.now()}`,
+          accountNumber: primaryAcc,
+          payerName: rawName,
+        });
+      }
+
+      // If customer had bankAccounts (string or object array)
+      if (customer.bankAccounts && customer.bankAccounts.length > 0) {
+        customer.bankAccounts.forEach((accItem: any, index: number) => {
+          const accStr = (typeof accItem === 'string' ? accItem : accItem?.account || '').trim();
+          const accPayer = (typeof accItem === 'string' ? rawName : (accItem?.note || rawName)).trim();
+          if (accStr && !loadedAccounts.some((a) => a.accountNumber === accStr)) {
+            loadedAccounts.push({
+              id: `acc-leg-${index}`,
+              accountNumber: accStr,
+              payerName: accPayer,
+            });
+          }
+        });
+      }
+
+      setAccounts(loadedAccounts);
+      setNewPayerName(rawName);
+    } else {
+      // New customer defaults
+      setFirstName('');
+      setLastName('');
+      setStatus('active');
+      setPhone('');
+      setEmail('');
+      setAddress('');
+      setAccounts([]);
+      setNote('');
+      setNewPayerName('');
+    }
+
+    setNewAccNumber('');
+    setNewBankCode('');
+    setIsPayerNameManuallyEdited(false);
+    setErrorMsg(null);
+  }, [customer, isOpen]);
+
+  if (!isOpen) return null;
+
+  // Handle synchronization of first & last name to payerName
+  const updatePayerNameFromNames = (fName: string, lName: string) => {
+    if (!isPayerNameManuallyEdited) {
+      const combined = [lName.trim(), fName.trim()].filter(Boolean).join(' ');
+      setNewPayerName(combined);
+    }
+  };
+
+  const handleFirstNameChange = (val: string) => {
+    setFirstName(val);
+    updatePayerNameFromNames(val, lastName);
+  };
+
+  const handleLastNameChange = (val: string) => {
+    setLastName(val);
+    updatePayerNameFromNames(firstName, val);
+  };
+
+  const handlePayerNameChange = (val: string) => {
+    setNewPayerName(val);
+    setIsPayerNameManuallyEdited(true);
+  };
+
+  const handleAccNumberChange = (val: string) => {
+    // If user pasted something like "123456789/0100" into account number
+    if (val.includes('/')) {
+      const parts = val.split('/');
+      setNewAccNumber(parts[0].trim());
+      if (parts[1] && !newBankCode) {
+        setNewBankCode(parts[1].trim().slice(0, 4));
+      }
+    } else {
+      setNewAccNumber(val);
+    }
+  };
+
+  const handleAddAccount = () => {
+    const rawAccNum = newAccNumber.trim();
+    const rawBankCode = newBankCode.trim();
+
+    if (!rawAccNum) {
+      setErrorMsg('Zadejte číslo bankovního účtu.');
+      return;
+    }
+
+    const fullAccountNumber = rawBankCode ? `${rawAccNum}/${rawBankCode}` : rawAccNum;
+
+    if (accounts.some((a) => a.accountNumber.trim().toLowerCase() === fullAccountNumber.toLowerCase())) {
+      setErrorMsg('Tento bankovní účet již v seznamu existuje.');
+      return;
+    }
+
+    const combinedName = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
+    const finalPayerName = newPayerName.trim() || combinedName || 'Klient';
+
+    const newEntry: AccountEntry = {
+      id: `acc-${Date.now()}`,
+      accountNumber: fullAccountNumber,
+      payerName: finalPayerName,
+    };
+
+    setAccounts([...accounts, newEntry]);
+    setNewAccNumber('');
+    setNewBankCode('');
+    // Reset payer name back to sync with current combined name
+    setNewPayerName(combinedName);
+    setIsPayerNameManuallyEdited(false);
+    setErrorMsg(null);
+  };
+
+  const handleRemoveAccount = (id: string) => {
+    setAccounts(accounts.filter((a) => a.id !== id));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const trimmedFirstName = firstName.trim();
+    const trimmedLastName = lastName.trim();
+    const fullName = [trimmedLastName, trimmedFirstName].filter(Boolean).join(' ');
+    const trimmedPhone = phone.trim();
+
+    if (!trimmedFirstName) {
+      setErrorMsg('Vyplňte jméno zákazníka.');
+      return;
+    }
+
+    if (!trimmedLastName) {
+      setErrorMsg('Vyplňte příjmení zákazníka.');
+      return;
+    }
+
+    if (!trimmedPhone) {
+      setErrorMsg('Vyplňte kontaktní telefon zákazníka.');
+      return;
+    }
+
+    // Build bank accounts for persistence
+    const primaryAccountStr = accounts.length > 0 ? accounts[0].accountNumber.trim() : undefined;
+    const allAccountNumbers = accounts.map((a) => a.accountNumber.trim());
+    const bankAccountObjects = accounts.map((a) => ({
+      account: a.accountNumber.trim(),
+      note: a.payerName.trim() || fullName,
+    }));
+
+    const associatedAccountsList: AssociatedBankAccount[] = accounts.map((a, idx) => ({
+      id: a.id || `acc-${Date.now()}-${idx}`,
+      accountNumber: a.accountNumber.trim(),
+      payerName: a.payerName.trim() || fullName,
+      addedAt: new Date().toISOString().slice(0, 10),
+    }));
+
+    const now = new Date().toISOString().slice(0, 10);
+    const generatedVs = (customer as any)?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
+
+    try {
+      if (isNew) {
+        const newCustData: Omit<Customer, 'id' | 'createdAt'> = {
+          name: fullName,
+          status,
+          phone: trimmedPhone,
+          email: email.trim() || '',
+          street: address.trim() || '',
+          address: address.trim() || '',
+          ico: '',
+          dic: '',
+          note: note.trim() || '',
+          createdDate: now,
+          variableSymbol: generatedVs,
+          bankAccount: primaryAccountStr,
+          bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
+          documents: [],
+          associatedAccounts: associatedAccountsList.length > 0 ? associatedAccountsList : undefined,
+        };
+
+        const savedCustomer = await addCustomer(newCustData);
+        if (onSuccess) onSuccess(savedCustomer);
+        onClose();
+      } else {
+        const updatedCust: Customer = {
+          ...customer,
+          name: fullName,
+          status,
+          phone: trimmedPhone,
+          email: email.trim() || '',
+          street: address.trim() || '',
+          address: address.trim() || customer.address || '',
+          ico: customer.ico || customer.ic || '',
+          dic: customer.dic || '',
+          note: note.trim() || '',
+          createdDate: customer.createdDate || customer.createdAt || now,
+          variableSymbol: customer.variableSymbol || generatedVs,
+          bankAccount: primaryAccountStr,
+          bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
+          documents: customer.documents || [],
+          associatedAccounts: associatedAccountsList,
+        };
+
+        await updateCustomer(updatedCust);
+        if (onSuccess) onSuccess(updatedCust);
+        onClose();
+      }
+    } catch (err: any) {
+      console.error('[EditCustomerModal] Submit error:', err);
+      setErrorMsg(err.message || 'Nepodařilo se uložit zákazníka.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[95vh]">
+        {/* Header */}
+        <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="flex items-center gap-2.5">
+            <div className={`p-1.5 rounded ${isNew ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'}`}>
+              {isNew ? <UserPlus className="w-4 h-4" /> : <Edit className="w-4 h-4" />}
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 leading-tight">
+                {isNew ? 'Přidat nového zákazníka' : 'Úprava údajů zákazníka'}
+              </h3>
+              <p className="text-[11px] text-slate-500 leading-tight">
+                {isNew ? 'Zadejte základní údaje a kontakty klienta' : customer.name}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Compact Form Body */}
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+          {errorMsg && (
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {/* 1. ZÁKLADNÍ & KONTAKTNÍ ÚDAJE (Kompaktní sekce) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
+              <User className="w-3.5 h-3.5 text-blue-600" />
+              <span>Základní & kontaktní údaje</span>
+            </div>
+
+            {/* Řádek 1: Jméno * | Příjmení * | Stav klienta */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Jméno <span className="text-rose-500 font-bold">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="např. Adam"
+                  value={firstName}
+                  onChange={(e) => handleFirstNameChange(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-900 font-semibold text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Příjmení <span className="text-rose-500 font-bold">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="např. Sandál"
+                  value={lastName}
+                  onChange={(e) => handleLastNameChange(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-900 font-semibold text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Stav klienta
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as CustomerStatus)}
+                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs font-semibold"
+                >
+                  <option value="active">Aktivní</option>
+                  <option value="paused">Pozastaveno</option>
+                  <option value="inactive">Neaktivní</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Řádek 2: Telefon * | E-mail (2 sloupce) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Telefon <span className="text-rose-500 font-bold">*</span>
+                </label>
+                <input
+                  type="tel"
+                  required
+                  placeholder="např. +420 777 123 456"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  E-mail <span className="text-slate-400 font-normal text-[11px]">(nepovinné)</span>
+                </label>
+                <input
+                  type="email"
+                  placeholder="klient@email.cz"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Řádek 3: Adresa (bydliště / instalace) */}
+            <div>
+              <label className="block text-slate-700 font-semibold mb-1">
+                Adresa (bydliště / instalace) <span className="text-slate-400 font-normal text-[11px]">(nepovinné)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="např. Jankovcova 1522/53, Praha 7, 170 00"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs"
+              />
+            </div>
+          </div>
+
+          {/* 2. BANKOVNÍ ÚČTY PRO AUTOMATICKÉ PÁROVÁNÍ (Jednotný seznam na celou šířku) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+              <div className="flex items-center gap-1.5 text-slate-900 font-bold">
+                <CreditCard className="w-3.5 h-3.5 text-blue-600" />
+                <span>Bankovní účty pro automatické párování <span className="text-slate-400 font-normal text-[11px]">(volitelné)</span></span>
+              </div>
+              <span className="text-[10px] text-slate-500">
+                Párování plateb z CSV výpisů
+              </span>
+            </div>
+
+            {/* Zadávací řádek pro přidání účtu (plná šířka) */}
+            <div className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                {/* 1. Číslo účtu (vč. předčíslí) - Širší input */}
+                <div className="flex-[4] min-w-[150px]">
+                  <input
+                    type="text"
+                    placeholder="Číslo účtu (např. 19-2000145399)"
+                    value={newAccNumber}
+                    onChange={(e) => handleAccNumberChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAccount();
+                      }
+                    }}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded font-mono text-xs focus:border-blue-500 focus:outline-hidden"
+                  />
+                </div>
+
+                {/* 2. Oddělovač */}
+                <span className="text-slate-400 font-bold text-sm select-none">/</span>
+
+                {/* 3. Kód banky - Pevná šířka na 4 číslice */}
+                <div className="w-16 sm:w-20 shrink-0">
+                  <input
+                    type="text"
+                    maxLength={4}
+                    placeholder="0800"
+                    value={newBankCode}
+                    onChange={(e) => setNewBankCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAccount();
+                      }
+                    }}
+                    className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded font-mono text-xs text-center focus:border-blue-500 focus:outline-hidden"
+                  />
+                </div>
+
+                {/* 4. Majitel účtu / Název plátce (Předvyplněno "Jméno Příjmení") */}
+                <div className="flex-[5] min-w-[150px]">
+                  <input
+                    type="text"
+                    placeholder="Majitel účtu / Název plátce"
+                    value={newPayerName}
+                    onChange={(e) => handlePayerNameChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAccount();
+                      }
+                    }}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs focus:border-blue-500 focus:outline-hidden"
+                    title="Jméno majitele účtu z bankovního výpisu (automaticky předvyplněno ze jména a příjmení)"
+                  />
+                </div>
+
+                {/* 5. Tlačítko Přidat účet */}
+                <button
+                  id="btn-modal-add-account"
+                  type="button"
+                  onClick={handleAddAccount}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-xs transition-colors flex items-center justify-center gap-1 shrink-0 shadow-2xs cursor-pointer"
+                  title="Přidat účet do seznamu"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Přidat účet</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Seznam přidaných účtů na plnou šířku */}
+            {accounts.length === 0 ? (
+              <div className="w-full p-2.5 bg-slate-50/50 border border-dashed border-slate-200 rounded-lg text-center text-slate-400 text-xs italic">
+                Zatím nejsou přidány žádné bankovní účty (lze doplnit kdykoli později).
+              </div>
+            ) : (
+              <div className="w-full pt-0.5">
+                {accounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="w-full flex items-center justify-between px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm mb-1.5"
+                  >
+                    {/* Vlevo: Ikona 💳 a číslo účtu s kódem banky font-mono font-semibold */}
+                    <div className="flex items-center gap-2 font-mono font-semibold text-slate-900 shrink-0">
+                      <CreditCard className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span>{acc.accountNumber}</span>
+                    </div>
+
+                    {/* Uprostřed: Celé jméno majitele / plátce (bez usekávání textu) */}
+                    <div className="text-slate-700 font-medium px-3 text-xs sm:text-sm flex-1 text-left">
+                      {acc.payerName}
+                    </div>
+
+                    {/* Vpravo: Tlačítko koše pro smazání položky ze seznamu */}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAccount(acc.id)}
+                      className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors shrink-0"
+                      title="Odebrat účet"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 3. INTERNÍ POZNÁMKA (Kompaktní) */}
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
+              <FileText className="w-3.5 h-3.5 text-blue-600" />
+              <span>Interní poznámka <span className="text-slate-400 font-normal text-[11px]">(volitelné)</span></span>
+            </div>
+            <textarea
+              rows={2}
+              placeholder="Volitelná interní poznámka k zákazníkovi nebo zvláštní ujednání..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs resize-none"
+            />
+          </div>
+
+          {/* Footer */}
+          <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+            >
+              Zrušit
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors shadow-xs flex items-center gap-1.5"
+            >
+              {isNew ? <UserPlus className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+              <span>{isNew ? 'Vytvořit zákazníka' : 'Uložit změny'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

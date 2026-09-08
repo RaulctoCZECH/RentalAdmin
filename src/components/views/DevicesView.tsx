@@ -1,0 +1,1467 @@
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import {
+  Search,
+  Filter,
+  Plus,
+  HardDrive,
+  Users,
+  User,
+  Calendar,
+  ArrowLeft,
+  Link,
+  CheckCircle2,
+  AlertCircle,
+  AlertTriangle,
+  Clock,
+  RotateCcw,
+  ExternalLink,
+  ChevronRight,
+  Archive,
+  UserCheck,
+  Edit,
+  Trash2,
+  FileText,
+  Download,
+  FileUp,
+  Package,
+  Layers,
+  Banknote,
+  Box,
+  Printer,
+  Warehouse,
+  X,
+  ChevronDown
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { StatusBadge } from '../common/StatusBadge';
+import { TablePagination } from '../common/TablePagination';
+import { AddDeviceModal } from '../modals/AddDeviceModal';
+import { TerminateLeaseModal } from '../modals/TerminateLeaseModal';
+import { AssignDeviceModal } from '../modals/AssignDeviceModal';
+import { EditDeviceModal } from '../modals/EditDeviceModal';
+import { ArchiveDeviceModal } from '../modals/ArchiveDeviceModal';
+import { DeleteDeviceModal } from '../modals/DeleteDeviceModal';
+import { CashPaymentModal } from '../modals/CashPaymentModal';
+import { Device, DeviceType, DeviceStatus, ScheduleStatus, PaymentAllocation } from '../../types';
+
+export const DevicesView: React.FC = () => {
+  const {
+    devices,
+    deviceTypes,
+    settings,
+    customers,
+    schedules,
+    allocations,
+    transactions,
+    selectedPeriod,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    setSelectedScheduleId,
+    navigateToCustomer,
+    updateTransaction,
+    stornoPaymentAllocation,
+    formatCurrency,
+    formatDate,
+    formatPeriod,
+    setGlobalReceiptData,
+    restoreDevice
+  } = useApp();
+
+  // Modals state
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [terminatingDevice, setTerminatingDevice] = useState<Device | null>(null);
+  const [assigningDevice, setAssigningDevice] = useState<Device | null>(null);
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null);
+  const [archivingDevice, setArchivingDevice] = useState<Device | null>(null);
+  const [deletingDevice, setDeletingDevice] = useState<Device | null>(null);
+  const [isCashModalOpen, setIsCashModalOpen] = useState(false);
+  const [cashModalInitialScheduleId, setCashModalInitialScheduleId] = useState<string | null>(null);
+  const [stornoAlloc, setStornoAlloc] = useState<PaymentAllocation | null>(null);
+
+  // Quick Tab Filter: [Všechna zařízení] | [V pronájmu] | [Skladem] | [Vyřazená]
+  const [stockTab, setStockTab] = useState<'all' | 'rented' | 'stock' | 'archived'>('all');
+
+  // 3 Primary Filters
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterCustomer, setFilterCustomer] = useState('');
+  const [customerSearchInput, setCustomerSearchInput] = useState('');
+  const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
+  const customerDropdownRef = useRef<HTMLDivElement>(null);
+
+  const [filterType, setFilterType] = useState('');
+  const [typeSearchInput, setTypeSearchInput] = useState('');
+  const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
+  const typeDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdowns when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target as Node)) {
+        setIsCustomerDropdownOpen(false);
+      }
+      if (typeDropdownRef.current && !typeDropdownRef.current.contains(event.target as Node)) {
+        setIsTypeDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+
+  // Reset pagination to page 1 on filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, filterCustomer, filterType, stockTab]);
+
+  // Selected customer object for filter display
+  const selectedFilterCustomer = useMemo(() => {
+    return customers.find((c) => c.id === filterCustomer) || null;
+  }, [customers, filterCustomer]);
+
+  // Filtered customer options for autocomplete dropdown
+  const filteredCustomerOptions = useMemo(() => {
+    if (!customerSearchInput.trim()) {
+      return customers;
+    }
+    const q = customerSearchInput.toLowerCase().trim();
+    return customers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.phone && c.phone.toLowerCase().includes(q)) ||
+        (c.email && c.email.toLowerCase().includes(q)) ||
+        (c.ico && c.ico.toLowerCase().includes(q))
+    );
+  }, [customers, customerSearchInput]);
+
+  // Filtered device type options for autocomplete dropdown
+  const filteredTypeOptions = useMemo(() => {
+    if (!typeSearchInput.trim()) {
+      return deviceTypes;
+    }
+    const q = typeSearchInput.toLowerCase().trim();
+    return deviceTypes.filter((t) => t.toLowerCase().includes(q));
+  }, [deviceTypes, typeSearchInput]);
+
+  // Pomocné predikáty pro statusy (kompatibilní s oběma generacemi)
+  const isRentedStatus = (d: Device) =>
+    d.status === 'rented' || d.status === 'in_rental' || d.status === 'Aktivní' || d.status === 'V pronájmu';
+  const isAvailableStatus = (d: Device) =>
+    d.status === 'available' || d.status === 'in_stock' || d.status === 'Skladem';
+  const isArchivedStatus = (d: Device) =>
+    d.status === 'archived' || d.status === 'sold';
+
+  // Counts for quick tabs
+  const rentedCount = devices.filter((d) => isRentedStatus(d) && d.customerId).length;
+  const stockCount = devices.filter((d) => isAvailableStatus(d)).length;
+  const archivedCount = devices.filter((d) => isArchivedStatus(d)).length;
+
+  // Reset filters
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setFilterCustomer('');
+    setCustomerSearchInput('');
+    setIsCustomerDropdownOpen(false);
+    setFilterType('');
+    setTypeSearchInput('');
+    setIsTypeDropdownOpen(false);
+    setStockTab('all');
+  };
+
+  const hasActiveFilters = Boolean(searchTerm || filterCustomer || filterType || stockTab !== 'all');
+
+  // Filtered devices
+  const filteredDevices = useMemo(() => {
+    return devices.filter((d) => {
+      // Stock tab filter
+      if (stockTab === 'rented') {
+        if (!isRentedStatus(d) || !d.customerId) return false;
+      } else if (stockTab === 'stock') {
+        if (!isAvailableStatus(d)) return false;
+      } else if (stockTab === 'archived') {
+        if (!isArchivedStatus(d)) return false;
+      } else {
+        if (isArchivedStatus(d)) return false;
+      }
+
+      // Text search (kód, model, S/N, VS, zákazník)
+      if (searchTerm) {
+        const q = searchTerm.toLowerCase();
+        const cust = customers.find((c) => c.id === d.customerId);
+        const matchesName = d.name.toLowerCase().includes(q);
+        const matchesCode = d.code ? d.code.toLowerCase().includes(q) : false;
+        const matchesSerial = d.serialNumber ? d.serialNumber.toLowerCase().includes(q) : false;
+        const matchesVs = Boolean(d.vs && d.vs.includes(q));
+        const matchesCust = cust && cust.name.toLowerCase().includes(q);
+        if (!matchesName && !matchesCode && !matchesSerial && !matchesVs && !matchesCust) {
+          return false;
+        }
+      }
+
+      // Customer filter
+      if (filterCustomer) {
+        if (filterCustomer === '__UNASSIGNED__' && (d.customerId || d.status !== 'Skladem')) {
+          return false;
+        }
+        if (filterCustomer !== '__UNASSIGNED__' && d.customerId !== filterCustomer) {
+          return false;
+        }
+      }
+
+      // Type filter
+      if (filterType && d.type !== filterType) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [devices, settings, customers, stockTab, searchTerm, filterCustomer, filterType]);
+
+  const paginatedDevices = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredDevices.slice(start, start + pageSize);
+  }, [filteredDevices, currentPage, pageSize]);
+
+  // Selected device for Detail View
+  const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
+  const [showFutureDeviceSchedules, setShowFutureDeviceSchedules] = useState(false);
+  const selectedDeviceCustomer = selectedDevice ? customers.find((c) => c.id === selectedDevice.customerId) : null;
+  const selectedDeviceSchedules = selectedDevice
+    ? schedules
+        .filter((s) => s.deviceId === selectedDevice.id)
+        .sort((a, b) => {
+          if (a.period !== b.period) return b.period.localeCompare(a.period);
+          return (b.dueDate || '').localeCompare(a.dueDate || '');
+        })
+    : [];
+  const selectedDeviceAllocations = useMemo(() => {
+    if (!selectedDevice) return [];
+
+    const allKnownAllocations: PaymentAllocation[] = [...allocations];
+    transactions.forEach((tx) => {
+      if (Array.isArray(tx.allocations)) {
+        tx.allocations.forEach((ta) => {
+          if (!allKnownAllocations.some((a) => a.id === ta.id)) {
+            allKnownAllocations.push({
+              ...ta,
+              bankTransactionId: ta.bankTransactionId || tx.id,
+              paymentType: ta.paymentType || tx.paymentType || 'bank',
+              receiptNumber: ta.receiptNumber || tx.receiptNumber,
+              allocatedAt: ta.allocatedAt || tx.date,
+            });
+          }
+        });
+      }
+    });
+
+    const deviceScheduleIds = new Set(
+      schedules.filter((s) => s.deviceId === selectedDevice.id).map((s) => s.id)
+    );
+
+    return allKnownAllocations
+      .filter((a) => {
+        if (a.deviceId === selectedDevice.id) return true;
+        if (a.paymentScheduleId && deviceScheduleIds.has(a.paymentScheduleId)) return true;
+        return false;
+      })
+      .sort((a, b) => (b.allocatedAt || '').localeCompare(a.allocatedAt || ''));
+  }, [selectedDevice, allocations, transactions, schedules]);
+
+
+
+  // If a device is selected, render DETAIL ZAŘÍZENÍ
+  const generateReceiptData = (alloc: PaymentAllocation) => {
+    const tx = transactions.find((t) => t.id === alloc.bankTransactionId);
+    const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
+    const cust = sch ? customers.find((c) => c.id === sch.customerId) : customers.find((c) => c.id === alloc.customerId);
+    const dev = devices.find((d) => d.id === alloc.deviceId) || selectedDevice;
+
+    const isCash = alloc.paymentType === 'cash' || tx?.paymentType === 'cash' || alloc.receiptNumber?.startsWith('PPD');
+    const paymentType = isCash ? 'cash' : 'bank';
+
+    const receiptNumber =
+      alloc.receiptNumber ||
+      tx?.receiptNumber ||
+      (isCash
+        ? `PD${new Date(alloc.allocatedAt || Date.now()).getFullYear()}${alloc.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-HOTOVOST`
+        : `PD${new Date(alloc.allocatedAt || Date.now()).getFullYear()}${alloc.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-BANKA`);
+
+    return {
+      receiptNumber,
+      date: alloc.allocatedAt,
+      totalAmount: alloc.amount,
+      cashierName: tx?.cashierName || 'Jana Nováková',
+      payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
+      payerIc: cust?.ic,
+      payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
+      purpose: alloc.note || tx?.message || `Úhrada nájemného (${sch ? formatPeriod(sch.period) : ''}) - ${dev?.name || 'Zařízení'}`,
+      paymentType: paymentType as 'cash' | 'bank',
+      bankTransactionId: alloc.bankTransactionId,
+      items: [
+        {
+          scheduleId: alloc.paymentScheduleId,
+          period: sch ? sch.period : '',
+          customerName: cust?.name || 'Zákazník',
+          deviceName: dev?.name || 'Zařízení',
+          deviceCode: dev?.code,
+          vs: dev?.vs || '',
+          amount: alloc.amount,
+        },
+      ],
+    };
+  };
+
+  if (selectedDevice) {
+    const today = new Date().toLocaleDateString('en-CA');
+    const currentMonthStr = today.slice(0, 7);
+    const currentSchedule = selectedDeviceSchedules.find((s) => s.period === selectedPeriod);
+    const totalPaidOnDevice = selectedDeviceSchedules.reduce((sum, s) => sum + s.paidAmount, 0);
+
+    // DLUH: pouze neuhrazené předpisy se splatností < dnes
+    const totalDebtOnDevice = selectedDeviceSchedules
+      .filter((s) => s.status !== 'paid' && s.remainingAmount > 0 && s.dueDate < today)
+      .reduce((sum, s) => sum + s.remainingAmount, 0);
+
+    // Budoucí předpisy bez alokované platby
+    const futureUnpaidCount = selectedDeviceSchedules.filter(
+      (s) => s.period > currentMonthStr && s.paidAmount === 0 && !s.isPrepaid
+    ).length;
+
+    // Standardně zobrazujeme předpisy do aktuálního měsíce + budoucí s platbou (nebo všechny při zapnutém zobrazení)
+    const visibleDeviceSchedules = selectedDeviceSchedules.filter((s) => {
+      if (s.period <= currentMonthStr) return true;
+      return s.paidAmount > 0 || s.isPrepaid || s.status === 'prepaid' || showFutureDeviceSchedules;
+    });
+
+    const isStockDevice = selectedDevice.status === 'in_stock' || selectedDevice.status === 'Skladem' || !selectedDevice.customerId;
+    const isArchived = isArchivedStatus(selectedDevice);
+    const isInRental = !isStockDevice && !isArchived && (selectedDevice.status === 'in_rental' || selectedDevice.status === 'Aktivní' || selectedDevice.status === 'V pronájmu');
+    const deviceLocationText =
+      selectedDevice.installationAddress ||
+      (selectedDevice.location && !selectedDevice.location.toLowerCase().includes('sklad') ? selectedDevice.location : null) ||
+      selectedDeviceCustomer?.installationAddress ||
+      selectedDeviceCustomer?.address ||
+      'Provozovna zákazníka';
+
+    return (
+      <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
+        {/* Top Breadcrumbs, Back & Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <button
+            onClick={() => setSelectedDeviceId(null)}
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 px-2.5 py-1 rounded-sm transition-colors shadow-2xs w-fit"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Zpět na seznam zařízení</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-slate-400 font-mono">ID: {selectedDevice.id}</span>
+            <StatusBadge type="device" status={selectedDevice.status} size="sm" />
+
+            {/* Contextual Action Buttons in Header */}
+            {isArchived ? (
+              <>
+                <button
+                  onClick={() => restoreDevice(selectedDevice.id)}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <Warehouse className="w-3.5 h-3.5" />
+                  <span>Obnovit ze skladu</span>
+                </button>
+                <button
+                  onClick={() => setDeletingDevice(selectedDevice)}
+                  className="flex items-center gap-1 px-2 py-1 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Trvale smazat</span>
+                </button>
+              </>
+            ) : isStockDevice ? (
+              <>
+                <button
+                  onClick={() => setAssigningDevice(selectedDevice)}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Přiřadit zákazníkovi</span>
+                </button>
+                <button
+                  onClick={() => setEditingDevice(selectedDevice)}
+                  className="flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <Edit className="w-3 h-3" />
+                  <span>Upravit</span>
+                </button>
+                <button
+                  onClick={() => setArchivingDevice(selectedDevice)}
+                  className="flex items-center gap-1 px-2 py-1 bg-white border border-amber-200 hover:bg-amber-50 text-amber-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <Archive className="w-3 h-3" />
+                  <span>Archivovat / Vyřadit</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => setTerminatingDevice(selectedDevice)}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <Archive className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Ukončit pronájem (na sklad)</span>
+                </button>
+                <button
+                  onClick={() => setEditingDevice(selectedDevice)}
+                  className="flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <Edit className="w-3 h-3" />
+                  <span>Upravit</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Device Header Card */}
+        <div className="bg-white p-4 rounded-sm border border-slate-200 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 uppercase tracking-wider">
+                <HardDrive className="w-3.5 h-3.5" />
+                <span>{selectedDevice.type}</span>
+              </div>
+              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                {selectedDevice.name}
+              </h2>
+            </div>
+
+
+            {/* Financial Quick KPIs for this device */}
+            <div className="flex items-center gap-3 bg-slate-50 px-3 py-2 rounded-sm border border-slate-200 text-xs">
+              <div>
+                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Měsíční nájem</span>
+                <span className="text-sm font-bold text-slate-900 font-mono tabular-nums">
+                  {isStockDevice ? (
+                    <span className="text-slate-400 font-sans font-normal">—</span>
+                  ) : (
+                    formatCurrency(selectedDevice.monthlyRent)
+                  )}
+                </span>
+              </div>
+              <div className="border-l border-slate-200 pl-3">
+                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Stav ({formatPeriod(selectedPeriod)})</span>
+                <div className="mt-0.5">
+                  {isStockDevice ? (
+                    <StatusBadge type="device" status="in_stock" />
+                  ) : currentSchedule ? (
+                    <StatusBadge
+                      type="schedule"
+                      status={currentSchedule.status}
+                      dueDate={currentSchedule.dueDate}
+                      period={currentSchedule.period}
+                      isPrepaid={currentSchedule.isPrepaid}
+                    />
+                  ) : (
+                    <span className="text-slate-400 text-xs font-mono">—</span>
+                  )}
+                </div>
+              </div>
+              <div className="border-l border-slate-200 pl-3">
+                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Celkový dluh</span>
+                <span className={`text-sm font-bold font-mono tabular-nums ${totalDebtOnDevice > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                  {isStockDevice ? (
+                    <span className="text-slate-400 font-sans font-normal">—</span>
+                  ) : (
+                    formatCurrency(totalDebtOnDevice)
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Key Information 3-Column Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+            {/* Customer Box */}
+            <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
+              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+                <span>Zákazník (Nájemce)</span>
+                {selectedDeviceCustomer && (
+                  <button
+                    onClick={() => navigateToCustomer(selectedDeviceCustomer.id)}
+                    className="text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5 text-[11px]"
+                  >
+                    Detail <ChevronRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              {selectedDeviceCustomer ? (
+                <>
+                  <div className="font-bold text-slate-900 text-xs">
+                    {selectedDeviceCustomer.name}
+                  </div>
+                  <div className="text-slate-600 font-mono tabular-nums space-y-0.5 text-[11px]">
+                    <div>E-mail: {selectedDeviceCustomer.email || '—'}</div>
+                    <div>Účet: {selectedDeviceCustomer.bankAccount || (typeof selectedDeviceCustomer.bankAccounts?.[0] === 'string' ? selectedDeviceCustomer.bankAccounts[0] : selectedDeviceCustomer.bankAccounts?.[0]?.account) || 'Neuveden'}</div>
+                    <div>Kontakt: {selectedDeviceCustomer.contactPerson}</div>
+                    <div>Tel: {selectedDeviceCustomer.phone}</div>
+                  </div>
+                </>
+              ) : (
+                <div className="py-1.5 space-y-1.5">
+                  <span className="inline-flex items-center gap-1 font-medium text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-sm text-[11px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                    Skladem / Volné zařízení
+                  </span>
+                  <p className="text-[10px] text-slate-500">
+                    Zařízení momentálně nemá přiřazeného nájemce.
+                  </p>
+                  <button
+                    onClick={() => setAssigningDevice(selectedDevice)}
+                    className="w-full px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+                  >
+                    <UserCheck className="w-3 h-3" />
+                    <span>Zahájit nový pronájem</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Contract & Payment Specs */}
+            <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
+              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                Smluvní & Platební údaje
+              </div>
+              {isStockDevice ? (
+                <div className="py-2 text-slate-400 text-xs">
+                  <p className="text-slate-500 mb-2">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
+                  <div className="space-y-1 text-slate-600 font-mono text-[11px]">
+                    <div>Variabilní symbol: <span className="text-slate-400 font-sans">—</span></div>
+                    <div>Měsíční nájem: <span className="text-slate-400 font-sans">—</span></div>
+                    <div>Splatnost: <span className="text-slate-400 font-sans">—</span></div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 text-slate-700 font-mono tabular-nums text-[11px]">
+                  <div>
+                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Variabilní symbol</span>
+                    <span className="font-bold text-blue-700 text-xs">{selectedDevice.vs || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Měsíční nájem</span>
+                    <span className="font-bold text-slate-900 text-xs">{formatCurrency(selectedDevice.monthlyRent)}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Den splatnosti</span>
+                    <span className="font-bold text-slate-800">{selectedDevice.dueDay || 15}. v měsíci</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Začátek pronájmu</span>
+                    <span>{formatDate(selectedDevice.startDate)}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Konec pronájmu</span>
+                    <span>{selectedDevice.endDate ? formatDate(selectedDevice.endDate) : 'Na dobu neurčitou'}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Location, Maintenance & Protocol */}
+            <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
+              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                Umístění & Předávací protokol
+              </div>
+              <div className="space-y-2 text-slate-700">
+                {/* 1. Podmíněné zobrazení lokality: VÝHRADNĚ tehdy, pokud je zařízení v aktivním pronájmu */}
+                {isInRental && (
+                  <div>
+                    <span className="text-slate-400 block text-[9px] uppercase font-semibold">Lokalita zařízení</span>
+                    <span className="font-semibold text-slate-900 text-[11px]">{deviceLocationText}</span>
+                  </div>
+                )}
+
+                {/* Handover Protocol card */}
+                {selectedDevice.handoverProtocol ? (
+                  <div className="mt-1 p-2 bg-emerald-50/80 border border-emerald-200 rounded-sm text-xs space-y-0.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-emerald-900 flex items-center gap-1 text-[11px]">
+                        <FileText className="w-3 h-3 text-emerald-600" />
+                        Předávací protokol
+                      </span>
+                      <span className="font-mono text-[9px] bg-emerald-200/60 text-emerald-800 px-1 py-0.2 rounded-sm font-bold uppercase">
+                        {selectedDevice.handoverProtocol.fileType || 'PDF'}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[10px] text-slate-800 truncate" title={selectedDevice.handoverProtocol.fileName}>
+                      {selectedDevice.handoverProtocol.fileName}
+                    </div>
+                    <div className="text-[9px] text-slate-500 flex items-center justify-between pt-0.5 font-mono">
+                      <span>Číslo: {selectedDevice.handoverProtocol.docNumber || 'PP-2026'}</span>
+                      <span>Nahráno: {formatDate(selectedDevice.handoverProtocol.uploadedAt)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-1 p-2 bg-slate-50 border border-slate-200 rounded-sm text-xs text-slate-500 flex items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Předávací protokol zatím nebyl nahrán. (Lze nahrát v detailu zákazníka)
+                    </span>
+                  </div>
+                )}
+
+                {selectedDevice.note && (
+                  <p className="text-[10px] text-slate-500 italic mt-1 border-t border-slate-200 pt-1">
+                    "{selectedDevice.note}"
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Historie měsíčních předpisů */}
+        <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
+          <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+            <div>
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Historie měsíčních předpisů nájemného
+              </h3>
+            </div>
+            <div className="flex items-center gap-3">
+              {futureUnpaidCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowFutureDeviceSchedules((prev) => !prev)}
+                  className="text-[11px] text-blue-600 hover:text-blue-800 font-medium hover:underline cursor-pointer"
+                >
+                  {showFutureDeviceSchedules
+                    ? 'Skrýt budoucí období'
+                    : `Zobrazit i budoucí období (${futureUnpaidCount})`}
+                </button>
+              )}
+              <span className="text-xs font-mono tabular-nums text-slate-500">
+                Zobrazeno: {visibleDeviceSchedules.length} z {selectedDeviceSchedules.length}
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
+                <tr>
+                  <th className="py-2 px-3">Období</th>
+                  <th className="py-2 px-3 font-mono">Faktura / VS</th>
+                  <th className="py-2 px-3 text-right">Předepsáno</th>
+                  <th className="py-2 px-3 text-right">Uhrazeno</th>
+                  <th className="py-2 px-3 text-right">Zbývá doplatit</th>
+                  <th className="py-2 px-3">Splatnost</th>
+                  <th className="py-2 px-3">Stav</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-800 font-mono tabular-nums">
+                {visibleDeviceSchedules.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-6 text-center text-slate-500 font-sans">
+                      Pro toto zařízení zatím nebyly vygenerovány žádné předpisy.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleDeviceSchedules.map((sch) => {
+                    const isFuture = sch.period > currentMonthStr;
+                    const isOverdue = sch.dueDate < today && sch.status !== 'paid' && sch.remainingAmount > 0;
+                    const isUnpaid = sch.status !== 'paid' && sch.remainingAmount > 0;
+
+                    return (
+                      <tr
+                        key={sch.id}
+                        onClick={() => setSelectedScheduleId(sch.id)}
+                        className={`hover:bg-slate-50 cursor-pointer transition-colors ${
+                          isFuture ? 'bg-slate-50/40' : isOverdue ? 'bg-rose-50/20' : ''
+                        }`}
+                      >
+                        <td className="py-1.5 px-3 font-sans font-semibold text-slate-900">
+                          <div className="flex items-center gap-1.5">
+                            <span>{formatPeriod(sch.period)}</span>
+                            {isFuture && (
+                              <span className="text-[9px] bg-slate-200/80 text-slate-600 px-1.5 py-0.2 rounded-sm font-sans font-normal">
+                                Budoucí období
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-3 text-slate-600">{sch.invoiceNumber || sch.vs}</td>
+                        <td className="py-1.5 px-3 text-right font-medium text-slate-900">{formatCurrency(sch.scheduledAmount)}</td>
+                        <td className="py-1.5 px-3 text-right text-emerald-700 font-bold">
+                          {sch.paidAmount > 0 ? formatCurrency(sch.paidAmount) : '—'}
+                        </td>
+                        <td className={`py-1.5 px-3 text-right ${
+                          isOverdue ? 'text-rose-600 font-bold' : isFuture ? 'text-slate-500 font-normal' : isUnpaid ? 'font-medium text-slate-800' : 'text-slate-400'
+                        }`}>
+                          {formatCurrency(sch.remainingAmount)}
+                        </td>
+                        <td className="py-1.5 px-3 text-slate-700">{formatDate(sch.dueDate)}</td>
+                        <td className="py-1.5 px-3 font-sans">
+                          <StatusBadge
+                            type="schedule"
+                            status={sch.status}
+                            dueDate={sch.dueDate}
+                            period={sch.period}
+                            isPrepaid={sch.isPrepaid}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Historie plateb / bankovních a hotovostních alokací */}
+        <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
+          <div className="p-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div>
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Historie plateb a úhrad
+              </h3>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-slate-500">
+              Celkem zaúčtováno: <strong className="text-slate-800">{formatCurrency(totalPaidOnDevice)}</strong>
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
+                <tr>
+                  <th className="py-2 px-3">Datum úhrady</th>
+                  <th className="py-2 px-3">Způsob úhrady</th>
+                  <th className="py-2 px-3">Číslo dokladu / ID</th>
+                  <th className="py-2 px-3 text-right">Částka</th>
+                  <th className="py-2 px-3">Poznámka / Zpráva</th>
+                  <th className="py-2 px-3 text-center w-24">Akce</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-800 font-mono tabular-nums">
+                {selectedDeviceAllocations.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-6 text-center text-slate-500 font-sans">
+                      Zatím nebyly zaevidovány žádné platby pro toto zařízení.
+                    </td>
+                  </tr>
+                ) : (
+                  selectedDeviceAllocations.map((alloc) => {
+                    const tx = transactions.find((t) => t.id === alloc.bankTransactionId);
+                    const isCash = alloc.paymentType === 'cash' || tx?.paymentType === 'cash';
+                    const docNumber = alloc.receiptNumber || alloc.bankTransactionId || '—';
+
+                    return (
+                      <tr key={alloc.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="py-2 px-3">{formatDate(alloc.allocatedAt)}</td>
+                        <td className="py-2 px-3 font-sans">
+                          {isCash ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">
+                              <Banknote className="w-3 h-3 text-emerald-600" />
+                              <span>Hotovost (PPD)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-sm">
+                              <span>Bankovní převod</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 font-semibold text-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => { const data = generateReceiptData(alloc); if(data) setGlobalReceiptData(data); }}
+                            className={`inline-flex items-center gap-1.5 font-mono font-bold hover:underline cursor-pointer group ${
+                              isCash ? 'text-emerald-700 hover:text-emerald-900' : 'text-blue-700 hover:text-blue-900'
+                            }`}
+                            title={isCash ? 'Zobrazit Příjmový pokladní doklad (PPD)' : 'Zobrazit Potvrzení o bezhotovostní úhradě'}
+                          >
+                            <span>{docNumber}</span>
+                            <Printer className={`w-3 h-3 opacity-70 group-hover:opacity-100 transition-opacity ${
+                              isCash ? 'text-emerald-500 group-hover:text-emerald-700' : 'text-blue-500 group-hover:text-blue-700'
+                            }`} />
+                          </button>
+                        </td>
+                        <td className="py-2 px-3 text-right text-emerald-700 font-bold">
+                          {formatCurrency(alloc.amount)}
+                        </td>
+                        <td className="py-2 px-3 font-sans text-slate-600 text-[11px]">
+                          {alloc.note || tx?.message || '—'}
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => { const data = generateReceiptData(alloc); if(data) setGlobalReceiptData(data); }}
+                              className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-sm transition-colors cursor-pointer"
+                              title="Náhled dokladu / Tisk a stažení PDF"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setStornoAlloc(alloc)}
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-sm transition-colors cursor-pointer"
+                              title="Stornovat / zrušit platbu"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Modals for Device Detail */}
+        {terminatingDevice && (
+          <TerminateLeaseModal
+            device={terminatingDevice}
+            isOpen={!!terminatingDevice}
+            onClose={() => setTerminatingDevice(null)}
+          />
+        )}
+        {assigningDevice && (
+          <AssignDeviceModal
+            device={assigningDevice}
+            isOpen={!!assigningDevice}
+            onClose={() => setAssigningDevice(null)}
+          />
+        )}
+        {editingDevice && (
+          <EditDeviceModal
+            device={editingDevice}
+            isOpen={!!editingDevice}
+            onClose={() => setEditingDevice(null)}
+          />
+        )}
+        {deletingDevice && (
+          <DeleteDeviceModal
+            device={deletingDevice}
+            isOpen={!!deletingDevice}
+            onClose={() => {
+              setDeletingDevice(null);
+              setSelectedDeviceId(null);
+            }}
+          />
+        )}
+
+        {/* Cash Payment Modal */}
+        {isCashModalOpen && (
+          <CashPaymentModal
+            initialScheduleId={cashModalInitialScheduleId}
+            isOpen={isCashModalOpen}
+            onClose={() => {
+              setIsCashModalOpen(false);
+              setCashModalInitialScheduleId(null);
+            }}
+          />
+        )}
+
+
+
+        {/* Storno Confirmation Modal */}
+        {stornoAlloc && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              <div className="p-5 space-y-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
+                    <AlertTriangle className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold text-slate-900">
+                      Stornovat platbu?
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Opravdu chcete stornovat tuto platbu ve výši <strong className="text-rose-700 font-bold">{formatCurrency(stornoAlloc.amount)}</strong>? Předpis bude vrácen do stavu Nezaplaceno.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1.5 font-sans">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Číslo dokladu / ID:</span>
+                    <span className="font-mono font-semibold text-slate-900">{stornoAlloc.receiptNumber || stornoAlloc.bankTransactionId || '—'}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Datum úhrady:</span>
+                    <span className="font-mono text-slate-900">{formatDate(stornoAlloc.allocatedAt)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Zařízení:</span>
+                    <span className="font-semibold text-slate-900">{selectedDevice.name} ({selectedDevice.code})</span>
+                  </div>
+                  {stornoAlloc.note && (
+                    <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200">
+                      <span>Poznámka:</span>
+                      <span className="text-slate-800 italic">{stornoAlloc.note}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStornoAlloc(null)}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+                >
+                  Zrušit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stornoPaymentAllocation(stornoAlloc.id);
+                    setStornoAlloc(null);
+                  }}
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Stornovat platbu</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // List View (Table of all Devices)
+  return (
+    <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
+      {/* Header bar with Quick Action */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <Box className="w-4 h-4 text-blue-600" />
+            <span>Evidence zařízení a správa skladu</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Celkem evidováno {devices.filter(d => !isArchivedStatus(d)).length} aktivních zařízení • V pronájmu {rentedCount} • Skladem {stockCount}{archivedCount > 0 ? ` • Vyřazeno ${archivedCount}` : ''}
+          </p>
+        </div>
+
+        <button
+          id="btn-add-device"
+          onClick={() => setIsAddModalOpen(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Přidat zařízení</span>
+        </button>
+      </div>
+
+      {/* Quick Tabs: [Všechna zařízení] | [V pronájmu] | [Skladem] | [Vyřazená] */}
+      <div className="flex items-center gap-1 border-b border-slate-200">
+        <button
+          onClick={() => setStockTab('all')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+            stockTab === 'all'
+              ? 'border-blue-600 text-blue-700 bg-white font-bold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Box className="w-3.5 h-3.5" />
+          <span>Všechna aktivní ({devices.filter(d => !isArchivedStatus(d)).length})</span>
+        </button>
+
+        <button
+          onClick={() => setStockTab('rented')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+            stockTab === 'rented'
+              ? 'border-blue-600 text-blue-700 bg-white font-bold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Printer className="w-3.5 h-3.5 text-emerald-600" />
+          <span>V pronájmu ({rentedCount})</span>
+        </button>
+
+        <button
+          onClick={() => setStockTab('stock')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+            stockTab === 'stock'
+              ? 'border-blue-600 text-blue-700 bg-white font-bold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Warehouse className="w-3.5 h-3.5 text-blue-600" />
+          <span>Skladem ({stockCount})</span>
+        </button>
+
+        <button
+          onClick={() => setStockTab('archived')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+            stockTab === 'archived'
+              ? 'border-slate-500 text-slate-700 bg-white font-bold'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <Archive className="w-3.5 h-3.5 text-slate-500" />
+          <span>Archiv ({archivedCount})</span>
+        </button>
+      </div>
+
+      {/* Filters Bar - 3 Elements */}
+      <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          {/* 1. Search Input */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+            <input
+              id="filter-device-search"
+              type="text"
+              placeholder="Hledat zařízení (název, kategorie)..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className={`w-full h-10 pl-9 pr-8 bg-slate-50 border rounded-lg focus:bg-white focus:outline-hidden text-xs transition-colors ${
+                searchTerm
+                  ? 'border-blue-500 text-blue-900 font-semibold bg-blue-50/20'
+                  : 'border-slate-200 text-slate-800 focus:border-blue-500'
+              }`}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                title="Zrušit vyhledávání"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* 2. Customer Filter (Smart Combobox / Autocomplete) */}
+          <div className="relative" ref={customerDropdownRef}>
+            <div className="relative">
+              <User className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <input
+                id="filter-device-customer"
+                type="text"
+                placeholder="Filtrovat dle zákazníka..."
+                value={
+                  isCustomerDropdownOpen
+                    ? customerSearchInput
+                    : selectedFilterCustomer
+                    ? selectedFilterCustomer.name
+                    : filterCustomer === '__UNASSIGNED__'
+                    ? 'Skladem (bez zákazníka)'
+                    : customerSearchInput
+                }
+                onChange={(e) => {
+                  setCustomerSearchInput(e.target.value);
+                  if (!isCustomerDropdownOpen) setIsCustomerDropdownOpen(true);
+                }}
+                onFocus={() => {
+                  setIsCustomerDropdownOpen(true);
+                }}
+                className={`w-full h-10 pl-9 pr-8 bg-slate-50 border rounded-lg focus:bg-white focus:outline-hidden text-xs transition-colors ${
+                  filterCustomer
+                    ? 'border-blue-500 text-blue-900 font-semibold bg-blue-50/20'
+                    : 'border-slate-200 text-slate-800 focus:border-blue-500'
+                }`}
+              />
+              {filterCustomer ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFilterCustomer('');
+                    setCustomerSearchInput('');
+                    setIsCustomerDropdownOpen(false);
+                  }}
+                  className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                  title="Zrušit filtr zákazníka"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+              )}
+            </div>
+
+            {/* Floating Dropdown */}
+            {isCustomerDropdownOpen && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
+                <div className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterCustomer('');
+                      setCustomerSearchInput('');
+                      setIsCustomerDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
+                      !filterCustomer ? 'bg-blue-50/60 text-blue-700 font-semibold' : 'text-slate-700'
+                    }`}
+                  >
+                    <span>Všichni zákazníci</span>
+                    {!filterCustomer && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterCustomer('__UNASSIGNED__');
+                      setCustomerSearchInput('');
+                      setIsCustomerDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
+                      filterCustomer === '__UNASSIGNED__' ? 'bg-blue-50/60 text-blue-700 font-semibold' : 'text-slate-700'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Box className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Pouze skladem (bez zákazníka)</span>
+                    </span>
+                    {filterCustomer === '__UNASSIGNED__' && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />}
+                  </button>
+                </div>
+
+                <div className="py-1">
+                  {filteredCustomerOptions.length === 0 ? (
+                    <div className="px-3 py-2 text-xs text-slate-400 italic">
+                      Žádný zákazník nenalezen
+                    </div>
+                  ) : (
+                    filteredCustomerOptions.map((c) => {
+                      const isSelected = filterCustomer === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setFilterCustomer(c.id);
+                            setCustomerSearchInput('');
+                            setIsCustomerDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 ${
+                            isSelected ? 'bg-blue-50/80 text-blue-900 font-semibold' : 'text-slate-800'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-slate-900 truncate">{c.name}</div>
+                            <div className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
+                              {c.phone ? `${c.phone}` : ''}
+                              {c.phone && c.email ? ' • ' : ''}
+                              {c.email || ''}
+                            </div>
+                          </div>
+                          {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Device Type Filter (Smart Combobox / Autocomplete) */}
+          <div className="relative" ref={typeDropdownRef}>
+            <div className="relative">
+              <Layers className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <input
+                id="filter-device-type"
+                type="text"
+                placeholder="Typ zařízení..."
+                value={
+                  isTypeDropdownOpen
+                    ? typeSearchInput
+                    : filterType
+                    ? filterType
+                    : typeSearchInput
+                }
+                onChange={(e) => {
+                  setTypeSearchInput(e.target.value);
+                  if (!isTypeDropdownOpen) setIsTypeDropdownOpen(true);
+                }}
+                onFocus={() => {
+                  setIsTypeDropdownOpen(true);
+                }}
+                className={`w-full h-10 pl-9 pr-8 bg-slate-50 border rounded-lg focus:bg-white focus:outline-hidden text-xs transition-colors ${
+                  filterType
+                    ? 'border-blue-500 text-blue-900 font-semibold bg-blue-50/20'
+                    : 'border-slate-200 text-slate-800 focus:border-blue-500'
+                }`}
+              />
+              {filterType ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFilterType('');
+                    setTypeSearchInput('');
+                    setIsTypeDropdownOpen(false);
+                  }}
+                  className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                  title="Zrušit filtr typu"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+              )}
+            </div>
+
+            {/* Floating Dropdown */}
+            {isTypeDropdownOpen && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
+                <div className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterType('');
+                      setTypeSearchInput('');
+                      setIsTypeDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
+                      !filterType ? 'bg-blue-50/60 text-blue-700 font-semibold' : 'text-slate-700'
+                    }`}
+                  >
+                    <span>Všechny typy zařízení</span>
+                    {!filterType && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />}
+                  </button>
+                </div>
+
+                <div className="py-1">
+                  {filteredTypeOptions.length === 0 ? (
+                    <div className="px-3 py-2 text-xs text-slate-400 italic">
+                      Žádný typ nenalezen
+                    </div>
+                  ) : (
+                    filteredTypeOptions.map((t) => {
+                      const isSelected = filterType === t;
+                      const countForType = devices.filter((d) => d.type === t).length;
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            setFilterType(t);
+                            setTypeSearchInput('');
+                            setIsTypeDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 ${
+                            isSelected ? 'bg-blue-50/80 text-blue-900 font-semibold' : 'text-slate-800'
+                          }`}
+                        >
+                          <div className="font-medium text-slate-900">{t}</div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-400 font-mono">{countForType} ks</span>
+                            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs">
+            <span className="text-slate-500 text-[11px]">
+              Nalezeno {filteredDevices.length} z {devices.length} zařízení
+            </span>
+            <button
+              onClick={handleResetFilters}
+              className="flex items-center gap-1 text-slate-600 hover:text-blue-600 font-semibold text-[11px]"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Resetovat filtry</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Main Devices Table */}
+      <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
+              <tr>
+                <th className="py-2.5 px-3">Zařízení</th>
+                <th className="py-2.5 px-3">Typ</th>
+                <th className="py-2.5 px-3">Zákazník</th>
+                <th className="py-2.5 px-3 text-right font-semibold">Měsíční nájem</th>
+                <th className="py-2.5 px-3">Splatnost</th>
+                <th className="py-2.5 px-3">Stav</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-800">
+              {filteredDevices.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-slate-500 font-sans">
+                    Nenalezena žádná zařízení vyhovující zadaným filtrům.
+                  </td>
+                </tr>
+              ) : (
+                paginatedDevices.map((d) => {
+                  const cust = customers.find((c) => c.id === d.customerId);
+                  const isStock = isAvailableStatus(d);
+                  const isArchived = isArchivedStatus(d);
+
+                  return (
+                    <tr
+                      key={d.id}
+                      onClick={() => setSelectedDeviceId(d.id)}
+                      className={`cursor-pointer transition-colors group ${
+                        isArchived
+                          ? 'hover:bg-rose-50/50 opacity-70'
+                          : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      {/* Zařízení */}
+                      <td className="py-2 px-3 font-semibold text-slate-900 group-hover:text-blue-700">
+                        <div>{d.name}</div>
+                        {!isStock && !isArchived && (
+                          <div className="text-[10px] text-slate-400 font-mono font-normal mt-0.5">
+                            <span>VS: {d.vs || '—'}</span>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Typ */}
+                      <td className="py-2 px-3 text-slate-600 font-medium">
+                        {d.type}
+                      </td>
+
+                      {/* Zákazník */}
+                      <td className="py-2 px-3 font-medium">
+                        {isArchived ? (
+                          <span className="text-rose-600 text-[11px] font-semibold">
+                            {d.archiveReason === 'sold_to_customer' ? 'Prodáno' :
+                             d.archiveReason === 'scrapped_damage' ? 'Vyřazeno – poškození' :
+                             d.archiveReason === 'lost' ? 'Ztráta' : 'Vyřazeno'}
+                          </span>
+                        ) : isStock ? (
+                          <span className="text-slate-400 font-sans font-normal">—</span>
+                        ) : (
+                          <span className="text-slate-900">{cust?.name || 'Neznámý'}</span>
+                        )}
+                      </td>
+
+                      {/* Měsíční nájem */}
+                      <td className="py-2 px-3 text-right font-mono tabular-nums">
+                        {isStock || isArchived ? (
+                          <span className="text-slate-400 font-sans font-normal">—</span>
+                        ) : (
+                          <span className="font-bold text-slate-900">{formatCurrency(d.monthlyRent)}</span>
+                        )}
+                      </td>
+
+                      {/* Splatnost v měsíci */}
+                      <td className="py-2 px-3 font-mono tabular-nums">
+                        {isStock || isArchived ? (
+                          <span className="text-slate-400 font-sans font-normal">—</span>
+                        ) : (
+                          <span className="text-slate-700">{d.dueDay || d.paymentDay || 15}. den</span>
+                        )}
+                      </td>
+
+                      {/* Stav */}
+                      <td className="py-2 px-3">
+                        <StatusBadge
+                          type="device"
+                          status={
+                            d.status === 'rented' ? 'in_rental' :
+                            d.status === 'available' ? 'in_stock' :
+                            d.status === 'archived' ? 'archived' :
+                            d.status === 'sold' ? 'sold' :
+                            d.status === 'Aktivní' ? 'V pronájmu' : d.status
+                          }
+                        />
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <TablePagination
+          currentPage={currentPage}
+          totalItems={filteredDevices.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="zařízení"
+        />
+      </div>
+
+      {/* Modals */}
+      <AddDeviceModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
+
+      {terminatingDevice && (
+        <TerminateLeaseModal
+          device={terminatingDevice}
+          isOpen={!!terminatingDevice}
+          onClose={() => setTerminatingDevice(null)}
+        />
+      )}
+
+      {assigningDevice && (
+        <AssignDeviceModal
+          device={assigningDevice}
+          isOpen={!!assigningDevice}
+          onClose={() => setAssigningDevice(null)}
+        />
+      )}
+
+      {editingDevice && (
+        <EditDeviceModal
+          device={editingDevice}
+          isOpen={!!editingDevice}
+          onClose={() => setEditingDevice(null)}
+        />
+      )}
+
+      {deletingDevice && (
+        <DeleteDeviceModal
+          device={deletingDevice}
+          isOpen={!!deletingDevice}
+          onClose={() => setDeletingDevice(null)}
+        />
+      )}
+
+      {archivingDevice && (
+        <ArchiveDeviceModal
+          device={archivingDevice}
+          isOpen={!!archivingDevice}
+          onClose={() => setArchivingDevice(null)}
+        />
+      )}
+
+      {/* Cash Payment Modal */}
+      {isCashModalOpen && (
+        <CashPaymentModal
+          initialScheduleId={cashModalInitialScheduleId}
+          isOpen={isCashModalOpen}
+          onClose={() => {
+            setIsCashModalOpen(false);
+            setCashModalInitialScheduleId(null);
+          }}
+        />
+      )}
+    </div>
+  );
+};
