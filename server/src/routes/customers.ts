@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { customers, customerBankAccounts, rentals, documents } from '../db/schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql, getTableColumns } from 'drizzle-orm';
 
 export default async function customersRoutes(fastify: FastifyInstance) {
 
@@ -18,15 +18,23 @@ export default async function customersRoutes(fastify: FastifyInstance) {
         const includeArchived = request.query.includeArchived === 'true';
 
         const allCustomers = includeArchived
-          ? await db.select().from(customers)
-          : await db.select().from(customers).where(eq(customers.isArchived, false));
+          ? await db.select({
+              ...getTableColumns(customers),
+              activeDevicesCount: sql<number>`(SELECT COUNT(*)::int FROM rentals WHERE rentals.customer_id = customers.id AND rentals.status = 'active')`,
+            }).from(customers)
+          : await db.select({
+              ...getTableColumns(customers),
+              activeDevicesCount: sql<number>`(SELECT COUNT(*)::int FROM rentals WHERE rentals.customer_id = customers.id AND rentals.status = 'active')`,
+            }).from(customers).where(eq(customers.isArchived, false));
 
         const allBankAccounts = await db.select().from(customerBankAccounts);
 
-        const formatted = allCustomers.map((c) => ({
-          ...c,
-          bankAccounts: allBankAccounts.filter((b) => b.customerId === c.id),
-        }));
+        const formatted = allCustomers.map((c) => {
+          return {
+            ...c,
+            bankAccounts: allBankAccounts.filter((b) => b.customerId === c.id),
+          };
+        });
 
         return formatted;
       } catch (error) {

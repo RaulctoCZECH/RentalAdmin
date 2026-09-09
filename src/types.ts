@@ -84,9 +84,7 @@ export interface CustomerDocument {
   name: string;
   size: string;
   uploadDate: string; // YYYY-MM-DD or formatted date
-  deviceCode?: string;
-  deviceId?: string;
-  deviceName?: string;
+  rentalId?: string;
   fileUrl?: string;
   type?: 'protokol' | 'smlouva' | string;
 }
@@ -95,7 +93,7 @@ export interface CustomerDocument {
 export interface Document {
   id: string;
   customerId: string;
-  deviceId?: string | null;
+  rentalId?: string | null;
   fileName: string;
   fileUrl: string;
   documentType: DocumentType;
@@ -126,6 +124,7 @@ export interface Customer {
   status?: CustomerStatus;
   contactPerson?: string;
   createdAt?: string;
+  isArchived?: boolean;
 }
 
 export interface Device {

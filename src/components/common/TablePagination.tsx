@@ -66,7 +66,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
       {onPageSizeChange && (
         <div className="flex items-center gap-1.5 select-none">
           <span className="text-[11px] text-slate-500 font-medium">Zobrazit:</span>
-          <div className="inline-flex items-center bg-white border border-slate-200 rounded-sm p-0.5 shadow-2xs">
+          <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs gap-0.5">
             {pageSizeOptions.map((opt) => (
               <button
                 key={opt}
@@ -75,10 +75,10 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                   onPageSizeChange(opt);
                   onPageChange(1); // reset to page 1 when page size changes
                 }}
-                className={`px-2 py-0.5 rounded-xs text-[11px] font-mono font-medium transition-colors ${
+                className={`transition-colors cursor-pointer focus:outline-none ${
                   pageSize === opt
-                    ? 'bg-slate-900 text-white font-bold shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-slate-900 text-white font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg px-2.5 py-1 text-xs'
                 }`}
               >
                 {opt}
@@ -95,7 +95,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage - 1)}
           disabled={safeCurrentPage <= 1}
-          className="p-1 rounded-sm border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs"
+          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
           title="Předchozí stránka"
           aria-label="Předchozí stránka"
         >
@@ -109,7 +109,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
               return (
                 <span
                   key={`ellipsis-${idx}`}
-                  className="px-1.5 py-0.5 text-slate-400 font-mono text-[11px]"
+                  className="px-2 py-1 text-slate-400 font-mono text-xs"
                 >
                   …
                 </span>
@@ -124,10 +124,10 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 key={pageNum}
                 type="button"
                 onClick={() => onPageChange(pageNum)}
-                className={`min-w-[26px] h-[24px] px-1.5 py-0.5 rounded-sm font-mono text-[11px] font-medium transition-colors flex items-center justify-center ${
+                className={`min-w-[28px] h-[28px] flex items-center justify-center transition-colors cursor-pointer focus:outline-none ${
                   isActive
-                    ? 'bg-slate-900 text-white font-bold shadow-2xs'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900 shadow-2xs'
+                    ? 'bg-slate-900 text-white font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg px-2.5 py-1 text-xs'
                 }`}
               >
                 {pageNum}
@@ -141,7 +141,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage + 1)}
           disabled={safeCurrentPage >= totalPages}
-          className="p-1 rounded-sm border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs"
+          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
           title="Následující stránka"
           aria-label="Následující stránka"
         >

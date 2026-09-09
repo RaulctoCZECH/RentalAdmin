@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Customer, CustomerStatus, AssociatedBankAccount } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { Button } from '../ui/Button';
 
 interface AccountEntry {
   id: string;
@@ -55,6 +56,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [note, setNote] = useState('');
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (customer) {
@@ -256,6 +258,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     const now = new Date().toISOString().slice(0, 10);
     const generatedVs = (customer as any)?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
 
+    setIsSubmitting(true);
     try {
       if (isNew) {
         const newCustData: Omit<Customer, 'id' | 'createdAt'> = {
@@ -306,6 +309,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     } catch (err: any) {
       console.error('[EditCustomerModal] Submit error:', err);
       setErrorMsg(err.message || 'Nepodařilo se uložit zákazníka.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -329,7 +334,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -415,7 +420,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  E-mail <span className="text-slate-400 font-normal text-[11px]">(nepovinné)</span>
+                  E-mail <span className="text-slate-600 font-normal text-[11px]">(nepovinné)</span>
                 </label>
                 <input
                   type="email"
@@ -430,7 +435,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 3: Adresa (bydliště / instalace) */}
             <div>
               <label className="block text-slate-700 font-semibold mb-1">
-                Adresa (bydliště / instalace) <span className="text-slate-400 font-normal text-[11px]">(nepovinné)</span>
+                Adresa (bydliště / instalace) <span className="text-slate-600 font-normal text-[11px]">(nepovinné)</span>
               </label>
               <input
                 type="text"
@@ -447,7 +452,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             <div className="flex items-center justify-between border-b border-slate-200 pb-1">
               <div className="flex items-center gap-1.5 text-slate-900 font-bold">
                 <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                <span>Bankovní účty pro automatické párování <span className="text-slate-400 font-normal text-[11px]">(volitelné)</span></span>
+                <span>Bankovní účty pro automatické párování <span className="text-slate-600 font-normal text-[11px]">(volitelné)</span></span>
               </div>
               <span className="text-[10px] text-slate-500">
                 Párování plateb z CSV výpisů
@@ -475,7 +480,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 </div>
 
                 {/* 2. Oddělovač */}
-                <span className="text-slate-400 font-bold text-sm select-none">/</span>
+                <span className="text-slate-600 font-bold text-sm select-none">/</span>
 
                 {/* 3. Kód banky - Pevná šířka na 4 číslice */}
                 <div className="w-16 sm:w-20 shrink-0">
@@ -529,7 +534,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
             {/* Seznam přidaných účtů na plnou šířku */}
             {accounts.length === 0 ? (
-              <div className="w-full p-2.5 bg-slate-50/50 border border-dashed border-slate-200 rounded-lg text-center text-slate-400 text-xs italic">
+              <div className="w-full p-2.5 bg-slate-50/50 border border-dashed border-slate-200 rounded-lg text-center text-slate-600 text-xs italic">
                 Zatím nejsou přidány žádné bankovní účty (lze doplnit kdykoli později).
               </div>
             ) : (
@@ -554,7 +559,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveAccount(acc.id)}
-                      className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors shrink-0"
+                      className="p-1 text-slate-600 hover:text-rose-600 rounded transition-colors shrink-0"
                       title="Odebrat účet"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -569,7 +574,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
               <FileText className="w-3.5 h-3.5 text-blue-600" />
-              <span>Interní poznámka <span className="text-slate-400 font-normal text-[11px]">(volitelné)</span></span>
+              <span>Interní poznámka <span className="text-slate-600 font-normal text-[11px]">(volitelné)</span></span>
             </div>
             <textarea
               rows={2}
@@ -582,20 +587,23 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
           {/* Footer */}
           <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
-            <button
+            <Button
               type="button"
+              variant="secondary"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+              className="text-xs"
             >
               Zrušit
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors shadow-xs flex items-center gap-1.5"
+              className="text-xs flex items-center gap-1.5"
+              isLoading={isSubmitting}
+              loadingText="Ukládání..."
             >
               {isNew ? <UserPlus className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
               <span>{isNew ? 'Vytvořit zákazníka' : 'Uložit změny'}</span>
-            </button>
+            </Button>
           </div>
         </form>
       </div>

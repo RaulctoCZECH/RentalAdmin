@@ -14,16 +14,19 @@ import {
   CreditCard,
   Plus,
   X,
-  ChevronDown
+  ChevronDown,
+  ChevronRight
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { evaluateTransactionPairing } from '../../utils/pairingEngine';
+import { Skeleton } from '../ui/Skeleton';
 
 export const PaymentsView: React.FC = () => {
   const {
+    isLoading,
     transactions,
     customers,
     devices,
@@ -105,21 +108,21 @@ export const PaymentsView: React.FC = () => {
         </div>
         <button
           onClick={() => setIsCashModalOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm transition-colors rounded-sm text-xs"
+          className="bg-slate-900 hover:bg-slate-800 text-white font-medium px-4 py-2 rounded-xl text-sm shadow-xs transition-colors inline-flex items-center gap-2"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="w-4 h-4" />
           <span>Příjem hotovosti</span>
         </button>
       </div>
 
       {/* Quick Tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200">
+      <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/60">
         <button
           onClick={() => setActiveTab('all')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'all'
-              ? 'border-blue-600 text-blue-700 bg-white font-bold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
           <CreditCard className="w-3.5 h-3.5" />
@@ -127,35 +130,35 @@ export const PaymentsView: React.FC = () => {
         </button>
         <button
           onClick={() => setActiveTab('pending')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'pending'
-              ? 'border-blue-600 text-blue-700 bg-white font-bold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
-          <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
+          <AlertCircle className="w-3.5 h-3.5" />
           <span>K vyřízení ({requiresConfirmCount + unassignedCount})</span>
         </button>
         <button
           onClick={() => setActiveTab('paired')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'paired'
-              ? 'border-blue-600 text-blue-700 bg-white font-bold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+          <CheckCircle2 className="w-3.5 h-3.5" />
           <span>Spárováno ({matchedCount})</span>
         </button>
         <button
           onClick={() => setActiveTab('partial')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'partial'
-              ? 'border-blue-600 text-blue-700 bg-white font-bold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
-          <CheckCircle2 className="w-3.5 h-3.5 text-amber-500" />
+          <CheckCircle2 className="w-3.5 h-3.5" />
           <span>Částečně ({partialCount})</span>
         </button>
       </div>
@@ -165,7 +168,7 @@ export const PaymentsView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
           {/* 1. Search Input */}
           <div className="relative sm:col-span-2">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
             <input
               id="filter-device-search"
               type="text"
@@ -182,7 +185,7 @@ export const PaymentsView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                className="absolute right-2.5 top-2.5 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
                 title="Zrušit vyhledávání"
               >
                 <X className="w-3.5 h-3.5" />
@@ -192,7 +195,7 @@ export const PaymentsView: React.FC = () => {
           {/* 2. Payment Method filter */}
           <div className="relative">
             <div className="relative">
-              <Filter className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <Filter className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
               <select
                 value={filterMethod}
                 onChange={(e) => setFilterMethod(e.target.value)}
@@ -202,7 +205,7 @@ export const PaymentsView: React.FC = () => {
                 <option value="bank">Bankovní převod</option>
                 <option value="cash">Hotovost</option>
               </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+              <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-3 pointer-events-none" />
             </div>
           </div>
         </div>
@@ -212,20 +215,33 @@ export const PaymentsView: React.FC = () => {
       <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
+            <thead className="bg-slate-50/70 border-b border-slate-200">
               <tr>
-                <th className="py-2.5 px-3">Datum</th>
-                <th className="py-2.5 px-3">Typ</th>
-                <th className="py-2.5 px-3 text-right">Částka</th>
-                <th className="py-2.5 px-3">Plátce / Protiúčet</th>
-                <th className="py-2.5 px-3">VS</th>
-                <th className="py-2.5 px-3">Zpráva</th>
-                <th className="py-2.5 px-3">Přiřazeno k</th>
-                <th className="py-2.5 px-3">Stav</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Datum</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Typ</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-right">Částka</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Plátce / Protiúčet</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">VS</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Zpráva</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Přiřazeno k</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-right">Stav & Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
-              {filteredTransactions.length === 0 ? (
+              {isLoading ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={`skel-${i}`} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-16" /></td>
+                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-12" /></td>
+                    <td className="py-2.5 px-3 align-middle text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-32" /></td>
+                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-16" /></td>
+                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-24" /></td>
+                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-32" /></td>
+                    <td className="py-2.5 px-3 align-middle text-right"><Skeleton className="h-5 w-20 rounded-full ml-auto" /></td>
+                  </tr>
+                ))
+              ) : filteredTransactions.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-500 font-sans">
                     Nebyly nalezeny žádné platby pro zadaná kritéria.
@@ -244,68 +260,57 @@ export const PaymentsView: React.FC = () => {
                           setPairingTransaction(tx);
                         }
                       }}
-                      className="hover:bg-slate-50 cursor-pointer transition-colors group"
+                      className="group cursor-pointer hover:bg-slate-50/80 transition-colors border-b border-slate-100"
                     >
                       {/* Datum */}
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        {formatDate(tx.date)}
+                      <td className="py-2.5 px-3 align-middle text-xs text-slate-700 whitespace-nowrap">
+                        {new Date(tx.date).toLocaleDateString('cs-CZ')}
                       </td>
                       {/* Typ úhrady */}
-                      <td className="py-2.5 px-3 whitespace-nowrap">
+                      <td className="py-2.5 px-3 align-middle text-xs">
                         {isCash ? (
-                          <span className="inline-flex items-center px-1.5 py-0.2 rounded-xs font-medium text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-mono">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-[10px] uppercase font-semibold text-slate-500">
                             HOTOVOST
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.2 rounded-xs font-medium text-[10px] bg-slate-100 text-slate-600 border border-slate-200 font-mono">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-[10px] uppercase font-semibold text-slate-500">
                             PŘEVOD
                           </span>
                         )}
                       </td>
                       {/* Částka */}
-                      <td className="py-2.5 px-3 text-right font-semibold whitespace-nowrap text-slate-900">
+                      <td className="py-2.5 px-3 align-middle text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
-                      <td className="py-2.5 px-3">
-                        <div className="font-semibold text-slate-900 leading-tight">{tx.counterAccountName || 'Neznámý'}</div>
-                        <div className="flex flex-col gap-0.5 mt-1">
-                          {!isCash && tx.counterAccount && (
-                            <span className="text-[11px] text-slate-500">{tx.counterAccount}</span>
-                          )}
-                          {tx.status === 'paired' && (
-                            isCash ? (
-                              <span className="font-medium text-emerald-600 text-xs">
-                                Pokladní doklad {tx.receiptNumber || tx.id}
-                              </span>
-                            ) : (
-                              <span className="font-medium text-blue-600 text-xs">
-                                Potvrzení transakce {tx.id}
-                              </span>
-                            )
-                          )}
+                      <td className="py-2.5 px-3 align-middle text-xs">
+                        <div className="font-semibold text-slate-900 text-xs truncate max-w-[180px]">
+                          {tx.counterAccountName || 'Neznámý'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                          {!isCash && tx.counterAccount ? tx.counterAccount : 'Hotovostní transakce'}
                         </div>
                       </td>
                       {/* VS */}
-                      <td className="py-2.5 px-3 whitespace-nowrap font-mono">
-                        {tx.vs || <span className="text-slate-400 font-normal italic font-sans">—</span>}
+                      <td className="py-2.5 px-3 align-middle font-mono font-medium text-slate-800 text-xs">
+                        {tx.vs || <span className="text-slate-400 font-normal font-sans">—</span>}
                       </td>
                       {/* Zpráva */}
-                      <td className="py-2.5 px-3 italic text-slate-500 max-w-xs truncate text-[11px]">
+                      <td className="py-2.5 px-3 align-middle text-slate-500 text-xs truncate max-w-[220px]" title={isCash && (tx.allocations || [])[0]?.note ? (tx.allocations || [])[0].note : (tx.message || '')}>
                         {isCash && (tx.allocations || [])[0]?.note ? (tx.allocations || [])[0].note : (tx.message || '—')}
                       </td>
                       {/* Přiřazeno k */}
-                      <td className="py-2.5 px-3">
+                      <td className="py-2.5 px-3 align-middle">
                         {(tx.allocations || []).length > 0 ? (
-                          <div className="space-y-1">
+                          <div className="space-y-0.5">
                             {(tx.allocations || []).filter(Boolean).map((alloc) => {
                               const cust = customers.find((c) => c.id === alloc.customerId);
                               const dev = devices.find((d) => d.id === alloc.deviceId);
                               const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
                               return (
-                                <div key={alloc.id} className="text-[11px] text-slate-700 leading-tight flex flex-col">
-                                  <span className="font-semibold text-slate-900">{cust?.name}</span>
-                                  <span className="text-slate-500">{dev?.code || dev?.name} {sch && `(${formatPeriod(sch.period)})`}</span>
+                                <div key={alloc.id} className="flex flex-col">
+                                  <span className="font-medium text-slate-800 text-xs truncate max-w-[160px]">{cust?.name}</span>
+                                  <span className="text-[11px] text-slate-400">{dev?.code || dev?.name} {sch && `(${formatPeriod(sch.period)})`}</span>
                                 </div>
                               );
                             })}
@@ -317,19 +322,58 @@ export const PaymentsView: React.FC = () => {
                             const cust = topCand ? customers.find((c) => c.id === topCand.customerId) : null;
                             const targetName = cust?.name || tx.counterAccountName || 'Doporučený klient';
                             return (
-                              <span className="inline-flex flex-col gap-0.5 text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-1 rounded-sm">
-                                <span className="uppercase text-[9px] text-amber-600">Návrh:</span>
-                                <span className="font-semibold truncate max-w-[160px] text-amber-900 text-[11px]">{targetName}</span>
-                              </span>
+                                <div className="flex flex-col">
+                                  <span className="font-medium text-slate-800 text-xs truncate max-w-[160px]">{targetName}</span>
+                                  <span className="text-[11px] text-slate-400">Návrh k potvrzení</span>
+                                </div>
                             );
                           })()
                         ) : (
-                          <span className="text-rose-600 font-medium text-[11px] italic">Nepřiřazeno</span>
+                          <span className="text-slate-400 text-xs">Nepřiřazeno</span>
                         )}
                       </td>
-                      {/* Stav */}
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <StatusBadge type="transaction" status={tx.status} size="sm" />
+                      {/* Stav & Akce */}
+                      <td className="py-2.5 px-3 align-middle whitespace-nowrap text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          {tx.status === 'paired' && (
+                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                              Spárováno
+                            </span>
+                          )}
+                          {tx.status === 'requires_confirmation' && (
+                            <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                              K potvrzení
+                            </span>
+                          )}
+                          {(tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
+                            <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                              Nepřiřazeno
+                            </span>
+                          )}
+
+                          {tx.status === 'requires_confirmation' && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPairingTransaction(tx);
+                              }}
+                              className="bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-2.5 py-1 text-xs font-medium shadow-xs transition-all"
+                            >
+                              Potvrdit
+                            </button>
+                          )}
+                          {(tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPairingTransaction(tx);
+                              }}
+                              className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-medium shadow-xs transition-all"
+                            >
+                              Přiřadit
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

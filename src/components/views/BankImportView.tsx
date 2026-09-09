@@ -280,7 +280,7 @@ export const BankImportView: React.FC = () => {
               }
             }}
           />
-          <div className="w-16 h-16 bg-white shadow-sm border border-slate-200 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:text-blue-500 group-hover:border-blue-200 transition-colors">
+          <div className="w-16 h-16 bg-white shadow-sm border border-slate-200 text-slate-600 rounded-full flex items-center justify-center mx-auto mb-4 group-hover:text-blue-500 group-hover:border-blue-200 transition-colors">
             <Upload className="w-8 h-8" />
           </div>
           <h3 className="text-lg font-semibold text-slate-900 mb-2">Přetáhněte sem CSV výpis z Air Bank nebo klikněte pro výběr souboru</h3>

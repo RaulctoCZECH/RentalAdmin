@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import { useAuth } from './AuthContext';
 import {
   Customer,
   CustomerDocument,
@@ -15,12 +16,27 @@ import {
   AppUser,
   UserRole
 } from '../types';
-import {
-  INITIAL_CUSTOMERS,
-  INITIAL_DEVICES,
-  INITIAL_SETTINGS,
-  INITIAL_USERS
-} from '../data/mockData';
+const DEFAULT_SETTINGS: AppSettings = {
+  companyName: 'Firma s.r.o.',
+  ico: '12345678',
+  dic: 'CZ12345678',
+  address: 'Hlavní 1, Praha',
+  contactEmail: 'info@firma.cz',
+  contactPhone: '123456789',
+  bankAccount: '1234567890',
+  bankCode: '0100',
+  receiptPrefix: 'V',
+  nextReceiptNumber: 1,
+  defaultDueDays: 15,
+  overdueGraceDays: 5,
+  autoPairByName: true,
+  allowPartialPayments: true,
+  defaultPeriod: '2026-09',
+  currencyFormat: 'Kč',
+  tableDensity: 'standard',
+  autoPairToleranceDays: 3,
+  overdueThresholdDays: 5,
+};
 import { evaluateTransactionPairing, isAccountMatch } from '../utils/pairingEngine';
 import { apiClient } from '../api/client';
 import { getNextPeriod } from '../utils/exportUtils';
@@ -120,7 +136,7 @@ export interface AppContextType {
   manualMarkSchedulePaid: (scheduleId: string, note?: string) => Promise<void>;
   stornoPaymentAllocation: (allocationId: string) => Promise<boolean>;
   updateSettings: (newSettings: Partial<AppSettings>) => void;
-  resetToMockData: () => void;
+
   importBankTransactions: (newTransactions: BankTransaction[]) => void;
   navigateToDevice: (deviceId: string) => void;
   navigateToCustomer: (customerId: string) => void;
@@ -162,20 +178,38 @@ export interface AppContextType {
   toasts: ToastMessage[];
   addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   removeToast: (id: string) => void;
+  isFetching: boolean;
+  setIsFetching: (loading: boolean) => void;
+  setIsLoading: (loading: boolean) => void;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [users, setUsers] = useState<AppUser[]>(INITIAL_USERS);
-  const [currentUser, setCurrentUser] = useState<AppUser | null>(INITIAL_USERS[0]);
+  const { user } = useAuth();
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [selectedPeriod, setSelectedPeriod] = useState<string>('2026-09');
   const [currentView, setCurrentView] = useState<NavigationView>('dashboard');
+
+  useEffect(() => {
+    if (user) {
+      setCurrentUser({
+        id: user.id,
+        login: user.email,
+        fullName: user.email,
+        role: user.role as any
+      });
+    } else {
+      setCurrentUser(null);
+    }
+  }, [user]);
 
   const [customDeviceTypes, setCustomDeviceTypes] = useState<string[]>(() => {
     try {
@@ -269,16 +303,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     async function loadData() {
       try {
-        const [apiCustomers, apiDevices, apiSchedules, apiTransactions, apiAllocations] = await Promise.all([
+        const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiAllocations] = await Promise.all([
           apiClient.customers.getAll(),
           apiClient.equipment.getAll(),
+          apiClient.rentals.getAll(),
           apiClient.finance.getSchedules(),
           apiClient.finance.getTransactions(),
           apiClient.finance.getAllocations().catch(() => []),
         ]);
         
+        // Merge equipment and rentals to match frontend Device interface
+        const mergedDevices = apiEquipment.map((eq: any) => {
+          const activeRental = apiRentals.find((r: any) => r.equipmentId === eq.id && r.status === 'active');
+          return {
+            ...eq,
+            status: activeRental ? 'rented' : eq.status,
+            code: eq.internalCode || eq.id,
+            rentalId: activeRental?.id || null,
+            customerId: activeRental?.customerId || null,
+            customerName: activeRental?.customerName || null,
+            variableSymbol: activeRental?.variableSymbol || null,
+            monthlyPrice: activeRental ? activeRental.monthlyPrice : eq.monthlyPrice,
+            monthlyRent: activeRental ? activeRental.monthlyPrice : eq.monthlyPrice,
+            paymentDay: activeRental?.billingDayInMonth || 15,
+            dueDay: activeRental?.billingDayInMonth || 15,
+            rentStartDate: activeRental?.startDate || null,
+            startDate: activeRental?.startDate || null,
+            rentEndDate: activeRental?.endDate || null,
+            endDate: activeRental?.endDate || null,
+            installationAddress: activeRental?.installationAddress || null,
+            location: activeRental?.installationAddress || null,
+            vs: activeRental?.variableSymbol || '',
+          };
+        });
+
+        const equipmentlessRentals = apiRentals.filter((r: any) => !r.equipmentId && r.status === 'active').map((r: any) => ({
+          id: r.id,
+          name: r.note || 'Služba',
+          type: 'Služba',
+          code: `R-${r.id.substring(0, 6)}`,
+          status: 'rented',
+          rentalId: r.id,
+          customerId: r.customerId,
+          customerName: r.customerName,
+          variableSymbol: r.variableSymbol,
+          monthlyPrice: r.monthlyPrice,
+          monthlyRent: r.monthlyPrice,
+          paymentDay: r.billingDayInMonth,
+          dueDay: r.billingDayInMonth,
+          rentStartDate: r.startDate,
+          startDate: r.startDate,
+          rentEndDate: r.endDate,
+          endDate: r.endDate,
+          installationAddress: r.installationAddress,
+          location: r.installationAddress,
+          vs: r.variableSymbol || '',
+        }));
+
         setCustomers(apiCustomers || []);
-        setDevices(apiDevices || []);
+        setDevices([...mergedDevices, ...equipmentlessRentals]);
         setSchedules(apiSchedules || []);
         
         // Ensure allocations is always an array to prevent "Cannot read properties of undefined (reading 'length')"
@@ -323,6 +406,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAllocations(loadedAllocations);
       } catch (err) {
         console.error('Failed to load data from API', err);
+        addToast('Chyba při načítání dat ze serveru. Zkontrolujte připojení k internetu.', 'error');
       } finally {
         setIsLoading(false);
       }
@@ -383,18 +467,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const getPeriodSummary = (period: string) => {
     const today = new Date().toLocaleDateString('en-CA');
+    
+    // Scoped to selected period
     const periodSchedules = schedules.filter((s) => s.period === period);
     const scheduledAmount = periodSchedules.reduce((sum, s) => sum + s.scheduledAmount, 0);
     const paidAmount = periodSchedules.reduce((sum, s) => sum + s.paidAmount, 0);
     const remainingAmount = periodSchedules.reduce((sum, s) => sum + s.remainingAmount, 0);
-    const overdueAmount = periodSchedules
-      .filter((s) => s.remainingAmount > 0 && (s.status === 'overdue' || s.dueDate < today))
-      .reduce((sum, s) => sum + s.remainingAmount, 0);
 
     const paidCount = periodSchedules.filter((s) => s.status === 'paid' || s.remainingAmount <= 0).length;
     const partialCount = periodSchedules.filter((s) => s.status === 'partially_paid' && s.remainingAmount > 0).length;
-    const overdueCount = periodSchedules.filter((s) => s.remainingAmount > 0 && (s.status === 'overdue' || s.dueDate < today)).length;
-    const unpaidCount = periodSchedules.filter((s) => s.remainingAmount > 0 && s.paidAmount === 0 && s.dueDate >= today).length;
+    const unpaidCount = periodSchedules.filter((s) => s.remainingAmount > 0 && s.paidAmount === 0).length;
+
+    const unpaidAmount = periodSchedules
+      .filter((s) => s.remainingAmount > 0)
+      .reduce((sum, s) => sum + s.remainingAmount, 0);
+
+    // Global overdue (scoped to selected period and past periods)
+    const overdueSchedulesToPeriod = schedules.filter(
+      (s) => s.remainingAmount > 0 && s.period <= period && (s.status === 'overdue' || s.dueDate < today)
+    );
+    const overdueAmount = overdueSchedulesToPeriod.reduce((sum, s) => sum + s.remainingAmount, 0);
+    const overdueCount = overdueSchedulesToPeriod.length;
 
     const unassignedTx = transactions.filter(
       (t) => t.status === 'unassigned' || t.status === 'requires_confirmation'
@@ -407,6 +500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       scheduledAmount,
       paidAmount,
       remainingAmount,
+      unpaidAmount,
       overdueAmount,
       paidCount,
       partialCount,
@@ -515,8 +609,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       fileUrl: doc.fileUrl,
       size: doc.size || '150 kB',
       uploadDate: doc.uploadDate || new Date().toISOString().slice(0, 10),
-      deviceId: doc.deviceId,
-      deviceName: doc.deviceName,
+      rentalId: doc.rentalId,
       type: doc.type || 'smlouva',
     };
 
@@ -533,11 +626,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    // If attached to a device as protocol, also update device.handoverProtocol
-    if (doc.deviceId && doc.type === 'protokol') {
+    // If attached to a rental as protocol, also update device.handoverProtocol
+    if (doc.rentalId && doc.type === 'protokol') {
       setDevices((prev) =>
         prev.map((d) => {
-          if (d.id === doc.deviceId) {
+          if (d.rentalId === doc.rentalId) {
             return {
               ...d,
               handoverProtocol: {
@@ -547,7 +640,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 uploadedAt: newDoc.uploadDate,
                 fileType: doc.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'other',
                 fileDataUrl: doc.fileUrl,
-                docNumber: `PP-${new Date().getFullYear()}-${doc.deviceId.slice(-4)}`,
+                docNumber: `PP-${new Date().getFullYear()}-${doc.rentalId.slice(-4)}`,
               },
             };
           }
@@ -558,14 +651,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const removeCustomerDocument = (customerId: string, documentId: string) => {
-    // Find if doc is associated with a device
-    let linkedDeviceId: string | undefined;
-    const targetCust = customers.find((c) => c.id === customerId);
-    const targetDoc = targetCust?.documents?.find((d) => d.id === documentId);
-    if (targetDoc) {
-      linkedDeviceId = targetDoc.deviceId;
-    }
-
     setCustomers((prev) =>
       prev.map((c) => {
         if (c.id === customerId && c.documents) {
@@ -577,18 +662,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return c;
       })
     );
-
-    if (linkedDeviceId) {
-      setDevices((prev) =>
-        prev.map((d) => {
-          if (d.id === linkedDeviceId) {
-            const { handoverProtocol, ...rest } = d;
-            return rest as Device;
-          }
-          return d;
-        })
-      );
-    }
   };
 
   // CRUD Actions
@@ -659,8 +732,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fileUrl: activeProtocol.fileDataUrl,
           size: activeProtocol.fileSize || '150 kB',
           uploadDate: activeProtocol.uploadedAt || new Date().toISOString().slice(0, 10),
-          deviceId: newDeviceId,
-          deviceName: newDevice.name,
+          rentalId: (newDevice as any).rentalId || undefined,
           type: 'protokol',
         };
         setCustomers((prev) =>
@@ -669,7 +741,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const existing = c.documents || [];
               return {
                 ...c,
-                documents: [newDoc, ...existing.filter((d) => d.deviceId !== newDeviceId)],
+                documents: [newDoc, ...existing.filter((d) => d.rentalId !== (newDevice as any).rentalId)],
               };
             }
             return c;
@@ -706,8 +778,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fileUrl: activeProtocol.fileDataUrl,
           size: activeProtocol.fileSize || '150 kB',
           uploadDate: activeProtocol.uploadedAt || new Date().toISOString().slice(0, 10),
-          deviceId: updatedDevice.id,
-          deviceName: updatedDevice.name,
+          rentalId: (updatedDevice as any).rentalId || undefined,
           type: 'protokol',
         };
         setCustomers((prev) =>
@@ -716,7 +787,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const existing = c.documents || [];
               return {
                 ...c,
-                documents: [newDoc, ...existing.filter((d) => d.id !== docId && d.deviceId !== updatedDevice.id)],
+                documents: [newDoc, ...existing.filter((d) => d.id !== docId && d.rentalId !== (updatedDevice as any).rentalId)],
               };
             }
             return c;
@@ -729,7 +800,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (c.id === updatedDevice.customerId && c.documents) {
               return {
                 ...c,
-                documents: c.documents.filter((d) => d.deviceId !== updatedDevice.id || d.type !== 'protokol'),
+                documents: c.documents.filter((d) => d.rentalId !== (updatedDevice as any).rentalId || d.type !== 'protokol'),
               };
             }
             return c;
@@ -756,7 +827,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const archiveDevice = async (deviceId: string, reason: string): Promise<void> => {
     try {
-      const updated = await apiClient.equipment.archive(deviceId, { archiveReason: reason });
+      const updated = await apiClient.equipment.archive(deviceId, { reason });
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updated } : d)));
     } catch (error: any) {
       addToast(`Nepodařilo se archivovat zařízení: ${error.message || 'Neznámá chyba'}`, 'error');
@@ -776,18 +847,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const terminateLease = async (deviceId: string, returnDate?: string, note?: string): Promise<void> => {
     try {
-      await apiClient.rentals.returnDevice(deviceId);
+      const device = devices.find(d => d.id === deviceId);
+      if (!device) throw new Error('Zařízení nenalezeno.');
+      const rentalId = (device as any).rentalId || deviceId; // Fallback for synthetic rentals
+      
+      await apiClient.rentals.returnRental(rentalId, returnDate);
 
       setDevices((prev) =>
       prev.map((d) => {
         if (d.id === deviceId) {
           return {
             ...d,
-            // 1. Cílový stav: striktně in_stock (badge "Skladem")
-            status: 'in_stock',
-            // 2. Vyčištění vazeb při přesunu na sklad:
+            status: 'available', // available instead of in_stock for new backend
             customerId: null,
             customerName: null,
+            rentalId: null,
             previousCustomerId: d.customerId || (d as any).previousCustomerId || undefined,
             variableSymbol: null,
             monthlyPrice: null,
@@ -795,7 +869,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             rentStartDate: null,
             rentEndDate: returnDate || new Date().toISOString().slice(0, 10),
             installationAddress: null,
-            // Zpětná kompatibilita pro stávající views
             monthlyRent: 0,
             dueDay: undefined,
             startDate: d.startDate || '',
@@ -862,17 +935,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const cleanLocation = data.location && data.location.trim() !== '' ? data.location.trim() : null;
       const cleanEndDate = data.endDate && data.endDate.trim() !== '' ? data.endDate.trim() : null;
 
-      // Send to backend – creates device rental + schedules in DB
+      // Send to backend – creates rental + schedules in DB
       const result = await apiClient.rentals.create({
-        deviceId,
+        equipmentId: deviceId,
         customerId: data.customerId,
-        rentStartDate: data.startDate,
-        monthlyRent: String(data.monthlyRent),
-        vs: data.vs,
-        dueDay,
-        location: cleanLocation || undefined,
-        endDate: cleanEndDate || undefined,
-        schedules: schedulesToInsert,
+        startDate: data.startDate,
+        monthlyPrice: String(data.monthlyRent),
+        variableSymbol: data.vs,
+        billingDayInMonth: dueDay,
+        installationAddress: cleanLocation || undefined,
+        endDate: cleanEndDate || undefined
       });
 
       const targetCust = customers.find((c) => c.id === data.customerId);
@@ -883,10 +955,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (d.id === deviceId) {
             return {
               ...d,
-              ...result.device,
+              ...result.rental,
+              rentalId: result.rental.id,
               customerId: data.customerId,
-              customerName: targetCust?.name || result.device.customerName || null,
-              status: 'Aktivní',
+              customerName: targetCust?.name || result.rental.customerName || null,
+              status: 'rented',
               variableSymbol: data.vs,
               monthlyPrice: Math.max(0, data.monthlyRent),
               paymentDay: dueDay,
@@ -919,15 +992,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (data.protocol) {
         const proto = data.protocol;
         const docId = proto.id || `DOC-${deviceId}-${Date.now()}`;
-        const dev = devices.find((d) => d.id === deviceId);
         const newDoc: CustomerDocument = {
           id: docId,
           name: proto.fileName,
           fileUrl: proto.fileDataUrl,
           size: proto.fileSize || '150 kB',
           uploadDate: proto.uploadedAt || new Date().toISOString().slice(0, 10),
-          deviceId,
-          deviceName: dev?.name || 'Zařízení',
           type: 'protokol',
         };
         setCustomers((prev) =>
@@ -936,7 +1006,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const existing = c.documents || [];
               return {
                 ...c,
-                documents: [newDoc, ...existing.filter((d) => d.deviceId !== deviceId)],
+                documents: [newDoc, ...existing.filter((d) => (d as any).deviceId !== deviceId)],
               };
             }
             return c;
@@ -987,7 +1057,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         status: 'paired' as const,
         paymentType: 'cash' as const,
         receiptNumber: data.receiptNumber,
-        cashierName: data.cashierName || 'Jana Nováková',
+        cashierName: data.cashierName || currentUser?.fullName || 'Uživatel',
       };
       const savedTx = await apiClient.finance.createTransaction(txPayload);
 
@@ -1088,7 +1158,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const totalAmount = validItems.reduce((sum, item) => sum + item.amount, 0);
     const txId = `TX-CASH-${Date.now()}`;
-    const cashier = data.cashierName || 'Jana Nováková';
+    const cashier = data.cashierName || currentUser?.fullName || 'Uživatel';
 
     const newAllocations: PaymentAllocation[] = [];
     const scheduleUpdates: Map<string, { paidAmount: number; remainingAmount: number; status: ScheduleStatus; isPrepaid?: boolean }> = new Map();
@@ -1792,16 +1862,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSettings((prev) => ({ ...prev, ...newSettings }));
   };
 
-  const resetToMockData = () => {
-    const { schedules: initSchedules, transactions: initTransactions, allocations: initAllocations } =
-      generateInitialSchedulesAndTransactions();
-    setCustomers(INITIAL_CUSTOMERS);
-    setDevices(INITIAL_DEVICES);
-    setSchedules(initSchedules);
-    setTransactions(initTransactions);
-    setAllocations(initAllocations);
-    setSettings(INITIAL_SETTINGS);
-  };
 
   const importBankTransactions = (newTransactions: BankTransaction[]) => {
     // Process new transactions with conservative pairing engine
@@ -1897,6 +1957,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         isLoading,
+        setIsLoading,
+        isFetching,
+        setIsFetching,
         customers,
         devices,
         deviceTypes,
@@ -1953,7 +2016,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         manualMarkSchedulePaid,
         stornoPaymentAllocation,
         updateSettings,
-        resetToMockData,
+
         importBankTransactions,
         navigateToDevice,
         navigateToCustomer,

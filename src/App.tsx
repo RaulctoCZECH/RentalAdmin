@@ -13,6 +13,8 @@ import { ScheduleDetailModal } from './components/modals/ScheduleDetailModal';
 import { TransactionDetailModal } from './components/modals/TransactionDetailModal';
 import { GlobalReceiptModal } from './components/modals/GlobalReceiptModal';
 import { LoginPage } from './components/views/LoginPage';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginView } from './components/views/LoginView';
 import { useState } from 'react';
 
 
@@ -24,22 +26,29 @@ const ToastContainer: React.FC = () => {
   if (toasts.length === 0) return null;
   
   return (
-    <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2">
+    <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5">
       {toasts.map((toast) => (
         <div 
           key={toast.id}
-          className={`flex items-center gap-3 px-4 py-3 rounded shadow-lg border animate-in slide-in-from-right-8 fade-in duration-300 w-80 ${
-            toast.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' :
-            toast.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-900' :
-            'bg-blue-50 border-blue-200 text-blue-900'
+          className={`flex items-start gap-3 p-4 rounded-lg shadow-lg w-80 translate-x-0 opacity-100 transition-all duration-300 ease-out bg-slate-900/95 border ${
+            toast.type === 'success' ? 'border-emerald-500/30' :
+            toast.type === 'error' ? 'border-rose-500/30' :
+            'border-blue-500/30'
           }`}
         >
-          {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
-          {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />}
-          {toast.type === 'info' && <Info className="w-5 h-5 text-blue-600 shrink-0" />}
-          <div className="flex-1 text-sm font-medium leading-tight">{toast.message}</div>
-          <button onClick={() => removeToast(toast.id)} className="shrink-0 p-1 rounded hover:bg-black/5">
-            <X className="w-4 h-4 opacity-60" />
+          <div className="shrink-0 mt-0.5">
+            {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
+            {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400" />}
+            {toast.type === 'info' && <Info className="w-5 h-5 text-blue-400" />}
+          </div>
+          <div className="flex-1 text-sm font-medium text-white leading-tight">
+            {toast.message}
+          </div>
+          <button 
+            onClick={() => removeToast(toast.id)} 
+            className="shrink-0 text-slate-400 hover:text-white transition-colors p-1 -mr-1 -mt-1 rounded-md"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
       ))}
@@ -47,19 +56,14 @@ const ToastContainer: React.FC = () => {
   );
 };
 
-const MainLayout: React.FC = () => {
-  const { currentView, isLoading } = useApp();
+import { TopProgressBar } from './components/ui/TopProgressBar';
 
-  if (isLoading) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-slate-100">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
+const MainLayout: React.FC = () => {
+  const { currentView } = useApp();
 
   return (
-    <div className="flex h-screen w-full bg-slate-100 overflow-hidden font-sans text-slate-900 antialiased selection:bg-blue-600 selection:text-white">
+    <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans text-slate-900 antialiased selection:bg-blue-600 selection:text-white">
+      <TopProgressBar />
       {/* Fixed Left Navigation Sidebar */}
       <Sidebar />
 
@@ -69,7 +73,7 @@ const MainLayout: React.FC = () => {
         <Header />
 
         {/* Dynamic Viewport Container */}
-        <main className="flex-1 overflow-y-auto bg-slate-100/70">
+        <main className="flex-1 overflow-y-auto bg-transparent">
           {currentView === 'dashboard' && <DashboardView />}
           {currentView === 'devices' && <DevicesView />}
           {currentView === 'customers' && <CustomersView />}
@@ -90,10 +94,18 @@ const MainLayout: React.FC = () => {
 };
 
 const AuthWrapper: React.FC = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { user, loading } = useAuth();
 
-  if (!isAuthenticated) {
-    return <LoginPage onLogin={() => setIsAuthenticated(true)} />;
+  if (loading) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-slate-900">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginView />;
   }
 
   return (
@@ -104,5 +116,9 @@ const AuthWrapper: React.FC = () => {
 };
 
 export default function App() {
-  return <AuthWrapper />;
+  return (
+    <AuthProvider>
+      <AuthWrapper />
+    </AuthProvider>
+  );
 }

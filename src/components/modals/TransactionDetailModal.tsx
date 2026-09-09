@@ -26,6 +26,7 @@ export const TransactionDetailModal: React.FC = () => {
     customers,
     devices,
     schedules,
+    currentUser,
     formatCurrency,
     formatDate,
     formatPeriod,
@@ -73,7 +74,7 @@ export const TransactionDetailModal: React.FC = () => {
     receiptNumber: transaction.receiptNumber || (isCash ? `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-HOTOVOST` : `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-BANKA`),
     date: transaction.date,
     totalAmount: transaction.amount,
-    cashierName: transaction.cashierName || 'Jana Nováková',
+    cashierName: transaction.cashierName || currentUser?.fullName || 'Uživatel',
     payerName: primaryCustomer?.name || transaction.counterAccountName || 'Plátce',
     payerIc: primaryCustomer?.ic,
     payerAddress: primaryCustomer?.street ? `${primaryCustomer.street}, ${primaryCustomer.city}` : undefined,
@@ -132,7 +133,7 @@ export const TransactionDetailModal: React.FC = () => {
             </div>
             <button
               onClick={() => setSelectedTransactionId(null)}
-              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -162,7 +163,7 @@ export const TransactionDetailModal: React.FC = () => {
               </div>
               <div>
                 <span className="text-slate-500 font-medium block">Zbývá k přiřazení:</span>
-                <span className={`text-sm font-mono font-bold ${remainingToAllocate > 0 ? 'text-amber-700' : 'text-slate-400'}`}>
+                <span className={`text-sm font-mono font-bold ${remainingToAllocate > 0 ? 'text-amber-700' : 'text-slate-600'}`}>
                   {formatCurrency(remainingToAllocate)}
                 </span>
               </div>
@@ -201,7 +202,7 @@ export const TransactionDetailModal: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Pokladník / Zapsal</span>
-                    <span className="font-semibold text-slate-800">{transaction.cashierName || 'Jana Nováková'}</span>
+                    <span className="font-semibold text-slate-800">{transaction.cashierName || currentUser?.fullName || 'Uživatel'}</span>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Účel platby / Poznámka</span>
@@ -267,7 +268,7 @@ export const TransactionDetailModal: React.FC = () => {
                             >
                               {cust?.name || 'Zákazník'}
                             </button>
-                            <span className="text-slate-400">→</span>
+                            <span className="text-slate-600">→</span>
                             <button
                               onClick={() => {
                                 setSelectedTransactionId(null);
@@ -277,7 +278,7 @@ export const TransactionDetailModal: React.FC = () => {
                             >
                               {dev?.name || 'Zařízení'}
                             </button>
-                            <span className="text-slate-400">→</span>
+                            <span className="text-slate-600">→</span>
                             <button
                               onClick={() => {
                                 setSelectedTransactionId(null);

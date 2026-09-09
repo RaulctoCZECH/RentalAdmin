@@ -47,7 +47,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   onClose,
   onRegenerate,
 }) => {
-  const { settings, formatCurrency, formatDate, formatPeriod } = useApp();
+  const { settings, currentUser,
+    formatCurrency, formatDate, formatPeriod } = useApp();
 
   if (!isOpen) return null;
 
@@ -117,7 +118,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     }, 250);
   };
 
-  const cashierOrProcessor = receiptData.cashierName || 'Jana Nováková';
+  const cashierOrProcessor = receiptData.cashierName || currentUser?.fullName || 'Uživatel';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 print:bg-transparent print:p-0 print:block print:inset-0">
@@ -154,7 +155,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={onClose}
-              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -204,7 +205,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <div className="grid grid-cols-2 gap-6 border-b border-slate-200 pb-5">
               {/* Příjemce */}
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
                   Příjemce (Dodavatel)
                 </span>
                 <div className="font-bold text-slate-900 text-sm">{receiptData.providerDetails?.companyName || settings.companyName || 'MedEquip Rent s.r.o.'}</div>
@@ -217,7 +218,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
               {/* Plátce */}
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
                   Plátce (Zákazník)
                 </span>
                 <div className="font-bold text-slate-900 text-sm">{receiptData.payerName}</div>
@@ -342,7 +343,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </div>
             )}
 
-            <div className="text-center pt-2 text-[10px] text-slate-400 print:text-slate-600">
+            <div className="text-center pt-2 text-[10px] text-slate-600 print:text-slate-600">
               Doklad byl vygenerován elektronickým systémem správy pronájmů dne {formatDate(receiptData.date)}.<br />
               V případě dotazů: {receiptData.providerDetails?.contactPhone || settings.contactPhone} | {displayEmail}
             </div>

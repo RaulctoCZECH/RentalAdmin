@@ -34,6 +34,7 @@ export const ScheduleDetailModal: React.FC = () => {
     allocations,
     transactions,
     stornoPaymentAllocation,
+    currentUser,
     formatCurrency,
     formatDate,
     formatPeriod,
@@ -87,7 +88,7 @@ export const ScheduleDetailModal: React.FC = () => {
       receiptNumber,
       date: alloc.allocatedAt,
       totalAmount: alloc.amount,
-      cashierName: tx?.cashierName || 'Jana Nováková',
+      cashierName: tx?.cashierName || currentUser?.fullName || 'Uživatel',
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
       payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
@@ -127,7 +128,7 @@ export const ScheduleDetailModal: React.FC = () => {
             </div>
             <button
               onClick={() => setSelectedScheduleId(null)}
-              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -174,7 +175,7 @@ export const ScheduleDetailModal: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Customer Box */}
               <div className="p-3.5 border border-slate-200 rounded-lg hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between text-slate-400 mb-1.5">
+                <div className="flex items-center justify-between text-slate-600 mb-1.5">
                   <span className="font-bold text-[10px] uppercase tracking-wider text-slate-500 flex items-center gap-1">
                     <Users className="w-3.5 h-3.5" /> Nájemce (Zákazník)
                   </span>
@@ -200,7 +201,7 @@ export const ScheduleDetailModal: React.FC = () => {
 
               {/* Device Box */}
               <div className="p-3.5 border border-slate-200 rounded-lg hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between text-slate-400 mb-1.5">
+                <div className="flex items-center justify-between text-slate-600 mb-1.5">
                   <span className="font-bold text-[10px] uppercase tracking-wider text-slate-500 flex items-center gap-1">
                     <HardDrive className="w-3.5 h-3.5" /> Pronajaté zařízení
                   </span>
@@ -337,7 +338,7 @@ export const ScheduleDetailModal: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setStornoAlloc(alloc)}
-                                  className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                                  className="p-1 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
                                   title="Stornovat tuto platbu"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />

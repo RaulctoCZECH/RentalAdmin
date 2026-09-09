@@ -153,7 +153,8 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
   const { year: startYear, month: startMonth, day: startDay } = parseIsoDate(startDate);
 
   const today = new Date();
-  const todayStr = toIsoDate(today.getFullYear(), today.getMonth() + 1, today.getDate());
+  // Použití getUTCFullYear atd. zajišťuje determinismus napříč servery v různých časových pásmech
+  const todayStr = toIsoDate(today.getUTCFullYear(), today.getUTCMonth() + 1, today.getUTCDate());
 
   // Horní mez: aktuální datum (dnes) nebo endDate – co nastane dříve
   let upperBoundStr = todayStr;

@@ -331,7 +331,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -367,7 +367,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             </label>
 
             <div className="relative" ref={customerDropdownRef}>
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={customerSearchInput ?? ''}
@@ -386,7 +386,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   type="button"
                   onClick={handleClearCustomer}
                   title="Vymazat výběr"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -411,7 +411,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <User className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-600' : 'text-slate-400'}`} />
+                            <User className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-600' : 'text-slate-600'}`} />
                             <span className="truncate">{c.name}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -534,7 +534,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   onBlur={handleMonthlyRentBlur}
                   className="w-full py-1.5 pl-3 pr-8 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 font-mono font-bold text-slate-900 text-xs"
                 />
-                <span className="absolute right-3 top-1.5 text-slate-400 font-medium select-none text-xs">Kč</span>
+                <span className="absolute right-3 top-1.5 text-slate-600 font-medium select-none text-xs">Kč</span>
               </div>
             </div>
 
@@ -576,7 +576,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             {/* 2. řádek: Konec pronájmu (nepovinné) */}
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
-                Konec pronájmu <span className="text-slate-400 font-normal">(nepovinné)</span>
+                Konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
               </label>
               <CzechDateInput
                 value={endDate ?? ''}
@@ -591,10 +591,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             {/* 3. řádek: Místo instalace / umístění zařízení (nepovinné) */}
             <div className="sm:col-span-2">
               <label className="block font-semibold text-slate-700 mb-1">
-                Místo instalace / umístění zařízení <span className="text-slate-400 font-normal">(nepovinné)</span>
+                Místo instalace / umístění zařízení <span className="text-slate-600 font-normal">(nepovinné)</span>
               </label>
               <div className="relative">
-                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <MapPin className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   placeholder={(() => {
@@ -657,7 +657,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                       setProtocolFile(null);
                       setUploadError(null);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                    className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
                     title="Smazat soubor"
                   >
                     <X className="w-4 h-4" />

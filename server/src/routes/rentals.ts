@@ -277,7 +277,13 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
             .returning();
         }
 
-        return { rental, schedules: insertedSchedules };
+        return { 
+          rental, 
+          schedules: insertedSchedules.map(s => ({
+            ...s,
+            deviceId: equipmentId || rental.id
+          })) 
+        };
       });
 
       return reply.status(201).send(result);
@@ -436,8 +442,30 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
       }
 
       const schedules = await db
-        .select()
+        .select({
+          id: paymentSchedules.id,
+          rentalId: paymentSchedules.rentalId,
+          customerId: paymentSchedules.customerId,
+          period: paymentSchedules.period,
+          periodMonth: paymentSchedules.periodMonth,
+          periodYear: paymentSchedules.periodYear,
+          variableSymbol: paymentSchedules.variableSymbol,
+          periodStartDate: paymentSchedules.periodStartDate,
+          periodEndDate: paymentSchedules.periodEndDate,
+          dueDate: paymentSchedules.dueDate,
+          scheduledAmount: paymentSchedules.scheduledAmount,
+          paidAmount: paymentSchedules.paidAmount,
+          remainingAmount: paymentSchedules.remainingAmount,
+          status: paymentSchedules.status,
+          isPrepaid: paymentSchedules.isPrepaid,
+          lastPaymentDate: paymentSchedules.lastPaymentDate,
+          invoiceNumber: paymentSchedules.invoiceNumber,
+          createdAt: paymentSchedules.createdAt,
+          updatedAt: paymentSchedules.updatedAt,
+          deviceId: rentals.equipmentId,
+        })
         .from(paymentSchedules)
+        .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id))
         .where(eq(paymentSchedules.rentalId, id));
 
       return schedules;

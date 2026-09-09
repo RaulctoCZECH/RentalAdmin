@@ -1,25 +1,25 @@
 import React, { useState, useRef } from 'react';
-import { X, Upload, FileText, HardDrive, Type } from 'lucide-react';
-import { Customer, Device, DocumentType } from '../../types';
+import { X, Upload, FileText, FileBox, Type } from 'lucide-react';
+import { Customer, DocumentType } from '../../types';
 
 interface AddDocumentModalProps {
   isOpen: boolean;
   onClose: () => void;
   customer: Customer;
-  devices: Device[]; // Zákazníkova zařízení k výběru
-  onUpload: (file: File, type: DocumentType, deviceId?: string) => void;
+  rentals: { id: string; name: string; status: string }[];
+  onUpload: (file: File, type: DocumentType, rentalId?: string) => void;
 }
 
 export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
   isOpen,
   onClose,
   customer,
-  devices,
+  rentals,
   onUpload
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [docType, setDocType] = useState<DocumentType>('contract');
-  const [deviceId, setDeviceId] = useState<string>('');
+  const [rentalId, setRentalId] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -44,7 +44,7 @@ export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFile) return;
-    onUpload(selectedFile, docType, deviceId || undefined);
+    onUpload(selectedFile, docType, rentalId || undefined);
   };
 
   return (
@@ -57,7 +57,7 @@ export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
           </h2>
           <button
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full transition-colors"
+            className="p-1 text-slate-600 hover:text-slate-600 hover:bg-slate-200 rounded-full transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -66,7 +66,7 @@ export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
-              <Type className="w-4 h-4 text-slate-400" /> Typ dokumentu
+              <Type className="w-4 h-4 text-slate-600" /> Typ dokumentu
             </label>
             <select
               value={docType}
@@ -83,17 +83,17 @@ export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
 
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
-              <HardDrive className="w-4 h-4 text-slate-400" /> Vazba na pronájem (volitelné)
+              <FileBox className="w-4 h-4 text-slate-600" /> Vazba na pronájem (volitelné)
             </label>
             <select
-              value={deviceId}
-              onChange={(e) => setDeviceId(e.target.value)}
+              value={rentalId}
+              onChange={(e) => setRentalId(e.target.value)}
               className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm"
             >
-              <option value="">-- Bez vazby na konkrétní zařízení --</option>
-              {devices.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} ({d.code || d.id}) - {d.status === 'in_rental' || d.status === 'Aktivní' || d.status === 'rented' ? 'Aktivní' : 'Ukončeno'}
+              <option value="">-- Bez vazby na konkrétní pronájem --</option>
+              {rentals.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} - {r.status === 'active' || r.status === 'rented' ? 'Aktivní' : 'Ukončeno'}
                 </option>
               ))}
             </select>
@@ -101,7 +101,7 @@ export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
 
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-slate-400" /> Soubor
+              <FileText className="w-4 h-4 text-slate-600" /> Soubor
             </label>
             <div
               className={`border-2 border-dashed rounded-lg p-6 flex flex-col items-center justify-center cursor-pointer transition-colors ${
@@ -121,7 +121,7 @@ export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
                 </>
               ) : (
                 <>
-                  <Upload className="w-8 h-8 text-slate-400 mb-2" />
+                  <Upload className="w-8 h-8 text-slate-600 mb-2" />
                   <span className="text-sm font-medium text-slate-700">Klikněte nebo přetáhněte soubor</span>
                   <span className="text-xs text-slate-500 mt-1">PDF, Word, Obrázky (max 10 MB)</span>
                 </>

@@ -60,7 +60,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -73,13 +73,13 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-slate-400" /> Současný nájemce:
+                  <Users className="w-3.5 h-3.5 text-slate-600" /> Současný nájemce:
                 </span>
                 <span className="font-bold text-slate-900">{customer?.name || 'Neznámý'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" /> Měsíční nájem:
+                  <Calendar className="w-3.5 h-3.5 text-slate-600" /> Měsíční nájem:
                 </span>
                 <span className="font-mono font-bold text-slate-900">{formatCurrency(device.monthlyRent)}</span>
               </div>

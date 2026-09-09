@@ -302,7 +302,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -349,7 +349,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsTypeDropdownOpen(!isTypeDropdownOpen)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-600 p-0.5"
                 >
                   <ChevronDown className="w-4 h-4" />
                 </button>
@@ -387,7 +387,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                                 setTypeInput('');
                               }
                             }}
-                            className={`p-2 opacity-0 group-hover:opacity-100 transition-all focus:opacity-100 ${isUsed ? 'text-slate-300 cursor-not-allowed' : 'text-slate-400 hover:text-rose-500'}`}
+                            className={`p-2 opacity-0 group-hover:opacity-100 transition-all focus:opacity-100 ${isUsed ? 'text-slate-700 cursor-not-allowed' : 'text-slate-600 hover:text-rose-500'}`}
                             title={isUsed ? 'Kategorii nelze smazat, protože ji využívá existující zařízení.' : 'Odebrat typ'}
                           >
                             <X className="w-3.5 h-3.5" />
@@ -396,7 +396,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       );
                     })}
                     {filteredTypes.length === 0 && !isCustomType && (
-                      <div className="px-3 py-2.5 text-xs text-slate-400 text-center">
+                      <div className="px-3 py-2.5 text-xs text-slate-600 text-center">
                         Žádný odpovídající typ nenalezen
                       </div>
                     )}
@@ -470,7 +470,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       onBlur={handleMonthlyRentBlur}
                       className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-900 font-mono text-xs font-bold shadow-2xs"
                     />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium select-none">
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 font-medium select-none">
                       Kč
                     </span>
                   </div>
@@ -514,7 +514,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">
-                    Konec pronájmu <span className="text-slate-400 font-normal">(nepovinné)</span>
+                    Konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
                   </label>
                   <CzechDateInput
                     value={endDate}
@@ -530,10 +530,10 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               {/* Místo instalace / umístění zařízení */}
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  Místo instalace / umístění zařízení <span className="text-slate-400 font-normal">(nepovinné)</span>
+                  Místo instalace / umístění zařízení <span className="text-slate-600 font-normal">(nepovinné)</span>
                 </label>
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <MapPin className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
@@ -611,7 +611,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                           setProtocolFile(null);
                           setUploadError(null);
                         }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                        className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
                         title="Odebrat protokol"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -648,7 +648,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                         + Nahrát předávací protokol (automaticky se uloží na kartu zákazníka)
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1 text-center">
+                    <p className="text-[11px] text-slate-600 mt-1 text-center">
                       Podporované formáty: PDF, DOCX, obrázky (max. 10 MB)
                     </p>
                   </div>

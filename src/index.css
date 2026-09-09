@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@keyframes indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
 /* Modern subtle scrollbar */
 .subtle-scrollbar,
 .thin-scrollbar {

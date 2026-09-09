@@ -25,6 +25,7 @@ import { StatusBadge } from '../common/StatusBadge';
 import { evaluateTransactionPairing } from '../../utils/pairingEngine';
 import { MatchCandidate, PaymentSchedule, Device } from '../../types';
 import { getNextPeriod, formatCzechDate } from '../../utils/exportUtils';
+import { Button } from '../ui/Button';
 
 export const ManualPairingModal: React.FC = () => {
   const {
@@ -40,6 +41,7 @@ export const ManualPairingModal: React.FC = () => {
     formatPeriod
   } = useApp();
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [customerSearchQuery, setCustomerSearchQuery] = useState<string>('');
@@ -296,7 +298,7 @@ export const ManualPairingModal: React.FC = () => {
     setAllocationNote('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const validAllocations = (Object.entries(allocationsMap) as [string, number][])
@@ -311,24 +313,29 @@ export const ManualPairingModal: React.FC = () => {
       pairingTransaction.counterAccount &&
       pairingTransaction.counterAccount !== 'POKLADNA';
 
-    const success = allocateTransactionToMultipleSchedules(
-      pairingTransaction.id,
-      validAllocations,
-      allocationNote,
-      shouldRemember
-        ? {
-            customerId: selectedCustomerId,
-            payerName: rememberPayerName || pairingTransaction.counterAccountName,
-            relationship: rememberRelationship || 'Přidružený plátce',
-          }
-        : undefined
-    );
+    setIsSubmitting(true);
+    try {
+      const success = await allocateTransactionToMultipleSchedules(
+        pairingTransaction.id,
+        validAllocations,
+        allocationNote,
+        shouldRemember
+          ? {
+              customerId: selectedCustomerId,
+              payerName: rememberPayerName || pairingTransaction.counterAccountName,
+              relationship: rememberRelationship || 'Přidružený plátce',
+            }
+          : undefined
+      );
 
-    if (success) {
-      setSuccessMessage('Platba byla úspěšně spárována a zaúčtována na vybraná období!');
-      setTimeout(() => {
-        setPairingTransaction(null);
-      }, 1200);
+      if (success) {
+        setSuccessMessage('Platba byla úspěšně spárována a zaúčtována na vybraná období!');
+        setTimeout(() => {
+          setPairingTransaction(null);
+        }, 1200);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -345,7 +352,7 @@ export const ManualPairingModal: React.FC = () => {
           </h3>
           <button
             onClick={() => setPairingTransaction(null)}
-            className="p-1.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            className="p-1.5 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -421,7 +428,7 @@ export const ManualPairingModal: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="relative">
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                      <Search className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-2.5" />
                       <input
                         type="text"
                         placeholder="Hledat zákazníka..."
@@ -480,7 +487,7 @@ export const ManualPairingModal: React.FC = () => {
                   </div>
                   <div>
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                      <Search className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-2.5" />
                       <input
                         type="text"
                         placeholder="Filtr předpisů dle VS, kódu zařízení..."
@@ -534,15 +541,15 @@ export const ManualPairingModal: React.FC = () => {
                               {!selectedCustomerId && cust && (
                                 <>
                                   <span className="font-bold text-slate-900">{cust.name}</span>
-                                  <span className="text-slate-300">•</span>
+                                  <span className="text-slate-700">•</span>
                                 </>
                               )}
                               <span className="font-medium text-slate-900">Předpis: {formatPeriod(sch.period)}</span>
-                              <span className="text-slate-300">|</span>
+                              <span className="text-slate-700">|</span>
                               <span>Zařízení: {dev?.code || 'Neznámé'}</span>
-                              <span className="text-slate-300">|</span>
+                              <span className="text-slate-700">|</span>
                               <span>Předepsáno: {formatCurrency(sch.scheduledAmount)}</span>
-                              <span className="text-slate-300">|</span>
+                              <span className="text-slate-700">|</span>
                               <span className="font-semibold text-slate-900">Zbývá doplatit: {formatCurrency(sch.remainingAmount)}</span>
                             </div>
                           </div>
@@ -683,7 +690,7 @@ export const ManualPairingModal: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveFutureSchedule(fSch.id)}
-                                    className="p-1 text-slate-400 hover:text-rose-600 rounded transition-colors"
+                                    className="p-1 text-slate-600 hover:text-rose-600 rounded transition-colors"
                                     title="Odebrat toto budoucí období"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -732,20 +739,21 @@ export const ManualPairingModal: React.FC = () => {
 
           {/* Footer Actions */}
           <div className="pt-5 border-t border-slate-200 mt-6 flex items-center justify-end gap-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => setPairingTransaction(null)}
-              className="px-4 py-2 text-sm text-slate-600 font-medium hover:text-slate-900 transition-colors"
             >
               Zrušit
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               disabled={totalAllocated <= 0}
-              className="px-5 py-2 text-sm font-medium text-white bg-blue-600 rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              isLoading={isSubmitting}
+              loadingText="Párování..."
             >
               Potvrdit a spárovat ({formatCurrency(pairingTransaction.amount)})
-            </button>
+            </Button>
           </div>
         </form>
       </div>

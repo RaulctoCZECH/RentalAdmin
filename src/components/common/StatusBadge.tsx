@@ -115,6 +115,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
         );
       case 'V servisu':
       case 'Pozastavené':
+      case 'maintenance':
         return (
           <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-amber-200 bg-amber-50 text-amber-700 ${sizeClasses}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>

@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { bankTransactions, paymentAllocations, paymentSchedules, rentals, customers } from '../db/schema.js';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 export default async function financeRoutes(fastify: FastifyInstance) {
   // -------------------------------------------------------------------------
@@ -12,7 +12,23 @@ export default async function financeRoutes(fastify: FastifyInstance) {
   fastify.get('/transactions', async (request, reply) => {
     try {
       const allTransactions = await db.select().from(bankTransactions);
-      const allAllocations = await db.select().from(paymentAllocations);
+      const allAllocations = await db
+        .select({
+          id: paymentAllocations.id,
+          bankTransactionId: paymentAllocations.bankTransactionId,
+          paymentScheduleId: paymentAllocations.paymentScheduleId,
+          customerId: paymentAllocations.customerId,
+          rentalId: paymentAllocations.rentalId,
+          amount: paymentAllocations.amount,
+          allocatedAt: paymentAllocations.allocatedAt,
+          paymentType: paymentAllocations.paymentType,
+          receiptNumber: paymentAllocations.receiptNumber,
+          note: paymentAllocations.note,
+          createdAt: paymentAllocations.createdAt,
+          deviceId: rentals.equipmentId,
+        })
+        .from(paymentAllocations)
+        .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id));
 
       const txsWithAllocations = allTransactions.map(tx => ({
         ...tx,
@@ -156,6 +172,37 @@ export default async function financeRoutes(fastify: FastifyInstance) {
     }
   });
 
+  // GET /api/finance/customer-summary/:customerId
+  fastify.get<{ Params: { customerId: string } }>(
+    '/customer-summary/:customerId',
+    async (request, reply) => {
+      try {
+        const { customerId } = request.params;
+        const today = new Date().toISOString().slice(0, 10);
+        
+        const result = await db.select({
+          overdue: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} != 'paid' AND ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.dueDate} < ${today} THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
+          unpaid: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} != 'paid' AND ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.dueDate} >= ${today} THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
+        })
+        .from(paymentSchedules)
+        .where(eq(paymentSchedules.customerId, customerId));
+
+        const overdue = Number(result[0]?.overdue || 0);
+        const unpaid = Number(result[0]?.unpaid || 0);
+
+        return {
+          customerId,
+          totalOverdue: overdue,
+          totalUnpaid: unpaid,
+          totalDebt: overdue + unpaid,
+        };
+      } catch (error) {
+        request.log.error(error);
+        return reply.status(500).send({ error: 'Failed to compute customer summary' });
+      }
+    }
+  );
+
   // -------------------------------------------------------------------------
   // Payment Schedules
   // -------------------------------------------------------------------------
@@ -163,7 +210,31 @@ export default async function financeRoutes(fastify: FastifyInstance) {
   // GET /api/finance/schedules
   fastify.get('/schedules', async (request, reply) => {
     try {
-      const allSchedules = await db.select().from(paymentSchedules);
+      const allSchedules = await db
+        .select({
+          id: paymentSchedules.id,
+          rentalId: paymentSchedules.rentalId,
+          customerId: paymentSchedules.customerId,
+          period: paymentSchedules.period,
+          periodMonth: paymentSchedules.periodMonth,
+          periodYear: paymentSchedules.periodYear,
+          variableSymbol: paymentSchedules.variableSymbol,
+          periodStartDate: paymentSchedules.periodStartDate,
+          periodEndDate: paymentSchedules.periodEndDate,
+          dueDate: paymentSchedules.dueDate,
+          scheduledAmount: paymentSchedules.scheduledAmount,
+          paidAmount: paymentSchedules.paidAmount,
+          remainingAmount: paymentSchedules.remainingAmount,
+          status: paymentSchedules.status,
+          isPrepaid: paymentSchedules.isPrepaid,
+          lastPaymentDate: paymentSchedules.lastPaymentDate,
+          invoiceNumber: paymentSchedules.invoiceNumber,
+          createdAt: paymentSchedules.createdAt,
+          updatedAt: paymentSchedules.updatedAt,
+          deviceId: rentals.equipmentId,
+        })
+        .from(paymentSchedules)
+        .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id));
       return allSchedules;
     } catch (error: any) {
       console.error('ERROR IN GET /finance/schedules:', error);
@@ -226,7 +297,23 @@ export default async function financeRoutes(fastify: FastifyInstance) {
   // GET /api/finance/allocations
   fastify.get('/allocations', async (request, reply) => {
     try {
-      const allAllocations = await db.select().from(paymentAllocations);
+      const allAllocations = await db
+        .select({
+          id: paymentAllocations.id,
+          bankTransactionId: paymentAllocations.bankTransactionId,
+          paymentScheduleId: paymentAllocations.paymentScheduleId,
+          customerId: paymentAllocations.customerId,
+          rentalId: paymentAllocations.rentalId,
+          amount: paymentAllocations.amount,
+          allocatedAt: paymentAllocations.allocatedAt,
+          paymentType: paymentAllocations.paymentType,
+          receiptNumber: paymentAllocations.receiptNumber,
+          note: paymentAllocations.note,
+          createdAt: paymentAllocations.createdAt,
+          deviceId: rentals.equipmentId,
+        })
+        .from(paymentAllocations)
+        .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id));
       return allAllocations;
     } catch (error) {
       request.log.error(error);

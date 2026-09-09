@@ -10,8 +10,7 @@ import {
   CalendarDays
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-
-
+import { useAuth } from '../../context/AuthContext';
 const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addToast: any }> = ({ isOpen, onClose, addToast }) => {
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
@@ -41,7 +40,7 @@ const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addT
       <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
           <h3 className="font-semibold text-slate-800">Změna hesla</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>
+          <button onClick={onClose} className="text-slate-600 hover:text-slate-600"><X className="w-4 h-4" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-4 space-y-3 text-sm">
           <div>
@@ -67,6 +66,7 @@ const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addT
 };
 
 export const Header: React.FC = () => {
+  const { user, logout } = useAuth();
   const {
     currentView,
     selectedPeriod,
@@ -80,7 +80,8 @@ export const Header: React.FC = () => {
     schedules,
     navigateToDevice,
     navigateToCustomer,
-    navigateToSchedule
+    navigateToSchedule,
+    setIsFetching
   } = useApp();
 
   const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
@@ -157,9 +158,19 @@ export const Header: React.FC = () => {
     };
   }, [query, customers, devices, schedules]);
 
+  useEffect(() => {
+    if (globalSearchQuery.length > 0) {
+      setIsFetching(true);
+      const timer = setTimeout(() => {
+        setIsFetching(false);
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [globalSearchQuery, setIsFetching]);
+
   return (
     <>
-    <header className="h-13 bg-white border-b border-slate-200 px-5 flex items-center justify-between sticky top-0 z-30 select-none">
+    <header className="h-13 bg-white/80 backdrop-blur-md border-b border-slate-200 px-5 flex items-center justify-between sticky top-0 z-30 select-none">
       {/* Title & Subtitle */}
       <div className="flex items-baseline gap-2.5 min-w-0">
         <h1 className="text-sm font-bold text-slate-900 tracking-tight leading-none truncate">
@@ -174,7 +185,7 @@ export const Header: React.FC = () => {
         {/* Global Search with Live Dropdown */}
         <div className="relative">
           <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-600 absolute left-2.5 pointer-events-none" />
             <input
               id="global-search-input"
               type="text"
@@ -185,7 +196,7 @@ export const Header: React.FC = () => {
                 setIsSearchOpen(true);
               }}
               onFocus={() => setIsSearchOpen(true)}
-              className="w-56 lg:w-72 pl-8 pr-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-sm focus:bg-white focus:border-slate-400 focus:outline-hidden transition-all placeholder:text-slate-400"
+              className="w-56 lg:w-72 pl-8 pr-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-sm focus:bg-white focus:border-slate-400 focus:outline-hidden transition-all placeholder:text-slate-600"
             />
             {globalSearchQuery && (
               <button
@@ -193,7 +204,7 @@ export const Header: React.FC = () => {
                   setGlobalSearchQuery('');
                   setIsSearchOpen(false);
                 }}
-                className="absolute right-2 text-xs text-slate-400 hover:text-slate-600 font-bold px-1"
+                className="absolute right-2 text-xs text-slate-600 hover:text-slate-600 font-bold px-1"
               >
                 ✕
               </button>
@@ -203,9 +214,9 @@ export const Header: React.FC = () => {
           {/* Search Dropdown Overlay */}
           {isSearchOpen && searchResults && (
             <div className="absolute right-0 mt-1 w-96 max-h-[420px] overflow-y-auto bg-white border border-slate-200 rounded-sm shadow-lg py-1 z-50">
-              <div className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100 flex items-center justify-between">
+              <div className="px-3 py-1 text-[10px] font-semibold text-slate-600 uppercase tracking-wider border-b border-slate-100 flex items-center justify-between">
                 <span>Nalezeno pro "{globalSearchQuery}"</span>
-                <span className="font-mono text-slate-400">{searchResults.total} výsledků</span>
+                <span className="font-mono text-slate-600">{searchResults.total} výsledků</span>
               </div>
 
               {searchResults.total === 0 ? (
@@ -217,7 +228,7 @@ export const Header: React.FC = () => {
                   {/* Customers */}
                   {searchResults.customers.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                         <Users className="w-3 h-3" /> Zákazníci
                       </div>
                       {searchResults.customers.map((c) => (
@@ -238,7 +249,7 @@ export const Header: React.FC = () => {
                               {c.email} • {c.city}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-blue-500" />
+                          <ArrowRight className="w-3 h-3 text-slate-700 group-hover:text-blue-500" />
                         </button>
                       ))}
                     </div>
@@ -247,7 +258,7 @@ export const Header: React.FC = () => {
                   {/* Devices */}
                   {searchResults.devices.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                         <HardDrive className="w-3 h-3" /> Zařízení
                       </div>
                       {searchResults.devices.map((d) => (
@@ -268,7 +279,7 @@ export const Header: React.FC = () => {
                               {d.vs ? `VS: ${d.vs}` : 'Skladem'}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-blue-500" />
+                          <ArrowRight className="w-3 h-3 text-slate-700 group-hover:text-blue-500" />
                         </button>
                       ))}
                     </div>
@@ -277,7 +288,7 @@ export const Header: React.FC = () => {
                   {/* Schedules / Invoices */}
                   {searchResults.schedules.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <div className="px-2 py-0.5 text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                         <CalendarDays className="w-3 h-3" /> Předpisy & Faktury
                       </div>
                       {searchResults.schedules.map((s) => (
@@ -298,7 +309,7 @@ export const Header: React.FC = () => {
                               VS: {s.vs} • Částka: {s.scheduledAmount.toLocaleString('cs-CZ')} Kč
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-slate-300 group-hover:text-blue-500" />
+                          <ArrowRight className="w-3 h-3 text-slate-700 group-hover:text-blue-500" />
                         </button>
                       ))}
                     </div>
@@ -330,12 +341,18 @@ export const Header: React.FC = () => {
                 <button
                   key={period}
                   onClick={() => {
-                    setSelectedPeriod(period);
                     setIsPeriodMenuOpen(false);
+                    if (selectedPeriod !== period) {
+                      setIsFetching(true);
+                      setTimeout(() => {
+                        setSelectedPeriod(period);
+                        setIsFetching(false);
+                      }, 400);
+                    }
                   }}
                   className={`w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between transition-colors ${
                     selectedPeriod === period
-                      ? 'bg-slate-100 text-slate-900 font-semibold'
+                      ? 'bg-slate-50 text-slate-900 font-semibold'
                       : 'text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -353,36 +370,35 @@ export const Header: React.FC = () => {
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
             className="flex items-center gap-2 px-1.5 py-1 rounded-full hover:bg-slate-100 transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700 font-bold text-[11px]">
-              {currentUser ? currentUser.fullName.split(' ').map(n => n[0]).join('').substring(0, 2) : 'U'}
+            <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700 font-bold text-[11px] uppercase">
+              {user ? user.email.substring(0, 2) : 'U'}
             </div>
             <div className="hidden xl:flex items-center gap-1">
-              <span className="text-xs font-semibold text-slate-800">{currentUser?.fullName || 'Uživatel'}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <span className="text-xs font-semibold text-slate-800">{user?.email || 'Uživatel'}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-600" />
             </div>
           </button>
           
           {isProfileMenuOpen && (
             <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-md shadow-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
               <div className="px-4 py-3 border-b border-slate-100">
-                <div className="text-sm font-bold text-slate-800">{currentUser?.fullName}</div>
-                <div className="text-xs text-slate-500 mt-0.5">{currentUser?.role === 'admin' ? 'Správce systému' : 'Běžný operátor / Pokladník'}</div>
+                <div className="text-sm font-bold text-slate-800 truncate">{user?.email}</div>
+                <div className="text-xs text-slate-500 mt-0.5">{user?.role === 'admin' ? 'Správce systému' : 'Uživatel'}</div>
               </div>
               <div className="py-1">
                 <button 
                   onClick={() => { setIsPasswordModalOpen(true); setIsProfileMenuOpen(false); }}
                   className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                 >
-                  <Lock className="w-4 h-4 text-slate-400" />
+                  <Lock className="w-4 h-4 text-slate-600" />
                   Můj účet (změna hesla)
                 </button>
               </div>
               <div className="border-t border-slate-100 py-1">
                 <button 
-                  onClick={() => {
+                  onClick={async () => {
                     setIsProfileMenuOpen(false);
-                    // Force a full reload to simulate logout resetting all state
-                    window.location.reload();
+                    await logout();
                   }}
                   className="w-full text-left px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-medium"
                 >

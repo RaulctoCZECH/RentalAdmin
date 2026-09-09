@@ -230,7 +230,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -302,7 +302,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                 {/* End date */}
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">
-                    Konec pronájmu <span className="text-slate-400 font-normal">(nepovinné)</span>
+                    Konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
                   </label>
                   <CzechDateInput
                     value={endDate ?? ''}
@@ -327,7 +327,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                       onBlur={handleMonthlyRentBlur}
                       className="w-full pl-3 pr-8 py-2 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-semibold"
                     />
-                    <span className="absolute right-3 top-2 text-slate-400 font-medium">Kč</span>
+                    <span className="absolute right-3 top-2 text-slate-600 font-medium">Kč</span>
                   </div>
                 </div>
 
@@ -348,7 +348,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                       onBlur={handleDueDayBlur}
                       className="w-full pl-3 pr-14 py-2 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-semibold"
                     />
-                    <span className="absolute right-3 top-2 text-slate-400 font-medium text-xs">. den</span>
+                    <span className="absolute right-3 top-2 text-slate-600 font-medium text-xs">. den</span>
                   </div>
                 </div>
 
@@ -433,7 +433,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     <button
                       type="button"
                       onClick={() => setProtocolFile(null)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded transition-colors"
+                      className="p-1.5 text-slate-600 hover:text-rose-600 rounded transition-colors"
                       title="Odstranit soubor"
                     >
                       <Trash2 className="w-4 h-4" />

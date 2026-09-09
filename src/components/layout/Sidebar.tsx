@@ -67,14 +67,14 @@ export const Sidebar: React.FC = () => {
   };
 
   return (
-    <aside className="w-56 bg-slate-950 text-slate-300 flex flex-col border-r border-slate-800/80 select-none shrink-0 h-screen sticky top-0">
+    <aside className="w-56 bg-white text-slate-900 flex flex-col border-r border-slate-200 select-none shrink-0 h-screen sticky top-0">
       {/* Brand Header */}
-      <div className="h-13 flex items-center gap-2.5 px-4 border-b border-slate-800/80 bg-slate-950">
-        <div className="w-6 h-6 rounded-sm bg-blue-600 flex items-center justify-center text-white font-bold text-xs">
+      <div className="h-13 flex items-center gap-2.5 px-4 border-b border-slate-200 bg-white">
+        <div className="w-6 h-6 rounded-md bg-blue-600 flex items-center justify-center text-white font-bold text-xs shadow-sm">
           <Layers className="w-3.5 h-3.5 text-white" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-semibold text-white tracking-tight truncate leading-none">
+          <div className="text-xs font-bold text-slate-900 tracking-tight truncate leading-none">
             Správa pronájmů
           </div>
           <div className="text-[10px] text-slate-500 font-mono mt-0.5">Interní systém</div>
@@ -83,7 +83,7 @@ export const Sidebar: React.FC = () => {
 
       {/* Nav Menu */}
       <nav className="flex-1 py-3 px-2 space-y-0.5 overflow-y-auto">
-        <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+        <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
           Navigace
         </div>
         {navItems.map((item) => {
@@ -94,65 +94,58 @@ export const Sidebar: React.FC = () => {
               key={item.id}
               id={`nav-btn-${item.id}`}
               onClick={() => handleNavClick(item.id)}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                 isActive
-                  ? 'bg-slate-800 text-white font-semibold shadow-2xs'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                  ? 'bg-blue-50 text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-400' : 'text-slate-500'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500'}`} />
                 <span className="truncate">{item.label}</span>
               </div>
               {item.badge !== undefined && item.badge > 0 && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-sm font-mono font-semibold ${
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-semibold ${
                     item.badgeType === 'rose'
-                      ? 'bg-rose-950/80 text-rose-300 border border-rose-800/60'
-                      : 'bg-amber-950/80 text-amber-300 border border-amber-800/60'
+                      ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                      : 'bg-amber-100 text-amber-800 border border-amber-200'
                   }`}
                 >
                   {item.badge}
                 </span>
+              )}
+              {item.id === 'dashboard' && summary.overdueCount > 0 && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-[0_0_4px_rgba(244,63,94,0.5)]"></span>
               )}
             </button>
           );
         })}
       </nav>
 
-      {/* Compact Alert Pill in Sidebar if overdue */}
-      {summary.overdueCount > 0 && (
-        <div className="mx-2 mb-2 p-2 rounded-sm bg-rose-950/30 border border-rose-900/40 text-rose-300 text-[11px]">
-          <div className="flex items-center gap-1.5 font-medium text-rose-300">
-            <AlertCircle className="w-3 h-3 text-rose-400 shrink-0" />
-            <span>{summary.overdueCount} po splatnosti</span>
-          </div>
-        </div>
-      )}
-
       {/* Bottom section: Settings & System Status */}
-      <div className="p-2 border-t border-slate-800/80 bg-slate-950 space-y-0.5">
+      <div className="p-2 border-t border-slate-200 bg-white space-y-0.5">
         <button
           id="nav-btn-settings"
           onClick={() => handleNavClick('settings')}
-          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${
+          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
             currentView === 'settings'
-              ? 'bg-slate-800 text-white font-semibold'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+              ? 'bg-blue-50 text-blue-700 font-semibold'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
           }`}
         >
-          <Settings className="w-4 h-4 text-slate-500" />
+          <Settings className={`w-4 h-4 ${currentView === 'settings' ? 'text-blue-600' : 'text-slate-500'}`} />
           <span>Nastavení</span>
         </button>
 
         <div className="px-2.5 pt-2 pb-1 text-[10px] text-slate-500">
           {currentUser?.role === 'admin' ? (
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/70 shadow-[0_0_4px_rgba(16,185,129,0.4)]"></span>
+            <span className="flex items-center gap-1.5 text-slate-500">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_4px_rgba(16,185,129,0.4)]"></span>
               Backend API: Připojeno
             </span>
           ) : (
-            <span className="text-slate-600 tracking-wider">v1.0.4-rc</span>
+            <span className="text-slate-500 tracking-wider">v1.0.4-rc</span>
           )}
         </div>
       </div>

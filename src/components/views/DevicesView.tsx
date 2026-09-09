@@ -44,8 +44,11 @@ import { DeleteDeviceModal } from '../modals/DeleteDeviceModal';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Device, DeviceType, DeviceStatus, ScheduleStatus, PaymentAllocation } from '../../types';
 
+import { Skeleton } from '../ui/Skeleton';
+
 export const DevicesView: React.FC = () => {
   const {
+    isLoading,
     devices,
     deviceTypes,
     settings,
@@ -60,6 +63,7 @@ export const DevicesView: React.FC = () => {
     navigateToCustomer,
     updateTransaction,
     stornoPaymentAllocation,
+    currentUser,
     formatCurrency,
     formatDate,
     formatPeriod,
@@ -294,7 +298,7 @@ export const DevicesView: React.FC = () => {
       receiptNumber,
       date: alloc.allocatedAt,
       totalAmount: alloc.amount,
-      cashierName: tx?.cashierName || 'Jana Nováková',
+      cashierName: tx?.cashierName || currentUser?.fullName || 'Uživatel',
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
       payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
@@ -360,7 +364,7 @@ export const DevicesView: React.FC = () => {
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-slate-400 font-mono">ID: {selectedDevice.id}</span>
+            <span className="text-[11px] text-slate-600 font-mono">ID: {selectedDevice.id}</span>
             <StatusBadge type="device" status={selectedDevice.status} size="sm" />
 
             {/* Contextual Action Buttons in Header */}
@@ -446,7 +450,7 @@ export const DevicesView: React.FC = () => {
                 <span className="text-slate-500 block text-[10px] uppercase font-semibold">Měsíční nájem</span>
                 <span className="text-sm font-bold text-slate-900 font-mono tabular-nums">
                   {isStockDevice ? (
-                    <span className="text-slate-400 font-sans font-normal">—</span>
+                    <span className="text-slate-600 font-sans font-normal">—</span>
                   ) : (
                     formatCurrency(selectedDevice.monthlyRent)
                   )}
@@ -466,7 +470,7 @@ export const DevicesView: React.FC = () => {
                       isPrepaid={currentSchedule.isPrepaid}
                     />
                   ) : (
-                    <span className="text-slate-400 text-xs font-mono">—</span>
+                    <span className="text-slate-600 text-xs font-mono">—</span>
                   )}
                 </div>
               </div>
@@ -474,7 +478,7 @@ export const DevicesView: React.FC = () => {
                 <span className="text-slate-500 block text-[10px] uppercase font-semibold">Celkový dluh</span>
                 <span className={`text-sm font-bold font-mono tabular-nums ${totalDebtOnDevice > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                   {isStockDevice ? (
-                    <span className="text-slate-400 font-sans font-normal">—</span>
+                    <span className="text-slate-600 font-sans font-normal">—</span>
                   ) : (
                     formatCurrency(totalDebtOnDevice)
                   )}
@@ -536,34 +540,34 @@ export const DevicesView: React.FC = () => {
                 Smluvní & Platební údaje
               </div>
               {isStockDevice ? (
-                <div className="py-2 text-slate-400 text-xs">
+                <div className="py-2 text-slate-600 text-xs">
                   <p className="text-slate-500 mb-2">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
                   <div className="space-y-1 text-slate-600 font-mono text-[11px]">
-                    <div>Variabilní symbol: <span className="text-slate-400 font-sans">—</span></div>
-                    <div>Měsíční nájem: <span className="text-slate-400 font-sans">—</span></div>
-                    <div>Splatnost: <span className="text-slate-400 font-sans">—</span></div>
+                    <div>Variabilní symbol: <span className="text-slate-600 font-sans">—</span></div>
+                    <div>Měsíční nájem: <span className="text-slate-600 font-sans">—</span></div>
+                    <div>Splatnost: <span className="text-slate-600 font-sans">—</span></div>
                   </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2 text-slate-700 font-mono tabular-nums text-[11px]">
                   <div>
-                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Variabilní symbol</span>
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Variabilní symbol</span>
                     <span className="font-bold text-blue-700 text-xs">{selectedDevice.vs || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Měsíční nájem</span>
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Měsíční nájem</span>
                     <span className="font-bold text-slate-900 text-xs">{formatCurrency(selectedDevice.monthlyRent)}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Den splatnosti</span>
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Den splatnosti</span>
                     <span className="font-bold text-slate-800">{selectedDevice.dueDay || 15}. v měsíci</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Začátek pronájmu</span>
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Začátek pronájmu</span>
                     <span>{formatDate(selectedDevice.startDate)}</span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-slate-400 block text-[9px] uppercase font-sans font-semibold">Konec pronájmu</span>
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Konec pronájmu</span>
                     <span>{selectedDevice.endDate ? formatDate(selectedDevice.endDate) : 'Na dobu neurčitou'}</span>
                   </div>
                 </div>
@@ -579,7 +583,7 @@ export const DevicesView: React.FC = () => {
                 {/* 1. Podmíněné zobrazení lokality: VÝHRADNĚ tehdy, pokud je zařízení v aktivním pronájmu */}
                 {isInRental && (
                   <div>
-                    <span className="text-slate-400 block text-[9px] uppercase font-semibold">Lokalita zařízení</span>
+                    <span className="text-slate-600 block text-[9px] uppercase font-semibold">Lokalita zařízení</span>
                     <span className="font-semibold text-slate-900 text-[11px]">{deviceLocationText}</span>
                   </div>
                 )}
@@ -698,7 +702,7 @@ export const DevicesView: React.FC = () => {
                           {sch.paidAmount > 0 ? formatCurrency(sch.paidAmount) : '—'}
                         </td>
                         <td className={`py-1.5 px-3 text-right ${
-                          isOverdue ? 'text-rose-600 font-bold' : isFuture ? 'text-slate-500 font-normal' : isUnpaid ? 'font-medium text-slate-800' : 'text-slate-400'
+                          isOverdue ? 'text-rose-600 font-bold' : isFuture ? 'text-slate-500 font-normal' : isUnpaid ? 'font-medium text-slate-800' : 'text-slate-600'
                         }`}>
                           {formatCurrency(sch.remainingAmount)}
                         </td>
@@ -808,7 +812,7 @@ export const DevicesView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setStornoAlloc(alloc)}
-                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-sm transition-colors cursor-pointer"
+                              className="p-1 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-sm transition-colors cursor-pointer"
                               title="Stornovat / zrušit platbu"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -957,21 +961,21 @@ export const DevicesView: React.FC = () => {
         <button
           id="btn-add-device"
           onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+          className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-xl text-sm shadow-xs transition-colors"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="w-4 h-4" />
           <span>Přidat zařízení</span>
         </button>
       </div>
 
       {/* Quick Tabs: [Všechna zařízení] | [V pronájmu] | [Skladem] | [Vyřazená] */}
-      <div className="flex items-center gap-1 border-b border-slate-200">
+      <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/60">
         <button
           onClick={() => setStockTab('all')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'all'
-              ? 'border-blue-600 text-blue-700 bg-white font-bold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
           <Box className="w-3.5 h-3.5" />
@@ -980,37 +984,37 @@ export const DevicesView: React.FC = () => {
 
         <button
           onClick={() => setStockTab('rented')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'rented'
-              ? 'border-blue-600 text-blue-700 bg-white font-bold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
-          <Printer className="w-3.5 h-3.5 text-emerald-600" />
+          <Printer className="w-3.5 h-3.5" />
           <span>V pronájmu ({rentedCount})</span>
         </button>
 
         <button
           onClick={() => setStockTab('stock')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'stock'
-              ? 'border-blue-600 text-blue-700 bg-white font-bold'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
-          <Warehouse className="w-3.5 h-3.5 text-blue-600" />
+          <Warehouse className="w-3.5 h-3.5" />
           <span>Skladem ({stockCount})</span>
         </button>
 
         <button
           onClick={() => setStockTab('archived')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-t-sm transition-colors border-b-2 ${
+          className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'archived'
-              ? 'border-slate-500 text-slate-700 bg-white font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
           }`}
         >
-          <Archive className="w-3.5 h-3.5 text-slate-500" />
+          <Archive className="w-3.5 h-3.5" />
           <span>Archiv ({archivedCount})</span>
         </button>
       </div>
@@ -1020,7 +1024,7 @@ export const DevicesView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
           {/* 1. Search Input */}
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
             <input
               id="filter-device-search"
               type="text"
@@ -1037,7 +1041,7 @@ export const DevicesView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                className="absolute right-2.5 top-2.5 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
                 title="Zrušit vyhledávání"
               >
                 <X className="w-3.5 h-3.5" />
@@ -1048,7 +1052,7 @@ export const DevicesView: React.FC = () => {
           {/* 2. Customer Filter (Smart Combobox / Autocomplete) */}
           <div className="relative" ref={customerDropdownRef}>
             <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <User className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
               <input
                 id="filter-device-customer"
                 type="text"
@@ -1084,13 +1088,13 @@ export const DevicesView: React.FC = () => {
                     setCustomerSearchInput('');
                     setIsCustomerDropdownOpen(false);
                   }}
-                  className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                  className="absolute right-2.5 top-2.5 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
                   title="Zrušit filtr zákazníka"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-3 pointer-events-none" />
               )}
             </div>
 
@@ -1125,7 +1129,7 @@ export const DevicesView: React.FC = () => {
                     }`}
                   >
                     <span className="flex items-center gap-1.5">
-                      <Box className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <Box className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                       <span>Pouze skladem (bez zákazníka)</span>
                     </span>
                     {filterCustomer === '__UNASSIGNED__' && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />}
@@ -1134,7 +1138,7 @@ export const DevicesView: React.FC = () => {
 
                 <div className="py-1">
                   {filteredCustomerOptions.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-slate-400 italic">
+                    <div className="px-3 py-2 text-xs text-slate-600 italic">
                       Žádný zákazník nenalezen
                     </div>
                   ) : (
@@ -1174,7 +1178,7 @@ export const DevicesView: React.FC = () => {
           {/* 3. Device Type Filter (Smart Combobox / Autocomplete) */}
           <div className="relative" ref={typeDropdownRef}>
             <div className="relative">
-              <Layers className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+              <Layers className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
               <input
                 id="filter-device-type"
                 type="text"
@@ -1208,13 +1212,13 @@ export const DevicesView: React.FC = () => {
                     setTypeSearchInput('');
                     setIsTypeDropdownOpen(false);
                   }}
-                  className="absolute right-2.5 top-2.5 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                  className="absolute right-2.5 top-2.5 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
                   title="Zrušit filtr typu"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-3 pointer-events-none" />
               )}
             </div>
 
@@ -1240,7 +1244,7 @@ export const DevicesView: React.FC = () => {
 
                 <div className="py-1">
                   {filteredTypeOptions.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-slate-400 italic">
+                    <div className="px-3 py-2 text-xs text-slate-600 italic">
                       Žádný typ nenalezen
                     </div>
                   ) : (
@@ -1262,7 +1266,7 @@ export const DevicesView: React.FC = () => {
                         >
                           <div className="font-medium text-slate-900">{t}</div>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] text-slate-400 font-mono">{countForType} ks</span>
+                            <span className="text-[11px] text-slate-600 font-mono">{countForType} ks</span>
                             {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
                           </div>
                         </button>
@@ -1295,18 +1299,38 @@ export const DevicesView: React.FC = () => {
       <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
+            <thead className="bg-slate-50/60 border-b border-slate-200">
               <tr>
-                <th className="py-2.5 px-3">Zařízení</th>
-                <th className="py-2.5 px-3">Typ</th>
-                <th className="py-2.5 px-3">Zákazník</th>
-                <th className="py-2.5 px-3 text-right font-semibold">Měsíční nájem</th>
-                <th className="py-2.5 px-3">Splatnost</th>
-                <th className="py-2.5 px-3">Stav</th>
+                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Zařízení</th>
+                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Typ</th>
+                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Zákazník</th>
+                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 text-right">Měsíční nájem</th>
+                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Splatnost</th>
+                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Stav</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
-              {filteredDevices.length === 0 ? (
+              {isLoading ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={`skel-${i}`} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-2.5 px-4">
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-4 w-32" />
+                        <Skeleton className="h-3 w-20" />
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-4"><Skeleton className="h-5 w-24 rounded-full" /></td>
+                    <td className="py-2.5 px-4"><Skeleton className="h-4 w-28" /></td>
+                    <td className="py-2.5 px-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                    <td className="py-2.5 px-4"><Skeleton className="h-4 w-12" /></td>
+                    <td className="py-2.5 px-4">
+                      <div className="flex items-center gap-3 justify-end">
+                        <Skeleton className="h-5 w-20 rounded-full" />
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : filteredDevices.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-500 font-sans">
                     Nenalezena žádná zařízení vyhovující zadaným filtrům.
@@ -1322,29 +1346,29 @@ export const DevicesView: React.FC = () => {
                     <tr
                       key={d.id}
                       onClick={() => setSelectedDeviceId(d.id)}
-                      className={`cursor-pointer transition-colors group ${
+                      className={`group cursor-pointer border-b border-slate-100 transition-colors ${
                         isArchived
                           ? 'hover:bg-rose-50/50 opacity-70'
-                          : 'hover:bg-slate-50'
+                          : 'hover:bg-slate-50/80'
                       }`}
                     >
                       {/* Zařízení */}
-                      <td className="py-2 px-3 font-semibold text-slate-900 group-hover:text-blue-700">
+                      <td className="py-2.5 px-4 font-semibold text-slate-900 group-hover:text-blue-700">
                         <div>{d.name}</div>
                         {!isStock && !isArchived && (
-                          <div className="text-[10px] text-slate-400 font-mono font-normal mt-0.5">
+                          <div className="text-[10px] text-slate-600 font-mono font-normal mt-0.5">
                             <span>VS: {d.vs || '—'}</span>
                           </div>
                         )}
                       </td>
 
                       {/* Typ */}
-                      <td className="py-2 px-3 text-slate-600 font-medium">
+                      <td className="py-2.5 px-4 text-slate-600 font-medium">
                         {d.type}
                       </td>
 
                       {/* Zákazník */}
-                      <td className="py-2 px-3 font-medium">
+                      <td className="py-2.5 px-4 font-medium">
                         {isArchived ? (
                           <span className="text-rose-600 text-[11px] font-semibold">
                             {d.archiveReason === 'sold_to_customer' ? 'Prodáno' :
@@ -1352,42 +1376,45 @@ export const DevicesView: React.FC = () => {
                              d.archiveReason === 'lost' ? 'Ztráta' : 'Vyřazeno'}
                           </span>
                         ) : isStock ? (
-                          <span className="text-slate-400 font-sans font-normal">—</span>
+                          <span className="text-slate-600 font-sans font-normal">—</span>
                         ) : (
                           <span className="text-slate-900">{cust?.name || 'Neznámý'}</span>
                         )}
                       </td>
 
                       {/* Měsíční nájem */}
-                      <td className="py-2 px-3 text-right font-mono tabular-nums">
+                      <td className="py-2.5 px-4 text-right font-medium text-slate-900 tabular-nums">
                         {isStock || isArchived ? (
                           <span className="text-slate-400 font-sans font-normal">—</span>
                         ) : (
-                          <span className="font-bold text-slate-900">{formatCurrency(d.monthlyRent)}</span>
+                          <span className="font-bold">{formatCurrency(d.monthlyRent)}</span>
                         )}
                       </td>
 
                       {/* Splatnost v měsíci */}
-                      <td className="py-2 px-3 font-mono tabular-nums">
+                      <td className="py-2.5 px-4 font-mono tabular-nums">
                         {isStock || isArchived ? (
-                          <span className="text-slate-400 font-sans font-normal">—</span>
+                          <span className="text-slate-600 font-sans font-normal">—</span>
                         ) : (
                           <span className="text-slate-700">{d.dueDay || d.paymentDay || 15}. den</span>
                         )}
                       </td>
 
                       {/* Stav */}
-                      <td className="py-2 px-3">
-                        <StatusBadge
-                          type="device"
-                          status={
-                            d.status === 'rented' ? 'in_rental' :
-                            d.status === 'available' ? 'in_stock' :
-                            d.status === 'archived' ? 'archived' :
-                            d.status === 'sold' ? 'sold' :
-                            d.status === 'Aktivní' ? 'V pronájmu' : d.status
-                          }
-                        />
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <StatusBadge
+                            type="device"
+                            status={
+                              d.status === 'rented' ? 'in_rental' :
+                              d.status === 'available' ? 'in_stock' :
+                              d.status === 'archived' ? 'archived' :
+                              d.status === 'sold' ? 'sold' :
+                              d.status === 'Aktivní' ? 'V pronájmu' : d.status
+                            }
+                          />
+                          <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all ml-auto" />
+                        </div>
                       </td>
                     </tr>
                   );

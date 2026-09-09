@@ -75,6 +75,21 @@ export const customerStatusEnum = pgEnum('customer_status', [
 ]);
 
 // ---------------------------------------------------------------------------
+// Users (Auth & 2FA)
+// ---------------------------------------------------------------------------
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: varchar('email', { length: 255 }).unique().notNull(),
+  passwordHash: text('password_hash').notNull(),
+  role: userRoleEnum('role').default('admin').notNull(),
+  twoFactorSecret: text('two_factor_secret'),
+  twoFactorEnabled: boolean('two_factor_enabled').default(false).notNull(),
+  twoFactorBackupCodes: text('two_factor_backup_codes').array(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ---------------------------------------------------------------------------
 // Customers
 // ---------------------------------------------------------------------------
 
@@ -100,7 +115,9 @@ export const customers = pgTable('customers', {
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => ({
+  isArchivedIdx: index('idx_customers_is_archived').on(t.isArchived),
+}));
 
 // ---------------------------------------------------------------------------
 // Customer Bank Accounts (1:N)

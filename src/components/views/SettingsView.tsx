@@ -1,3 +1,4 @@
+import { SecurityTab } from "./SecurityTab";
 import React, { useState } from 'react';
 import { 
   Building, 
@@ -147,14 +148,14 @@ const UserManagementTab: React.FC = () => {
                   <div className="flex items-center justify-end gap-1">
                     <button 
                       onClick={() => { setEditingUser(u); setEditLogin(u.login); setEditFullName(u.fullName); }}
-                      className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
                       title="Upravit login / jméno"
                     >
                       <Edit className="w-4 h-4" />
                     </button>
                     <button 
                       onClick={() => { setResetPwdUser(u); setNewPwd(''); setConfirmPwd(''); setRequirePwdChange(true); }}
-                      className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
                       title="Změnit heslo"
                     >
                       <Key className="w-4 h-4" />
@@ -189,7 +190,7 @@ const UserManagementTab: React.FC = () => {
           <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-800">Úprava uživatele</h3>
-              <button onClick={() => setEditingUser(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>
+              <button onClick={() => setEditingUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleEditSubmit} className="p-4 space-y-3 text-sm">
               <div>
@@ -215,7 +216,7 @@ const UserManagementTab: React.FC = () => {
           <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-800 text-sm">Nastavit nové heslo pro: {resetPwdUser.fullName}</h3>
-              <button onClick={() => setResetPwdUser(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>
+              <button onClick={() => setResetPwdUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleResetPwdSubmit} className="p-4 space-y-3 text-sm">
               <div>
@@ -241,11 +242,12 @@ const UserManagementTab: React.FC = () => {
     </div>
   );
 };
+
 export const SettingsView: React.FC = () => {
   const { settings, updateSettings, currentUser, setCurrentUser, users } = useApp();
 
   // Form states
-  const [activeTab, setActiveTab] = useState<'general' | 'users'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'users' | 'security'>('general');
   const [companyName, setCompanyName] = useState(settings.companyName || '');
   const [ico, setIco] = useState(settings.ico || '');
   const [dic, setDic] = useState(settings.dic || '');
@@ -316,13 +318,19 @@ export const SettingsView: React.FC = () => {
                 <Users className="w-4 h-4" /> Organizace a uživatelé
               </button>
             )}
+            <button 
+              onClick={() => setActiveTab('security')}
+              className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'security' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+            >
+              <Shield className="w-4 h-4" /> Zabezpečení
+            </button>
           </div>
         </div>
         
         <div className="flex items-center gap-3">
           {/* DEMO ROLE SWITCHER */}
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-md border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-400 uppercase ml-1 mr-1">Demo:</span>
+            <span className="text-[10px] font-bold text-slate-600 uppercase ml-1 mr-1">Demo:</span>
             {users.map(u => (
               <button
                 key={u.id}
@@ -348,6 +356,8 @@ export const SettingsView: React.FC = () => {
 
       {activeTab === 'users' ? (
         <UserManagementTab />
+      ) : activeTab === 'security' ? (
+        <SecurityTab />
       ) : (
       <div className="space-y-4">
       <form onSubmit={handleSave} className="space-y-4">
@@ -492,7 +502,7 @@ export const SettingsView: React.FC = () => {
           <div className="pt-6 border-t border-slate-100">
             <h4 className="text-sm font-semibold text-slate-800 mb-3">Obnovení ze zálohy</h4>
             <div className="border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/50 p-5 flex flex-col items-center justify-center text-center hover:bg-slate-50 hover:border-blue-400 transition-colors cursor-pointer mb-4">
-              <UploadCloud className="w-8 h-8 text-slate-400 mb-2" />
+              <UploadCloud className="w-8 h-8 text-slate-600 mb-2" />
               <span className="text-sm font-medium text-slate-700 mb-1">Vyberte nebo přetáhněte záložní soubor (.sqlite, .xlsx, .csv, .json)</span>
               <span className="text-xs text-slate-500">Přetáhněte soubor sem, nebo klikněte pro výběr</span>
             </div>

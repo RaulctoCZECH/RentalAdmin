@@ -352,7 +352,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -457,7 +457,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             Odznačit vše
                           </button>
                         )}
-                        <span className="text-slate-300">•</span>
+                        <span className="text-slate-700">•</span>
                         <button
                           type="button"
                           onClick={handleSetAllFullAmounts}
@@ -522,7 +522,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="text-right font-mono">
-                                  <span className="text-[10px] text-slate-400 block font-sans">
+                                  <span className="text-[10px] text-slate-600 block font-sans">
                                     K doplacení: <strong className="text-slate-700">{formatCurrency(sch.remainingAmount)}</strong>
                                   </span>
                                   <div className="flex items-center gap-1 justify-end mt-0.5">
@@ -533,7 +533,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       value={currentAmount === 0 ? '' : currentAmount}
                                       onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
                                       placeholder="0"
-                                      className="w-24 px-2 py-1 bg-white border border-slate-300 rounded text-right font-mono font-bold text-emerald-800 text-xs focus:border-blue-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-400"
+                                      className="w-24 px-2 py-1 bg-white border border-slate-300 rounded text-right font-mono font-bold text-emerald-800 text-xs focus:border-blue-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-600"
                                     />
                                     <span className="text-slate-500 text-xs">Kč</span>
                                   </div>
@@ -572,7 +572,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 {/* Searchable Input with dropdown */}
                 <div className="relative">
                   <div className="relative flex items-center">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                    <Search className="w-4 h-4 text-slate-600 absolute left-3 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Vyhledat předpis dle: Zákazníka, e-mailu, zařízení nebo VS..."
@@ -588,7 +588,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setComboboxSearch('')}
-                        className="absolute right-2.5 text-xs text-slate-400 hover:text-slate-600 font-bold px-1 cursor-pointer"
+                        className="absolute right-2.5 text-xs text-slate-600 hover:text-slate-600 font-bold px-1 cursor-pointer"
                       >
                         ✕
                       </button>
@@ -603,7 +603,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setIsComboboxOpen(false)}
-                          className="text-slate-400 hover:text-slate-700 font-sans normal-case text-xs cursor-pointer"
+                          className="text-slate-600 hover:text-slate-700 font-sans normal-case text-xs cursor-pointer"
                         >
                           Zavřít našeptávač ✕
                         </button>
@@ -637,20 +637,20 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                 <div>
                                   <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                                     <span>{cust?.name || 'Zákazník'}</span>
-                                    <span className="text-[10px] text-slate-400 font-mono">E-mail: {cust?.email}</span>
+                                    <span className="text-[10px] text-slate-600 font-mono">E-mail: {cust?.email}</span>
                                   </div>
                                   <div className="text-[11px] text-slate-600 font-mono flex items-center gap-1.5">
                                     <span>{dev?.name}</span>
-                                    <span className="text-slate-400">•</span>
+                                    <span className="text-slate-600">•</span>
                                     <span className="text-blue-700 font-bold">VS: {s.vs}</span>
-                                    <span className="text-slate-400">•</span>
+                                    <span className="text-slate-600">•</span>
                                     <span className="text-slate-500">Období: {formatPeriod(s.period)}</span>
                                   </div>
                                 </div>
                               </div>
 
                               <div className="text-right font-mono">
-                                <span className="text-[10px] text-slate-400 block font-sans uppercase">Nedoplatek</span>
+                                <span className="text-[10px] text-slate-600 block font-sans uppercase">Nedoplatek</span>
                                 <span className="font-bold text-rose-700 text-xs">
                                   {formatCurrency(s.remainingAmount)}
                                 </span>
@@ -712,7 +712,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
                               <div className="flex items-center gap-2">
                                 <div className="text-right font-mono">
-                                  <span className="text-[10px] text-slate-400 block font-sans">Nedoplatek: {formatCurrency(sch.remainingAmount)}</span>
+                                  <span className="text-[10px] text-slate-600 block font-sans">Nedoplatek: {formatCurrency(sch.remainingAmount)}</span>
                                   <div className="flex items-center gap-1">
                                     <input
                                       type="number"
@@ -729,7 +729,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleToggleSchedule(sch.id)}
-                                  className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                  className="p-1 rounded text-slate-600 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                   title="Odebrat z dokladu"
                                 >
                                   <X className="w-4 h-4" />
@@ -751,10 +751,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-slate-700 font-semibold mb-1">
-                      Přijal / Pokladník <span className="text-slate-400 font-normal text-[10px]">(Automaticky dle přihlášení)</span>
+                      Přijal / Pokladník <span className="text-slate-600 font-normal text-[10px]">(Automaticky dle přihlášení)</span>
                     </label>
                     <div className="relative">
-                      <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                      <User className="w-3.5 h-3.5 text-slate-600 absolute left-2.5 top-2.5" />
                       <input
                         type="text"
                         readOnly
