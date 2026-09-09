@@ -597,8 +597,13 @@ export const CustomersView: React.FC = () => {
                 <span className="text-slate-700">•</span>
                 <span className="font-mono text-slate-500">ID: {selectedCustomer.id}</span>
               </div>
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+              <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-3">
                 {selectedCustomer.name}
+                {Number(selectedCustomer.creditBalance) > 0 && (
+                  <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-lg text-xs font-semibold">
+                    Kredit: {formatCurrency(Number(selectedCustomer.creditBalance))}
+                  </span>
+                )}
               </h2>
               <div className="flex items-center gap-2 pt-0.5">
                 <StatusBadge type="customer" status={selectedCustomer.status} />
@@ -1750,8 +1755,15 @@ export const CustomersView: React.FC = () => {
                     >
                       {/* 1. Zákazník: [Příjmení Jméno] tučně + VS přímo pod ním */}
                       <td className="py-2.5 px-4 align-middle">
-                        <div className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors text-xs">
-                          {c.name}
+                        <div className="flex items-center gap-2">
+                          <div className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors text-xs">
+                            {c.name}
+                          </div>
+                          {Number(c.creditBalance) > 0 && (
+                            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap">
+                              Kredit: {formatCurrency(Number(c.creditBalance))}
+                            </span>
+                          )}
                         </div>
                         {customerVs ? (
                           <div className="text-xs text-blue-600 font-mono font-medium mt-0.5">

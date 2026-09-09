@@ -1437,157 +1437,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     note?: string,
     rememberAccountForCustomer?: { customerId: string; payerName?: string; relationship?: string; note?: string }
   ): Promise<boolean> => {
-    const tx = transactions.find((t) => t.id === transactionId);
-    if (!tx || allocationsList.length === 0) return false;
-
-    const today = new Date().toISOString().slice(0, 10);
-    const newAllocations: PaymentAllocation[] = [];
-    const scheduleUpdates: Map<string, { paidAmount: number; remainingAmount: number; status: ScheduleStatus; isPrepaid?: boolean }> = new Map();
-    const newSchedulesCreated: PaymentSchedule[] = [];
-
-    let totalNewAllocated = 0;
-
-    allocationsList.forEach((item, idx) => {
-      if (item.amount <= 0) return;
-      let sch = schedules.find((s) => s.id === item.scheduleId);
-      if (!sch && item.scheduleId.startsWith('SCH-')) {
-        const parts = item.scheduleId.replace('SCH-', '').split('-');
-        if (parts.length >= 3) {
-          const period = `${parts[parts.length - 2]}-${parts[parts.length - 1]}`;
-          const devId = parts.slice(0, parts.length - 2).join('-');
-          sch = getOrCreateScheduleForDevice(devId, period);
-          newSchedulesCreated.push(sch);
-        }
-      }
-      if (!sch) return;
-
-      const allocId = `ALLOC-${Date.now()}-${idx}`;
-      newAllocations.push({
-        id: allocId,
-        bankTransactionId: transactionId,
-        paymentScheduleId: sch.id,
-        customerId: sch.customerId,
-        deviceId: sch.deviceId,
-        amount: item.amount,
-        allocatedAt: tx.date || today,
-        note: note || `Přiřazeno k předpisu ${sch.period} (${sch.vs})`,
-      });
-
-      totalNewAllocated += item.amount;
-      const newPaid = sch.paidAmount + item.amount;
-      const newRemaining = Math.max(0, sch.scheduledAmount - newPaid);
-      let newStatus: ScheduleStatus = 'partially_paid';
-      if (newRemaining === 0) {
-        newStatus = sch.period > '2026-09' ? 'prepaid' : 'paid';
-      } else if (newPaid === 0) {
-        newStatus = sch.status === 'overdue' ? 'overdue' : 'unpaid';
-      }
-
-      scheduleUpdates.set(sch.id, {
-        paidAmount: newPaid,
-        remainingAmount: newRemaining,
-        status: newStatus,
-        isPrepaid: sch.period > '2026-09' || sch.isPrepaid,
-      });
-    });
-
-    if (newAllocations.length === 0) return false;
-
-    // Calculate new transaction status
-    const totalAllocatedOnTx = tx.allocations.reduce((sum, a) => sum + a.amount, 0) + totalNewAllocated;
-    let newTxStatus = tx.status;
-    if (totalAllocatedOnTx >= tx.amount) {
-      newTxStatus = 'paired';
-    } else if (totalAllocatedOnTx > 0) {
-      newTxStatus = 'partially_allocated';
-    }
-    const pairingReason = tx.pairingReason || (allocationsList.length > 1
-      ? `Ručně přiřazeno k ${allocationsList.length} předpisům`
-      : `Ručně přiřazeno k předpisu`);
-
     try {
-      // 1. Persist new schedules if any were created on-the-fly
-      if (newSchedulesCreated.length > 0) {
-        const schPayloads = newSchedulesCreated.map(s => ({
-          ...s,
-          scheduledAmount: String(s.scheduledAmount),
-          paidAmount: String(s.paidAmount),
-          remainingAmount: String(s.remainingAmount),
-        }));
-        await apiClient.finance.createSchedules(schPayloads);
-      }
-
-      // 2. Persist allocations
-      const allocPayloads = newAllocations.map(a => ({
-        ...a,
-        amount: String(a.amount),
-      }));
-      await apiClient.finance.createAllocations(allocPayloads);
-
-      // 3. Update schedules in DB
-      await Promise.all(
-        Array.from(scheduleUpdates.entries()).map(([schId, upd]) =>
-          apiClient.finance.updateSchedule(schId, {
-            paidAmount: String(upd.paidAmount),
-            remainingAmount: String(upd.remainingAmount),
-            status: upd.status,
-            lastPaymentDate: tx.date || today,
-            isPrepaid: upd.isPrepaid ?? false,
-          })
-        )
-      );
-
-      // 4. Update transaction status in DB
-      await apiClient.finance.updateTransaction(transactionId, {
-        status: newTxStatus,
-        pairingReason,
+      if (allocationsList.length === 0) return false;
+      const customerId = rememberAccountForCustomer?.customerId || schedules.find(s => s.id === allocationsList[0].scheduleId)?.customerId;
+      
+      await apiClient.finance.pairPayment(transactionId, {
+        customerId,
+        allocations: allocationsList,
+        note,
+        rememberAccount: rememberAccountForCustomer
       });
 
-      // 5. Update local state
-      setSchedules((prev) => {
-        const all = [...newSchedulesCreated, ...prev];
-        return all.map((s) => {
-          const update = scheduleUpdates.get(s.id);
-          if (update) {
-            return {
-              ...s,
-              paidAmount: update.paidAmount,
-              remainingAmount: update.remainingAmount,
-              status: update.status,
-              isPrepaid: update.isPrepaid || s.isPrepaid,
-              lastPaymentDate: tx.date || today,
-            };
-          }
-          return s;
-        });
-      });
+      // Reload data to reflect new credit balance, schedules, allocations, and transactions
+      const [apiTransactions, apiSchedules, apiAllocations, apiCustomers] = await Promise.all([
+        apiClient.finance.getTransactions(),
+        apiClient.finance.getSchedules(),
+        apiClient.finance.getAllocations(),
+        apiClient.customers.getAll()
+      ]);
+      setTransactions(apiTransactions);
+      setSchedules(apiSchedules);
+      setAllocations(apiAllocations);
+      setCustomers(apiCustomers);
 
-      setTransactions((prev) =>
-        prev.map((t) =>
-          t.id === transactionId
-            ? {
-                ...t,
-                status: newTxStatus,
-                allocations: [...t.allocations, ...newAllocations],
-                pairingReason,
-              }
-            : t
-        )
-      );
-
-      setAllocations((prev) => [...newAllocations, ...prev]);
-
-      // Remember bank account if requested
-      if (rememberAccountForCustomer && tx.counterAccount && tx.counterAccount !== 'POKLADNA') {
-        const { customerId, payerName, relationship, note: accNote } = rememberAccountForCustomer;
-        addAssociatedAccount(customerId, {
-          accountNumber: tx.counterAccount,
-          payerName: payerName || tx.counterAccountName || 'Plátce',
-          relationship: relationship || 'Přidružený plátce',
-          note: accNote || `Uloženo při ručním párování platby ${tx.id}`,
-        });
-      }
-
+      addToast('Platba byla úspěšně spárována.', 'success');
       return true;
     } catch (error: any) {
       console.error('[allocateTransactionToMultipleSchedules] Failed:', error);

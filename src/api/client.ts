@@ -150,6 +150,7 @@ export const apiClient = {
     updateSchedule: (id: string, data: any) =>
       fetchApi<any>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
 
+    pairPayment: (id: string, payload: any) => fetchApi<any>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(payload) }),
     createAllocations: (allocations: any[]) =>
       fetchApi<any[]>('/finance/allocations', { method: 'POST', body: JSON.stringify(allocations) }),
     deleteAllocation: (id: string) =>

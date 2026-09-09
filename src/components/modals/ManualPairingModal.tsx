@@ -602,12 +602,17 @@ export const ManualPairingModal: React.FC = () => {
                       <div>
                         {Z === 0 && (
                           <div className="text-emerald-700 font-semibold text-xs">
-                            Přesně uhrazeno (0 Kč zbývá)
+                            Platba přesně pokrývá vybrané předpisy (0 Kč zbývá)
                           </div>
                         )}
                         {Z > 0 && (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-medium text-xs">
-                            Přeplatek +{formatCurrency(Z)} – bude evidován jako kredit / předplatba na budoucí nájemné
+                          <div className="space-y-2">
+                            <div className="inline-flex items-center gap-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium px-2 py-0.5 rounded-lg text-xs">
+                              Přeplatek na kredit klienta: +{formatCurrency(Z)}
+                            </div>
+                            <p className="text-xs text-slate-500 italic">
+                              Přeplatek bude uložen do kreditu zákazníka a automaticky sníží příští nájem.
+                            </p>
                           </div>
                         )}
                         {Z < 0 && (
@@ -617,98 +622,7 @@ export const ManualPairingModal: React.FC = () => {
                         )}
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {remainingTxAmount > 0 && customerActiveDevices.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleAutoBreakdownOverpayment}
-                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-semibold text-xs transition-colors"
-                        >
-                          Rozpadnout přeplatek ({formatCurrency(remainingTxAmount)})
-                        </button>
-                      )}
-
-                      {customerActiveDevices.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleAddFuturePeriod()}
-                          className="px-2.5 py-1.5 bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 rounded font-semibold text-xs transition-colors flex items-center gap-1"
-                        >
-                          <Plus className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>+ Přidat měsíc ({formatPeriod(nextSuggestedPeriod)})</span>
-                        </button>
-                      )}
-                    </div>
                   </div>
-
-                  {/* Future Prepayment Breakdown Table */}
-                  {futureAllocatedSchedules.length > 0 ? (
-                    <div className="border border-emerald-200 rounded-md overflow-hidden bg-white">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-emerald-100/60 border-b border-emerald-200 text-emerald-950 font-semibold">
-                          <tr>
-                            <th className="py-2 px-3">Budoucí období</th>
-                            <th className="py-2 px-3">Zařízení</th>
-                            <th className="py-2 px-3">Splatnost</th>
-                            <th className="py-2 px-3 text-right">Předepsáno</th>
-                            <th className="py-2 px-3 text-right">Alokovaná částka (Kč)</th>
-                            <th className="py-2 px-3 text-center">Stav po zaúčtování</th>
-                            <th className="py-2 px-2 text-center w-8"></th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-emerald-50 text-slate-800">
-                          {futureAllocatedSchedules.map((fSch) => {
-                            const dev = devices.find((d) => d.id === fSch.deviceId);
-                            const allocatedAmt = allocationsMap[fSch.id] || 0;
-
-                            return (
-                              <tr key={fSch.id} className="hover:bg-emerald-50/40 font-mono">
-                                <td className="py-2 px-3 font-semibold font-sans text-slate-900">
-                                  {formatPeriod(fSch.period)}
-                                </td>
-                                <td className="py-2 px-3 font-sans text-slate-700">
-                                  <span className="font-mono font-semibold text-slate-900">{dev?.code || fSch.deviceId}</span>{' '}
-                                  <span className="text-slate-500 text-[11px]">({dev?.name})</span>
-                                </td>
-                                <td className="py-2 px-3 text-slate-600">
-                                  {formatCzechDate(fSch.dueDate)}
-                                </td>
-                                <td className="py-2 px-3 text-right text-slate-600">
-                                  {formatCurrency(fSch.scheduledAmount)}
-                                </td>
-                                <td className="py-2 px-3 text-right">
-                                  <input
-                                    type="number"
-                                    min="1"
-                                    value={allocatedAmt}
-                                    onChange={(e) => handleAmountChange(fSch.id, Number(e.target.value))}
-                                    className="w-28 text-right py-1 px-2 bg-emerald-50/50 border border-emerald-300 rounded font-mono font-bold text-emerald-900 text-xs focus:ring-1 focus:ring-emerald-500 focus:bg-white"
-                                  />
-                                </td>
-                                <td className="py-2 px-3 text-center font-sans">
-                                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                                    <span>Předplaceno</span>
-                                  </span>
-                                </td>
-                                <td className="py-2 px-2 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveFutureSchedule(fSch.id)}
-                                    className="p-1 text-slate-600 hover:text-rose-600 rounded transition-colors"
-                                    title="Odebrat toto budoucí období"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : null}
                 </div>
                 );
               })()}
@@ -760,7 +674,7 @@ export const ManualPairingModal: React.FC = () => {
             >
               {isSubmitting ? 'Párování...' : (() => {
                 const Z = pairingTransaction.amount - totalAllocated;
-                if (Z > 0) return `Spárovat ${formatCurrency(totalAllocated)} (+${formatCurrency(Z)} záloha)`;
+                if (Z > 0) return `Spárovat ${formatCurrency(totalAllocated)} (+${formatCurrency(Z)} do kreditu)`;
                 return `Potvrdit a spárovat ${formatCurrency(pairingTransaction.amount)}`;
               })()}
             </button>

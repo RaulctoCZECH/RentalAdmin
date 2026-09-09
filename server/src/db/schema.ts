@@ -5,6 +5,7 @@ import {
   varchar,
   integer,
   numeric,
+  serial,
   boolean,
   timestamp,
   date,
@@ -111,6 +112,7 @@ export const customers = pgTable('customers', {
   zip: varchar('zip', { length: 10 }),
   bankAccount: text('bank_account'),
   /** Soft-delete: při archivaci se nastaví true, záznamy zůstávají v DB */
+  creditBalance: numeric('credit_balance', { precision: 10, scale: 2 }).default('0.00').notNull(),
   isArchived: boolean('is_archived').default(false).notNull(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -153,6 +155,7 @@ export const equipment = pgTable(
     monthlyPrice: numeric('monthly_price', { precision: 12, scale: 2 }).notNull().default('0'),
     status: equipmentStatusEnum('status').default('available').notNull(),
     /** Soft-delete flag */
+  creditBalance: numeric('credit_balance', { precision: 10, scale: 2 }).default('0.00').notNull(),
     isArchived: boolean('is_archived').default(false).notNull(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** Prodej zákazníkovi */
@@ -481,3 +484,13 @@ export const paymentAllocationsRelations = relations(paymentAllocations, ({ one 
   }),
 }));
 
+
+export const customerCreditLedger = pgTable('customer_credit_ledger', {
+  id: serial('id').primaryKey(),
+  customerId: text('customer_id').references(() => customers.id).notNull(),
+  paymentId: text('payment_id').references(() => bankTransactions.id),
+  scheduleId: text('schedule_id').references(() => paymentSchedules.id),
+  amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
+  note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
