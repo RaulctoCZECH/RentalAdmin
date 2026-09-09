@@ -105,7 +105,7 @@ export const ManualPairingModal: React.FC = () => {
   // Active devices of currently selected customer
   const customerActiveDevices = useMemo(() => {
     if (!selectedCustomerId) return [];
-    return devices.filter((d) => d.customerId === selectedCustomerId && d.status === 'Aktivní');
+    return devices.filter((d) => d.customerId === selectedCustomerId && d.status === 'rented');
   }, [selectedCustomerId, devices]);
 
   // All unpaid/partially paid schedules matching customer
@@ -409,7 +409,7 @@ export const ManualPairingModal: React.FC = () => {
                 const c = customers.find(x => x.id === selectedCustomerId);
                 if (!c) return null;
                 const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && s.status !== 'paid' && s.remainingAmount > 0);
-                const activeDevices = devices.filter(d => d.customerId === c.id && d.status === 'Aktivní').length;
+                const activeDevices = devices.filter(d => d.customerId === c.id && d.status === 'rented').length;
                 const isSmartMatch = topCandidate && selectedCustomerId === topCandidate.customerId;
                 const contact = c.phone || c.email || '';
                 
@@ -522,7 +522,7 @@ export const ManualPairingModal: React.FC = () => {
                                     <span className="text-slate-300">•</span>
                                   </>
                                 )}
-                                <span>{devices.filter(d => d.customerId === c.id && d.status === 'Aktivní').length} aktivních zařízení</span>
+                                <span>{devices.filter(d => d.customerId === c.id && d.status === 'rented').length} aktivních zařízení</span>
                               </div>
                             </div>
                           );
@@ -710,7 +710,7 @@ export const ManualPairingModal: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={!selectedCustomerId || (totalAllocated === 0 && pairingTransaction.amount === 0) || isSubmitting}
+                disabled={!selectedCustomerId || isSubmitting || (availableSchedules.length > 0 && totalAllocated === 0)}
                 className={`text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none flex items-center gap-2 ${
                   selectedCustomerId && availableSchedules.length === 0 
                   ? 'bg-slate-700 hover:bg-slate-600' 
@@ -719,6 +719,7 @@ export const ManualPairingModal: React.FC = () => {
               >
                 {isSubmitting ? 'Párování...' : (() => {
                   if (!selectedCustomerId) return 'Vyberte zákazníka a předpis';
+                  if (availableSchedules.length > 0 && totalAllocated === 0) return 'Zaškrtněte předpis k úhradě';
                   if (availableSchedules.length === 0) return `Připsat ${formatCurrency(pairingTransaction.amount)} na kredit zákazníka`;
                   
                   const Z = pairingTransaction.amount - totalAllocated;

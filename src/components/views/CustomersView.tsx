@@ -217,7 +217,7 @@ export const CustomersView: React.FC = () => {
   const activeCustomerDevices = useMemo(() => {
     if (!selectedCustomer) return [];
     return devices.filter(
-      (d) => d.customerId === selectedCustomer.id && d.status !== 'Ukončené' && d.status !== 'in_stock' && d.status !== 'Skladem'
+      (d) => d.customerId === selectedCustomer.id && d.status === 'rented'
     );
   }, [selectedCustomer, devices]);
 
