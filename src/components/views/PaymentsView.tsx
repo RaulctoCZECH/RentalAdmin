@@ -359,7 +359,7 @@ export const PaymentsView: React.FC = () => {
                               }}
                               className="bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-2.5 py-1 text-xs font-medium shadow-xs transition-all"
                             >
-                              Potvrdit
+                              Zkontrolovat a spárovat
                             </button>
                           )}
                           {(tx.status === 'unassigned' || tx.status === 'partially_allocated') && (

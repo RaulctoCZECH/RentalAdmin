@@ -569,7 +569,7 @@ export const DashboardView: React.FC = () => {
                   return (
                     <tr
                       key={tx.id}
-                      onClick={() => setSelectedTransactionId(tx.id)}
+                      onClick={() => setPairingTransaction(tx)}
                       className="hover:bg-slate-50/70 cursor-pointer transition-colors"
                     >
                       {/* Date */}
@@ -622,7 +622,7 @@ export const DashboardView: React.FC = () => {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-xs transition-all"
                         >
                           <Link className="w-3.5 h-3.5" />
-                          <span>{tx.status === 'requires_confirmation' ? 'Potvrdit' : 'Přiřadit'}</span>
+                          <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : 'Přiřadit'}</span>
                         </button>
                       </td>
                     </tr>

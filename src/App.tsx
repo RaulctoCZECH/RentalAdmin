@@ -10,8 +10,8 @@ import { BankImportView } from './components/views/BankImportView';
 import { SettingsView } from './components/views/SettingsView';
 import { ManualPairingModal } from './components/modals/ManualPairingModal';
 import { ScheduleDetailModal } from './components/modals/ScheduleDetailModal';
-import { TransactionDetailModal } from './components/modals/TransactionDetailModal';
 import { GlobalReceiptModal } from './components/modals/GlobalReceiptModal';
+import { TransactionDetailModal } from './components/modals/TransactionDetailModal';
 import { LoginPage } from './components/views/LoginPage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginView } from './components/views/LoginView';
@@ -86,8 +86,8 @@ const MainLayout: React.FC = () => {
       {/* Global Interactive Modals */}
       <ManualPairingModal />
       <ScheduleDetailModal />
-      <TransactionDetailModal />
       <GlobalReceiptModal />
+      <TransactionDetailModal />
       <ToastContainer />
     </div>
   );

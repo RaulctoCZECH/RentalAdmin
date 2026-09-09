@@ -76,7 +76,7 @@ export const ManualPairingModal: React.FC = () => {
       setRememberRelationship('Přidružený plátce');
       setCustomFutureSchedules([]);
 
-      if (topCandidate) {
+      if (topCandidate && pairingTransaction.status === 'requires_confirmation') {
         setSelectedCustomerId(topCandidate.customerId);
         setCustomerSearchQuery(topCandidate.customerName);
         setRememberAccount(true);
@@ -91,7 +91,6 @@ export const ManualPairingModal: React.FC = () => {
         if (topCandidate.matchedAccount) {
           setRememberRelationship(topCandidate.matchedAccount.relationship || 'Přidružený plátce');
         }
-        // Poznámka zůstává prázdná – uživatel ji vyplní dle potřeby
         setAllocationNote('');
       } else {
         setSelectedCustomerId('');
@@ -102,6 +101,22 @@ export const ManualPairingModal: React.FC = () => {
       }
     }
   }, [pairingTransaction, topCandidate]);
+
+  const handleApplySuggestion = () => {
+    if (topCandidate) {
+      setSelectedCustomerId(topCandidate.customerId);
+      setCustomerSearchQuery(topCandidate.customerName);
+      setRememberAccount(true);
+      const initialMap: { [scheduleId: string]: number } = {};
+      topCandidate.matchedSchedules.forEach((ms) => {
+        initialMap[ms.scheduleId] = ms.allocatedAmount;
+      });
+      setAllocationsMap(initialMap);
+      if (topCandidate.matchedAccount) {
+        setRememberRelationship(topCandidate.matchedAccount.relationship || 'Přidružený plátce');
+      }
+    }
+  };
 
   // Active devices of currently selected customer
   const customerActiveDevices = useMemo(() => {
@@ -358,28 +373,34 @@ export const ManualPairingModal: React.FC = () => {
           </button>
         </div>
 
-        {/* HORNÍ BLOK (Detail platby) */}
+        {/* Transakční lišta */}
         <div className="px-6 pt-5 pb-2">
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-wrap justify-between gap-4">
-            <div className="flex gap-6">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex items-center justify-between gap-6">
+            <div className="flex items-center gap-6">
               <div>
-                <div className="text-slate-500 text-[11px] uppercase tracking-wide font-semibold mb-1">Datum</div>
-                <div className="text-slate-900 font-medium text-sm mt-0.5">{formatDate(pairingTransaction.date)}</div>
+                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Datum</div>
+                <div className="text-slate-900 font-medium text-sm">{formatDate(pairingTransaction.date)}</div>
               </div>
+              <div className="w-px h-8 bg-slate-200"></div>
               <div>
-                <div className="text-slate-500 text-[11px] uppercase tracking-wide font-semibold mb-1">Částka</div>
-                <div className="font-bold text-slate-900 text-base">{formatCurrency(pairingTransaction.amount)}</div>
+                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Částka</div>
+                <div className="font-bold text-slate-900 text-lg tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
               </div>
+              <div className="w-px h-8 bg-slate-200"></div>
               <div>
-                <div className="text-slate-500 text-[11px] uppercase tracking-wide font-semibold mb-1">Plátce / Protiúčet</div>
-                <div className="text-slate-900 font-medium text-sm mt-0.5">{pairingTransaction.counterAccountName || 'Neznámý'}</div>
-                <div className="text-slate-500 text-xs font-mono">{pairingTransaction.counterAccount || 'Bez čísla účtu'}</div>
+                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Protiúčet</div>
+                <div className="text-slate-900 font-medium text-sm">
+                  {pairingTransaction.counterAccountName || 'Neznámý'} <span className="text-slate-500 text-xs font-mono ml-1">({pairingTransaction.counterAccount || 'Bez čísla'})</span>
+                </div>
               </div>
             </div>
+            
             {pairingTransaction.message && (
-              <div className="flex-1 min-w-[200px] border-l border-slate-200 pl-4">
-                <div className="text-slate-500 text-[11px] uppercase tracking-wide font-semibold mb-1">Zpráva pro příjemce</div>
-                <div className="text-blue-800 font-semibold text-sm bg-blue-50/50 p-1.5 rounded inline-block">{pairingTransaction.message}</div>
+              <div className="flex-1 max-w-sm text-right">
+                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Zpráva pro příjemce</div>
+                <div className="text-slate-700 italic text-sm truncate bg-white px-2 py-1 rounded border border-slate-200 inline-block max-w-full">
+                  "{pairingTransaction.message}"
+                </div>
               </div>
             )}
           </div>
@@ -400,22 +421,33 @@ export const ManualPairingModal: React.FC = () => {
           ) : (
             <>
               {/* Banner doporučené shody */}
-              {topCandidate && (
+              {topCandidate && pairingTransaction.status === 'requires_confirmation' && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3 mt-2 mb-1 flex items-center gap-3">
+                  <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-emerald-900">
+                      Doporučená shoda: Rozpoznáno dle VS a částky k zákazníkovi{' '}
+                      <span className="font-bold">{topCandidate.customerName}</span>
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {topCandidate && pairingTransaction.status === 'unassigned' && !selectedCustomerId && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 mt-2 mb-1 flex items-center gap-3">
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-semibold text-blue-900">
-                      Doporučená shoda: Na základě shody ve zprávě pro příjemce přiřazeno k zákazníkovi{' '}
-                      <span className="font-bold">{topCandidate.customerName}</span>
+                      Systém navrhuje zákazníka <span className="font-bold">{topCandidate.customerName}</span> na základě shody v transakci.
                     </p>
                     <p className="text-[11px] text-blue-700 mt-0.5">{getBannerReasonText()}</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleApplyCandidate(topCandidate)}
+                    onClick={handleApplySuggestion}
                     className="shrink-0 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded transition-colors flex items-center gap-1.5"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    Použít doporučení
+                    Aplikovat návrh
                   </button>
                 </div>
               )}
@@ -530,27 +562,30 @@ export const ManualPairingModal: React.FC = () => {
                             isAllocated ? 'bg-blue-50 border-l-2 border-blue-600' : 'hover:bg-slate-50 border-l-2 border-transparent'
                           }`}
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 flex-1 min-w-0 pr-4">
                             <input
                               type="checkbox"
                               checked={isAllocated}
                               onChange={() => handleToggleSchedule(sch.id)}
                               className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                             />
-                            <div className="text-slate-700 flex items-center flex-wrap gap-x-2">
-                              {!selectedCustomerId && cust && (
-                                <>
-                                  <span className="font-bold text-slate-900">{cust.name}</span>
-                                  <span className="text-slate-700">•</span>
-                                </>
-                              )}
-                              <span className="font-medium text-slate-900">Předpis: {formatPeriod(sch.period)}</span>
-                              <span className="text-slate-700">|</span>
-                              <span>Zařízení: {dev?.code || 'Neznámé'}</span>
-                              <span className="text-slate-700">|</span>
-                              <span>Předepsáno: {formatCurrency(sch.scheduledAmount)}</span>
-                              <span className="text-slate-700">|</span>
-                              <span className="font-semibold text-slate-900">Zbývá doplatit: {formatCurrency(sch.remainingAmount)}</span>
+                            <div className="flex-1 grid grid-cols-4 gap-4 items-center">
+                              <div>
+                                <div className="text-[10px] uppercase font-bold text-slate-400">Období</div>
+                                <div className="font-medium text-slate-900">{formatPeriod(sch.period)}</div>
+                              </div>
+                              <div>
+                                <div className="text-[10px] uppercase font-bold text-slate-400">Zařízení</div>
+                                <div className="text-slate-800 font-medium truncate" title={dev?.name}>{dev?.name || dev?.code || 'Neznámé'}</div>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-[10px] uppercase font-bold text-slate-400">Předepsáno</div>
+                                <div className="text-slate-700 tabular-nums">{formatCurrency(sch.scheduledAmount)}</div>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-[10px] uppercase font-bold text-slate-400">Zbývá doplatit</div>
+                                <div className="font-semibold text-slate-900 tabular-nums">{formatCurrency(sch.remainingAmount)}</div>
+                              </div>
                             </div>
                           </div>
                           {isAllocated && sch.remainingAmount > 0 && (
@@ -739,21 +774,20 @@ export const ManualPairingModal: React.FC = () => {
 
           {/* Footer Actions */}
           <div className="pt-5 border-t border-slate-200 mt-6 flex items-center justify-end gap-3">
-            <Button
+            <button
               type="button"
-              variant="ghost"
+              className="text-slate-600 hover:text-slate-900 text-sm font-medium px-4 py-2 transition-colors"
               onClick={() => setPairingTransaction(null)}
             >
               Zrušit
-            </Button>
-            <Button
+            </button>
+            <button
               type="submit"
-              disabled={totalAllocated <= 0}
-              isLoading={isSubmitting}
-              loadingText="Párování..."
+              disabled={totalAllocated <= 0 || isSubmitting}
+              className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
-              Potvrdit a spárovat ({formatCurrency(pairingTransaction.amount)})
-            </Button>
+              {isSubmitting ? 'Párování...' : `Potvrdit a spárovat ${formatCurrency(pairingTransaction.amount)}`}
+            </button>
           </div>
         </form>
       </div>
