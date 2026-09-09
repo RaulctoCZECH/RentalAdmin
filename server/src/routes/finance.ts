@@ -45,7 +45,7 @@ export default async function financeRoutes(fastify: FastifyInstance) {
               paymentScheduleId: sch.id,
               customerId: sch.customerId,
               amount: String(amt),
-              allocatedAt: bankTx.date,
+              allocatedAt: new Date(bankTx.date),
               note: note || 'Manual pair',
               paymentType: 'bank',
             });
