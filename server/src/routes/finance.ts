@@ -7,7 +7,7 @@ export default async function financeRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { id: string }, Body: any }>('/payments/:id/pair', async (request, reply) => {
     try {
       const { id } = request.params;
-      const { customerId, allocations, note, rememberAccount } = request.body;
+      const { customerId, allocations, note, rememberAccount } = request.body as any;
 
       const result = await db.transaction(async (tx) => {
         // 1. Get bank transaction
@@ -128,9 +128,9 @@ export default async function financeRoutes(fastify: FastifyInstance) {
           let bestMatch = null;
           
           // 1. EXACT_VS: Variable Symbol
-          if (!bestMatch && tx.variableSymbol) {
-            const vsStr = tx.variableSymbol.toString().trim();
-            const cust = allCustomers.find(c => c.vs && c.vs.toString().trim() === vsStr);
+          if (!bestMatch && tx.vs) {
+            const vsStr = tx.vs.toString().trim();
+            const cust = allCustomers.find(c => (c as any).vs && (c as any).vs.toString().trim() === vsStr);
             if (cust) {
               bestMatch = {
                 customerId: cust.id,
@@ -168,9 +168,9 @@ export default async function financeRoutes(fastify: FastifyInstance) {
           }
           
           // 3. EXACT_VS from open schedules (if VS is not on customer, but on the schedule)
-          if (!bestMatch && tx.variableSymbol) {
-             const vsStr = tx.variableSymbol.toString().trim();
-             const sch = openSchedules.find(s => s.vs && s.vs.toString().trim() === vsStr);
+          if (!bestMatch && tx.vs) {
+             const vsStr = tx.vs.toString().trim();
+             const sch = openSchedules.find(s => (s as any).variableSymbol && (s as any).variableSymbol.toString().trim() === vsStr);
              if (sch) {
                const cust = allCustomers.find(c => c.id === sch.customerId);
                if (cust) {
@@ -258,7 +258,7 @@ export default async function financeRoutes(fastify: FastifyInstance) {
           
           if (bestMatch) {
             const customerSchedules = openSchedules.filter(s => s.customerId === bestMatch.customerId);
-            bestMatch.suggestedPrescriptionIds = customerSchedules.map(s => s.id);
+            (bestMatch as any).suggestedPrescriptionIds = customerSchedules.map(s => s.id);
             matchSuggestion = bestMatch;
           }
         }
