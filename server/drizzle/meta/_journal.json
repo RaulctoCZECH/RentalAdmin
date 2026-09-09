@@ -36,6 +36,20 @@
       "when": 1788903404368,
       "tag": "0004_cute_puck",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1788968513128,
+      "tag": "0005_clammy_warbird",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788968629531,
+      "tag": "0006_misty_lord_tyger",
+      "breakpoints": true
     }
   ]
 }

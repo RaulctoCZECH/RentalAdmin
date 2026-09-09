@@ -415,7 +415,7 @@ export const ManualPairingModal: React.FC = () => {
               )}
 
               {/* Step 1: Select Customer */}
-              <div className={topCandidate && selectedCustomerId === topCandidate.customerId ? 'hidden' : 'block'}>
+              <div className={topCandidate && selectedCustomerId === topCandidate.customerId ? 'hidden' : 'block relative'}>
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                   <input
@@ -446,7 +446,7 @@ export const ManualPairingModal: React.FC = () => {
                   </div>
                 )}
                 {isCustomerDropdownOpen && (
-                  <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-56 overflow-y-auto">
+                  <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-slate-100">
                     {customers
                       .filter(c => c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) || (c.ico && c.ico.includes(customerSearchQuery)) || (c.vs && c.vs.includes(customerSearchQuery)))
                       .map((c) => {
@@ -454,7 +454,7 @@ export const ManualPairingModal: React.FC = () => {
                         return (
                           <div
                             key={c.id}
-                            className="px-4 py-3 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-0 flex flex-col gap-1"
+                            className="px-3 py-2 hover:bg-slate-50 cursor-pointer flex flex-col gap-0.5"
                             onMouseDown={(e) => {
                               // Use onMouseDown instead of onClick to prevent onBlur from firing first
                               e.preventDefault();
@@ -573,57 +573,22 @@ export const ManualPairingModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Step 3: Rozpad úhrady a přeplatku */}
+              {/* Step 3: Rozpad úhrady a přeplatku (Zobrazeno pouze u neshod) */}
               {selectedCustomerId && totalAllocated > 0 && (() => {
                 const Z = pairingTransaction.amount - totalAllocated;
+                if (Z === 0) return null;
                 return (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider mb-3">
-                        Rozpad úhrady
-                      </h4>
-                      
-                      <div className="grid grid-cols-3 gap-4 bg-white border border-slate-200 rounded-lg p-3 mb-3">
-                        <div>
-                          <div className="text-[10px] uppercase font-bold text-slate-400">Přijatá platba</div>
-                          <div className="font-semibold text-slate-900 text-sm tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
-                        </div>
-                        <div className="border-l border-slate-100 pl-4">
-                          <div className="text-[10px] uppercase font-bold text-slate-400">Pokryté předpisy</div>
-                          <div className="font-semibold text-rose-600 text-sm tabular-nums">-{formatCurrency(totalAllocated)}</div>
-                        </div>
-                        <div className="border-l border-slate-100 pl-4">
-                          <div className="text-[10px] uppercase font-bold text-slate-400">Výsledný zůstatek</div>
-                          <div className="font-bold text-slate-900 text-sm tabular-nums">{formatCurrency(Z)}</div>
-                        </div>
+                  <div className="mt-4">
+                    {Z > 0 ? (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-medium text-xs">
+                        Přeplatek +{formatCurrency(Z)} bude uložen do kreditu klienta.
                       </div>
-
-                      <div>
-                        {Z === 0 && (
-                          <div className="text-emerald-700 font-semibold text-xs">
-                            Platba přesně pokrývá vybrané předpisy (0 Kč zbývá)
-                          </div>
-                        )}
-                        {Z > 0 && (
-                          <div className="space-y-2">
-                            <div className="inline-flex items-center gap-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium px-2 py-0.5 rounded-lg text-xs">
-                              Přeplatek na kredit klienta: +{formatCurrency(Z)}
-                            </div>
-                            <p className="text-xs text-slate-500 italic">
-                              Přeplatek bude uložen do kreditu zákazníka a automaticky sníží příští nájem.
-                            </p>
-                          </div>
-                        )}
-                        {Z < 0 && (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200 text-orange-800 font-medium text-xs">
-                            Částečná úhrada – na předpisu zbývá doplatit {formatCurrency(Math.abs(Z))}
-                          </div>
-                        )}
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200 text-orange-800 font-medium text-xs">
+                        Částečná úhrada, zbývá doplatit {formatCurrency(Math.abs(Z))}.
                       </div>
-                    </div>
+                    )}
                   </div>
-                </div>
                 );
               })()}
 
@@ -670,9 +635,10 @@ export const ManualPairingModal: React.FC = () => {
             <button
               type="submit"
               disabled={totalAllocated <= 0 || !selectedCustomerId || isSubmitting}
-              className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none flex items-center gap-2"
             >
               {isSubmitting ? 'Párování...' : (() => {
+                if (!selectedCustomerId || totalAllocated <= 0) return 'Vyberte zákazníka a předpis';
                 const Z = pairingTransaction.amount - totalAllocated;
                 if (Z > 0) return `Spárovat ${formatCurrency(totalAllocated)} (+${formatCurrency(Z)} do kreditu)`;
                 return `Potvrdit a spárovat ${formatCurrency(pairingTransaction.amount)}`;

@@ -489,7 +489,7 @@ export const customerCreditLedger = pgTable('customer_credit_ledger', {
   id: serial('id').primaryKey(),
   customerId: text('customer_id').references(() => customers.id).notNull(),
   paymentId: text('payment_id').references(() => bankTransactions.id),
-  scheduleId: text('schedule_id').references(() => paymentSchedules.id),
+  scheduleId: uuid('schedule_id').references(() => paymentSchedules.id),
   amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
   note: text('note'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
