@@ -21,7 +21,6 @@ import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
-import { evaluateTransactionPairing } from '../../utils/pairingEngine';
 import { Skeleton } from '../ui/Skeleton';
 
 export const PaymentsView: React.FC = () => {
@@ -317,7 +316,7 @@ export const PaymentsView: React.FC = () => {
                           </div>
                         ) : tx.status === 'requires_confirmation' ? (
                           (() => {
-                            const evalResult = evaluateTransactionPairing(tx, customers, devices, schedules);
+                            const evalResult = { topCandidate: tx.matchSuggestion };
                             const topCand = evalResult.topCandidate;
                             const cust = topCand ? customers.find((c) => c.id === topCand.customerId) : null;
                             const targetName = cust?.name || tx.counterAccountName || 'Doporučený klient';

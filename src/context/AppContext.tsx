@@ -37,7 +37,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoPairToleranceDays: 3,
   overdueThresholdDays: 5,
 };
-import { evaluateTransactionPairing, isAccountMatch } from '../utils/pairingEngine';
+import { isAccountMatch } from '../utils/pairingEngine';
 import { apiClient } from '../api/client';
 import { getNextPeriod } from '../utils/exportUtils';
 
@@ -1474,7 +1474,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!tx) return false;
 
     // Evaluate candidates
-    const evalRes = evaluateTransactionPairing(tx, customers, devices, schedules);
+    const evalRes = { topCandidate: tx.matchSuggestion };
     const candidate = evalRes.topCandidate || tx.suggestedCandidate;
     if (!candidate || candidate.matchedSchedules.length === 0) return false;
 
@@ -1746,15 +1746,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let currentSchedules = [...schedules];
 
     newTransactions.forEach((rawTx) => {
-      const evalRes = evaluateTransactionPairing(rawTx, customers, devices, currentSchedules);
-      const topCand = evalRes.topCandidate;
+      const topCand = rawTx.matchSuggestion;
 
-      if (evalRes.status === 'paired' || evalRes.status === 'partially_allocated') {
-        if (topCand && topCand.matchedSchedules.length > 0) {
+      if (topCand && topCand.confidence === 'HIGH') {
+        if (topCand.suggestedPrescriptionIds && topCand.suggestedPrescriptionIds.length > 0) {
           const txAllocations: PaymentAllocation[] = [];
-          topCand.matchedSchedules.forEach((ms, idx) => {
-            const sch = currentSchedules.find((s) => s.id === ms.scheduleId);
-            if (!sch) return;
+          let remain = rawTx.amount;
+          topCand.suggestedPrescriptionIds.forEach((id: string, idx: number) => {
+            const sch = currentSchedules.find((s) => s.id === id);
+            if (!sch || remain <= 0) return;
+            
+            const allocatedAmount = Math.min(remain, sch.remainingAmount);
+            remain -= allocatedAmount;
+            
             const allocId = `ALLOC-IMP-${Date.now()}-${idx}`;
             const alloc: PaymentAllocation = {
               id: allocId,
@@ -1762,15 +1766,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               paymentScheduleId: sch.id,
               customerId: sch.customerId,
               deviceId: sch.deviceId,
-              amount: ms.allocatedAmount,
+              amount: allocatedAmount,
               allocatedAt: rawTx.date,
-              note: evalRes.pairingReason || 'Automatické spárování při importu',
+              note: topCand.matchDetails?.explanation || 'Automatické spárování',
             };
             txAllocations.push(alloc);
             newAllocations.push(alloc);
 
             // Update local copy of schedule
-            const newPaid = sch.paidAmount + ms.allocatedAmount;
+            const newPaid = sch.paidAmount + allocatedAmount;
             const newRem = Math.max(0, sch.scheduledAmount - newPaid);
             sch.paidAmount = newPaid;
             sch.remainingAmount = newRem;
@@ -1780,12 +1784,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
           processed.push({
             ...rawTx,
-            status: evalRes.status,
-            pairingReason: evalRes.pairingReason,
-            pairingPriority: evalRes.pairingPriority,
+            status: 'paired',
+            pairingReason: topCand.matchDetails?.explanation,
+            pairingPriority: 1,
             allocations: txAllocations,
             suggestedCandidate: topCand,
-            suggestedCandidates: evalRes.candidates,
+            suggestedCandidates: [topCand],
           });
           return;
         }
@@ -1794,11 +1798,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // If requires_confirmation or unassigned
       processed.push({
         ...rawTx,
-        status: evalRes.status,
-        pairingReason: evalRes.pairingReason,
-        pairingPriority: evalRes.pairingPriority,
+        status: topCand ? 'requires_confirmation' : 'unassigned',
+        pairingReason: topCand?.matchDetails?.explanation || '',
+        pairingPriority: topCand?.confidence === 'HIGH' ? 1 : 2,
         suggestedCandidate: topCand,
-        suggestedCandidates: evalRes.candidates,
+        suggestedCandidates: topCand ? [topCand] : [],
       });
     });
 

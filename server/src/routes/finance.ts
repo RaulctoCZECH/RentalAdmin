@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { bankTransactions, customerCreditLedger, paymentAllocations, paymentSchedules, rentals, customers } from '../db/schema.js';
-import { eq, sql, and } from 'drizzle-orm';
+import { bankTransactions, customerCreditLedger, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts } from '../db/schema.js';
+import { eq, sql, and, ne } from 'drizzle-orm';
 
 export default async function financeRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { id: string }, Body: any }>('/payments/:id/pair', async (request, reply) => {
@@ -112,10 +112,150 @@ export default async function financeRoutes(fastify: FastifyInstance) {
         .from(paymentAllocations)
         .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id));
 
-      const txsWithAllocations = allTransactions.map(tx => ({
-        ...tx,
-        allocations: allAllocations.filter(a => a.bankTransactionId === tx.id),
-      }));
+      // Fetch active customers and their bank accounts for the matching engine
+      const allCustomers = await db.select().from(customers);
+      const allAccounts = await db.select().from(customerBankAccounts);
+      const openSchedules = await db.select().from(paymentSchedules).where(ne(paymentSchedules.status, 'paid'));
+
+      const txsWithAllocations = allTransactions.map(tx => {
+        const txAllocs = allAllocations.filter(a => a.bankTransactionId === tx.id);
+        
+        let matchSuggestion = null;
+        const totalAllocated = txAllocs.reduce((sum, a) => sum + Number(a.amount || 0), 0);
+        
+        if (totalAllocated === 0 && tx.status !== 'paired') {
+          // Matching Engine Logic
+          let bestMatch = null;
+          
+          // 1. EXACT_VS: Variable Symbol
+          if (!bestMatch && tx.variableSymbol) {
+            const vsStr = tx.variableSymbol.toString().trim();
+            const cust = allCustomers.find(c => c.vs && c.vs.toString().trim() === vsStr);
+            if (cust) {
+              bestMatch = {
+                customerId: cust.id,
+                customerName: cust.name,
+                confidence: 'HIGH',
+                matchType: 'EXACT_VS',
+                matchDetails: {
+                  field: 'vs',
+                  matchedValue: vsStr,
+                  explanation: `Přesná shoda variabilního symbolu (${vsStr})`
+                }
+              };
+            }
+          }
+          
+          // 2. SAVED_ACCOUNT: Bank Account
+          if (!bestMatch && tx.counterAccount) {
+            const acc = allAccounts.find(a => a.account === tx.counterAccount);
+            if (acc) {
+              const cust = allCustomers.find(c => c.id === acc.customerId);
+              if (cust) {
+                bestMatch = {
+                  customerId: cust.id,
+                  customerName: cust.name,
+                  confidence: 'HIGH',
+                  matchType: 'SAVED_ACCOUNT',
+                  matchDetails: {
+                    field: 'account_number',
+                    matchedValue: tx.counterAccount,
+                    explanation: `Účet (${tx.counterAccount}) je trvale svázán s tímto klientem`
+                  }
+                };
+              }
+            }
+          }
+          
+          // 3. EXACT_VS from open schedules (if VS is not on customer, but on the schedule)
+          if (!bestMatch && tx.variableSymbol) {
+             const vsStr = tx.variableSymbol.toString().trim();
+             const sch = openSchedules.find(s => s.vs && s.vs.toString().trim() === vsStr);
+             if (sch) {
+               const cust = allCustomers.find(c => c.id === sch.customerId);
+               if (cust) {
+                 bestMatch = {
+                    customerId: cust.id,
+                    customerName: cust.name,
+                    confidence: 'HIGH',
+                    matchType: 'EXACT_VS',
+                    matchDetails: {
+                      field: 'vs',
+                      matchedValue: vsStr,
+                      explanation: `Shoda variabilního symbolu předpisu (${vsStr})`
+                    }
+                 };
+               }
+             }
+          }
+          
+          // 4. TEXT_SUBSTRING: Message or counterAccountName
+          if (!bestMatch) {
+            for (const cust of allCustomers) {
+              const nameLower = cust.name.toLowerCase();
+              const words = nameLower.split(/[s,]+/);
+              const searchTexts = [
+                tx.message?.toLowerCase() || '',
+                tx.counterAccountName?.toLowerCase() || ''
+              ];
+              
+              for (const text of searchTexts) {
+                if (text && (text.includes(nameLower) || words.some(w => w.length > 4 && text.includes(w)))) {
+                  bestMatch = {
+                    customerId: cust.id,
+                    customerName: cust.name,
+                    confidence: 'MEDIUM',
+                    matchType: 'TEXT_SUBSTRING',
+                    matchDetails: {
+                      field: 'message',
+                      matchedValue: text,
+                      explanation: `Nalezena shoda jména/slova v poznámce nebo názvu účtu ("${text}")`
+                    }
+                  };
+                  break;
+                }
+              }
+              if (bestMatch) break;
+            }
+          }
+          
+          // 5. AMOUNT_MATCH: Exact amount match on an open schedule
+          if (!bestMatch && tx.amount) {
+            const txAmt = Number(tx.amount);
+            const exactSchedules = openSchedules.filter(s => Number(s.remainingAmount) === txAmt);
+            // Only if there is exactly 1 schedule matching this amount to avoid collisions
+            if (exactSchedules.length === 1) {
+              const sch = exactSchedules[0];
+              const cust = allCustomers.find(c => c.id === sch.customerId);
+              if (cust) {
+                bestMatch = {
+                  customerId: cust.id,
+                  customerName: cust.name,
+                  confidence: 'LOW',
+                  matchType: 'AMOUNT_MATCH',
+                  matchDetails: {
+                    field: 'amount',
+                    matchedValue: txAmt.toString(),
+                    explanation: `Jediný klient s přesně odpovídajícím dluhem ve výši ${txAmt} Kč`
+                  }
+                };
+              }
+            }
+          }
+          
+          if (bestMatch) {
+            const customerSchedules = openSchedules.filter(s => s.customerId === bestMatch.customerId);
+            bestMatch.suggestedPrescriptionIds = customerSchedules.map(s => s.id);
+            matchSuggestion = bestMatch;
+          }
+        }
+        
+        return {
+          ...tx,
+          allocations: txAllocs,
+          matchSuggestion
+        };
+      });
 
       return txsWithAllocations;
     } catch (error) {

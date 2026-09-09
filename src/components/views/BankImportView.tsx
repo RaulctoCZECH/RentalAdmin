@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { BankTransaction } from '../../types';
-import { evaluateTransactionPairing } from '../../utils/pairingEngine';
 
 export const BankImportView: React.FC = () => {
   const {
@@ -159,13 +158,11 @@ export const BankImportView: React.FC = () => {
         
         nonDuplicateRows.forEach(tx => {
            totalAmt += tx.amount;
-           const evalRes = evaluateTransactionPairing(tx, customers, devices, schedules);
+           const cand = tx.matchSuggestion;
            
-           if (evalRes.status === 'paired') {
+           if (cand?.confidence === 'HIGH') {
              matchedCount++;
-           } else if (evalRes.status === 'partially_allocated') {
-             needsReviewCount++;
-           } else if (evalRes.topCandidate) {
+           } else if (cand) {
              needsReviewCount++;
            } else {
              unassignedCount++;

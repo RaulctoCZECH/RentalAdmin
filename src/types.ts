@@ -222,6 +222,7 @@ export interface BankTransaction {
   amount: number;
   counterAccount: string;
   counterAccountName?: string;
+  matchSuggestion?: any;
   vs: string;
   message: string;
   status: BankTransactionStatus;

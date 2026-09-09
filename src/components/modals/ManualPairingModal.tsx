@@ -22,8 +22,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
-import { evaluateTransactionPairing } from '../../utils/pairingEngine';
-import { MatchCandidate, PaymentSchedule, Device } from '../../types';
+import { PaymentSchedule, Device } from '../../types';
 import { getNextPeriod, formatCzechDate } from '../../utils/exportUtils';
 import { Button } from '../ui/Button';
 
@@ -60,15 +59,9 @@ export const ManualPairingModal: React.FC = () => {
   const [rememberPayerName, setRememberPayerName] = useState<string>('');
   const [rememberRelationship, setRememberRelationship] = useState<string>('Přidružený plátce');
 
-  // Evaluate intelligent candidate recommendations
-  const evaluationResult = useMemo(() => {
-    if (!pairingTransaction) return null;
-    return evaluateTransactionPairing(pairingTransaction, customers, devices, schedules);
-  }, [pairingTransaction, customers, devices, schedules]);
+  const topCandidate = pairingTransaction?.matchSuggestion;
 
-  const topCandidate = evaluationResult?.topCandidate;
-
-  // Initialize form when pairingTransaction opens or candidate is computed
+  // Initialize form when pairingTransaction opens
   useEffect(() => {
     if (pairingTransaction) {
       setSuccessMessage(null);
@@ -81,16 +74,19 @@ export const ManualPairingModal: React.FC = () => {
         setCustomerSearchQuery(topCandidate.customerName);
         setRememberAccount(true);
 
-        // Pre-fill allocations from topCandidate
         const initialMap: { [scheduleId: string]: number } = {};
-        topCandidate.matchedSchedules.forEach((ms) => {
-          initialMap[ms.scheduleId] = ms.allocatedAmount;
-        });
-        setAllocationsMap(initialMap);
-
-        if (topCandidate.matchedAccount) {
-          setRememberRelationship(topCandidate.matchedAccount.relationship || 'Přidružený plátce');
+        let remain = pairingTransaction.amount;
+        if (topCandidate.suggestedPrescriptionIds) {
+          topCandidate.suggestedPrescriptionIds.forEach((id: string) => {
+             const sch = schedules.find(s => s.id === id);
+             if (sch && remain > 0) {
+                const alloc = Math.min(remain, sch.remainingAmount);
+                initialMap[id] = alloc;
+                remain -= alloc;
+             }
+          });
         }
+        setAllocationsMap(initialMap);
         setAllocationNote('');
       } else {
         setSelectedCustomerId('');
@@ -100,7 +96,7 @@ export const ManualPairingModal: React.FC = () => {
         setRememberAccount(false);
       }
     }
-  }, [pairingTransaction, topCandidate]);
+  }, [pairingTransaction]);
 
   // Active devices of currently selected customer
   const customerActiveDevices = useMemo(() => {
@@ -143,20 +139,8 @@ export const ManualPairingModal: React.FC = () => {
   const remainingTxAmount: number = Math.max(0, pairingTransaction.amount - totalAllocated);
 
   const getBannerReasonText = () => {
-    if (!topCandidate) return '';
-    if (topCandidate.priority === 1 || topCandidate.reasons.some(r => r.includes('Variabilní symbol'))) {
-      return 'Shoda variabilního symbolu.';
-    }
-    if (topCandidate.priority === 2 || topCandidate.reasons.some(r => r.includes('Bankovní účet'))) {
-      return 'Účet je přiřazen k tomuto zákazníkovi.';
-    }
-    if (topCandidate.reasons.some(r => r.includes('zprávě pro příjemce'))) {
-      return `Systém navrhuje zákazníka na základě shody '${topCandidate.customerName}' nalezené ve zprávě pro příjemce.`;
-    }
-    if (topCandidate.reasons.some(r => r.includes('Jméno odesílatele'))) {
-      return `Systém navrhuje zákazníka na základě shody '${topCandidate.customerName}' nalezené ve jménu odesílatele.`;
-    }
-    return 'Systém navrhuje zákazníka na základě odpovídající částky a otevřených předpisů.';
+    if (!topCandidate || !topCandidate.matchDetails) return '';
+    return topCandidate.matchDetails.explanation;
   };
 
 
@@ -283,7 +267,7 @@ export const ManualPairingModal: React.FC = () => {
   };
 
   // Quick 1-click accept candidate
-  const handleApplyCandidate = (cand: MatchCandidate) => {
+  const handleApplyCandidate = (cand: any) => {
     setSelectedCustomerId(cand.customerId);
     setCustomerSearchQuery(cand.customerName);
     const initialMap: { [scheduleId: string]: number } = {};
@@ -582,12 +566,12 @@ export const ManualPairingModal: React.FC = () => {
                               onChange={() => handleToggleSchedule(sch.id)}
                               className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                             />
-                            <div className="flex-1 grid grid-cols-4 gap-4 items-center">
+                            <div className="flex-1 grid grid-cols-4 gap-4 items-center whitespace-nowrap">
                               <div>
                                 <div className="text-[10px] uppercase font-bold text-slate-400">Období</div>
                                 <div className="font-medium text-slate-900">{formatPeriod(sch.period)}</div>
                               </div>
-                              <div>
+                              <div className="min-w-0">
                                 <div className="text-[10px] uppercase font-bold text-slate-400">Zařízení</div>
                                 <div className="text-slate-800 font-medium truncate" title={dev?.name}>{dev?.name || dev?.code || 'Neznámé'}</div>
                               </div>

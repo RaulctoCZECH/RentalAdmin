@@ -9,7 +9,6 @@ import {
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
-import { evaluateTransactionPairing } from '../../utils/pairingEngine';
 import { Skeleton } from '../ui/Skeleton';
 import { apiClient } from '../../api/client';
 
@@ -563,7 +562,7 @@ export const DashboardView: React.FC = () => {
                 </tr>
               ) : (
                 paginatedUnassignedTransactions.map((tx) => {
-                  const evalResult = evaluateTransactionPairing(tx, customers, devices, schedules);
+                  const evalResult = { topCandidate: tx.matchSuggestion };
                   const cand = evalResult.topCandidate;
 
                   return (
