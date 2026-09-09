@@ -409,7 +409,9 @@ export const ManualPairingModal: React.FC = () => {
                 const c = customers.find(x => x.id === selectedCustomerId);
                 if (!c) return null;
                 const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && s.status !== 'paid' && s.remainingAmount > 0);
+                const activeDevices = devices.filter(d => d.customerId === c.id && d.status === 'Aktivní').length;
                 const isSmartMatch = topCandidate && selectedCustomerId === topCandidate.customerId;
+                const contact = c.phone || c.email || '';
                 
                 return (
                   <div className={`border rounded-xl p-3 flex items-start justify-between gap-3 ${isSmartMatch ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
@@ -426,11 +428,19 @@ export const ManualPairingModal: React.FC = () => {
                         </div>
                         {isSmartMatch && <div className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wide">Doporučená shoda</div>}
                         <div className="text-xs text-slate-500 font-mono flex items-center gap-2 mt-0.5">
-                          <span>IČO: {c.ico || '—'}</span>
-                          <span className="text-slate-300">•</span>
-                          <span>VS: {c.vs || '—'}</span>
-                          <span className="text-slate-300">•</span>
-                          <span>Tel: {c.phone || '—'}</span>
+                          {c.vs && (
+                            <>
+                              <span>VS: {c.vs}</span>
+                              <span className="text-slate-300">•</span>
+                            </>
+                          )}
+                          {contact && (
+                            <>
+                              <span>{contact}</span>
+                              <span className="text-slate-300">•</span>
+                            </>
+                          )}
+                          <span>{activeDevices} aktivních zařízení</span>
                         </div>
                       </div>
                     </div>
@@ -453,7 +463,7 @@ export const ManualPairingModal: React.FC = () => {
                     <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                     <input
                       type="text"
-                      placeholder="Vyhledat zákazníka (napište jméno, firmu, IČO, telefon nebo VS)..."
+                      placeholder="Vyhledat zákazníka (napište jméno, firmu, telefon, e-mail nebo VS)..."
                       value={customerSearchQuery}
                       autoFocus={!topCandidate}
                       onChange={(e) => {
@@ -500,11 +510,19 @@ export const ManualPairingModal: React.FC = () => {
                                 )}
                               </div>
                               <div className="text-xs text-slate-500 font-mono flex items-center gap-2">
-                                <span>IČO: {c.ico || '—'}</span>
-                                <span className="text-slate-300">•</span>
-                                <span>VS: {c.vs || '—'}</span>
-                                <span className="text-slate-300">•</span>
-                                <span>Tel: {c.phone || '—'}</span>
+                                {c.vs && (
+                                  <>
+                                    <span>VS: {c.vs}</span>
+                                    <span className="text-slate-300">•</span>
+                                  </>
+                                )}
+                                {(c.phone || c.email) && (
+                                  <>
+                                    <span>{c.phone || c.email}</span>
+                                    <span className="text-slate-300">•</span>
+                                  </>
+                                )}
+                                <span>{devices.filter(d => d.customerId === c.id && d.status === 'Aktivní').length} aktivních zařízení</span>
                               </div>
                             </div>
                           );
@@ -533,10 +551,15 @@ export const ManualPairingModal: React.FC = () => {
 
                 <div className="border border-slate-200 rounded-xl max-h-[200px] overflow-y-auto divide-y divide-slate-100 bg-white">
                   {availableSchedules.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-500">
+                    <div className="p-4 text-xs">
                       {!selectedCustomerId 
-                        ? 'Vyberte zákazníka pro zobrazení jeho předpisů.' 
-                        : 'Nebyly nalezeny žádné otevřené neuhrazené předpisy pro vybraného zákazníka.'}
+                        ? <div className="text-center text-slate-500">Vyberte zákazníka pro zobrazení jeho předpisů.</div>
+                        : (
+                          <div className="bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-lg p-3 flex flex-col gap-1 items-center text-center">
+                            <span className="font-semibold text-sm">Zákazník nemá žádné otevřené závazky.</span>
+                            <span>Celá částka bude připsána na jeho kreditní účet pro budoucí zúčtování.</span>
+                          </div>
+                        )}
                     </div>
                   ) : (
                     availableSchedules.map((sch) => {
@@ -688,13 +711,20 @@ export const ManualPairingModal: React.FC = () => {
               <button
                 type="submit"
                 disabled={!selectedCustomerId || (totalAllocated === 0 && pairingTransaction.amount === 0) || isSubmitting}
-                className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none flex items-center gap-2"
+                className={`text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed disabled:pointer-events-none disabled:shadow-none flex items-center gap-2 ${
+                  selectedCustomerId && availableSchedules.length === 0 
+                  ? 'bg-slate-700 hover:bg-slate-600' 
+                  : 'bg-slate-900 hover:bg-slate-800'
+                }`}
               >
                 {isSubmitting ? 'Párování...' : (() => {
                   if (!selectedCustomerId) return 'Vyberte zákazníka a předpis';
+                  if (availableSchedules.length === 0) return `Připsat ${formatCurrency(pairingTransaction.amount)} na kredit zákazníka`;
+                  
                   const Z = pairingTransaction.amount - totalAllocated;
-                  if (Z > 0) return `Spárovat ${formatCurrency(totalAllocated)} (+${formatCurrency(Z)} kredit)`;
-                  return `Spárovat ${formatCurrency(pairingTransaction.amount)}`;
+                  if (Z === 0) return `Potvrdit a spárovat ${formatCurrency(pairingTransaction.amount)}`;
+                  if (Z < 0) return `Spárovat ${formatCurrency(pairingTransaction.amount)} (částečná úhrada)`;
+                  return `Spárovat ${formatCurrency(totalAllocated)} (+${formatCurrency(Z)} kredit)`;
                 })()}
               </button>
             </div>
