@@ -371,7 +371,7 @@ export const ManualPairingModal: React.FC = () => {
                       const matchedVal = topCandidate.matchDetails.matchedValue;
                       const parts = msg.split(new RegExp(`(${matchedVal})`, 'gi'));
                       return parts.map((part, i) => 
-                        part.toLowerCase() === matchedVal.toLowerCase() ? <span key={i} className="bg-amber-100 px-1 rounded font-medium">{part}</span> : part
+                        part.toLowerCase() === matchedVal.toLowerCase() ? <span key={i} className="bg-amber-100 text-amber-900 font-semibold px-1 rounded">{part}</span> : part
                       );
                     }
                     return msg;
@@ -420,7 +420,14 @@ export const ManualPairingModal: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        {isSmartMatch && <div className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wide">Doporučená shoda: <span className="normal-case">{topCandidate?.matchDetails?.explanation}</span></div>}
+                        {isSmartMatch && (
+                          <div className="flex items-center gap-2 mt-0.5">
+                            {topCandidate?.confidence === 'HIGH' && <span className="bg-emerald-100 text-emerald-800 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">Vysoká shoda</span>}
+                            {topCandidate?.confidence === 'MEDIUM' && <span className="bg-blue-100 text-blue-800 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">Střední shoda</span>}
+                            {topCandidate?.confidence === 'LOW' && <span className="bg-amber-100 text-amber-800 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">Nízká shoda</span>}
+                            <span className="text-emerald-800 text-xs font-medium">{topCandidate?.matchDetails?.explanation}</span>
+                          </div>
+                        )}
                         <div className="text-xs text-slate-500 font-mono flex items-center gap-2 mt-0.5">
                           {c.vs && (
                             <>
@@ -469,19 +476,23 @@ export const ManualPairingModal: React.FC = () => {
                       className="w-full text-sm py-2.5 pl-10 pr-4 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-medium shadow-sm transition-shadow"
                     />
                   </div>
-                  {topCandidate && selectedCustomerId !== topCandidate.customerId && (
-                    <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5 ml-1">
-                      <span>Původní návrh: <strong className="text-slate-700">{topCandidate.customerName}</strong></span>
-                      <button type="button" onClick={() => handleApplyCandidate(topCandidate)} className="text-blue-600 hover:text-blue-800 font-medium underline">
-                        [Vrátit zpět]
-                      </button>
-                    </div>
-                  )}
                   {isCustomerDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-slate-100">
-                      {customers
-                        .filter(c => c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) || (c.ico && c.ico.includes(customerSearchQuery)) || (c.vs && c.vs.includes(customerSearchQuery)))
-                        .map((c) => {
+                    <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-52 overflow-y-auto divide-y divide-slate-100">
+                      {(() => {
+                         let filtered = customers.filter(c => c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) || (c.vs && c.vs.includes(customerSearchQuery)));
+                         
+                         // Put recommended candidate on top
+                         let candCust = null;
+                         if (topCandidate && !customerSearchQuery) {
+                           candCust = customers.find(c => c.id === topCandidate.customerId);
+                           if (candCust) {
+                             filtered = filtered.filter(c => c.id !== candCust.id);
+                             filtered.unshift(candCust);
+                           }
+                         }
+
+                         return filtered.map((c) => {
+                           const isRecommended = candCust && c.id === candCust.id;
                           const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && s.status !== 'paid' && s.remainingAmount > 0);
                           return (
                             <div
@@ -496,7 +507,14 @@ export const ManualPairingModal: React.FC = () => {
                               }}
                             >
                               <div className="flex justify-between items-center w-full">
-                                <span className="font-semibold text-slate-900 text-sm">{c.name}</span>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-semibold text-slate-900 text-sm">{c.name}</span>
+                                  {isRecommended && (
+                                    <span className="bg-emerald-100 text-emerald-800 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">
+                                      Doporučeno systémem
+                                    </span>
+                                  )}
+                                </div>
                                 {unpaidSchedules.length > 0 && (
                                   <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
                                     {unpaidSchedules.length} dluhů
@@ -520,7 +538,7 @@ export const ManualPairingModal: React.FC = () => {
                               </div>
                             </div>
                           );
-                        })}
+                        })})()}
                     </div>
                   )}
                 </div>
@@ -719,7 +737,7 @@ export const ManualPairingModal: React.FC = () => {
                   const Z = pairingTransaction.amount - totalAllocated;
                   if (Z === 0) return `Potvrdit a spárovat ${formatCurrency(pairingTransaction.amount)}`;
                   if (Z < 0) return `Spárovat ${formatCurrency(pairingTransaction.amount)} (částečná úhrada)`;
-                  return `Spárovat ${formatCurrency(totalAllocated)} (+${formatCurrency(Z)} kredit)`;
+                  return `Spárovat ${formatCurrency(totalAllocated)} (+${formatCurrency(Z)} do kreditu)`;
                 })()}
               </button>
             </div>
