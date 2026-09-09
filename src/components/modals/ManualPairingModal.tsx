@@ -37,7 +37,8 @@ export const ManualPairingModal: React.FC = () => {
     getOrCreateScheduleForDevice,
     formatCurrency,
     formatDate,
-    formatPeriod
+    formatPeriod,
+    addToast
   } = useApp();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,7 +46,6 @@ export const ManualPairingModal: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [customerSearchQuery, setCustomerSearchQuery] = useState<string>('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState<boolean>(false);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Multi-schedule allocation selections: map of scheduleId -> amount
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
@@ -64,7 +64,6 @@ export const ManualPairingModal: React.FC = () => {
   // Initialize form when pairingTransaction opens
   useEffect(() => {
     if (pairingTransaction) {
-      setSuccessMessage(null);
       setRememberPayerName(pairingTransaction.counterAccountName || '');
       setRememberRelationship('Přidružený plátce');
       setCustomFutureSchedules([]);
@@ -286,7 +285,6 @@ export const ManualPairingModal: React.FC = () => {
       .filter(([_, amt]) => Number(amt) > 0)
       .map(([schId, amt]) => ({ scheduleId: schId, amount: Number(amt) }));
 
-    if (validAllocations.length === 0) return;
 
     const shouldRemember =
       rememberAccount &&
@@ -310,10 +308,8 @@ export const ManualPairingModal: React.FC = () => {
       );
 
       if (success) {
-        setSuccessMessage('Platba byla úspěšně spárována a zaúčtována na vybraná období!');
-        setTimeout(() => {
-          setPairingTransaction(null);
-        }, 1200);
+        setPairingTransaction(null);
+        addToast(`Platba ${formatCurrency(pairingTransaction.amount)} byla úspěšně spárována (${selectedCustomerObj?.name})`, 'success');
       }
     } finally {
       setIsSubmitting(false);
@@ -386,17 +382,6 @@ export const ManualPairingModal: React.FC = () => {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-2 pb-6 space-y-5 text-xs">
-          {successMessage ? (
-            <div className="p-8 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-7 h-7" />
-              </div>
-              <h4 className="text-base font-bold text-slate-900">{successMessage}</h4>
-              <p className="text-xs text-slate-500">
-                Předpisy i budoucí předplatby byly zaevidovány a nastaveny do stavu Zaplaceno / Předplaceno.
-              </p>
-            </div>
-          ) : (
             <>
               {/* Banner doporučené shody */}
               {selectedCustomerId ? (() => {
@@ -696,7 +681,6 @@ export const ManualPairingModal: React.FC = () => {
                 />
               </div>
             </>
-          )}
 
           {/* Footer Actions */}
           <div className="pt-5 border-t border-slate-200 mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -30,23 +30,23 @@ const ToastContainer: React.FC = () => {
       {toasts.map((toast) => (
         <div 
           key={toast.id}
-          className={`flex items-start gap-3 p-4 rounded-lg shadow-lg w-80 translate-x-0 opacity-100 transition-all duration-300 ease-out bg-slate-900/95 border ${
-            toast.type === 'success' ? 'border-emerald-500/30' :
-            toast.type === 'error' ? 'border-rose-500/30' :
-            'border-blue-500/30'
+          className={`flex items-start gap-3 p-4 shadow-lg w-80 translate-x-0 opacity-100 transition-all duration-300 ease-out ${
+            toast.type === 'success' ? 'bg-white border border-emerald-200 text-slate-800 rounded-xl' :
+            toast.type === 'error' ? 'bg-slate-900/95 border border-rose-500/30 rounded-lg' :
+            'bg-slate-900/95 border border-blue-500/30 rounded-lg'
           }`}
         >
           <div className="shrink-0 mt-0.5">
-            {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-400" />}
+            {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-500" />}
             {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400" />}
             {toast.type === 'info' && <Info className="w-5 h-5 text-blue-400" />}
           </div>
-          <div className="flex-1 text-sm font-medium text-white leading-tight">
+          <div className={`flex-1 text-sm font-medium leading-tight ${toast.type === 'success' ? 'text-slate-800' : 'text-white'}`}>
             {toast.message}
           </div>
           <button 
             onClick={() => removeToast(toast.id)} 
-            className="shrink-0 text-slate-400 hover:text-white transition-colors p-1 -mr-1 -mt-1 rounded-md"
+            className={`shrink-0 p-1 -mr-1 -mt-1 rounded-md transition-colors ${toast.type === 'success' ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-100' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
           >
             <X className="w-4 h-4" />
           </button>

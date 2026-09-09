@@ -1460,7 +1460,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAllocations(apiAllocations);
       setCustomers(apiCustomers);
 
-      addToast('Platba byla úspěšně spárována.', 'success');
       return true;
     } catch (error: any) {
       console.error('[allocateTransactionToMultipleSchedules] Failed:', error);
