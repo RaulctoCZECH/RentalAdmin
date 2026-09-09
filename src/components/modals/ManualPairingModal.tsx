@@ -76,7 +76,7 @@ export const ManualPairingModal: React.FC = () => {
       setRememberRelationship('Přidružený plátce');
       setCustomFutureSchedules([]);
 
-      if (topCandidate && pairingTransaction.status === 'requires_confirmation') {
+      if (topCandidate) {
         setSelectedCustomerId(topCandidate.customerId);
         setCustomerSearchQuery(topCandidate.customerName);
         setRememberAccount(true);
@@ -102,49 +102,18 @@ export const ManualPairingModal: React.FC = () => {
     }
   }, [pairingTransaction, topCandidate]);
 
-  const handleApplySuggestion = () => {
-    if (topCandidate) {
-      setSelectedCustomerId(topCandidate.customerId);
-      setCustomerSearchQuery(topCandidate.customerName);
-      setRememberAccount(true);
-      const initialMap: { [scheduleId: string]: number } = {};
-      topCandidate.matchedSchedules.forEach((ms) => {
-        initialMap[ms.scheduleId] = ms.allocatedAmount;
-      });
-      setAllocationsMap(initialMap);
-      if (topCandidate.matchedAccount) {
-        setRememberRelationship(topCandidate.matchedAccount.relationship || 'Přidružený plátce');
-      }
-    }
-  };
-
   // Active devices of currently selected customer
   const customerActiveDevices = useMemo(() => {
     if (!selectedCustomerId) return [];
     return devices.filter((d) => d.customerId === selectedCustomerId && d.status === 'Aktivní');
   }, [selectedCustomerId, devices]);
 
-  // All unpaid/partially paid schedules matching customer / search filter
+  // All unpaid/partially paid schedules matching customer
   const availableSchedules = useMemo(() => {
-    let list = schedules.filter((s) => s.status !== 'paid' && s.remainingAmount > 0);
-    if (selectedCustomerId) {
-      list = list.filter((s) => s.customerId === selectedCustomerId);
-    }
-    if (searchTerm) {
-      const q = searchTerm.toLowerCase();
-      list = list.filter((s) => {
-        const cust = customers.find((c) => c.id === s.customerId);
-        const dev = devices.find((d) => d.id === s.deviceId);
-        return (
-          s.vs.includes(q) ||
-          s.period.includes(q) ||
-          (cust && cust.name.toLowerCase().includes(q)) ||
-          (dev && dev.name.toLowerCase().includes(q))
-        );
-      });
-    }
+    if (!selectedCustomerId) return [];
+    let list = schedules.filter((s) => s.customerId === selectedCustomerId && s.status !== 'paid' && s.remainingAmount > 0);
     return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  }, [schedules, selectedCustomerId, searchTerm, customers, devices]);
+  }, [schedules, selectedCustomerId]);
 
   // Identify all active allocations that are future/prepayment schedules
   const allKnownSchedules = useMemo(() => {
@@ -384,7 +353,7 @@ export const ManualPairingModal: React.FC = () => {
               <div className="w-px h-8 bg-slate-200"></div>
               <div>
                 <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Částka</div>
-                <div className="font-bold text-slate-900 text-lg tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
+                <div className="font-bold text-slate-900 text-base tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
               </div>
               <div className="w-px h-8 bg-slate-200"></div>
               <div>
@@ -395,14 +364,16 @@ export const ManualPairingModal: React.FC = () => {
               </div>
             </div>
             
-            {pairingTransaction.message && (
-              <div className="flex-1 max-w-sm text-right">
-                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Zpráva pro příjemce</div>
-                <div className="text-slate-700 italic text-sm truncate bg-white px-2 py-1 rounded border border-slate-200 inline-block max-w-full">
-                  "{pairingTransaction.message}"
+            <div className="flex-1 max-w-sm text-right overflow-hidden">
+              <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Zpráva pro příjemce</div>
+              {pairingTransaction.message ? (
+                <div className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs text-slate-700 font-mono inline-block max-w-full truncate">
+                  {pairingTransaction.message}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="text-slate-400 italic text-xs mt-1">Bez zprávy pro příjemce</div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -421,78 +392,53 @@ export const ManualPairingModal: React.FC = () => {
           ) : (
             <>
               {/* Banner doporučené shody */}
-              {topCandidate && pairingTransaction.status === 'requires_confirmation' && (
+              {topCandidate && selectedCustomerId === topCandidate.customerId && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3 mt-2 mb-1 flex items-center gap-3">
                   <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-semibold text-emerald-900">
-                      Doporučená shoda: Rozpoznáno dle VS a částky k zákazníkovi{' '}
-                      <span className="font-bold">{topCandidate.customerName}</span>
+                      Doporučená shoda: <span className="font-bold">{topCandidate.customerName}</span> na základě shody v transakci
                     </p>
-                  </div>
-                </div>
-              )}
-
-              {topCandidate && pairingTransaction.status === 'unassigned' && !selectedCustomerId && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 mt-2 mb-1 flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-blue-900">
-                      Systém navrhuje zákazníka <span className="font-bold">{topCandidate.customerName}</span> na základě shody v transakci.
-                    </p>
-                    <p className="text-[11px] text-blue-700 mt-0.5">{getBannerReasonText()}</p>
                   </div>
                   <button
                     type="button"
-                    onClick={handleApplySuggestion}
-                    className="shrink-0 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded transition-colors flex items-center gap-1.5"
+                    onClick={() => {
+                      setSelectedCustomerId('');
+                      setCustomerSearchQuery('');
+                      setAllocationsMap({});
+                    }}
+                    className="text-emerald-700 hover:text-emerald-900 text-xs font-semibold underline decoration-emerald-300 underline-offset-2"
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    Aplikovat návrh
+                    Změnit zákazníka
                   </button>
                 </div>
               )}
 
               {/* Step 1: Select Customer */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  1. Výběr zákazníka
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="relative">
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-2.5" />
-                      <input
-                        type="text"
-                        placeholder="Hledat zákazníka..."
-                        value={customerSearchQuery}
-                        onChange={(e) => {
-                          setCustomerSearchQuery(e.target.value);
-                          setIsCustomerDropdownOpen(true);
-                          if (e.target.value === '') {
-                            setSelectedCustomerId('');
-                            setAllocationsMap({});
-                            setCustomFutureSchedules([]);
-                          }
-                        }}
-                        onFocus={() => setIsCustomerDropdownOpen(true)}
-                        onBlur={() => setTimeout(() => setIsCustomerDropdownOpen(false), 200)}
-                        className="w-full text-xs py-2 pl-8 pr-3 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500 font-medium"
-                      />
-                    </div>
+              <div className={topCandidate && selectedCustomerId === topCandidate.customerId ? 'hidden' : 'block'}>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                  <input
+                    type="text"
+                    placeholder="Vyhledat zákazníka (napište jméno, firmu, IČO, telefon nebo VS)..."
+                    value={customerSearchQuery}
+                    autoFocus={!topCandidate}
+                    onChange={(e) => {
+                      setCustomerSearchQuery(e.target.value);
+                      setIsCustomerDropdownOpen(true);
+                      if (e.target.value === '') {
+                        setSelectedCustomerId('');
+                        setAllocationsMap({});
+                        setCustomFutureSchedules([]);
+                      }
+                    }}
+                    onFocus={() => setIsCustomerDropdownOpen(true)}
+                    onBlur={() => setTimeout(() => setIsCustomerDropdownOpen(false), 200)}
+                    className="w-full text-sm py-2.5 pl-10 pr-4 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-medium shadow-sm transition-shadow"
+                  />
+                </div>
                     {isCustomerDropdownOpen && (
                       <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg max-h-48 overflow-auto">
-                        <div
-                          className="px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer text-slate-500"
-                          onClick={() => {
-                            setSelectedCustomerId('');
-                            setCustomerSearchQuery('');
-                            setAllocationsMap({});
-                            setCustomFutureSchedules([]);
-                            setIsCustomerDropdownOpen(false);
-                          }}
-                        >
-                          — Všichni zákazníci —
-                        </div>
                         {customers
                           .filter(c => c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()))
                           .map((c) => {
@@ -501,7 +447,9 @@ export const ManualPairingModal: React.FC = () => {
                               <div
                                 key={c.id}
                                 className="px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer flex justify-between items-center"
-                                onClick={() => {
+                                onMouseDown={(e) => {
+                                  // Use onMouseDown instead of onClick to prevent onBlur from firing first
+                                  e.preventDefault();
                                   setSelectedCustomerId(c.id);
                                   setCustomerSearchQuery(c.name);
                                   setAllocationsMap({});
@@ -516,20 +464,6 @@ export const ManualPairingModal: React.FC = () => {
                           })}
                       </div>
                     )}
-                  </div>
-                  <div>
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-2.5" />
-                      <input
-                        type="text"
-                        placeholder="Filtr předpisů dle VS, kódu zařízení..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full text-xs py-2 pl-8 pr-3 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                      />
-                    </div>
-                  </div>
-                </div>
               </div>
 
               {/* Step 2: Pick Standard Open Schedules */}
@@ -543,10 +477,12 @@ export const ManualPairingModal: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="border border-slate-200 rounded max-h-48 overflow-y-auto divide-y divide-slate-100 bg-white">
+                <div className="border border-slate-200 rounded-xl max-h-[200px] overflow-y-auto divide-y divide-slate-100 bg-white">
                   {availableSchedules.length === 0 ? (
                     <div className="p-4 text-center text-xs text-slate-500">
-                      Nebyly nalezeny žádné otevřené neuhrazené předpisy pro vybraného zákazníka.
+                      {!selectedCustomerId 
+                        ? 'Vyberte zákazníka pro zobrazení jeho předpisů.' 
+                        : 'Nebyly nalezeny žádné otevřené neuhrazené předpisy pro vybraného zákazníka.'}
                     </div>
                   ) : (
                     availableSchedules.map((sch) => {
@@ -748,10 +684,10 @@ export const ManualPairingModal: React.FC = () => {
                     type="checkbox"
                     checked={rememberAccount}
                     onChange={(e) => setRememberAccount(e.target.checked)}
-                    className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+                    className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                   />
                   <span className="text-slate-700 text-[13px]">
-                    Přiřadit účet <strong className="font-mono">{pairingTransaction.counterAccount}</strong> k zákazníkovi <strong>{selectedCustomerObj.name}</strong> pro budoucí automatické párování
+                    Trvale přiřadit bankovní účet <strong className="font-mono">{pairingTransaction.counterAccount}</strong> k zákazníkovi <strong>{selectedCustomerObj.name}</strong>
                   </span>
                 </label>
               )}
@@ -783,7 +719,7 @@ export const ManualPairingModal: React.FC = () => {
             </button>
             <button
               type="submit"
-              disabled={totalAllocated <= 0 || isSubmitting}
+              disabled={totalAllocated <= 0 || !selectedCustomerId || isSubmitting}
               className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {isSubmitting ? 'Párování...' : `Potvrdit a spárovat ${formatCurrency(pairingTransaction.amount)}`}
