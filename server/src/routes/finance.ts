@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { bankTransactions, paymentAllocations, paymentSchedules, rentals, customers } from '../db/schema.js';
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql, and } from 'drizzle-orm';
 
 export default async function financeRoutes(fastify: FastifyInstance) {
   // -------------------------------------------------------------------------
