@@ -365,7 +365,17 @@ export const ManualPairingModal: React.FC = () => {
               <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Zpráva pro příjemce</div>
               {pairingTransaction.message ? (
                 <div className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs text-slate-700 font-mono inline-block max-w-full truncate">
-                  {pairingTransaction.message}
+                  {(() => {
+                    const msg = pairingTransaction.message;
+                    if (topCandidate?.matchType === 'TEXT_SUBSTRING' && topCandidate?.matchDetails?.field === 'message' && topCandidate?.matchDetails?.matchedValue) {
+                      const matchedVal = topCandidate.matchDetails.matchedValue;
+                      const parts = msg.split(new RegExp(`(${matchedVal})`, 'gi'));
+                      return parts.map((part, i) => 
+                        part.toLowerCase() === matchedVal.toLowerCase() ? <span key={i} className="bg-amber-100 px-1 rounded font-medium">{part}</span> : part
+                      );
+                    }
+                    return msg;
+                  })()}
                 </div>
               ) : (
                 <div className="text-slate-400 italic text-xs mt-1">Bez zprávy pro příjemce</div>
@@ -410,7 +420,7 @@ export const ManualPairingModal: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        {isSmartMatch && <div className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wide">Doporučená shoda</div>}
+                        {isSmartMatch && <div className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wide">Doporučená shoda: <span className="normal-case">{topCandidate?.matchDetails?.explanation}</span></div>}
                         <div className="text-xs text-slate-500 font-mono flex items-center gap-2 mt-0.5">
                           {c.vs && (
                             <>
@@ -520,9 +530,9 @@ export const ManualPairingModal: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    2. Neuhrazené předpisy ({availableSchedules.length} otevřených)
+                    Neuhrazené předpisy ({availableSchedules.length} {availableSchedules.length === 1 ? 'otevřený' : (availableSchedules.length > 1 && availableSchedules.length < 5) ? 'otevřené' : 'otevřených'})
                   </label>
-                  {availableSchedules.length > 0 && selectedCustomerId && (
+                  {availableSchedules.length > 1 && selectedCustomerId && (
                     <button 
                       type="button" 
                       onClick={handleAutoFifo}
@@ -573,7 +583,7 @@ export const ManualPairingModal: React.FC = () => {
                               </div>
                               <div className="min-w-0">
                                 <div className="text-[10px] uppercase font-bold text-slate-400">Zařízení</div>
-                                <div className="text-slate-800 font-medium truncate" title={dev?.name}>{dev?.name || dev?.code || 'Neznámé'}</div>
+                                <div className="text-slate-800 font-medium" title={dev?.name}>{dev?.name || dev?.code || 'Neznámé'}</div>
                               </div>
                               <div className="text-right">
                                 <div className="text-[10px] uppercase font-bold text-slate-400">Předepsáno</div>

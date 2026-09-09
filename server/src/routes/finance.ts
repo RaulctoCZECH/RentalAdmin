@@ -199,17 +199,30 @@ export default async function financeRoutes(fastify: FastifyInstance) {
                 tx.counterAccountName?.toLowerCase() || ''
               ];
               
-              for (const text of searchTexts) {
-                if (text && (text.includes(nameLower) || words.some(w => w.length > 4 && text.includes(w)))) {
+              for (let i = 0; i < searchTexts.length; i++) {
+                const text = searchTexts[i];
+                if (!text) continue;
+                
+                let matchedWord = null;
+                if (text.includes(nameLower)) {
+                  matchedWord = nameLower;
+                } else {
+                  const foundWord = words.find(w => w.length > 4 && text.includes(w));
+                  if (foundWord) matchedWord = foundWord;
+                }
+                
+                if (matchedWord) {
+                  const fieldName = i === 0 ? 'message' : 'account_number';
+                  const fieldDesc = i === 0 ? 've zprávě pro příjemce' : 'v názvu protiúčtu';
                   bestMatch = {
                     customerId: cust.id,
                     customerName: cust.name,
                     confidence: 'MEDIUM',
                     matchType: 'TEXT_SUBSTRING',
                     matchDetails: {
-                      field: 'message',
-                      matchedValue: text,
-                      explanation: `Nalezena shoda jména/slova v poznámce nebo názvu účtu ("${text}")`
+                      field: fieldName,
+                      matchedValue: matchedWord,
+                      explanation: `Výraz "${matchedWord}" ${fieldDesc} odpovídá zástupci firmy.`
                     }
                   };
                   break;
