@@ -11,6 +11,7 @@ import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { evaluateTransactionPairing } from '../../utils/pairingEngine';
 import { Skeleton } from '../ui/Skeleton';
+import { apiClient } from '../../api/client';
 
 const formatDueDateShort = (dateStr?: string | null) => {
   if (!dateStr) return '';
@@ -75,7 +76,17 @@ export const DashboardView: React.FC = () => {
     setPageUnassigned(1);
   }, [transactions.length]);
 
-  const summary = getPeriodSummary(selectedPeriod);
+  const [summary, setSummary] = useState<any>({
+    scheduledAmount: 0,
+    paidAmount: 0,
+    unpaidAmount: 0,
+  });
+
+  useEffect(() => {
+    apiClient.finance.getPeriodSummary(selectedPeriod)
+      .then(data => setSummary(data))
+      .catch(console.error);
+  }, [selectedPeriod, schedules]);
 
   // All schedules relevant for selectedPeriod + overdue carry-overs from past
   const allPeriodSchedules = useMemo(() => {

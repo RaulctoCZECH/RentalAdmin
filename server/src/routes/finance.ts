@@ -203,6 +203,67 @@ export default async function financeRoutes(fastify: FastifyInstance) {
     }
   );
 
+  // GET /api/finance/period-summary/:period
+  fastify.get<{ Params: { period: string } }>(
+    '/period-summary/:period',
+    async (request, reply) => {
+      try {
+        const { period } = request.params;
+        const today = new Date().toISOString().slice(0, 10);
+
+        const result = await db.select({
+          scheduledAmount: sql<number>`SUM(${paymentSchedules.scheduledAmount})`,
+          // ZAPLACENO = sum(scheduledAmount) where status = 'paid'
+          paidAmount: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} = 'paid' THEN ${paymentSchedules.scheduledAmount} ELSE 0 END)`,
+          remainingAmount: sql<number>`SUM(${paymentSchedules.remainingAmount})`,
+          unpaidAmount: sql<number>`SUM(CASE WHEN ${paymentSchedules.remainingAmount} > 0 THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
+          paidCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} = 'paid' OR ${paymentSchedules.remainingAmount} <= 0 THEN 1 ELSE 0 END)`,
+          partialCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} = 'partially_paid' AND ${paymentSchedules.remainingAmount} > 0 THEN 1 ELSE 0 END)`,
+          unpaidCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.paidAmount} = 0 THEN 1 ELSE 0 END)`,
+        })
+        .from(paymentSchedules)
+        .where(eq(paymentSchedules.period, period));
+
+        const overdueResult = await db.select({
+          overdueAmount: sql<number>`SUM(${paymentSchedules.remainingAmount})`,
+          overdueCount: sql<number>`COUNT(*)`,
+        })
+        .from(paymentSchedules)
+        .where(
+          and(
+            eq(paymentSchedules.status, 'overdue'),
+            sql`${paymentSchedules.period} <= ${period}`
+          )
+        );
+
+        const unassignedTx = await db.select({
+          count: sql<number>`COUNT(*)`,
+          amount: sql<number>`SUM(${bankTransactions.amount})`,
+        })
+        .from(bankTransactions)
+        .where(sql`${bankTransactions.status} IN ('unassigned', 'requires_confirmation')`);
+
+        return {
+          totalSchedules: await db.select({ count: sql<number>`COUNT(*)` }).from(paymentSchedules).where(eq(paymentSchedules.period, period)).then(r => Number(r[0].count) || 0),
+          scheduledAmount: Number(result[0]?.scheduledAmount) || 0,
+          paidAmount: Number(result[0]?.paidAmount) || 0,
+          remainingAmount: Number(result[0]?.remainingAmount) || 0,
+          unpaidAmount: Number(result[0]?.unpaidAmount) || 0,
+          paidCount: Number(result[0]?.paidCount) || 0,
+          partialCount: Number(result[0]?.partialCount) || 0,
+          unpaidCount: Number(result[0]?.unpaidCount) || 0,
+          overdueAmount: Number(overdueResult[0]?.overdueAmount) || 0,
+          overdueCount: Number(overdueResult[0]?.overdueCount) || 0,
+          unassignedTransactionsCount: Number(unassignedTx[0]?.count) || 0,
+          unassignedTransactionsAmount: Number(unassignedTx[0]?.amount) || 0,
+        };
+      } catch (error) {
+        request.log.error(error);
+        return reply.status(500).send({ error: 'Failed to compute period summary' });
+      }
+    }
+  );
+
   // -------------------------------------------------------------------------
   // Payment Schedules
   // -------------------------------------------------------------------------

@@ -471,7 +471,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Scoped to selected period
     const periodSchedules = schedules.filter((s) => s.period === period);
     const scheduledAmount = periodSchedules.reduce((sum, s) => sum + s.scheduledAmount, 0);
-    const paidAmount = periodSchedules.reduce((sum, s) => sum + s.paidAmount, 0);
+    // Oprava: Zaplaceno bere sumu všech PŘEDPISŮ se stavem 'paid'
+    const paidAmount = periodSchedules
+      .filter((s) => s.status === 'paid')
+      .reduce((sum, s) => sum + s.scheduledAmount, 0);
     const remainingAmount = periodSchedules.reduce((sum, s) => sum + s.remainingAmount, 0);
 
     const paidCount = periodSchedules.filter((s) => s.status === 'paid' || s.remainingAmount <= 0).length;

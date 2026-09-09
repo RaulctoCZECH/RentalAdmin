@@ -95,22 +95,28 @@ export const CustomersView: React.FC = () => {
 
   // Counts for header summary & quick tabs
   // Counts for header summary & quick tabs
-  const { debtCount, noDebtCount, overdueCount } = useMemo(() => {
+  const { debtCount, noDebtCount, overdueCount, inTermCount, paidCount } = useMemo(() => {
     let debt = 0;
     let noDebt = 0;
     let overdue = 0;
+    let inTerm = 0;
+    let paid = 0;
 
     customers.forEach((c) => {
       const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
       if (debtInfo.overallStatus === 'overdue') {
         debt += 1;
         overdue += 1;
+      } else if (debtInfo.overallStatus === 'unpaid') {
+        debt += 1;
+        inTerm += 1;
       } else {
         noDebt += 1;
+        paid += 1;
       }
     });
 
-    return { debtCount: debt, noDebtCount: noDebt, overdueCount: overdue };
+    return { debtCount: debt, noDebtCount: noDebt, overdueCount: overdue, inTermCount: inTerm, paidCount: paid };
   }, [customers, schedules, selectedPeriod]);
 
   // Debtor CSV Export handler
@@ -1522,7 +1528,7 @@ export const CustomersView: React.FC = () => {
             <span>Přehled zákazníků a nájemců</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Celkem evidováno {customers.length} zákazníků • S dluhem {debtCount} • Bez dluhu {noDebtCount}
+            Celkem evidováno {customers.length} zákazníků • {overdueCount} po splatnosti • {inTermCount} v termínu • {paidCount} uhrazeno
           </p>
         </div>
 

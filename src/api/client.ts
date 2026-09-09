@@ -137,6 +137,7 @@ export const apiClient = {
     getTransactions: () => fetchApi<any[]>('/finance/transactions').then(res => res.map(parseTransaction)),
     getSchedules: () => fetchApi<any[]>('/finance/schedules').then(res => res.map(parseSchedule)),
     getAllocations: () => fetchApi<any[]>('/finance/allocations').then(res => res.map(parseAllocation)),
+    getPeriodSummary: (period: string) => fetchApi<any>(`/finance/period-summary/${period}`),
 
     createTransaction: (data: any) =>
       fetchApi<any>('/finance/transactions', { method: 'POST', body: JSON.stringify(data) }).then(parseTransaction),
