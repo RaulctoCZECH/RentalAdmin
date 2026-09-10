@@ -1,33 +1,35 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../api/client';
+import type { AuthMeResponse } from '../api/client';
+import type { UserRole } from '../types';
 
-interface User {
+export interface AuthUser {
   id: string;
   email: string;
-  role: string;
+  role: UserRole;
   twoFactorEnabled: boolean;
 }
 
 interface AuthContextType {
-  user: User | null;
+  user: AuthUser | null;
   loading: boolean;
-  login: (user: User) => void;
+  login: (user: AuthUser) => void;
   logout: () => Promise<void>;
-  setUser: React.Dispatch<React.SetStateAction<User | null>>;
+  setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     // Check session on load
-    api.get('/auth/me')
+    api.get<AuthMeResponse>('/auth/me')
       .then(res => {
-        if (res.data?.user) {
-          setUser(res.data.user);
+        if (res.user) {
+          setUser(res.user);
         }
       })
       .catch(() => {
@@ -38,7 +40,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
   }, []);
 
-  const login = (newUser: User) => {
+  const login = (newUser: AuthUser) => {
     setUser(newUser);
   };
 

@@ -15,11 +15,31 @@ const VALID_DOCUMENT_TYPES = [
 
 type DocumentType = typeof VALID_DOCUMENT_TYPES[number];
 
+interface CreateDocumentBody {
+  customerId?: string;
+  rentalId?: string;
+  fileName?: string;
+  file_name?: string;
+  fileUrl?: string;
+  file_url?: string;
+  fileSizeBytes?: number;
+  mimeType?: string;
+  documentType?: string;
+  document_type?: string;
+  description?: string;
+}
+
+interface UpdateDocumentBody {
+  documentType?: string;
+  description?: string;
+  fileName?: string;
+}
+
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
 
-export default async function documentsRoutes(fastify: FastifyInstance) {
+export default async function documentsRoutes(fastify: FastifyInstance): Promise<void> {
 
   // ---------------------------------------------------------------------------
   // GET /api/documents
@@ -167,19 +187,10 @@ export default async function documentsRoutes(fastify: FastifyInstance) {
   // Volitelná pole: rentalId, documentType, description, fileSizeBytes, mimeType
   // ---------------------------------------------------------------------------
   fastify.post<{
-    Body: {
-      customerId: string;
-      rentalId?: string;
-      fileName: string;
-      fileUrl: string;
-      fileSizeBytes?: number;
-      mimeType?: string;
-      documentType?: string;
-      description?: string;
-    };
+    Body: CreateDocumentBody;
   }>('/', async (request, reply) => {
     try {
-      const raw: any = request.body || {};
+      const raw = request.body || {};
 
       // --- Validace customerId ---
       const customerId =
@@ -202,7 +213,7 @@ export default async function documentsRoutes(fastify: FastifyInstance) {
       }
 
       // --- Validace rentalId (volitelné) ---
-      let rentalId: string | null =
+      const rentalId: string | null =
         raw.rentalId && String(raw.rentalId).trim() !== ''
           ? String(raw.rentalId).trim()
           : null;
@@ -287,7 +298,7 @@ export default async function documentsRoutes(fastify: FastifyInstance) {
         .returning();
 
       return reply.status(201).send(result[0]);
-    } catch (error: any) {
+    } catch (error: unknown) {
       request.log.error({ err: error }, 'Failed to create document');
       return reply.status(500).send({ error: 'Failed to create document' });
     }
@@ -301,22 +312,18 @@ export default async function documentsRoutes(fastify: FastifyInstance) {
   // ---------------------------------------------------------------------------
   fastify.patch<{
     Params: { id: string };
-    Body: {
-      documentType?: string;
-      description?: string;
-      fileName?: string;
-    };
+    Body: UpdateDocumentBody;
   }>('/:id', async (request, reply) => {
     try {
       const { id } = request.params;
-      const raw: any = request.body || {};
+      const raw = request.body || {};
 
-      const updates: Record<string, any> = {};
+      const updates: Partial<typeof documents.$inferInsert> = {};
 
       if (raw.documentType !== undefined) {
         const rawDocType = raw.documentType;
         updates.documentType = VALID_DOCUMENT_TYPES.includes(rawDocType as DocumentType)
-          ? rawDocType
+          ? rawDocType as DocumentType
           : 'other';
       }
       if (raw.description !== undefined) {

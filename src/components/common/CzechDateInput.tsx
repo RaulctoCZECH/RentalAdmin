@@ -122,15 +122,13 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
 
   const triggerPicker = () => {
     if (disabled) return;
-    if (hiddenDateInputRef.current) {
-      if ('showPicker' in hiddenDateInputRef.current) {
-        try {
-          hiddenDateInputRef.current.showPicker();
-        } catch {
-          hiddenDateInputRef.current.focus();
-        }
-      } else {
-        hiddenDateInputRef.current.focus();
+    const input = hiddenDateInputRef.current;
+    if (input) {
+      input.focus();
+      try {
+        input.showPicker();
+      } catch {
+        // Focus remains a functional fallback in browsers blocking showPicker().
       }
     }
   };

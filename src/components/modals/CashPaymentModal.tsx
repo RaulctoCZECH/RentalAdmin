@@ -2,21 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Banknote,
-  Calendar,
-  FileText,
   CheckCircle2,
   AlertCircle,
-  Building,
-  HardDrive,
   Hash,
   User,
-  Search,
-  CheckSquare,
-  Square,
-  Printer,
-  ChevronDown,
-  Layers,
-  HelpCircle
+  Search
 } from 'lucide-react';
 import { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
@@ -47,8 +37,6 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     formatCurrency,
     formatDate,
     formatPeriod,
-    settings,
-    updateSettings
   } = useApp();
 
   // LOCKED CUSTOMER CONTEXT (if opened from Customer Card)
@@ -93,27 +81,6 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   );
   const [note, setNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-
-  // Receipt printable preview state
-  const [receiptToPrint, setReceiptToPrint] = useState<{
-    receiptNumber: string;
-    date: string;
-    totalAmount: number;
-    cashierName: string;
-    payerName: string;
-    payerIc?: string;
-    payerAddress?: string;
-    purpose?: string;
-    items: Array<{
-      scheduleId: string;
-      period: string;
-      customerName: string;
-      deviceName: string;
-      deviceCode?: string;
-      vs: string;
-      amount: number;
-    }>;
-  } | null>(null);
 
   // Initialize selection when opened or when initialScheduleId/initialCustomerId changes
   useEffect(() => {
@@ -173,7 +140,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       const dev = devices.find((d) => d.id === s.deviceId);
 
       const matchesCustomer = cust ? cust.name.toLowerCase().includes(q) : false;
-      const matchesIc = cust ? cust.ic.includes(q) : false;
+      const matchesIc = cust ? (cust.ic || cust.ico).includes(q) : false;
       const matchesDevice = dev ? dev.name.toLowerCase().includes(q) || (dev.code && dev.code.toLowerCase().includes(q)) : false;
       const matchesVs = s.vs.includes(q);
       const matchesInvoice = s.invoiceNumber ? s.invoiceNumber.toLowerCase().includes(q) : false;
@@ -256,7 +223,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const isCustomerLocked = !!lockedCustomer;
   const isCustomerFullySettled = isCustomerLocked && customerUnpaidSchedules.length === 0;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedScheduleIds.length === 0 || totalAmountToPay <= 0 || !receiptNumber.trim()) return;
 
@@ -269,7 +236,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
         }))
         .filter((item) => item.amount > 0);
 
-      const success = recordBatchCashPayment({
+      const success = await recordBatchCashPayment({
         items: itemsToRecord,
         paymentDate,
         receiptNumber: receiptNumber.trim(),
@@ -278,47 +245,6 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       });
 
       if (success) {
-        // Prepare printable receipt metadata
-        const firstSch = schedules.find((s) => s.id === itemsToRecord[0]?.scheduleId);
-        const primaryCustomer = lockedCustomer || (firstSch ? customers.find((c) => c.id === firstSch.customerId) : null);
-
-        const receiptItems = itemsToRecord.map((item) => {
-          const s = schedules.find((sch) => sch.id === item.scheduleId);
-          const c = s ? customers.find((cust) => cust.id === s.customerId) : null;
-          const d = s ? devices.find((dev) => dev.id === s.deviceId) : null;
-          return {
-            scheduleId: item.scheduleId,
-            period: s ? s.period : '',
-            customerName: c?.name || primaryCustomer?.name || 'Zákazník',
-            deviceName: d?.name || 'Zařízení',
-            deviceCode: d?.code,
-            vs: s ? s.vs : '',
-            amount: item.amount,
-          };
-        });
-
-        const receiptPayload = {
-          receiptNumber: receiptNumber.trim(),
-          date: paymentDate,
-          totalAmount: totalAmountToPay,
-          cashierName: currentUser?.fullName || 'Neznámý',
-          payerName: primaryCustomer?.name || 'Odběratel',
-          payerIc: primaryCustomer?.ic,
-          payerAddress: primaryCustomer?.street ? `${primaryCustomer.street}, ${primaryCustomer.city}` : undefined,
-          purpose: note.trim() || `Úhrada nájemného za ${receiptItems.length} položek`,
-          items: receiptItems,
-          providerDetails: {
-            companyName: settings.companyName,
-            ico: settings.ico,
-            dic: settings.dic,
-            address: settings.address,
-            contactEmail: settings.contactEmail,
-            contactPhone: settings.contactPhone,
-            bankAccount: settings.bankAccount,
-            bankCode: settings.bankCode,
-          }
-        };
-
         if (onSuccess) onSuccess();
         
         addToast(`Platba ${formatCurrency(totalAmountToPay)} byla úspěšně zaevidována (PPD ${receiptNumber.trim()})`, 'success');

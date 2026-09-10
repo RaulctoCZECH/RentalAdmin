@@ -1,7 +1,8 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { equipment, customers, rentals } from '../db/schema.js';
-import { eq, and, ne } from 'drizzle-orm';
+import { equipment, customers, documents, paymentSchedules, rentals } from '../db/schema.js';
+import { eq, and, desc, inArray } from 'drizzle-orm';
+import { getErrorMessage } from '../utils/errors.js';
 
 const VALID_EQUIPMENT_STATUSES = [
   'available',
@@ -12,6 +13,14 @@ const VALID_EQUIPMENT_STATUSES = [
 ] as const;
 
 type EquipmentStatus = typeof VALID_EQUIPMENT_STATUSES[number];
+
+interface EquipmentWriteBody {
+  name?: string;
+  type?: string;
+  description?: string;
+  monthlyPrice?: string | number;
+  status?: string;
+}
 
 // ---------------------------------------------------------------------------
 // Interní kód: generátor formátu EQ-0001
@@ -48,7 +57,7 @@ async function generateInternalCode(
 // Routes
 // ---------------------------------------------------------------------------
 
-export default async function equipmentRoutes(fastify: FastifyInstance) {
+export default async function equipmentRoutes(fastify: FastifyInstance): Promise<void> {
 
   // ---------------------------------------------------------------------------
   // GET /api/equipment
@@ -81,12 +90,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
           : await db.select().from(equipment);
 
       return rows;
-    } catch (error: any) {
+    } catch (error: unknown) {
       request.log.error(error);
-      return reply.status(500).send({
-        error: 'Failed to fetch equipment',
-        details: error?.message ?? String(error),
-      });
+      return reply.status(500).send({ error: 'Failed to fetch equipment' });
     }
   });
 
@@ -105,7 +111,58 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
       if (rows.length === 0) {
         return reply.status(404).send({ error: 'Equipment not found' });
       }
-      return rows[0];
+
+      const rentalRows = await db
+        .select({ rental: rentals, customerName: customers.name })
+        .from(rentals)
+        .leftJoin(customers, eq(rentals.customerId, customers.id))
+        .where(eq(rentals.equipmentId, id))
+        .orderBy(desc(rentals.startDate), desc(rentals.createdAt));
+
+      const rentalIds = rentalRows.map((row) => row.rental.id);
+      const [scheduleRows, protocolRows] = rentalIds.length
+        ? await Promise.all([
+            db.select({ rentalId: paymentSchedules.rentalId, paidAmount: paymentSchedules.paidAmount })
+              .from(paymentSchedules)
+              .where(inArray(paymentSchedules.rentalId, rentalIds)),
+            db.select().from(documents).where(and(
+              inArray(documents.rentalId, rentalIds),
+              eq(documents.documentType, 'handover_protocol'),
+            )),
+          ])
+        : [[], []];
+
+      const rentalHistory = rentalRows.map(({ rental, customerName }) => {
+        const paidTotal = scheduleRows
+          .filter((schedule) => schedule.rentalId === rental.id)
+          .reduce((sum, schedule) => sum + Number(schedule.paidAmount || 0), 0);
+        const protocol = protocolRows
+          .filter((document) => document.rentalId === rental.id)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+        return {
+          id: rental.id,
+          device_id: rental.equipmentId,
+          customer_id: rental.customerId,
+          customer_name: customerName || 'Neznámý zákazník',
+          start_date: rental.startDate,
+          end_date: rental.endDate || rental.returnedAt,
+          status: rental.status === 'active' ? 'active' : 'terminated',
+          monthly_fee: Number(rental.monthlyPrice),
+          total_paid: paidTotal,
+          handover_protocol: protocol ? {
+            id: protocol.id,
+            file_name: protocol.fileName,
+            file_url: protocol.fileUrl,
+            uploaded_at: protocol.uploadedAt,
+          } : null,
+        };
+      });
+
+      return {
+        ...rows[0],
+        current_rental: rentalHistory.find((rental) => rental.status === 'active') || null,
+        rental_history: rentalHistory,
+      };
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to fetch equipment' });
@@ -119,16 +176,10 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
   // ale frontend jej nemusí zobrazovat koncovému uživateli.
   // ---------------------------------------------------------------------------
   fastify.post<{
-    Body: {
-      name: string;
-      type: string;
-      description?: string;
-      monthlyPrice?: string | number;
-      status?: string;
-    };
+    Body: EquipmentWriteBody;
   }>('/', async (request, reply) => {
     try {
-      const raw: any = request.body || {};
+      const raw = request.body || {};
 
       const name = raw.name && String(raw.name).trim() !== ''
         ? String(raw.name).trim()
@@ -155,9 +206,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
           : '0.00';
 
       const status: EquipmentStatus =
-        VALID_EQUIPMENT_STATUSES.includes(raw.status as EquipmentStatus)
-          ? (raw.status as EquipmentStatus)
-          : 'available';
+        raw.status === 'maintenance' ? 'maintenance' : 'available';
 
       const result = await db.transaction(async (tx) => {
         const internalCode = await generateInternalCode(tx);
@@ -179,12 +228,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
       });
 
       return reply.status(201).send(result);
-    } catch (error: any) {
+    } catch (error: unknown) {
       request.log.error(error);
-      return reply.status(500).send({
-        error: 'Failed to create equipment',
-        message: error?.message ?? String(error),
-      });
+      return reply.status(500).send({ error: 'Failed to create equipment' });
     }
   });
 
@@ -194,14 +240,14 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
   // Nelze měnit: id, internalCode, soldAt, salePrice, soldToCustomerId
   // (ty mají vlastní dedikované endpointy).
   // ---------------------------------------------------------------------------
-  fastify.put<{ Params: { id: string }; Body: any }>(
+  fastify.put<{ Params: { id: string }; Body: EquipmentWriteBody }>(
     '/:id',
     async (request, reply) => {
       try {
         const { id } = request.params;
-        const raw: any = request.body || {};
+        const raw = request.body || {};
 
-        const updates: Record<string, any> = {};
+        const updates: Partial<typeof equipment.$inferInsert> = {};
 
         if (raw.name !== undefined && String(raw.name).trim() !== '') {
           updates.name = String(raw.name).trim();
@@ -225,7 +271,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
           raw.status !== undefined &&
           VALID_EQUIPMENT_STATUSES.includes(raw.status as EquipmentStatus)
         ) {
-          updates.status = raw.status;
+          updates.status = raw.status as EquipmentStatus;
         }
 
         updates.updatedAt = new Date();
@@ -241,7 +287,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
         }
 
         return result[0];
-      } catch (error: any) {
+      } catch (error: unknown) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to update equipment' });
       }
@@ -264,7 +310,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
   }>('/:id/sell', async (request, reply) => {
     try {
       const { id } = request.params;
-      const raw: any = request.body || {};
+      const raw = request.body || {};
 
       const salePriceRaw = raw.salePrice;
       if (salePriceRaw == null || isNaN(parseFloat(String(salePriceRaw)))) {
@@ -320,7 +366,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
         await tx
           .update(rentals)
           .set({
-            status: 'ended',
+            status: 'terminated',
             returnedAt: soldAt.toISOString().slice(0, 10),
             updatedAt: new Date(),
           })
@@ -347,16 +393,13 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
       }
 
       return result;
-    } catch (error: any) {
+    } catch (error: unknown) {
       request.log.error(error);
-      const status =
-        error?.message?.includes('not found') ||
-        error?.message?.includes('archived') ||
-        error?.message?.includes('already sold')
-          ? 400
-          : 500;
+      const message = getErrorMessage(error);
+      const isConflict = message.includes('not found') || message.includes('archived') || message.includes('already sold');
+      const status = isConflict ? 400 : 500;
       return reply.status(status).send({
-        error: error instanceof Error ? error.message : 'Failed to sell equipment',
+        error: isConflict ? message : 'Failed to sell equipment',
       });
     }
   });
@@ -421,15 +464,13 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
       }
 
       return result;
-    } catch (error: any) {
+    } catch (error: unknown) {
       request.log.error(error);
-      const status =
-        error?.message?.includes('already archived') ||
-        error?.message?.includes('active rentals')
-          ? 400
-          : 500;
+      const message = getErrorMessage(error);
+      const isConflict = message.includes('already archived') || message.includes('active rentals');
+      const status = isConflict ? 400 : 500;
       return reply.status(status).send({
-        error: error instanceof Error ? error.message : 'Failed to archive equipment',
+        error: isConflict ? message : 'Failed to archive equipment',
       });
     }
   });
@@ -443,9 +484,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
   }>('/:id/status', async (request, reply) => {
     try {
       const { id } = request.params;
-      const raw: any = request.body || {};
-
-      const newStatus = raw.status as EquipmentStatus;
+      const newStatus = request.body.status as EquipmentStatus;
       if (!VALID_EQUIPMENT_STATUSES.includes(newStatus)) {
         return reply.status(400).send({
           error: `Invalid status. Must be one of: ${VALID_EQUIPMENT_STATUSES.join(', ')}`,
@@ -461,6 +500,11 @@ export default async function equipmentRoutes(fastify: FastifyInstance) {
       if (newStatus === 'archived') {
         return reply.status(400).send({
           error: 'Use PATCH /:id/archive to archive equipment',
+        });
+      }
+      if (newStatus === 'rented') {
+        return reply.status(409).send({
+          error: 'Stav rented vzniká pouze vytvořením aktivního pronájmu přes /api/rentals.',
         });
       }
 

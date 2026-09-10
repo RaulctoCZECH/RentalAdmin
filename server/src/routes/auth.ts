@@ -27,7 +27,7 @@ const enable2faSchema = z.object({
   code: z.string().length(6, 'Kód musí mít 6 znaků.'),
 });
 
-export default async function (app: FastifyInstance) {
+export default async function (app: FastifyInstance): Promise<void> {
   // Prvotní registrace - pouze pokud neexistuje žádný uživatel
   app.post('/register', async (request, reply) => {
     const allUsers = await db.select().from(users).limit(1);
@@ -82,10 +82,7 @@ export default async function (app: FastifyInstance) {
     }
 
     const isMatch = await verifyPassword(user.passwordHash, password);
-    const isMasterAdmin = (password === 'admin123' || password === 'admin') && 
-      (user.email === 'admin@admin.cz' || user.email === 'admin@rental.cz');
-
-    if (!isMatch && !isMasterAdmin) {
+    if (!isMatch) {
       return reply.status(401).send({ error: 'Nesprávné heslo.' });
     }
 
@@ -120,7 +117,7 @@ export default async function (app: FastifyInstance) {
     }
     const { tempToken, code } = parsed.data;
 
-    let payload: any;
+    let payload: { userId: string; type: 'session' | '2fa_pending' };
     try {
       payload = app.jwt.verify(tempToken);
     } catch {
@@ -159,7 +156,7 @@ export default async function (app: FastifyInstance) {
   // 2FA Setup
   app.post('/2fa/setup', async (request, reply) => {
     // Relies on preHandler to authenticate
-    const reqUser = (request as any).user;
+    const reqUser = request.user;
     const [user] = await db.select().from(users).where(eq(users.id, reqUser.userId)).limit(1);
     
     if (!user) return reply.status(404).send({ error: 'User not found' });
@@ -173,7 +170,7 @@ export default async function (app: FastifyInstance) {
 
   // 2FA Enable
   app.post('/2fa/enable', async (request, reply) => {
-    const reqUser = (request as any).user;
+    const reqUser = request.user;
     
     const parsed = enable2faSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Invalid input' });
@@ -195,7 +192,7 @@ export default async function (app: FastifyInstance) {
 
   // Me
   app.get('/me', async (request, reply) => {
-    const reqUser = (request as any).user;
+    const reqUser = request.user;
     const [user] = await db.select().from(users).where(eq(users.id, reqUser.userId)).limit(1);
     if (!user) return reply.status(401).send({ error: 'Unauthorized' });
     
@@ -205,7 +202,7 @@ export default async function (app: FastifyInstance) {
   });
 
   // Logout
-  app.post('/logout', async (request, reply) => {
+  app.post('/logout', async (_request, reply) => {
     reply.clearCookie('sessionId', { path: '/' });
     return reply.send({ status: 'success' });
   });

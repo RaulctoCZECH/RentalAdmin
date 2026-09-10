@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import Fastify from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
@@ -13,34 +13,34 @@ import rentalsRoutes from './routes/rentals.js';
 import financeRoutes from './routes/finance.js';
 import documentsRoutes from './routes/documents.js';
 import authRoutes from './routes/auth.js';
+import billingRoutes from './routes/billing.js';
+import bankRoutes from './routes/bank.js';
 
 const PORT = Number(process.env.PORT) || 3001;
 const HOST = process.env.HOST || '0.0.0.0';
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
-async function bootstrap() {
-  // 1. Run migrations before starting the server
-  console.log('⏳ Running database migrations...');
-  const migrationClient = createMigrationClient();
-  const migrationDb = drizzle(migrationClient);
-
-  try {
-    await migrate(migrationDb, { migrationsFolder: './drizzle' });
-    console.log('✅ Migrations completed successfully');
-  } catch (error: any) {
-    if (['42P07', '42710', '42701'].includes(error?.code)) {
-      console.warn('⚠️  Migration notice: relation or type already exists, continuing boot...', error.message);
-    } else {
-      console.error('❌ Migration failed:', error);
-      if (IS_PRODUCTION) {
-        process.exit(1);
-      }
-    }
-  } finally {
-    await migrationClient.end();
+declare module 'fastify' {
+  interface FastifyInstance {
+    authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
+}
 
-  // 2. Create Fastify instance
+declare module '@fastify/jwt' {
+  interface FastifyJWT {
+    payload: { userId: string; type: 'session' | '2fa_pending' };
+    user: { userId: string; type: 'session' | '2fa_pending' };
+  }
+}
+
+function getSecret(name: 'COOKIE_SECRET' | 'JWT_SECRET', developmentFallback: string): string {
+  const value = process.env[name];
+  if (value) return value;
+  if (IS_PRODUCTION) throw new Error(`${name} must be configured in production`);
+  return developmentFallback;
+}
+
+async function bootstrap(): Promise<void> {
   const app = Fastify({
     logger: IS_PRODUCTION
       ? { level: 'info' }
@@ -53,7 +53,29 @@ async function bootstrap() {
         },
   });
 
-  // 3. Register plugins
+  app.log.info('Running database migrations');
+  const migrationClient = createMigrationClient();
+  const migrationDb = drizzle(migrationClient);
+
+  try {
+    await migrate(migrationDb, { migrationsFolder: './drizzle' });
+    app.log.info('Database migrations completed');
+  } catch (error: unknown) {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String(error.code)
+      : '';
+    if (['42P07', '42710', '42701'].includes(code)) {
+      app.log.warn({ err: error }, 'Migration object already exists; continuing boot');
+    } else {
+      app.log.error({ err: error }, 'Database migration failed');
+      if (IS_PRODUCTION) {
+        process.exit(1);
+      }
+    }
+  } finally {
+    await migrationClient.end();
+  }
+
   await app.register(cors, {
     origin: process.env.CORS_ORIGIN || true,
     credentials: true,
@@ -61,56 +83,67 @@ async function bootstrap() {
   });
 
   await app.register(cookie, {
-    secret: process.env.COOKIE_SECRET || 'fallback_secret',
+    secret: getSecret('COOKIE_SECRET', 'development_cookie_secret_change_me'),
   });
 
   await app.register(jwt, {
-    secret: process.env.JWT_SECRET || 'fallback_jwt_secret',
+    secret: getSecret('JWT_SECRET', 'development_jwt_secret_change_me'),
   });
 
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
     if (!body || body.length === 0) {
       done(null, {});
       return;
     }
     try {
       done(null, JSON.parse(body as string));
-    } catch (err: any) {
-      done(err, undefined);
+    } catch (error: unknown) {
+      done(error instanceof Error ? error : new Error('Invalid JSON body'), undefined);
     }
   });
 
-  // Global Auth preHandler
-  app.decorate('authenticate', async function (request: any, reply: any) {
+  app.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
     try {
       const sessionId = request.cookies.sessionId;
       if (!sessionId) {
-        return reply.status(401).send({ error: 'Unauthorized' });
+        await reply.status(401).send({ error: 'Unauthorized' });
+        return;
       }
-      
-      const payload = app.jwt.verify(sessionId);
-      if (!payload || (payload as any).type !== 'session') {
-        return reply.status(401).send({ error: 'Unauthorized' });
+
+      const payload = app.jwt.verify<{ userId: string; type: 'session' | '2fa_pending' }>(sessionId);
+      if (payload.type !== 'session') {
+        await reply.status(401).send({ error: 'Unauthorized' });
+        return;
       }
-      
+
       request.user = payload;
-    } catch (err) {
-      reply.status(401).send({ error: 'Unauthorized' });
+    } catch {
+      await reply.status(401).send({ error: 'Unauthorized' });
     }
   });
 
   app.addHook('preHandler', async (request, reply) => {
-    // Protect /api/* except auth endpoints that need to be public
     if (request.url.startsWith('/api/')) {
       const publicPaths = ['/api/auth/login', '/api/auth/register', '/api/auth/2fa/verify', '/api/health'];
-      
-      // If not exactly matching a public path, require auth
-      const isPublic = publicPaths.some(p => request.url.startsWith(p));
-      
+      const requestPath = request.url.split('?')[0];
+      const isPublic = publicPaths.includes(requestPath);
+
       if (!isPublic && request.method !== 'OPTIONS') {
-        await (app as any).authenticate(request, reply);
+        await app.authenticate(request, reply);
       }
     }
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    request.log.error({ err: error }, 'Unhandled request error');
+    const rawStatus = typeof error === 'object' && error !== null && 'statusCode' in error
+      ? Number(error.statusCode)
+      : 500;
+    const statusCode = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
+    const message = statusCode >= 500
+      ? 'Internal server error'
+      : error instanceof Error ? error.message : 'Request failed';
+    return reply.status(statusCode).send({ error: message });
   });
 
   // 4. Health check endpoint
@@ -130,16 +163,18 @@ async function bootstrap() {
   });
 
   app.register(equipmentRoutes, { prefix: '/api/equipment' });
+  app.register(equipmentRoutes, { prefix: '/api/devices' });
   app.register(customersRoutes, { prefix: '/api/customers' });
   app.register(rentalsRoutes, { prefix: '/api/rentals' });
   app.register(financeRoutes, { prefix: '/api/finance' });
   app.register(documentsRoutes, { prefix: '/api/documents' });
   app.register(authRoutes, { prefix: '/api/auth' });
+  app.register(billingRoutes, { prefix: '/api/billing' });
+  app.register(bankRoutes, { prefix: '/api/bank' });
 
-  // 5. Start the server
   try {
     await app.listen({ port: PORT, host: HOST });
-    console.log(`🚀 Server running at http://${HOST}:${PORT}`);
+    app.log.info({ host: HOST, port: PORT }, 'Server started');
   } catch (err) {
     app.log.error(err);
     process.exit(1);

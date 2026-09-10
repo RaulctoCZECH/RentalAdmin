@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Customer, CustomerStatus, AssociatedBankAccount } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 
 interface AccountEntry {
@@ -107,9 +108,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
       // If customer had bankAccounts (string or object array)
       if (customer.bankAccounts && customer.bankAccounts.length > 0) {
-        customer.bankAccounts.forEach((accItem: any, index: number) => {
-          const accStr = (typeof accItem === 'string' ? accItem : accItem?.account || '').trim();
-          const accPayer = (typeof accItem === 'string' ? rawName : (accItem?.note || rawName)).trim();
+        customer.bankAccounts.forEach((accItem, index) => {
+          const accStr = (typeof accItem === 'string' ? accItem : accItem.account || '').trim();
+          const accPayer = (typeof accItem === 'string' ? rawName : (accItem.note || rawName)).trim();
           if (accStr && !loadedAccounts.some((a) => a.accountNumber === accStr)) {
             loadedAccounts.push({
               id: `acc-leg-${index}`,
@@ -243,7 +244,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     // Build bank accounts for persistence
     const primaryAccountStr = accounts.length > 0 ? accounts[0].accountNumber.trim() : undefined;
     const allAccountNumbers = accounts.map((a) => a.accountNumber.trim());
-    const bankAccountObjects = accounts.map((a) => ({
+    const bankAccountObjects = accounts.map((a, index) => ({
+      id: a.id || `acc-${Date.now()}-${index}`,
       account: a.accountNumber.trim(),
       note: a.payerName.trim() || fullName,
     }));
@@ -256,7 +258,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     }));
 
     const now = new Date().toISOString().slice(0, 10);
-    const generatedVs = (customer as any)?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
+    const generatedVs = customer?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
 
     setIsSubmitting(true);
     try {
@@ -306,9 +308,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         if (onSuccess) onSuccess(updatedCust);
         onClose();
       }
-    } catch (err: any) {
-      console.error('[EditCustomerModal] Submit error:', err);
-      setErrorMsg(err.message || 'Nepodařilo se uložit zákazníka.');
+    } catch (error: unknown) {
+      setErrorMsg(getErrorMessage(error, 'Nepodařilo se uložit zákazníka.'));
     } finally {
       setIsSubmitting(false);
     }

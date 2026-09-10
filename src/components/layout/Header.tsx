@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addToast: any }> = ({ isOpen, onClose, addToast }) => {
+type AddToast = (message: string, type: 'success' | 'error' | 'info') => void;
+
+const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addToast: AddToast }> = ({ isOpen, onClose, addToast }) => {
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
@@ -81,13 +83,13 @@ export const Header: React.FC = () => {
     navigateToDevice,
     navigateToCustomer,
     navigateToSchedule,
-    setIsFetching
+    setIsFetching,
   } = useApp();
 
   const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const { currentUser, setCurrentUser, addToast } = useApp();
+  const { addToast } = useApp();
   
   const profileMenuRef = useRef<HTMLDivElement>(null);
   
@@ -133,7 +135,7 @@ export const Header: React.FC = () => {
     if (!query || query.length < 2) return null;
 
     const matchedCustomers = customers
-      .filter((c) => c.name.toLowerCase().includes(query) || c.ic.includes(query) || c.contactPerson.toLowerCase().includes(query))
+      .filter((c) => c.name.toLowerCase().includes(query) || c.ic?.includes(query) || c.contactPerson?.toLowerCase().includes(query))
       .slice(0, 4);
 
     const matchedDevices = devices
@@ -340,14 +342,10 @@ export const Header: React.FC = () => {
               {availablePeriods.map((period) => (
                 <button
                   key={period}
-                  onClick={() => {
+                  onClick={async () => {
                     setIsPeriodMenuOpen(false);
                     if (selectedPeriod !== period) {
-                      setIsFetching(true);
-                      setTimeout(() => {
-                        setSelectedPeriod(period);
-                        setIsFetching(false);
-                      }, 400);
+                      await setSelectedPeriod(period).catch(() => undefined);
                     }
                   }}
                   className={`w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between transition-colors ${

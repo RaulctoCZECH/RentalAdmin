@@ -17,8 +17,6 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
     const today = new Date().toLocaleDateString('en-CA');
     const currentMonth = today.slice(0, 7);
     const isFuturePeriod = isPrepaid || (period && period > currentMonth) || status === 'prepaid';
-    const isOverdue = dueDate ? dueDate < today : status === 'overdue';
-
     switch (status) {
       case 'prepaid':
         return (

@@ -1,29 +1,20 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
-  Filter,
   Plus,
   HardDrive,
-  Users,
   User,
-  Calendar,
   ArrowLeft,
   Link,
   CheckCircle2,
-  AlertCircle,
   AlertTriangle,
-  Clock,
   RotateCcw,
-  ExternalLink,
   ChevronRight,
   Archive,
   UserCheck,
   Edit,
   Trash2,
   FileText,
-  Download,
-  FileUp,
-  Package,
   Layers,
   Banknote,
   Box,
@@ -42,7 +33,8 @@ import { EditDeviceModal } from '../modals/EditDeviceModal';
 import { ArchiveDeviceModal } from '../modals/ArchiveDeviceModal';
 import { DeleteDeviceModal } from '../modals/DeleteDeviceModal';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
-import { Device, DeviceType, DeviceStatus, ScheduleStatus, PaymentAllocation } from '../../types';
+import { Device, PaymentAllocation, RentalHistoryEntry } from '../../types';
+import { apiClient } from '../../api/client';
 
 import { Skeleton } from '../ui/Skeleton';
 
@@ -61,7 +53,6 @@ export const DevicesView: React.FC = () => {
     setSelectedDeviceId,
     setSelectedScheduleId,
     navigateToCustomer,
-    updateTransaction,
     stornoPaymentAllocation,
     currentUser,
     formatCurrency,
@@ -81,6 +72,27 @@ export const DevicesView: React.FC = () => {
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [cashModalInitialScheduleId, setCashModalInitialScheduleId] = useState<string | null>(null);
   const [stornoAlloc, setStornoAlloc] = useState<PaymentAllocation | null>(null);
+  const [financeTab, setFinanceTab] = useState<'schedules' | 'payments' | 'rentals'>('schedules');
+  const [expandedScheduleId, setExpandedScheduleId] = useState<string | null>(null);
+  const [rentalHistory, setRentalHistory] = useState<RentalHistoryEntry[]>([]);
+  const [isRentalHistoryLoading, setIsRentalHistoryLoading] = useState(false);
+
+  useEffect(() => {
+    setFinanceTab('schedules');
+    setExpandedScheduleId(null);
+  }, [selectedDeviceId]);
+
+  useEffect(() => {
+    if (!selectedDeviceId) {
+      setRentalHistory([]);
+      return;
+    }
+    setIsRentalHistoryLoading(true);
+    apiClient.devices.getDetail(selectedDeviceId)
+      .then((detail) => setRentalHistory(detail.rental_history || []))
+      .catch(() => setRentalHistory([]))
+      .finally(() => setIsRentalHistoryLoading(false));
+  }, [selectedDeviceId]);
 
   // Quick Tab Filter: [Všechna zařízení] | [V pronájmu] | [Skladem] | [Vyřazená]
   const [stockTab, setStockTab] = useState<'all' | 'rented' | 'stock' | 'archived'>('all');
@@ -158,10 +170,14 @@ export const DevicesView: React.FC = () => {
     d.status === 'available' || d.status === 'in_stock' || d.status === 'Skladem';
   const isArchivedStatus = (d: Device) =>
     d.status === 'archived' || d.status === 'sold';
+  const hasActiveTenant = (d: Device) =>
+    isRentedStatus(d) && Boolean(d.customerId && customers.some((customer) => customer.id === d.customerId));
+  const isEffectiveAvailable = (d: Device) =>
+    isAvailableStatus(d) || (isRentedStatus(d) && !hasActiveTenant(d));
 
   // Counts for quick tabs
-  const rentedCount = devices.filter((d) => isRentedStatus(d) && d.customerId).length;
-  const stockCount = devices.filter((d) => isAvailableStatus(d)).length;
+  const rentedCount = devices.filter(hasActiveTenant).length;
+  const stockCount = devices.filter(isEffectiveAvailable).length;
   const archivedCount = devices.filter((d) => isArchivedStatus(d)).length;
 
   // Reset filters
@@ -183,9 +199,9 @@ export const DevicesView: React.FC = () => {
     return devices.filter((d) => {
       // Stock tab filter
       if (stockTab === 'rented') {
-        if (!isRentedStatus(d) || !d.customerId) return false;
+        if (!hasActiveTenant(d)) return false;
       } else if (stockTab === 'stock') {
-        if (!isAvailableStatus(d)) return false;
+        if (!isEffectiveAvailable(d)) return false;
       } else if (stockTab === 'archived') {
         if (!isArchivedStatus(d)) return false;
       } else {
@@ -208,7 +224,7 @@ export const DevicesView: React.FC = () => {
 
       // Customer filter
       if (filterCustomer) {
-        if (filterCustomer === '__UNASSIGNED__' && (d.customerId || d.status !== 'Skladem')) {
+        if (filterCustomer === '__UNASSIGNED__' && !isEffectiveAvailable(d)) {
           return false;
         }
         if (filterCustomer !== '__UNASSIGNED__' && d.customerId !== filterCustomer) {
@@ -343,11 +359,10 @@ export const DevicesView: React.FC = () => {
 
     const isStockDevice = selectedDevice.status === 'in_stock' || selectedDevice.status === 'Skladem' || !selectedDevice.customerId;
     const isArchived = isArchivedStatus(selectedDevice);
-    const isInRental = !isStockDevice && !isArchived && (selectedDevice.status === 'in_rental' || selectedDevice.status === 'Aktivní' || selectedDevice.status === 'V pronájmu');
+    const isInRental = !isStockDevice && !isArchived && (selectedDevice.status === 'rented' || selectedDevice.status === 'in_rental' || selectedDevice.status === 'Aktivní' || selectedDevice.status === 'V pronájmu');
     const deviceLocationText =
       selectedDevice.installationAddress ||
       (selectedDevice.location && !selectedDevice.location.toLowerCase().includes('sklad') ? selectedDevice.location : null) ||
-      selectedDeviceCustomer?.installationAddress ||
       selectedDeviceCustomer?.address ||
       'Provozovna zákazníka';
 
@@ -364,7 +379,14 @@ export const DevicesView: React.FC = () => {
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-slate-600 font-mono">ID: {selectedDevice.id}</span>
+            <button
+              type="button"
+              title={`Interní UUID: ${selectedDevice.id} — kliknutím zkopírujete`}
+              onClick={() => navigator.clipboard?.writeText(selectedDevice.id)}
+              className="text-[11px] text-slate-600 hover:text-blue-700 font-mono"
+            >
+              Kód: {selectedDevice.code || selectedDevice.internalCode || '—'}
+            </button>
             <StatusBadge type="device" status={selectedDevice.status} size="sm" />
 
             {/* Contextual Action Buttons in Header */}
@@ -492,7 +514,7 @@ export const DevicesView: React.FC = () => {
             {/* Customer Box */}
             <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
               <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                <span>Zákazník (Nájemce)</span>
+                <span>{selectedDeviceCustomer ? 'Aktuální nájemce' : 'Aktuální stav'}</span>
                 {selectedDeviceCustomer && (
                   <button
                     onClick={() => navigateToCustomer(selectedDeviceCustomer.id)}
@@ -507,6 +529,9 @@ export const DevicesView: React.FC = () => {
                   <div className="font-bold text-slate-900 text-xs">
                     {selectedDeviceCustomer.name}
                   </div>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold uppercase tracking-wider">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" /> Aktivní pronájem
+                  </span>
                   <div className="text-slate-600 font-mono tabular-nums space-y-0.5 text-[11px]">
                     <div>E-mail: {selectedDeviceCustomer.email || '—'}</div>
                     <div>Účet: {selectedDeviceCustomer.bankAccount || (typeof selectedDeviceCustomer.bankAccounts?.[0] === 'string' ? selectedDeviceCustomer.bankAccounts[0] : selectedDeviceCustomer.bankAccounts?.[0]?.account) || 'Neuveden'}</div>
@@ -518,7 +543,7 @@ export const DevicesView: React.FC = () => {
                 <div className="py-1.5 space-y-1.5">
                   <span className="inline-flex items-center gap-1 font-medium text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-sm text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-                    Skladem / Volné zařízení
+                    Aktuálně na skladě
                   </span>
                   <p className="text-[10px] text-slate-500">
                     Zařízení momentálně nemá přiřazeného nájemce.
@@ -528,7 +553,7 @@ export const DevicesView: React.FC = () => {
                     className="w-full px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors flex items-center justify-center gap-1"
                   >
                     <UserCheck className="w-3 h-3" />
-                    <span>Zahájit nový pronájem</span>
+                    <span>+ Pronajmout novému zákazníkovi</span>
                   </button>
                 </div>
               )}
@@ -626,7 +651,20 @@ export const DevicesView: React.FC = () => {
           </div>
         </div>
 
+        <div className="bg-white rounded-sm border border-slate-200 p-1.5 flex flex-wrap gap-1" role="tablist" aria-label="Finance zařízení">
+          <button type="button" role="tab" aria-selected={financeTab === 'schedules'} onClick={() => setFinanceTab('schedules')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'schedules' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+            Předpisy nájemného <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'schedules' ? 'bg-white/15' : 'bg-slate-100'}`}>{selectedDeviceSchedules.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={financeTab === 'payments'} onClick={() => setFinanceTab('payments')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'payments' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+            Historie plateb a úhrad <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'payments' ? 'bg-white/15' : 'bg-slate-100'}`}>{selectedDeviceAllocations.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={financeTab === 'rentals'} onClick={() => setFinanceTab('rentals')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'rentals' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+            Historie nájmů <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'rentals' ? 'bg-white/15' : 'bg-slate-100'}`}>{rentalHistory.length}</span>
+          </button>
+        </div>
+
         {/* Historie měsíčních předpisů */}
+        {financeTab === 'schedules' && (
         <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
           <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
             <div>
@@ -677,17 +715,21 @@ export const DevicesView: React.FC = () => {
                     const isFuture = sch.period > currentMonthStr;
                     const isOverdue = sch.dueDate < today && sch.status !== 'paid' && sch.remainingAmount > 0;
                     const isUnpaid = sch.status !== 'paid' && sch.remainingAmount > 0;
+                    const isPaid = sch.status === 'paid' || sch.remainingAmount === 0;
+                    const scheduleAllocations = selectedDeviceAllocations.filter((allocation) => allocation.paymentScheduleId === sch.id);
+                    const scheduleCustomer = customers.find((customer) => customer.id === sch.customerId);
 
                     return (
+                      <React.Fragment key={sch.id}>
                       <tr
-                        key={sch.id}
-                        onClick={() => setSelectedScheduleId(sch.id)}
+                        onClick={() => isPaid ? setExpandedScheduleId((id) => id === sch.id ? null : sch.id) : setSelectedScheduleId(sch.id)}
                         className={`hover:bg-slate-50 cursor-pointer transition-colors ${
                           isFuture ? 'bg-slate-50/40' : isOverdue ? 'bg-rose-50/20' : ''
                         }`}
                       >
                         <td className="py-1.5 px-3 font-sans font-semibold text-slate-900">
                           <div className="flex items-center gap-1.5">
+                            {isPaid && (expandedScheduleId === sch.id ? <ChevronDown className="w-3 h-3 text-slate-500" /> : <ChevronRight className="w-3 h-3 text-slate-500" />)}
                             <span>{formatPeriod(sch.period)}</span>
                             {isFuture && (
                               <span className="text-[9px] bg-slate-200/80 text-slate-600 px-1.5 py-0.2 rounded-sm font-sans font-normal">
@@ -695,6 +737,11 @@ export const DevicesView: React.FC = () => {
                               </span>
                             )}
                           </div>
+                          {scheduleCustomer && (
+                            <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(scheduleCustomer.id); }} className="mt-0.5 inline-flex max-w-44 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-600 hover:text-blue-700" title={`Nájemce: ${scheduleCustomer.name}`}>
+                              {scheduleCustomer.name}
+                            </button>
+                          )}
                         </td>
                         <td className="py-1.5 px-3 text-slate-600">{sch.invoiceNumber || sch.vs}</td>
                         <td className="py-1.5 px-3 text-right font-medium text-slate-900">{formatCurrency(sch.scheduledAmount)}</td>
@@ -717,6 +764,24 @@ export const DevicesView: React.FC = () => {
                           />
                         </td>
                       </tr>
+                      {isPaid && expandedScheduleId === sch.id && (
+                        <tr className="bg-slate-50/80">
+                          <td colSpan={7} className="px-8 py-3 font-sans">
+                            <div className="text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-2">Spárované bankovní transakce</div>
+                            {scheduleAllocations.length === 0 ? <div className="text-xs text-slate-500">Detail historické transakce není dostupný.</div> : (
+                              <div className="space-y-1.5">{scheduleAllocations.map((allocation) => {
+                                const transaction = transactions.find((item) => item.id === allocation.bankTransactionId);
+                                return <div key={allocation.id} className="grid grid-cols-3 gap-4 max-w-2xl p-2 bg-white border border-slate-200 rounded text-xs">
+                                  <div><span className="block text-[9px] uppercase text-slate-500">Datum</span><strong className="font-mono">{formatDate(transaction?.date || allocation.allocatedAt)}</strong></div>
+                                  <div><span className="block text-[9px] uppercase text-slate-500">Částka</span><strong className="font-mono text-emerald-700">{formatCurrency(allocation.amount)}</strong></div>
+                                  <div><span className="block text-[9px] uppercase text-slate-500">Číslo transakce</span><strong className="font-mono">{allocation.receiptNumber || allocation.bankTransactionId}</strong></div>
+                                </div>;
+                              })}</div>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                      </React.Fragment>
                     );
                   })
                 )}
@@ -724,8 +789,10 @@ export const DevicesView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
 
         {/* Historie plateb / bankovních a hotovostních alokací */}
+        {financeTab === 'payments' && (
         <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
           <div className="p-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
             <div>
@@ -743,23 +810,25 @@ export const DevicesView: React.FC = () => {
               <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
                 <tr>
                   <th className="py-2 px-3">Datum úhrady</th>
-                  <th className="py-2 px-3">Způsob úhrady</th>
-                  <th className="py-2 px-3">Číslo dokladu / ID</th>
+                  <th className="py-2 px-3">Způsob</th>
+                  <th className="py-2 px-3">Kód transakce</th>
+                  <th className="py-2 px-3">Období</th>
                   <th className="py-2 px-3 text-right">Částka</th>
-                  <th className="py-2 px-3">Poznámka / Zpráva</th>
-                  <th className="py-2 px-3 text-center w-24">Akce</th>
+                  <th className="py-2 px-3">Zpráva pro příjemce</th>
+                  <th className="py-2 px-3 text-center w-44">Akce</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-800 font-mono tabular-nums">
                 {selectedDeviceAllocations.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-6 text-center text-slate-500 font-sans">
+                    <td colSpan={7} className="p-6 text-center text-slate-500 font-sans">
                       Zatím nebyly zaevidovány žádné platby pro toto zařízení.
                     </td>
                   </tr>
                 ) : (
                   selectedDeviceAllocations.map((alloc) => {
                     const tx = transactions.find((t) => t.id === alloc.bankTransactionId);
+                    const schedule = schedules.find((item) => item.id === alloc.paymentScheduleId);
                     const isCash = alloc.paymentType === 'cash' || tx?.paymentType === 'cash';
                     const docNumber = alloc.receiptNumber || alloc.bankTransactionId || '—';
 
@@ -793,6 +862,7 @@ export const DevicesView: React.FC = () => {
                             }`} />
                           </button>
                         </td>
+                        <td className="py-2 px-3 font-sans text-slate-700">{schedule ? formatPeriod(schedule.period) : '—'}</td>
                         <td className="py-2 px-3 text-right text-emerald-700 font-bold">
                           {formatCurrency(alloc.amount)}
                         </td>
@@ -800,7 +870,7 @@ export const DevicesView: React.FC = () => {
                           {alloc.note || tx?.message || '—'}
                         </td>
                         <td className="py-2 px-3 text-center">
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => { const data = generateReceiptData(alloc); if(data) setGlobalReceiptData(data); }}
@@ -812,10 +882,11 @@ export const DevicesView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setStornoAlloc(alloc)}
-                              className="p-1 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-sm transition-colors cursor-pointer"
-                              title="Stornovat / zrušit platbu"
+                              className="inline-flex items-center gap-1 px-2 py-1 text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-sm transition-colors cursor-pointer text-[10px] font-bold font-sans"
+                              title="Uvolnit vazbu platby na tento předpis"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Link className="w-3 h-3" />
+                              <span>Odpárovat platbu</span>
                             </button>
                           </div>
                         </td>
@@ -827,6 +898,40 @@ export const DevicesView: React.FC = () => {
             </table>
           </div>
         </div>
+        )}
+
+        {financeTab === 'rentals' && (
+          <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
+            <div className="p-3 border-b border-slate-200 bg-slate-50">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Historie nájemců zařízení</h3>
+              <p className="mt-0.5 text-[10px] text-slate-500">Auditní časová osa všech pronájmů, od nejnovějšího.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-100 border-b border-slate-200 text-slate-700">
+                  <tr><th className="py-2 px-3">Období</th><th className="py-2 px-3">Nájemce</th><th className="py-2 px-3 text-right">Sjednaný nájem</th><th className="py-2 px-3">Předávací protokol</th><th className="py-2 px-3">Stav</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {isRentalHistoryLoading ? (
+                    <tr><td colSpan={5} className="p-6"><Skeleton className="h-8 w-full" /></td></tr>
+                  ) : rentalHistory.length === 0 ? (
+                    <tr><td colSpan={5} className="p-8 text-center text-slate-500">Zařízení zatím nemá evidovanou historii pronájmů.</td></tr>
+                  ) : rentalHistory.map((rental) => (
+                    <tr key={rental.id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-3 font-mono text-slate-700">
+                        <div className="flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${rental.status === 'active' ? 'bg-emerald-500 ring-2 ring-emerald-100' : 'bg-slate-400'}`} /><span>{formatDate(rental.start_date)} — {rental.end_date ? formatDate(rental.end_date) : 'dosud'}</span></div>
+                      </td>
+                      <td className="py-2.5 px-3"><button type="button" onClick={() => navigateToCustomer(rental.customer_id)} className="font-bold text-blue-700 hover:underline">{rental.customer_name}</button></td>
+                      <td className="py-2.5 px-3 text-right font-mono"><strong>{formatCurrency(rental.monthly_fee)}</strong><div className="text-[9px] text-slate-500">Uhrazeno celkem {formatCurrency(rental.total_paid)}</div></td>
+                      <td className="py-2.5 px-3">{rental.handover_protocol ? <a href={rental.handover_protocol.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline"><FileText className="w-3 h-3" />{rental.handover_protocol.file_name}</a> : <span className="text-slate-400">—</span>}</td>
+                      <td className="py-2.5 px-3">{rental.status === 'active' ? <span className="inline-flex rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Aktivní</span> : <span className="inline-flex rounded bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">Ukončeno</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* Modals for Device Detail */}
         {terminatingDevice && (
@@ -834,6 +939,7 @@ export const DevicesView: React.FC = () => {
             device={terminatingDevice}
             isOpen={!!terminatingDevice}
             onClose={() => setTerminatingDevice(null)}
+            onSuccess={() => apiClient.devices.getDetail(terminatingDevice.id).then((detail) => setRentalHistory(detail.rental_history || []))}
           />
         )}
         {assigningDevice && (
@@ -841,6 +947,7 @@ export const DevicesView: React.FC = () => {
             device={assigningDevice}
             isOpen={!!assigningDevice}
             onClose={() => setAssigningDevice(null)}
+            onSuccess={() => apiClient.devices.getDetail(assigningDevice.id).then((detail) => setRentalHistory(detail.rental_history || []))}
           />
         )}
         {editingDevice && (
@@ -875,21 +982,21 @@ export const DevicesView: React.FC = () => {
 
 
 
-        {/* Storno Confirmation Modal */}
+        {/* Bezpečné odpárování účetní vazby */}
         {stornoAlloc && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
               <div className="p-5 space-y-4">
                 <div className="flex items-start gap-3.5">
-                  <div className="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
+                  <div className="p-2.5 rounded-full bg-amber-100 text-amber-700 shrink-0">
                     <AlertTriangle className="w-6 h-6" />
                   </div>
                   <div className="space-y-1">
                     <h3 className="text-base font-bold text-slate-900">
-                      Stornovat platbu?
+                      Odpárovat platbu?
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Opravdu chcete stornovat tuto platbu ve výši <strong className="text-rose-700 font-bold">{formatCurrency(stornoAlloc.amount)}</strong>? Předpis bude vrácen do stavu Nezaplaceno.
+                      Uvolní se pouze vazba platby ve výši <strong className="text-amber-800 font-bold">{formatCurrency(stornoAlloc.amount)}</strong> na tento předpis. Bankovní transakce zůstane zachována a vrátí se do stavu <strong>K vyřešení</strong>; předpis přejde na <strong>Čeká na úhradu</strong>.
                     </p>
                   </div>
                 </div>
@@ -926,14 +1033,14 @@ export const DevicesView: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    stornoPaymentAllocation(stornoAlloc.id);
-                    setStornoAlloc(null);
+                  onClick={async () => {
+                    const success = await stornoPaymentAllocation(stornoAlloc.id);
+                    if (success) setStornoAlloc(null);
                   }}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Stornovat platbu</span>
+                  <Link className="w-3.5 h-3.5" />
+                  <span>Potvrdit odpárování</span>
                 </button>
               </div>
             </div>
@@ -1339,8 +1446,9 @@ export const DevicesView: React.FC = () => {
               ) : (
                 paginatedDevices.map((d) => {
                   const cust = customers.find((c) => c.id === d.customerId);
-                  const isStock = isAvailableStatus(d);
+                  const isStock = isEffectiveAvailable(d);
                   const isArchived = isArchivedStatus(d);
+                  const isRented = hasActiveTenant(d);
 
                   return (
                     <tr
@@ -1375,16 +1483,20 @@ export const DevicesView: React.FC = () => {
                              d.archiveReason === 'scrapped_damage' ? 'Vyřazeno – poškození' :
                              d.archiveReason === 'lost' ? 'Ztráta' : 'Vyřazeno'}
                           </span>
+                        ) : isRented && cust ? (
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(cust.id); }} className="text-slate-900 hover:text-blue-700 hover:underline font-semibold">
+                            {cust.name}
+                          </button>
                         ) : isStock ? (
-                          <span className="text-slate-600 font-sans font-normal">—</span>
+                          <span className="text-slate-500 font-sans font-normal">Volné k pronájmu</span>
                         ) : (
-                          <span className="text-slate-900">{cust?.name || 'Neznámý'}</span>
+                          <span className="text-slate-500 font-sans font-normal">—</span>
                         )}
                       </td>
 
                       {/* Měsíční nájem */}
                       <td className="py-2.5 px-4 text-right font-medium text-slate-900 tabular-nums">
-                        {isStock || isArchived ? (
+                        {!isRented || isArchived ? (
                           <span className="text-slate-400 font-sans font-normal">—</span>
                         ) : (
                           <span className="font-bold">{formatCurrency(d.monthlyRent)}</span>
@@ -1393,7 +1505,7 @@ export const DevicesView: React.FC = () => {
 
                       {/* Splatnost v měsíci */}
                       <td className="py-2.5 px-4 font-mono tabular-nums">
-                        {isStock || isArchived ? (
+                        {!isRented || isArchived ? (
                           <span className="text-slate-600 font-sans font-normal">—</span>
                         ) : (
                           <span className="text-slate-700">{d.dueDay || d.paymentDay || 15}. den</span>
@@ -1406,14 +1518,20 @@ export const DevicesView: React.FC = () => {
                           <StatusBadge
                             type="device"
                             status={
-                              d.status === 'rented' ? 'in_rental' :
-                              d.status === 'available' ? 'in_stock' :
+                              isRented ? 'in_rental' :
+                              isStock ? 'in_stock' :
                               d.status === 'archived' ? 'archived' :
                               d.status === 'sold' ? 'sold' :
                               d.status === 'Aktivní' ? 'V pronájmu' : d.status
                             }
                           />
-                          <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all ml-auto" />
+                          {isStock && !isArchived ? (
+                            <button type="button" onClick={(event) => { event.stopPropagation(); setAssigningDevice(d); }} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 text-[10px] font-bold">
+                              <Plus className="w-3 h-3" /> Pronajmout
+                            </button>
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all ml-auto" />
+                          )}
                         </div>
                       </td>
                     </tr>

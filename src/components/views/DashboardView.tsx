@@ -1,16 +1,15 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   CheckCircle2,
-  Link,
-  Filter,
-  Phone,
-  ListFilter
+  Link
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { Skeleton } from '../ui/Skeleton';
 import { apiClient } from '../../api/client';
+import type { PeriodSummary } from '../../api/client';
+import type { PaymentSchedule } from '../../types';
 
 const formatDueDateShort = (dateStr?: string | null) => {
   if (!dateStr) return '';
@@ -39,7 +38,6 @@ export const DashboardView: React.FC = () => {
   const {
     isLoading,
     selectedPeriod,
-    getPeriodSummary,
     schedules,
     transactions,
     customers,
@@ -47,14 +45,10 @@ export const DashboardView: React.FC = () => {
     formatCurrency,
     formatDate,
     formatPeriod,
-    setSelectedScheduleId,
-    setSelectedTransactionId,
     setPairingTransaction,
     navigateToCustomer,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'actionable' | 'unassigned' | 'recent'>('actionable');
-  
   // Pagination states for schedules
   const [pageActionable, setPageActionable] = useState(1);
   const [pageSizeActionable, setPageSizeActionable] = useState(10);
@@ -75,17 +69,30 @@ export const DashboardView: React.FC = () => {
     setPageUnassigned(1);
   }, [transactions.length]);
 
-  const [summary, setSummary] = useState<any>({
+  const [summary, setSummary] = useState<PeriodSummary>({
+    totalSchedules: 0,
     scheduledAmount: 0,
     paidAmount: 0,
+    remainingAmount: 0,
     unpaidAmount: 0,
+    paidCount: 0,
+    partialCount: 0,
+    unpaidCount: 0,
+    overdueAmount: 0,
+    overdueCount: 0,
+    unassignedTransactionsCount: 0,
+    unassignedTransactionsAmount: 0,
   });
 
   useEffect(() => {
     apiClient.finance.getPeriodSummary(selectedPeriod)
       .then(data => setSummary(data))
-      .catch(console.error);
+      .catch(() => undefined);
   }, [selectedPeriod, schedules]);
+
+  const periodCustomerCount = useMemo(() => new Set(
+    schedules.filter((schedule) => schedule.period === selectedPeriod).map((schedule) => schedule.customerId)
+  ).size, [schedules, selectedPeriod]);
 
   // All schedules relevant for selectedPeriod + overdue carry-overs from past
   const allPeriodSchedules = useMemo(() => {
@@ -100,7 +107,16 @@ export const DashboardView: React.FC = () => {
 
   // Group schedules by customer for the main table
   const aggregatedCustomers = useMemo(() => {
-    const map = new Map<string, any>();
+    interface CustomerAggregate {
+      customerId: string;
+      customerName: string;
+      customerPhone: string;
+      deviceNames: Set<string>;
+      currentSchedules: PaymentSchedule[];
+      pastSchedules: PaymentSchedule[];
+    }
+
+    const map = new Map<string, CustomerAggregate>();
 
     // We process ALL relevant schedules, not just filtered ones, to get accurate totals per customer
     allPeriodSchedules.forEach((s) => {
@@ -117,6 +133,7 @@ export const DashboardView: React.FC = () => {
       }
 
       const row = map.get(s.customerId);
+      if (!row) return;
       const dev = devices.find((d) => d.id === s.deviceId);
       if (dev) row.deviceNames.add(dev.name);
 
@@ -128,14 +145,17 @@ export const DashboardView: React.FC = () => {
     });
 
     const rows = Array.from(map.values()).map((r) => {
-      r.deviceNames = Array.from(r.deviceNames);
       const debtInfo = calculateCustomerDebt(r.customerId, schedules, selectedPeriod);
-      const currentScheduledAmount = r.currentSchedules.reduce((sum: number, s: any) => sum + s.scheduledAmount, 0);
+      const currentScheduledAmount = r.currentSchedules.reduce((sum, schedule) => sum + schedule.scheduledAmount, 0);
+      const currentDeviceCount = new Set(r.currentSchedules.map((schedule) => schedule.deviceId)).size;
 
       return {
         ...r,
+        deviceNames: Array.from(r.deviceNames),
         ...debtInfo,
         currentScheduledAmount,
+        currentDeviceCount,
+        currentPrescriptionCount: r.currentSchedules.length,
       };
     });
 
@@ -154,10 +174,12 @@ export const DashboardView: React.FC = () => {
 
   const displayedCustomers = useMemo(() => {
     return aggregatedCustomers.filter((r) => {
-      if (filterActionStatus === 'all') return true;
-      if (filterActionStatus === 'paid') return r.overallStatus === 'paid';
-      if (filterActionStatus === 'partially_paid') return r.overallStatus === 'unpaid';
-      return r.overallStatus === filterActionStatus;
+      switch (filterActionStatus) {
+        case 'all': return true;
+        case 'paid': return r.overallStatus === 'paid';
+        case 'overdue': return r.overallStatus === 'overdue';
+        case 'unpaid': return r.overallStatus === 'unpaid';
+      }
     });
   }, [aggregatedCustomers, filterActionStatus]);
 
@@ -211,7 +233,7 @@ export const DashboardView: React.FC = () => {
             </span>
             <span className="text-slate-400">•</span>
             <span className="text-[11px] text-slate-500 font-mono">
-              {summary.totalSchedules} aktivních smluv
+              {summary.totalSchedules} předpisů u {periodCustomerCount} zákazníků
             </span>
           </div>
         </div>
@@ -221,7 +243,7 @@ export const DashboardView: React.FC = () => {
           {/* Celkem předpisů */}
           <div className="p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
-              Celkem předpisů
+              Předpisy
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-16" />
@@ -230,6 +252,7 @@ export const DashboardView: React.FC = () => {
                 {summary.totalSchedules}
               </div>
             )}
+            <div className="text-[10px] text-slate-500 mt-0.5">u {periodCustomerCount} zákazníků</div>
           </div>
 
           {/* Předepsaná částka */}
@@ -263,7 +286,7 @@ export const DashboardView: React.FC = () => {
           {/* Nezaplaceno */}
           <div className="p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
-              Nezaplaceno
+              Nezaplaceno ({getMonthNameUpper(selectedPeriod)})
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
@@ -277,7 +300,7 @@ export const DashboardView: React.FC = () => {
           {/* Po splatnosti */}
           <div className="p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-600 mb-0.5">
-              Po splatnosti
+              Dluhy z minulosti
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
@@ -286,6 +309,7 @@ export const DashboardView: React.FC = () => {
                 {formatCurrency(summary.overdueAmount)}
               </div>
             )}
+            <div className="text-[10px] text-slate-500 mt-0.5 leading-tight">kumulativně za všechny minulé měsíce</div>
           </div>
         </div>
       </div>
@@ -296,7 +320,7 @@ export const DashboardView: React.FC = () => {
         <div className="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-slate-900">
-              Předpisy nájemného
+              Zákazníci s předpisem
             </h2>
             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-mono font-semibold border border-slate-200">
               {displayedCustomers.length}
@@ -380,7 +404,7 @@ export const DashboardView: React.FC = () => {
                   return (
                     <tr
                       key={row.customerId}
-                      onClick={() => navigateToCustomer(row.customerId)}
+                      onClick={() => navigateToCustomer(row.customerId, isOverdue ? 'unpaid' : 'all')}
                       className={`group cursor-pointer hover:bg-slate-50/80 transition-all duration-150 ${
                         isOverdue ? 'bg-rose-50/30' : ''
                       }`}
@@ -406,9 +430,9 @@ export const DashboardView: React.FC = () => {
                             <span className="font-medium text-slate-700 text-xs truncate max-w-[200px]">
                               {row.deviceNames.join(', ')}
                             </span>
-                            {row.deviceNames.length > 1 && (
-                              <span className="text-[10px] text-slate-500 font-medium">
-                                + další ({row.deviceNames.length - 1})
+                            {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
+                              <span className="w-fit rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 font-medium">
+                                {row.currentDeviceCount} zařízení / {row.currentPrescriptionCount} předpisy
                               </span>
                             )}
                           </div>
@@ -442,13 +466,13 @@ export const DashboardView: React.FC = () => {
                       {/* Status */}
                       <td className="py-2 px-3 text-center align-middle">
                         {row.badgeType === 'past_overdue' ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-medium border border-rose-200">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-medium border border-rose-200">
                             Dluží z minulosti ({row.pastOverdueCount}x)
-                          </span>
+                          </button>
                         ) : row.badgeType === 'current_overdue' ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-medium border border-rose-200">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-medium border border-rose-200">
                             Po splatnosti
-                          </span>
+                          </button>
                         ) : row.badgeType === 'in_term' ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-medium border border-blue-200">
                             {row.currentDueDate
@@ -583,8 +607,10 @@ export const DashboardView: React.FC = () => {
 
                       {/* Counter Account */}
                       <td className="py-2 px-3">
-                        <span className="font-semibold text-slate-800 block">{tx.counterAccountName || 'Neznámý'}</span>
-                        <span className="text-[10px] text-slate-500 font-mono">{tx.counterAccount}</span>
+                        <span className="font-mono font-semibold text-slate-800 block">{tx.counterAccount || 'Neznámý účet'}</span>
+                        {tx.counterAccountName && (
+                          <span className="text-[10px] text-slate-500 block mt-0.5">{tx.counterAccountName}</span>
+                        )}
                       </td>
 
                       {/* Status & Recommendation */}

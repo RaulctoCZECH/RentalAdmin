@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Shield, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Shield, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
+import type { TwoFactorSetupResponse } from '../../api/client';
+import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 
 export const SecurityTab: React.FC = () => {
@@ -17,11 +19,11 @@ export const SecurityTab: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const res: any = await api.post('/auth/2fa/setup');
+      const res = await api.post<TwoFactorSetupResponse>('/auth/2fa/setup');
       setQrCode(res.qrCode);
       setSecret(res.secret);
-    } catch (err: any) {
-      setError(err.message || 'Nepodařilo se zahájit nastavení 2FA.');
+    } catch (setupError: unknown) {
+      setError(getErrorMessage(setupError, 'Nepodařilo se zahájit nastavení 2FA.'));
     } finally {
       setLoading(false);
     }
@@ -38,8 +40,8 @@ export const SecurityTab: React.FC = () => {
       }
       setQrCode('');
       setSecret('');
-    } catch (err: any) {
-      setError(err.message || 'Nesprávný ověřovací kód.');
+    } catch (verificationError: unknown) {
+      setError(getErrorMessage(verificationError, 'Nesprávný ověřovací kód.'));
     } finally {
       setLoading(false);
     }

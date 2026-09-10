@@ -13,7 +13,6 @@ interface AddDocumentModalProps {
 export const AddDocumentModal: React.FC<AddDocumentModalProps> = ({
   isOpen,
   onClose,
-  customer,
   rentals,
   onUpload
 }) => {

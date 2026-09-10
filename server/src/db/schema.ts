@@ -45,6 +45,7 @@ export const documentTypeEnum = pgEnum('document_type', [
 
 export const rentalStatusEnum = pgEnum('rental_status', [
   'active',     // aktivní pronájem
+  'terminated', // řádně ukončeno (kanonický stav)
   'ended',      // ukončeno (vráceno)
   'cancelled',  // zrušeno
   'archived',   // archivováno
@@ -132,6 +133,7 @@ export const customerBankAccounts = pgTable('customer_bank_accounts', {
     .references(() => customers.id, { onDelete: 'cascade' }),
   account: text('account').notNull(),
   note: text('note'),
+  verificationSource: varchar('verification_source', { length: 20 }).default('manual').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -309,6 +311,8 @@ export const paymentSchedules = pgTable(
 
 export const bankTransactions = pgTable('bank_transactions', {
   id: text('id').primaryKey(),
+  /** Stabilní SHA-256 klíč pro idempotentní import bankovního výpisu. */
+  importFingerprint: varchar('import_fingerprint', { length: 64 }).unique(),
   date: date('date').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   counterAccount: text('counter_account'),
@@ -491,6 +495,7 @@ export const customerCreditLedger = pgTable('customer_credit_ledger', {
   paymentId: text('payment_id').references(() => bankTransactions.id),
   scheduleId: uuid('schedule_id').references(() => paymentSchedules.id),
   amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
+  entryType: varchar('entry_type', { length: 30 }).default('overpayment').notNull(),
   note: text('note'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });

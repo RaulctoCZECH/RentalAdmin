@@ -50,6 +50,41 @@
       "when": 1788968629531,
       "tag": "0006_misty_lord_tyger",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1799440000000,
+      "tag": "0007_customer_fintech_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1799441000000,
+      "tag": "0008_rental_audit_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1799442000000,
+      "tag": "0009_equipment_rental_status_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1799443000000,
+      "tag": "0010_bank_import_idempotency",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1799444000000,
+      "tag": "0011_remove_gpc_message_fallback",
+      "breakpoints": true
     }
   ]
 }

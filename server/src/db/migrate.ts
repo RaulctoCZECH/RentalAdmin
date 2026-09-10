@@ -3,18 +3,18 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { createMigrationClient } from './index.js';
 
-async function runMigrations() {
-  console.log('⏳ Running database migrations...');
-
+async function runMigrations(): Promise<void> {
   const migrationClient = createMigrationClient();
   const db = drizzle(migrationClient);
 
   try {
     await migrate(db, { migrationsFolder: './drizzle' });
-    console.log('✅ Migrations completed successfully');
-  } catch (error: any) {
-    if (['42P07', '42710', '42701'].includes(error?.code)) {
-      console.warn('⚠️  Migration notice: relation or type already exists:', error.message);
+  } catch (error: unknown) {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String(error.code)
+      : '';
+    if (['42P07', '42710', '42701'].includes(code)) {
+      console.warn('Migration notice: relation or type already exists');
     } else {
       console.error('❌ Migration failed:', error);
       process.exit(1);

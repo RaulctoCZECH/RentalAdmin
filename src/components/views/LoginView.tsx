@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, Mail, KeyRound, Loader2, UserPlus, AlertCircle } from 'lucide-react';
+import { Lock, Mail, KeyRound, Loader2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
+import type { AuthLoginResponse, AuthSuccessResponse } from '../../api/client';
+import { getErrorMessage } from '../../utils/errors';
 
 export const LoginView: React.FC = () => {
   const { login } = useAuth();
@@ -31,14 +33,14 @@ export const LoginView: React.FC = () => {
 
     try {
       if (isRegister) {
-        const res: any = await api.post('/auth/register', { email, password });
+        const res = await api.post<Pick<AuthSuccessResponse, 'status'>>('/auth/register', { email, password });
         if (res.status === 'success') {
           // Immediately login
-          const loginRes: any = await api.post('/auth/login', { email, password });
-          login(loginRes.user);
+          const loginRes = await api.post<AuthLoginResponse>('/auth/login', { email, password });
+          if (loginRes.status === 'success') login(loginRes.user);
         }
       } else {
-        const res: any = await api.post('/auth/login', { email, password });
+        const res = await api.post<AuthLoginResponse>('/auth/login', { email, password });
         if (res.status === '2fa_required') {
           setTempToken(res.tempToken);
           setRequires2fa(true);
@@ -46,8 +48,8 @@ export const LoginView: React.FC = () => {
           login(res.user);
         }
       }
-    } catch (err: any) {
-      setError(err.message || 'Chyba při přihlášení');
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, 'Chyba při přihlášení'));
     } finally {
       setLoading(false);
     }
@@ -57,12 +59,12 @@ export const LoginView: React.FC = () => {
     setError('');
     setLoading(true);
     try {
-      const res: any = await api.post('/auth/2fa/verify', { tempToken, code });
+      const res = await api.post<AuthSuccessResponse>('/auth/2fa/verify', { tempToken, code });
       if (res.status === 'success') {
         login(res.user);
       }
-    } catch (err: any) {
-      setError(err.message || 'Nesprávný kód');
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, 'Nesprávný kód'));
       setCode('');
     } finally {
       setLoading(false);

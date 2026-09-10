@@ -1,9 +1,44 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { customers, customerBankAccounts, rentals, documents } from '../db/schema.js';
-import { eq, and, sql, getTableColumns } from 'drizzle-orm';
+import { customers, customerBankAccounts, customerCreditLedger, rentals, documents } from '../db/schema.js';
+import { eq, and, sql, getTableColumns, desc, gte } from 'drizzle-orm';
+import { getErrorMessage } from '../utils/errors.js';
 
-export default async function customersRoutes(fastify: FastifyInstance) {
+const CUSTOMER_STATUSES = ['active', 'paused', 'inactive'] as const;
+type CustomerStatus = typeof CUSTOMER_STATUSES[number];
+
+interface BankAccountBody {
+  id?: string;
+  account?: string;
+  accountNumber?: string;
+  note?: string;
+  payerName?: string;
+}
+
+interface CustomerWriteBody {
+  id?: string;
+  name?: string;
+  ico?: string;
+  ic?: string;
+  dic?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  street?: string;
+  city?: string;
+  zip?: string;
+  note?: string;
+  contactPerson?: string;
+  variableSymbol?: string;
+  vs?: string;
+  status?: string;
+  createdDate?: string;
+  bankAccount?: string;
+  bankAccounts?: Array<string | BankAccountBody>;
+  associatedAccounts?: Array<string | BankAccountBody>;
+}
+
+export default async function customersRoutes(fastify: FastifyInstance): Promise<void> {
 
   // ---------------------------------------------------------------------------
   // GET /api/customers
@@ -90,12 +125,95 @@ export default async function customersRoutes(fastify: FastifyInstance) {
     }
   });
 
+  // Bankovní účty používané párovacím motorem. Smazání ruší pouze asociaci,
+  // nikdy nemaže historické bankovní transakce.
+  fastify.post<{ Params: { id: string }; Body: { account?: string; note?: string } }>(
+    '/:id/accounts',
+    async (request, reply) => {
+      const account = String(request.body?.account || '').replace(/\s+/g, '').trim();
+      if (!account) return reply.status(400).send({ error: 'Číslo účtu je povinné.' });
+
+      const customer = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, request.params.id)).limit(1);
+      if (!customer.length) return reply.status(404).send({ error: 'Customer not found' });
+
+      const duplicate = await db.select({ id: customerBankAccounts.id }).from(customerBankAccounts)
+        .where(and(eq(customerBankAccounts.customerId, request.params.id), eq(customerBankAccounts.account, account))).limit(1);
+      if (duplicate.length) return reply.status(409).send({ error: 'Tento účet je již u zákazníka evidován.' });
+
+      const [created] = await db.insert(customerBankAccounts).values({
+        customerId: request.params.id,
+        account,
+        note: request.body?.note?.trim() || null,
+        verificationSource: 'manual',
+      }).returning();
+      return reply.status(201).send(created);
+    },
+  );
+
+  fastify.delete<{ Params: { id: string; accId: string } }>(
+    '/:id/accounts/:accId',
+    async (request, reply) => {
+      const deleted = await db.delete(customerBankAccounts).where(and(
+        eq(customerBankAccounts.id, request.params.accId),
+        eq(customerBankAccounts.customerId, request.params.id),
+      )).returning();
+      if (!deleted.length) return reply.status(404).send({ error: 'Bankovní účet nebyl nalezen.' });
+      return { success: true };
+    },
+  );
+
+  fastify.get<{ Params: { id: string } }>('/:id/credit-ledger', async (request) => {
+    return db.select().from(customerCreditLedger)
+      .where(eq(customerCreditLedger.customerId, request.params.id))
+      .orderBy(desc(customerCreditLedger.createdAt), desc(customerCreditLedger.id));
+  });
+
+  fastify.post<{ Params: { id: string }; Body: { amount?: number; accountId?: string } }>(
+    '/:id/credit/refund',
+    async (request, reply) => {
+      const amount = Number(request.body?.amount);
+      if (!Number.isFinite(amount) || amount <= 0) return reply.status(400).send({ error: 'Částka musí být vyšší než nula.' });
+      if (!request.body?.accountId) return reply.status(400).send({ error: 'Vyberte cílový účet.' });
+
+      try {
+        const result = await db.transaction(async (tx) => {
+          const account = await tx.select().from(customerBankAccounts).where(and(
+            eq(customerBankAccounts.id, request.body.accountId!),
+            eq(customerBankAccounts.customerId, request.params.id),
+          )).limit(1);
+          if (!account.length) throw new Error('ACCOUNT_NOT_FOUND');
+
+          const updated = await tx.update(customers)
+            .set({ creditBalance: sql`${customers.creditBalance} - ${amount}`, updatedAt: new Date() })
+            .where(and(eq(customers.id, request.params.id), gte(customers.creditBalance, String(amount))))
+            .returning({ creditBalance: customers.creditBalance });
+          if (!updated.length) throw new Error('INSUFFICIENT_CREDIT');
+
+          const [ledgerEntry] = await tx.insert(customerCreditLedger).values({
+            customerId: request.params.id,
+            amount: String(-amount),
+            entryType: 'refund',
+            note: `Vráceno na účet ${account[0].account}`,
+          }).returning();
+          return { creditBalance: updated[0].creditBalance, ledgerEntry };
+        });
+        return result;
+      } catch (error: unknown) {
+        const message = getErrorMessage(error);
+        if (message === 'ACCOUNT_NOT_FOUND') return reply.status(404).send({ error: 'Cílový účet nebyl nalezen.' });
+        if (message === 'INSUFFICIENT_CREDIT') return reply.status(409).send({ error: 'Nedostatečný zůstatek kreditu.' });
+        request.log.error(error);
+        return reply.status(500).send({ error: 'Vrácení přeplatku se nepodařilo.' });
+      }
+    },
+  );
+
   // ---------------------------------------------------------------------------
   // POST /api/customers – vytvoření nového zákazníka
   // ---------------------------------------------------------------------------
-  fastify.post<{ Body: any }>('/', async (request, reply) => {
+  fastify.post<{ Body: CustomerWriteBody }>('/', async (request, reply) => {
     try {
-      const raw: any = request.body || {};
+      const raw = request.body || {};
 
       // 1. Safe ID generation (CUST-XXX format)
       let id = raw.id ? String(raw.id).trim() : '';
@@ -158,8 +276,9 @@ export default async function customersRoutes(fastify: FastifyInstance) {
           : String(Math.floor(1000000000 + Math.random() * 9000000000));
 
       // 5. Status
-      const validStatuses = ['active', 'paused', 'inactive'];
-      const status = validStatuses.includes(raw.status) ? raw.status : 'active';
+      const status: CustomerStatus = CUSTOMER_STATUSES.includes(raw.status as CustomerStatus)
+        ? raw.status as CustomerStatus
+        : 'active';
 
       // 6. Dates and optional fields
       const createdDate =
@@ -194,7 +313,7 @@ export default async function customersRoutes(fastify: FastifyInstance) {
           raw.note && String(raw.note).trim() !== '' ? String(raw.note).trim() : null,
         createdDate,
         variableSymbol: vsVal,
-        status: status as any,
+        status,
         contactPerson:
           raw.contactPerson && String(raw.contactPerson).trim() !== ''
             ? String(raw.contactPerson).trim()
@@ -214,47 +333,41 @@ export default async function customersRoutes(fastify: FastifyInstance) {
         archivedAt: null,
       };
 
-      const result = await db.insert(customers).values(customerRecord).returning();
-      const createdCust = result[0];
-
-      // Insert bank accounts if provided
       const rawAccounts = raw.bankAccounts || raw.associatedAccounts;
-      if (Array.isArray(rawAccounts) && rawAccounts.length > 0) {
-        for (const item of rawAccounts) {
-          const accStr =
-            typeof item === 'string'
+      const { createdCustomer, insertedBankAccounts } = await db.transaction(async (tx) => {
+        const [createdCustomer] = await tx.insert(customers).values(customerRecord).returning();
+
+        if (rawAccounts?.length) {
+          for (const item of rawAccounts) {
+            const account = typeof item === 'string'
               ? item.trim()
-              : (item?.account || item?.accountNumber || '').trim();
-          if (accStr) {
-            await db.insert(customerBankAccounts).values({
-              customerId: id,
-              account: accStr,
-              note:
-                typeof item === 'object'
-                  ? item?.note || item?.payerName || null
-                  : null,
-            });
+              : (item.account || item.accountNumber || '').trim();
+            if (account) {
+              await tx.insert(customerBankAccounts).values({
+                customerId: id,
+                account,
+                note: typeof item === 'string' ? null : item.note || item.payerName || null,
+              });
+            }
           }
         }
-      }
 
-      const insertedBankAccounts = await db
-        .select()
-        .from(customerBankAccounts)
-        .where(eq(customerBankAccounts.customerId, id));
+        const insertedBankAccounts = await tx
+          .select()
+          .from(customerBankAccounts)
+          .where(eq(customerBankAccounts.customerId, id));
+        return { createdCustomer, insertedBankAccounts };
+      });
 
       return reply.status(201).send({
-        ...createdCust,
+        ...createdCustomer,
         bankAccounts: insertedBankAccounts,
         rentals: [],
         documents: [],
       });
-    } catch (err: any) {
-      request.log.error(err);
-      return reply.status(500).send({
-        error: 'Failed to create customer',
-        message: err?.message ?? String(err),
-      });
+    } catch (error: unknown) {
+      request.log.error(error);
+      return reply.status(500).send({ error: 'Failed to create customer' });
     }
   });
 
@@ -263,14 +376,14 @@ export default async function customersRoutes(fastify: FastifyInstance) {
   //
   // Nelze měnit: id, isArchived, archivedAt (mají vlastní endpoint PATCH /archive)
   // ---------------------------------------------------------------------------
-  fastify.put<{ Params: { id: string }; Body: any }>(
+  fastify.put<{ Params: { id: string }; Body: CustomerWriteBody }>(
     '/:id',
     async (request, reply) => {
       try {
         const { id } = request.params;
-        const raw: any = request.body || {};
+        const raw = request.body || {};
 
-        const updates: Record<string, any> = {};
+        const updates: Partial<typeof customers.$inferInsert> = {};
         if (raw.name !== undefined) updates.name = String(raw.name).trim();
         if (raw.dic !== undefined) {
           updates.dic =
@@ -327,8 +440,9 @@ export default async function customersRoutes(fastify: FastifyInstance) {
               : null;
         }
         if (raw.status !== undefined) {
-          const validStatuses = ['active', 'paused', 'inactive'];
-          updates.status = validStatuses.includes(raw.status) ? raw.status : 'active';
+          updates.status = CUSTOMER_STATUSES.includes(raw.status as CustomerStatus)
+            ? raw.status as CustomerStatus
+            : 'active';
         }
         if (raw.variableSymbol !== undefined || raw.vs !== undefined) {
           const v = raw.variableSymbol || raw.vs;
@@ -351,62 +465,51 @@ export default async function customersRoutes(fastify: FastifyInstance) {
 
         updates.updatedAt = new Date();
 
-        const result = await db
-          .update(customers)
-          .set(updates)
-          .where(eq(customers.id, id))
-          .returning();
-
-        if (result.length === 0) {
-          return reply.status(404).send({ error: 'Customer not found' });
-        }
-
-        // Update bank accounts if provided
         const rawAccounts = raw.bankAccounts || raw.associatedAccounts;
-        if (Array.isArray(rawAccounts)) {
-          await db
-            .delete(customerBankAccounts)
-            .where(eq(customerBankAccounts.customerId, id));
-          for (const item of rawAccounts) {
-            const accStr =
-              typeof item === 'string'
+        const updatedCustomer = await db.transaction(async (tx) => {
+          const result = await tx
+            .update(customers)
+            .set(updates)
+            .where(eq(customers.id, id))
+            .returning();
+
+          if (result.length === 0) return null;
+
+          if (rawAccounts) {
+            await tx.delete(customerBankAccounts).where(eq(customerBankAccounts.customerId, id));
+            for (const item of rawAccounts) {
+              const account = typeof item === 'string'
                 ? item.trim()
-                : (item?.account || item?.accountNumber || '').trim();
-            if (accStr) {
-              await db.insert(customerBankAccounts).values({
-                customerId: id,
-                account: accStr,
-                note:
-                  typeof item === 'object'
-                    ? item?.note || item?.payerName || null
-                    : null,
-              });
+                : (item.account || item.accountNumber || '').trim();
+              if (account) {
+                await tx.insert(customerBankAccounts).values({
+                  customerId: id,
+                  account,
+                  note: typeof item === 'string' ? null : item.note || item.payerName || null,
+                });
+              }
             }
           }
+
+          const [bankAccounts, customerRentals, customerDocuments] = await Promise.all([
+            tx.select().from(customerBankAccounts).where(eq(customerBankAccounts.customerId, id)),
+            tx.select().from(rentals).where(eq(rentals.customerId, id)),
+            tx.select().from(documents).where(eq(documents.customerId, id)),
+          ]);
+
+          return {
+            ...result[0],
+            bankAccounts,
+            rentals: customerRentals,
+            documents: customerDocuments,
+          };
+        });
+
+        if (!updatedCustomer) {
+          return reply.status(404).send({ error: 'Customer not found' });
         }
-
-        const bankAccounts = await db
-          .select()
-          .from(customerBankAccounts)
-          .where(eq(customerBankAccounts.customerId, id));
-
-        const customerRentals = await db
-          .select()
-          .from(rentals)
-          .where(eq(rentals.customerId, id));
-
-        const customerDocuments = await db
-          .select()
-          .from(documents)
-          .where(eq(documents.customerId, id));
-
-        return {
-          ...result[0],
-          bankAccounts,
-          rentals: customerRentals,
-          documents: customerDocuments,
-        };
-      } catch (error: any) {
+        return updatedCustomer;
+      } catch (error: unknown) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to update customer' });
       }
@@ -474,15 +577,12 @@ export default async function customersRoutes(fastify: FastifyInstance) {
         }
 
         return result;
-      } catch (error: any) {
+      } catch (error: unknown) {
         request.log.error(error);
-        const status =
-          error?.message?.includes('already archived') ||
-          error?.message?.includes('active rentals')
-            ? 400
-            : 500;
-        return reply.status(status).send({
-          error: error instanceof Error ? error.message : 'Failed to archive customer',
+        const message = getErrorMessage(error);
+        const isConflict = message.includes('already archived') || message.includes('active rentals');
+        return reply.status(isConflict ? 400 : 500).send({
+          error: isConflict ? message : 'Failed to archive customer',
         });
       }
     },

@@ -1,12 +1,202 @@
 /// <reference types="vite/client" />
+import type {
+  BankTransaction,
+  BankTransactionStatus,
+  CreditLedgerEntry,
+  Customer,
+  CustomerBankAccountItem,
+  Device,
+  DeviceDetailResponse,
+  DeviceStatus,
+  Document,
+  DocumentType,
+  GpcCommitResult,
+  GpcPreviewTransaction,
+  PaymentAllocation,
+  PaymentSchedule,
+  ReceiptProviderDetails,
+  Rental,
+  RentalHistoryEntry,
+  UserRole,
+} from '../types';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
-async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = {
-    ...((options.headers as Record<string, string>) || {}),
+type NumericValue = string | number | null | undefined;
+type ApiResult = { success?: boolean; deleted?: boolean; message?: string };
+
+interface ApiErrorBody {
+  error?: string;
+}
+
+interface EquipmentDto extends Omit<Partial<Device>, 'monthlyPrice' | 'monthlyRent' | 'soldPrice'> {
+  id: string;
+  name: string;
+  type: string;
+  status: DeviceStatus;
+  internalCode: string;
+  monthlyPrice: NumericValue;
+  monthlyRent?: NumericValue;
+  salePrice?: NumericValue;
+}
+
+interface RentalDto extends Omit<Partial<Rental>, 'monthlyPrice'> {
+  id: string;
+  customerId: string;
+  monthlyPrice: NumericValue;
+  startDate: string;
+  status: Rental['status'];
+}
+
+interface PaymentScheduleDto extends Omit<PaymentSchedule, 'scheduledAmount' | 'paidAmount' | 'remainingAmount' | 'deviceId' | 'vs'> {
+  scheduledAmount: NumericValue;
+  paidAmount: NumericValue;
+  remainingAmount: NumericValue;
+  rentalId?: string;
+  deviceId?: string | null;
+  variableSymbol?: string | null;
+  vs?: string | null;
+}
+
+interface PaymentAllocationDto extends Omit<Partial<PaymentAllocation>, 'amount' | 'allocatedAt'> {
+  id: string;
+  bankTransactionId: string;
+  paymentScheduleId: string;
+  customerId: string;
+  amount: NumericValue;
+  allocatedAt?: string | Date | null;
+}
+
+interface BankTransactionDto extends Omit<BankTransaction, 'amount' | 'allocations' | 'counterAccount' | 'vs'> {
+  amount: NumericValue;
+  allocations?: PaymentAllocationDto[] | null;
+  counterAccount?: string | null;
+  vs?: string | null;
+}
+
+interface CustomerDto {
+  id: string;
+  name: string;
+  ico?: string | null;
+  ic?: string | null;
+  dic?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  note?: string | null;
+  createdDate?: string | null;
+  createdAt?: string;
+  variableSymbol?: string | null;
+  vs?: string | null;
+  bankAccounts?: Customer['bankAccounts'];
+  documents?: Customer['documents'];
+  street?: string | null;
+  city?: string | null;
+  zip?: string | null;
+  bankAccount?: string | null;
+  associatedAccounts?: Customer['associatedAccounts'];
+  status?: Customer['status'];
+  contactPerson?: string | null;
+  isArchived?: boolean;
+  activeDevicesCount?: number;
+  creditBalance?: NumericValue;
+}
+
+interface DeviceDetailDto extends EquipmentDto {
+  current_rental?: RentalHistoryEntryDto | null;
+  rental_history?: RentalHistoryEntryDto[] | null;
+}
+
+interface RentalHistoryEntryDto extends Omit<RentalHistoryEntry, 'monthly_fee' | 'total_paid'> {
+  monthly_fee: NumericValue;
+  total_paid: NumericValue;
+}
+
+interface CreditLedgerEntryDto extends Omit<CreditLedgerEntry, 'amount'> {
+  amount: NumericValue;
+}
+
+interface CreditRefundDto {
+  creditBalance: NumericValue;
+  ledgerEntry?: CreditLedgerEntryDto;
+}
+
+export interface PeriodSummary {
+  totalSchedules: number;
+  scheduledAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  unpaidAmount: number;
+  paidCount: number;
+  partialCount: number;
+  unpaidCount: number;
+  overdueAmount: number;
+  overdueCount: number;
+  unassignedTransactionsCount: number;
+  unassignedTransactionsAmount: number;
+}
+
+export interface PairPaymentPayload {
+  customerId?: string;
+  allocations: Array<{ scheduleId: string; amount: number }>;
+  note?: string;
+  rememberAccount?: {
+    customerId: string;
+    payerName?: string;
+    relationship?: string;
+    note?: string;
   };
-  if (options.body) {
-    headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+}
+
+export type CreateTransactionInput = Omit<Partial<BankTransaction>, 'amount' | 'allocations'> & {
+  id: string;
+  date: string;
+  amount: NumericValue;
+  counterAccount: string;
+  vs: string;
+  status: BankTransactionStatus;
+};
+
+export type UpdateTransactionInput = Partial<Omit<BankTransaction, 'amount' | 'allocations'>> & {
+  amount?: NumericValue;
+  receiptSnapshot?: { providerDetails?: ReceiptProviderDetails };
+};
+
+export type CreateScheduleInput = Omit<Partial<PaymentSchedule>, 'scheduledAmount' | 'paidAmount' | 'remainingAmount'> & {
+  id: string;
+  scheduledAmount: NumericValue;
+  paidAmount: NumericValue;
+  remainingAmount: NumericValue;
+};
+
+export type UpdateScheduleInput = Partial<Omit<PaymentSchedule, 'scheduledAmount' | 'paidAmount' | 'remainingAmount'>> & {
+  scheduledAmount?: NumericValue;
+  paidAmount?: NumericValue;
+  remainingAmount?: NumericValue;
+};
+
+export type CreateAllocationInput = Omit<Partial<PaymentAllocation>, 'amount'> & {
+  bankTransactionId: string;
+  paymentScheduleId: string;
+  customerId: string;
+  amount: NumericValue;
+};
+
+export interface ApiDocument extends Document {
+  fileSizeBytes?: number | null;
+  mimeType?: string | null;
+  description?: string | null;
+  uploadedAt?: string;
+}
+
+function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  return typeof value === 'object' && value !== null && 'error' in value;
+}
+
+async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
   }
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
@@ -16,100 +206,210 @@ async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    console.error(`[API] ${options.method || 'GET'} ${endpoint} failed:`, errorData);
-    throw new Error(errorData.error || 'API request failed');
+    const errorData: unknown = await response.json().catch(() => null);
+    throw new Error(
+      isApiErrorBody(errorData) && typeof errorData.error === 'string'
+        ? errorData.error
+        : `API request failed (${response.status})`,
+    );
   }
 
-  return response.json();
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
 }
 
 export const api = {
-  get: (endpoint: string, options?: RequestInit) => fetchApi<any>(endpoint, { ...options, method: 'GET' }),
-  post: (endpoint: string, data?: any, options?: RequestInit) => fetchApi<any>(endpoint, {
-    ...options,
-    method: 'POST',
-    body: data ? JSON.stringify(data) : undefined,
-  }),
+  get: <T = unknown>(endpoint: string, options?: RequestInit) =>
+    fetchApi<T>(endpoint, { ...options, method: 'GET' }),
+  post: <T = unknown, TBody = unknown>(endpoint: string, data?: TBody, options?: RequestInit) =>
+    fetchApi<T>(endpoint, {
+      ...options,
+      method: 'POST',
+      body: data === undefined ? undefined : JSON.stringify(data),
+    }),
 };
 
 export default fetchApi;
-const parseNumericFields = (obj: any, fields: string[]) => {
-  if (!obj) return obj;
-  const result = { ...obj };
-  for (const f of fields) {
-    if (result[f] != null) result[f] = Number(result[f]);
-  }
-  return result;
+
+const toNumber = (value: NumericValue): number => {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const parseEquipment = (d: any) =>
-  parseNumericFields(d, ['monthlyPrice', 'salePrice']);
+const toDateOnly = (value: string | Date | null | undefined, fallback = ''): string => {
+  if (!value) return fallback;
+  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+};
 
-const parseRental = (r: any) =>
-  parseNumericFields(r, ['monthlyPrice', 'quantity', 'billingDayInMonth']);
+const parseEquipment = (equipment: EquipmentDto): EquipmentDto & { monthlyPrice: number; monthlyRent: number; salePrice?: number } => {
+  const { salePrice, ...rest } = equipment;
+  return {
+    ...rest,
+    monthlyPrice: toNumber(equipment.monthlyPrice),
+    monthlyRent: toNumber(equipment.monthlyRent ?? equipment.monthlyPrice),
+    ...(salePrice == null ? {} : { salePrice: toNumber(salePrice) }),
+  };
+};
 
-const parseSchedule = (s: any) =>
-  parseNumericFields(s, ['scheduledAmount', 'paidAmount', 'remainingAmount']);
-
-const parseAllocation = (a: any) => ({
-  ...parseNumericFields(a, ['amount']),
-  allocatedAt: a.allocatedAt
-    ? (typeof a.allocatedAt === 'string'
-        ? a.allocatedAt.slice(0, 10)
-        : new Date(a.allocatedAt).toISOString().slice(0, 10))
-    : a.allocatedAt,
+const parseRental = (rental: RentalDto): Rental => ({
+  id: rental.id,
+  customerId: rental.customerId,
+  equipmentId: rental.equipmentId ?? null,
+  quantity: toNumber(rental.quantity) || 1,
+  monthlyPrice: toNumber(rental.monthlyPrice),
+  billingDayInMonth: toNumber(rental.billingDayInMonth) || 15,
+  variableSymbol: rental.variableSymbol ?? null,
+  installationAddress: rental.installationAddress ?? null,
+  status: rental.status,
+  startDate: rental.startDate,
+  endDate: rental.endDate ?? null,
+  returnedAt: rental.returnedAt ?? null,
+  note: rental.note ?? null,
+  customerName: rental.customerName ?? null,
+  customerIco: rental.customerIco ?? null,
+  equipmentName: rental.equipmentName ?? null,
+  equipmentType: rental.equipmentType ?? null,
+  equipmentInternalCode: rental.equipmentInternalCode ?? null,
 });
 
-const parseTransaction = (t: any) => ({
-  ...parseNumericFields(t, ['amount']),
-  allocations: (t.allocations || []).map(parseAllocation),
+const parseSchedule = (schedule: PaymentScheduleDto): PaymentSchedule => ({
+  ...schedule,
+  deviceId: schedule.deviceId || schedule.rentalId || '',
+  vs: schedule.vs || schedule.variableSymbol || '',
+  scheduledAmount: toNumber(schedule.scheduledAmount),
+  paidAmount: toNumber(schedule.paidAmount),
+  remainingAmount: toNumber(schedule.remainingAmount),
+});
+
+const parseAllocation = (allocation: PaymentAllocationDto): PaymentAllocation => ({
+  id: allocation.id,
+  bankTransactionId: allocation.bankTransactionId,
+  paymentScheduleId: allocation.paymentScheduleId,
+  customerId: allocation.customerId,
+  deviceId: allocation.deviceId ?? '',
+  amount: toNumber(allocation.amount),
+  allocatedAt: toDateOnly(allocation.allocatedAt),
+  paymentType: allocation.paymentType,
+  receiptNumber: allocation.receiptNumber,
+  note: allocation.note,
+});
+
+const parseTransaction = (transaction: BankTransactionDto): BankTransaction => ({
+  ...transaction,
+  counterAccount: transaction.counterAccount ?? '',
+  vs: transaction.vs ?? '',
+  amount: toNumber(transaction.amount),
+  allocations: (transaction.allocations ?? []).map(parseAllocation),
+});
+
+const parseCustomer = (customer: CustomerDto): Customer => ({
+  ...customer,
+  id: customer.id,
+  name: customer.name,
+  ico: customer.ico ?? customer.ic ?? '',
+  ic: customer.ic ?? customer.ico ?? undefined,
+  dic: customer.dic ?? '',
+  phone: customer.phone ?? '',
+  email: customer.email ?? '',
+  address: customer.address ?? '',
+  note: customer.note ?? '',
+  createdDate: customer.createdDate ?? '',
+  variableSymbol: customer.variableSymbol ?? customer.vs ?? '',
+  vs: customer.vs ?? customer.variableSymbol ?? undefined,
+  bankAccounts: customer.bankAccounts ?? [],
+  documents: customer.documents ?? [],
+  creditBalance: toNumber(customer.creditBalance),
+  street: customer.street ?? undefined,
+  city: customer.city ?? undefined,
+  zip: customer.zip ?? undefined,
+  bankAccount: customer.bankAccount ?? undefined,
+  contactPerson: customer.contactPerson ?? undefined,
+});
+
+const parseRentalHistory = (rental: RentalHistoryEntryDto): RentalHistoryEntry => ({
+  ...rental,
+  monthly_fee: toNumber(rental.monthly_fee),
+  total_paid: toNumber(rental.total_paid),
 });
 
 export const apiClient = {
+  devices: {
+    getDetail: (id: string): Promise<DeviceDetailResponse> =>
+      fetchApi<DeviceDetailDto>(`/devices/${id}`).then((result) => ({
+        ...parseEquipment(result),
+        code: result.code ?? result.internalCode,
+        customerId: result.customerId ?? null,
+        customerName: result.customerName ?? null,
+        variableSymbol: result.variableSymbol ?? null,
+        paymentDay: result.paymentDay ?? null,
+        rentStartDate: result.rentStartDate ?? null,
+        rentEndDate: result.rentEndDate ?? null,
+        installationAddress: result.installationAddress ?? null,
+        protocolFile: result.protocolFile ?? null,
+        monthlyRent: toNumber(result.monthlyRent ?? result.monthlyPrice),
+        startDate: result.startDate ?? '',
+        vs: result.vs ?? result.variableSymbol ?? '',
+        current_rental: result.current_rental ? parseRentalHistory(result.current_rental) : null,
+        rental_history: (result.rental_history ?? []).map(parseRentalHistory),
+      })),
+  },
   equipment: {
     getAll: (params?: { includeArchived?: boolean; status?: string }) => {
       const qs = new URLSearchParams();
       if (params?.includeArchived) qs.set('includeArchived', 'true');
       if (params?.status) qs.set('status', params.status);
-      const query = qs.toString() ? `?${qs.toString()}` : '';
-      return fetchApi<any[]>(`/equipment${query}`).then(res => res.map(parseEquipment));
+      const query = qs.size ? `?${qs.toString()}` : '';
+      return fetchApi<EquipmentDto[]>(`/equipment${query}`).then((rows) => rows.map(parseEquipment));
     },
-    getById: (id: string) => fetchApi<any>(`/equipment/${id}`).then(parseEquipment),
-    create: (data: { name: string; type: string; description?: string; monthlyPrice?: string | number }) =>
-      fetchApi<any>('/equipment', { method: 'POST', body: JSON.stringify(data) }).then(parseEquipment),
-    update: (id: string, data: any) =>
-      fetchApi<any>(`/equipment/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseEquipment),
-    sell: (id: string, data: { salePrice: string | number; soldToCustomerId?: string; soldAt?: string }) =>
-      fetchApi<any>(`/equipment/${id}/sell`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseEquipment),
+    getById: (id: string) => fetchApi<EquipmentDto>(`/equipment/${id}`).then(parseEquipment),
+    create: (data: { name: string; type: string; description?: string; monthlyPrice?: NumericValue }) =>
+      fetchApi<EquipmentDto>('/equipment', { method: 'POST', body: JSON.stringify(data) }).then(parseEquipment),
+    update: (id: string, data: Partial<Device>) =>
+      fetchApi<EquipmentDto>(`/equipment/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseEquipment),
+    sell: (id: string, data: { salePrice: NumericValue; soldToCustomerId?: string; soldAt?: string }) =>
+      fetchApi<EquipmentDto>(`/equipment/${id}/sell`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseEquipment),
     archive: (id: string, data?: { reason?: string }) =>
-      fetchApi<any>(`/equipment/${id}/archive`, { method: 'PATCH', body: data ? JSON.stringify(data) : undefined }).then(parseEquipment),
+      fetchApi<EquipmentDto>(`/equipment/${id}/archive`, { method: 'PATCH', body: data ? JSON.stringify(data) : undefined }).then(parseEquipment),
     setStatus: (id: string, status: string) =>
-      fetchApi<any>(`/equipment/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }).then(parseEquipment),
-    delete: (id: string) => fetchApi<any>(`/equipment/${id}`, { method: 'DELETE' }),
+      fetchApi<EquipmentDto>(`/equipment/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }).then(parseEquipment),
+    delete: (id: string) => fetchApi<ApiResult>(`/equipment/${id}`, { method: 'DELETE' }),
   },
 
   customers: {
     getAll: (params?: { includeArchived?: boolean }) => {
       const qs = new URLSearchParams();
       if (params?.includeArchived) qs.set('includeArchived', 'true');
-      const query = qs.toString() ? `?${qs.toString()}` : '';
-      return fetchApi<any[]>(`/customers${query}`);
+      const query = qs.size ? `?${qs.toString()}` : '';
+      return fetchApi<CustomerDto[]>(`/customers${query}`).then((rows) => rows.map(parseCustomer));
     },
-    getById: (id: string) => fetchApi<any>(`/customers/${id}`),
-    create: (data: any) => fetchApi<any>('/customers', { method: 'POST', body: JSON.stringify(data) }),
-    update: (id: string, data: any) => fetchApi<any>(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-    archive: (id: string) => fetchApi<any>(`/customers/${id}/archive`, { method: 'PATCH' }),
-    restore: (id: string) => fetchApi<any>(`/customers/${id}/restore`, { method: 'PATCH' }),
+    getById: (id: string) => fetchApi<CustomerDto>(`/customers/${id}`).then(parseCustomer),
+    create: (data: Omit<Customer, 'id' | 'createdAt'>) =>
+      fetchApi<CustomerDto>('/customers', { method: 'POST', body: JSON.stringify(data) }).then(parseCustomer),
+    update: (id: string, data: Customer) =>
+      fetchApi<CustomerDto>(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseCustomer),
+    archive: (id: string) => fetchApi<ApiResult>(`/customers/${id}/archive`, { method: 'PATCH' }),
+    restore: (id: string) => fetchApi<ApiResult>(`/customers/${id}/restore`, { method: 'PATCH' }),
+    addAccount: (id: string, data: { account: string; note?: string }) =>
+      fetchApi<CustomerBankAccountItem>(`/customers/${id}/accounts`, { method: 'POST', body: JSON.stringify(data) }),
+    deleteAccount: (id: string, accountId: string) =>
+      fetchApi<ApiResult>(`/customers/${id}/accounts/${accountId}`, { method: 'DELETE' }),
+    getCreditLedger: (id: string) =>
+      fetchApi<CreditLedgerEntryDto[]>(`/customers/${id}/credit-ledger`).then((rows) => rows.map((row) => ({ ...row, amount: toNumber(row.amount) }))),
+    refundCredit: (id: string, data: { amount: number; accountId: string }) =>
+      fetchApi<CreditRefundDto>(`/customers/${id}/credit/refund`, { method: 'POST', body: JSON.stringify(data) }).then((result) => ({
+        ...result,
+        creditBalance: toNumber(result.creditBalance),
+        ledgerEntry: result.ledgerEntry ? { ...result.ledgerEntry, amount: toNumber(result.ledgerEntry.amount) } : undefined,
+      })),
   },
 
   rentals: {
-    getAll: () => fetchApi<any[]>('/rentals').then(res => res.map(parseRental)),
-    getById: (id: string) => fetchApi<any>(`/rentals/${id}`).then(parseRental),
+    getAll: () => fetchApi<RentalDto[]>('/rentals').then((rows) => rows.map(parseRental)),
+    getById: (id: string) => fetchApi<RentalDto>(`/rentals/${id}`).then(parseRental),
     getByCustomer: (customerId: string, status?: string) => {
       const qs = new URLSearchParams({ customerId });
       if (status) qs.set('status', status);
-      return fetchApi<any[]>(`/rentals/by-customer?${qs.toString()}`).then(res => res.map(parseRental));
+      return fetchApi<RentalDto[]>(`/rentals/by-customer?${qs.toString()}`).then((rows) => rows.map(parseRental));
     },
     create: (data: {
       customerId: string;
@@ -122,41 +422,62 @@ export const apiClient = {
       startDate: string;
       endDate?: string;
       note?: string;
-    }) =>
-      fetchApi<{ rental: any; schedules: any[] }>('/rentals', { method: 'POST', body: JSON.stringify(data) })
-        .then(r => ({ rental: parseRental(r.rental), schedules: (r.schedules || []).map(parseSchedule) })),
-    update: (id: string, data: any) =>
-      fetchApi<any>(`/rentals/${id}`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseRental),
-    returnRental: (id: string, returnedAt?: string) =>
-      fetchApi<any>(`/rentals/${id}/return`, { method: 'PATCH', body: JSON.stringify({ returnedAt }) }).then(parseRental),
+    }) => fetchApi<{ rental: RentalDto; schedules: PaymentScheduleDto[] }>('/rentals', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }).then((result) => ({
+      rental: parseRental(result.rental),
+      schedules: result.schedules.map(parseSchedule),
+    })),
+    update: (id: string, data: Partial<Rental>) =>
+      fetchApi<RentalDto>(`/rentals/${id}`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseRental),
+    returnRental: (id: string, data?: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated'; note?: string }) =>
+      fetchApi<RentalDto>(`/rentals/${id}/return`, { method: 'PATCH', body: JSON.stringify(data ?? {}) }).then(parseRental),
     getSchedules: (rentalId: string) =>
-      fetchApi<any[]>(`/rentals/${rentalId}/schedules`).then(res => res.map(parseSchedule)),
+      fetchApi<PaymentScheduleDto[]>(`/rentals/${rentalId}/schedules`).then((rows) => rows.map(parseSchedule)),
   },
 
   finance: {
-    getTransactions: () => fetchApi<any[]>('/finance/transactions').then(res => res.map(parseTransaction)),
-    getSchedules: () => fetchApi<any[]>('/finance/schedules').then(res => res.map(parseSchedule)),
-    getAllocations: () => fetchApi<any[]>('/finance/allocations').then(res => res.map(parseAllocation)),
-    getPeriodSummary: (period: string) => fetchApi<any>(`/finance/period-summary/${period}`),
+    getTransactions: () => fetchApi<BankTransactionDto[]>('/finance/transactions').then((rows) => rows.map(parseTransaction)),
+    getSchedules: () => fetchApi<PaymentScheduleDto[]>('/finance/schedules').then((rows) => rows.map(parseSchedule)),
+    getAllocations: () => fetchApi<PaymentAllocationDto[]>('/finance/allocations').then((rows) => rows.map(parseAllocation)),
+    getPeriodSummary: (period: string) => fetchApi<PeriodSummary>(`/finance/period-summary/${period}`),
+    createTransaction: (data: CreateTransactionInput) =>
+      fetchApi<BankTransactionDto>('/finance/transactions', { method: 'POST', body: JSON.stringify(data) }).then(parseTransaction),
+    updateTransaction: (id: string, data: UpdateTransactionInput) =>
+      fetchApi<BankTransactionDto>(`/finance/transactions/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseTransaction),
+    createSchedules: (schedules: CreateScheduleInput[]) =>
+      fetchApi<PaymentScheduleDto[]>('/finance/schedules', { method: 'POST', body: JSON.stringify(schedules) }).then((rows) => rows.map(parseSchedule)),
+    updateSchedule: (id: string, data: UpdateScheduleInput) =>
+      fetchApi<PaymentScheduleDto>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
+    pairPayment: (id: string, payload: PairPaymentPayload) =>
+      fetchApi<{ success: true }>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(payload) }),
+    createAllocations: (allocations: CreateAllocationInput[]) =>
+      fetchApi<PaymentAllocationDto[]>('/finance/allocations', { method: 'POST', body: JSON.stringify(allocations) }).then((rows) => rows.map(parseAllocation)),
+    deleteAllocation: (id: string) => fetchApi<ApiResult>(`/finance/allocations/${id}`, { method: 'DELETE' }),
+    unpairAllocation: (id: string) => fetchApi<ApiResult>(`/finance/allocations/${id}`, { method: 'DELETE' }),
+    deleteTransaction: (id: string) => fetchApi<ApiResult>(`/finance/transactions/${id}`, { method: 'DELETE' }),
+  },
 
-    createTransaction: (data: any) =>
-      fetchApi<any>('/finance/transactions', { method: 'POST', body: JSON.stringify(data) }).then(parseTransaction),
-    updateTransaction: (id: string, data: any) =>
-      fetchApi<any>(`/finance/transactions/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseTransaction),
+  billing: {
+    getPeriods: () => fetchApi<{ periods: string[] }>('/billing/periods'),
+    ensurePeriod: (period: string) =>
+      fetchApi<{ period: string; created: number; creditApplied: string; paidByCredit: number }>(
+        '/billing/ensure-period',
+        { method: 'POST', body: JSON.stringify({ period }) },
+      ),
+  },
 
-    createSchedules: (schedules: any[]) =>
-      fetchApi<any[]>('/finance/schedules', { method: 'POST', body: JSON.stringify(schedules) })
-        .then(res => res.map(parseSchedule)),
-    updateSchedule: (id: string, data: any) =>
-      fetchApi<any>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
-
-    pairPayment: (id: string, payload: any) => fetchApi<any>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(payload) }),
-    createAllocations: (allocations: any[]) =>
-      fetchApi<any[]>('/finance/allocations', { method: 'POST', body: JSON.stringify(allocations) }),
-    deleteAllocation: (id: string) =>
-      fetchApi<any>(`/finance/allocations/${id}`, { method: 'DELETE' }),
-    deleteTransaction: (id: string) =>
-      fetchApi<any>(`/finance/transactions/${id}`, { method: 'DELETE' }),
+  bank: {
+    parseGpc: (content: string) => fetchApi<GpcPreviewTransaction[]>('/bank/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: content,
+    }),
+    commitGpc: (payments: GpcPreviewTransaction[]) => fetchApi<GpcCommitResult>('/bank/commit', {
+      method: 'POST',
+      body: JSON.stringify(payments),
+    }),
   },
 
   documents: {
@@ -165,13 +486,11 @@ export const apiClient = {
       if (params?.customerId) qs.set('customerId', params.customerId);
       if (params?.rentalId) qs.set('rentalId', params.rentalId);
       if (params?.documentType) qs.set('documentType', params.documentType);
-      const query = qs.toString() ? `?${qs.toString()}` : '';
-      return fetchApi<any[]>(`/documents${query}`);
+      const query = qs.size ? `?${qs.toString()}` : '';
+      return fetchApi<ApiDocument[]>(`/documents${query}`);
     },
-    getByCustomer: (customerId: string) =>
-      fetchApi<any[]>(`/documents/by-customer/${encodeURIComponent(customerId)}`),
-    getByRental: (rentalId: string) =>
-      fetchApi<any[]>(`/documents/by-rental/${encodeURIComponent(rentalId)}`),
+    getByCustomer: (customerId: string) => fetchApi<ApiDocument[]>(`/documents/by-customer/${encodeURIComponent(customerId)}`),
+    getByRental: (rentalId: string) => fetchApi<ApiDocument[]>(`/documents/by-rental/${encodeURIComponent(rentalId)}`),
     create: (data: {
       customerId: string;
       rentalId?: string | null;
@@ -179,14 +498,39 @@ export const apiClient = {
       fileUrl: string;
       fileSizeBytes?: number;
       mimeType?: string;
-      documentType?: string;
+      documentType?: DocumentType;
       description?: string;
-    }) =>
-      fetchApi<any>('/documents', { method: 'POST', body: JSON.stringify(data) }),
-    update: (id: string, data: { documentType?: string; description?: string; fileName?: string }) =>
-      fetchApi<any>(`/documents/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-    delete: (id: string) => fetchApi<any>(`/documents/${id}`, { method: 'DELETE' }),
+    }) => fetchApi<ApiDocument>('/documents', { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: string, data: { documentType?: DocumentType; description?: string; fileName?: string }) =>
+      fetchApi<ApiDocument>(`/documents/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    delete: (id: string) => fetchApi<ApiResult>(`/documents/${id}`, { method: 'DELETE' }),
   },
 };
 
+export interface AuthSuccessResponse {
+  status: 'success';
+  user: AuthApiUser;
+}
 
+export interface AuthApiUser {
+  id: string;
+  email: string;
+  role: UserRole;
+  twoFactorEnabled: boolean;
+}
+
+export interface AuthMeResponse {
+  user?: AuthApiUser;
+}
+
+export interface AuthTwoFactorResponse {
+  status: '2fa_required';
+  tempToken: string;
+}
+
+export type AuthLoginResponse = AuthSuccessResponse | AuthTwoFactorResponse;
+
+export interface TwoFactorSetupResponse {
+  secret: string;
+  qrCode: string;
+}

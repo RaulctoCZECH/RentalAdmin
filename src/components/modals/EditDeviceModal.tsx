@@ -12,7 +12,6 @@ import {
   Plus,
   ChevronDown,
   Paperclip,
-  CheckCircle2,
   Trash2,
   AlertCircle
 } from 'lucide-react';
@@ -262,7 +261,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       ...device,
       name: name.trim(),
       type: finalType,
-      code: code.trim() || undefined,
+      code: code.trim(),
       serialNumber: serialNumber.trim() || undefined,
       monthlyRent: isAssigned ? Math.max(0, Number(monthlyRent) || 0) : device.monthlyRent,
       dueDay: isAssigned ? Math.min(28, Math.max(1, Number(dueDay) || 15)) : device.dueDay,

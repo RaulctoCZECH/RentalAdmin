@@ -1,4 +1,6 @@
-export const getScheduleEffectiveStatus = (s: any) => {
+import type { PaymentSchedule, ScheduleStatus } from '../types';
+
+export const getScheduleEffectiveStatus = (s: PaymentSchedule): ScheduleStatus => {
   if (s.remainingAmount <= 0 || s.paidAmount >= s.scheduledAmount) {
     return s.isPrepaid || s.status === 'prepaid' ? 'prepaid' : 'paid';
   }
@@ -14,7 +16,7 @@ export const getScheduleEffectiveStatus = (s: any) => {
 
 export const calculateCustomerDebt = (
   customerId: string,
-  schedules: any[],
+  schedules: PaymentSchedule[],
   selectedPeriod: string
 ) => {
   const customerSchedules = schedules.filter((s) => s.customerId === customerId);
@@ -28,7 +30,7 @@ export const calculateCustomerDebt = (
   let currentDueDate: string | null = null;
   let hasCurrentOverdue = false;
 
-  const currentUnpaid = [];
+  const currentUnpaid: PaymentSchedule[] = [];
 
   customerSchedules.forEach((s) => {
     const effStatus = getScheduleEffectiveStatus(s);

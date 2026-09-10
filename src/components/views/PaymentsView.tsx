@@ -2,26 +2,28 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Filter,
-  Link,
-  ArrowRight,
-  RotateCcw,
   CheckCircle2,
   AlertCircle,
-  Clock,
-  ExternalLink,
-  Banknote,
-  Building,
   CreditCard,
   Plus,
   X,
-  ChevronDown,
-  ChevronRight
+  ChevronDown
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Skeleton } from '../ui/Skeleton';
+
+type PaymentsTab = 'all' | 'pending' | 'paired' | 'partial';
+type PeriodScope = 'selected' | 'all';
+
+function getInitialTab(): PaymentsTab {
+  const storedTab = sessionStorage.getItem('paymentsTab');
+  sessionStorage.removeItem('paymentsTab');
+  return storedTab === 'pending' || storedTab === 'paired' || storedTab === 'partial'
+    ? storedTab
+    : 'all';
+}
 
 export const PaymentsView: React.FC = () => {
   const {
@@ -30,8 +32,8 @@ export const PaymentsView: React.FC = () => {
     customers,
     devices,
     schedules,
+    selectedPeriod,
     formatCurrency,
-    formatDate,
     formatPeriod,
     setSelectedTransactionId,
     setPairingTransaction,
@@ -41,8 +43,9 @@ export const PaymentsView: React.FC = () => {
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'paired' | 'partial'>(() => { const s = sessionStorage.getItem('paymentsTab'); if (s) { sessionStorage.removeItem('paymentsTab'); return s as any; } return 'all'; });
+  const [activeTab, setActiveTab] = useState<PaymentsTab>(getInitialTab);
   const [filterMethod, setFilterMethod] = useState<string>('all'); // 'all' | 'bank' | 'cash'
+  const [periodScope, setPeriodScope] = useState<PeriodScope>('selected');
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -51,10 +54,29 @@ export const PaymentsView: React.FC = () => {
   // Reset pagination to page 1 on filter change
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterMethod, activeTab, searchTerm]);
+  }, [filterMethod, activeTab, searchTerm, periodScope, selectedPeriod]);
+
+  const periodTransactions = useMemo(() => (
+    periodScope === 'all'
+      ? transactions
+      : transactions.filter((transaction) => transaction.date.slice(0, 7) === selectedPeriod)
+  ), [periodScope, selectedPeriod, transactions]);
+
+  const counts = useMemo(() => ({
+    all: periodTransactions.length,
+    pending: transactions.filter((transaction) => (
+      transaction.status === 'requires_confirmation' || transaction.status === 'unassigned'
+    )).length,
+    paired: periodTransactions.filter((transaction) => transaction.status === 'paired').length,
+    partial: periodTransactions.filter((transaction) => transaction.status === 'partially_allocated').length,
+    globalPaired: transactions.filter((transaction) => transaction.status === 'paired').length,
+  }), [periodTransactions, transactions]);
 
   const filteredTransactions = useMemo(() => {
-    return transactions.filter((t) => {
+    // Otevřené úkoly se vždy zobrazují napříč všemi obdobími. U ostatních
+    // záložek respektujeme lokální přepínač období této obrazovky.
+    const sourceTransactions = activeTab === 'pending' ? transactions : periodTransactions;
+    return sourceTransactions.filter((t) => {
       // Payment method filter
       if (filterMethod === 'bank' && t.paymentType === 'cash') return false;
       if (filterMethod === 'cash' && t.paymentType !== 'cash') return false;
@@ -77,20 +99,12 @@ export const PaymentsView: React.FC = () => {
 
       return true;
     }).sort((a, b) => b.date.localeCompare(a.date));
-  }, [transactions, filterMethod, activeTab, searchTerm]);
+  }, [transactions, periodTransactions, filterMethod, activeTab, searchTerm]);
 
   const paginatedTransactions = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredTransactions.slice(start, start + pageSize);
   }, [filteredTransactions, currentPage, pageSize]);
-
-  // Financial sums
-  const totalAmount = filteredTransactions.reduce((sum, t) => sum + t.amount, 0);
-  const matchedCount = filteredTransactions.filter((t) => t.status === 'paired').length;
-  const requiresConfirmCount = filteredTransactions.filter((t) => t.status === 'requires_confirmation').length;
-  const unassignedCount = filteredTransactions.filter((t) => t.status === 'unassigned').length;
-  const partialCount = filteredTransactions.filter((t) => t.status === 'partially_allocated').length;
-  const cashCount = transactions.filter((t) => t.paymentType === 'cash').length;
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
@@ -102,7 +116,7 @@ export const PaymentsView: React.FC = () => {
             <span>Transakce & Pokladna</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Celkem evidováno {transactions.length} plateb • K vyřízení {requiresConfirmCount + unassignedCount} • Spárováno {matchedCount}
+            Celkem evidováno {transactions.length} plateb • K vyřízení {counts.pending} • Spárováno {counts.globalPaired}
           </p>
         </div>
         <button
@@ -118,6 +132,7 @@ export const PaymentsView: React.FC = () => {
       <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/60">
         <button
           onClick={() => setActiveTab('all')}
+          aria-pressed={activeTab === 'all'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'all'
               ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
@@ -125,10 +140,11 @@ export const PaymentsView: React.FC = () => {
           }`}
         >
           <CreditCard className="w-3.5 h-3.5" />
-          <span>Všechny platby ({transactions.length})</span>
+          <span>Všechny platby ({counts.all})</span>
         </button>
         <button
           onClick={() => setActiveTab('pending')}
+          aria-pressed={activeTab === 'pending'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'pending'
               ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
@@ -136,10 +152,11 @@ export const PaymentsView: React.FC = () => {
           }`}
         >
           <AlertCircle className="w-3.5 h-3.5" />
-          <span>K vyřízení ({requiresConfirmCount + unassignedCount})</span>
+          <span>K vyřízení ({counts.pending})</span>
         </button>
         <button
           onClick={() => setActiveTab('paired')}
+          aria-pressed={activeTab === 'paired'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'paired'
               ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
@@ -147,10 +164,11 @@ export const PaymentsView: React.FC = () => {
           }`}
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Spárováno ({matchedCount})</span>
+          <span>Spárováno ({counts.paired})</span>
         </button>
         <button
           onClick={() => setActiveTab('partial')}
+          aria-pressed={activeTab === 'partial'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'partial'
               ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
@@ -158,7 +176,7 @@ export const PaymentsView: React.FC = () => {
           }`}
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Částečně ({partialCount})</span>
+          <span>Částečně ({counts.partial})</span>
         </button>
       </div>
 
@@ -207,6 +225,49 @@ export const PaymentsView: React.FC = () => {
               <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-3 pointer-events-none" />
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Period scope is local to payments. Pending items always remain global. */}
+      <div className={`flex flex-col gap-2 rounded-lg border px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
+        activeTab === 'pending'
+          ? 'border-amber-200 bg-amber-50 text-amber-900'
+          : 'border-slate-200 bg-white text-slate-600'
+      }`}>
+        <div className="flex items-center gap-2">
+          {activeTab === 'pending' && <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />}
+          <span>
+            {activeTab === 'pending'
+              ? 'Otevřené platby jsou vždy zobrazené napříč všemi obdobími.'
+              : 'Období plateb v tabulce'}
+          </span>
+        </div>
+        <div className="inline-flex w-fit items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+          <button
+            type="button"
+            onClick={() => setPeriodScope('selected')}
+            disabled={activeTab === 'pending'}
+            aria-pressed={activeTab !== 'pending' && periodScope === 'selected'}
+            className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
+              activeTab !== 'pending' && periodScope === 'selected'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50'
+            }`}
+          >
+            {formatPeriod(selectedPeriod)}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPeriodScope('all')}
+            aria-pressed={activeTab === 'pending' || periodScope === 'all'}
+            className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
+              activeTab === 'pending' || periodScope === 'all'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Všechna období
+          </button>
         </div>
       </div>
 
@@ -283,12 +344,14 @@ export const PaymentsView: React.FC = () => {
                       </td>
                       {/* Plátce & Doklad */}
                       <td className="py-2.5 px-3 align-middle text-xs">
-                        <div className="font-semibold text-slate-900 text-xs truncate max-w-[180px]">
-                          {tx.counterAccountName || 'Neznámý'}
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                        <div className="font-mono font-medium text-slate-800 text-xs truncate max-w-[180px]">
                           {!isCash && tx.counterAccount ? tx.counterAccount : 'Hotovostní transakce'}
                         </div>
+                        {tx.counterAccountName && (
+                          <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[180px]" title={tx.counterAccountName}>
+                            {tx.counterAccountName}
+                          </div>
+                        )}
                       </td>
                       {/* VS */}
                       <td className="py-2.5 px-3 align-middle font-mono font-medium text-slate-800 text-xs">

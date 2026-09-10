@@ -357,7 +357,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     try {
       const newDevice = await addDevice({
         name: name.trim(),
-        code: code.trim() || undefined,
+        code: code.trim(),
         type: finalType,
         serialNumber: serialNumber.trim() || undefined,
         customerId: isAssigned ? customerId : '',
@@ -375,8 +375,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       if (newDevice?.id) {
         navigateToDevice(newDevice.id);
       }
-    } catch (error) {
-      console.error('[AddDeviceModal] Submit error:', error);
+    } catch {
+      // Notifikaci chyby zajišťuje aplikační vrstva.
     }
   };
 

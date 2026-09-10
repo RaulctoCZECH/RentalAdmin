@@ -1,8 +1,12 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { rentals, equipment, customers, paymentSchedules } from '../db/schema.js';
-import { eq, and } from 'drizzle-orm';
+import { rentals, equipment, customers, customerCreditLedger, paymentSchedules } from '../db/schema.js';
+import { eq, and, gt, inArray, sql } from 'drizzle-orm';
 import { generateBillingSchedule } from '../services/billing.service.js';
+import { getErrorMessage } from '../utils/errors.js';
+
+const RENTAL_STATUSES = ['active', 'terminated', 'ended', 'cancelled', 'archived'] as const;
+type RentalStatus = typeof RENTAL_STATUSES[number];
 
 // ---------------------------------------------------------------------------
 // POST /api/rentals – Body
@@ -25,7 +29,7 @@ interface CreateRentalBody {
 // Routes
 // ---------------------------------------------------------------------------
 
-export default async function rentalsRoutes(fastify: FastifyInstance) {
+export default async function rentalsRoutes(fastify: FastifyInstance): Promise<void> {
 
   // GET /api/rentals – vrátí všechny aktivní pronájmy s daty zákazníka a zařízení
   fastify.get('/', async (request, reply) => {
@@ -106,8 +110,8 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
         }
 
         const conditions = [eq(rentals.customerId, customerId.trim())];
-        if (status && status.trim() !== '') {
-          conditions.push(eq(rentals.status, status.trim() as any));
+        if (status && RENTAL_STATUSES.includes(status.trim() as RentalStatus)) {
+          conditions.push(eq(rentals.status, status.trim() as RentalStatus));
         }
 
         const rows = await db
@@ -135,7 +139,6 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
   // ---------------------------------------------------------------------------
   fastify.post<{ Body: CreateRentalBody }>('/', async (request, reply) => {
     try {
-      request.log.info({ body: request.body }, 'POST /rentals body');
       const raw = request.body;
 
       // --- Validace vstupů ---
@@ -287,14 +290,13 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
       });
 
       return reply.status(201).send(result);
-    } catch (error: any) {
-      request.log.error({ err: error, body: request.body }, 'Failed to create rental');
-      const status =
-        error?.message?.includes('not found') || error?.message?.includes('archived')
-          ? 400
-          : 500;
+    } catch (error: unknown) {
+      request.log.error({ err: error }, 'Failed to create rental');
+      const message = getErrorMessage(error);
+      const isClientError = message.includes('not found') || message.includes('archived');
+      const status = isClientError ? 400 : 500;
       return reply.status(status).send({
-        error: error instanceof Error ? error.message : 'Failed to create rental',
+        error: isClientError ? message : 'Failed to create rental',
       });
     }
   });
@@ -302,7 +304,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
   // ---------------------------------------------------------------------------
   // PATCH /api/rentals/:id/return – ukončení pronájmu (vrácení)
   // ---------------------------------------------------------------------------
-  fastify.patch<{ Params: { id: string }; Body: { returnedAt?: string } }>(
+  fastify.patch<{ Params: { id: string }; Body: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated'; note?: string } }>(
     '/:id/return',
     async (request, reply) => {
       try {
@@ -311,6 +313,10 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
           request.body?.returnedAt && String(request.body.returnedAt).trim() !== ''
             ? String(request.body.returnedAt).trim()
             : new Date().toISOString().slice(0, 10);
+        const settlementMode = request.body?.settlementMode === 'prorated' ? 'prorated' : 'end_of_month';
+        const returnedDate = new Date(`${returnedAt}T00:00:00Z`);
+        if (Number.isNaN(returnedDate.getTime())) return reply.status(400).send({ error: 'Invalid return date' });
+        const monthEnd = new Date(Date.UTC(returnedDate.getUTCFullYear(), returnedDate.getUTCMonth() + 1, 0));
 
         const result = await db.transaction(async (tx) => {
           const rentalRows = await tx
@@ -324,13 +330,63 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
           }
 
           const rental = rentalRows[0];
+          if (rental.status !== 'active') throw new Error('RENTAL_NOT_ACTIVE');
+
+          if (settlementMode === 'prorated') {
+            const period = returnedAt.slice(0, 7);
+            const scheduleRows = await tx.select().from(paymentSchedules).where(and(
+              eq(paymentSchedules.rentalId, id),
+              eq(paymentSchedules.period, period),
+            )).limit(1);
+            if (scheduleRows.length) {
+              const schedule = scheduleRows[0];
+              const fullAmount = Number(rental.monthlyPrice) * rental.quantity;
+              const proratedAmount = Math.round((fullAmount * returnedDate.getUTCDate() / monthEnd.getUTCDate()) * 100) / 100;
+              const paidAmount = Number(schedule.paidAmount);
+              const creditedAmount = Math.max(0, paidAmount - proratedAmount);
+              const effectivePaid = Math.min(paidAmount, proratedAmount);
+              const remaining = Math.max(0, proratedAmount - effectivePaid);
+              await tx.update(paymentSchedules).set({
+                scheduledAmount: String(proratedAmount),
+                paidAmount: String(effectivePaid),
+                remainingAmount: String(remaining),
+                periodEndDate: returnedAt,
+                status: remaining === 0 ? 'paid' : effectivePaid > 0 ? 'partially_paid' : 'unpaid',
+                updatedAt: new Date(),
+              }).where(eq(paymentSchedules.id, schedule.id));
+              if (creditedAmount > 0) {
+                await tx.update(customers).set({
+                  creditBalance: sql`${customers.creditBalance} + ${creditedAmount}`,
+                  updatedAt: new Date(),
+                }).where(eq(customers.id, rental.customerId));
+                await tx.insert(customerCreditLedger).values({
+                  customerId: rental.customerId,
+                  scheduleId: schedule.id,
+                  amount: String(creditedAmount),
+                  entryType: 'overpayment',
+                  note: `Kredit z poměrného vyúčtování pronájmu ${rental.id}`,
+                });
+              }
+            }
+          }
+
+          // Neuhrazené budoucí předpisy po vrácení již nemají účetní titul.
+          // Uhrazené či částečně uhrazené řádky zůstávají kvůli auditu zachované.
+          await tx.delete(paymentSchedules).where(and(
+            eq(paymentSchedules.rentalId, id),
+            gt(paymentSchedules.period, returnedAt.slice(0, 7)),
+            inArray(paymentSchedules.status, ['unpaid', 'overdue']),
+            eq(paymentSchedules.paidAmount, '0'),
+          ));
 
           // Ukončení pronájmu
           const updatedRentals = await tx
             .update(rentals)
             .set({
-              status: 'ended',
+              status: 'terminated',
               returnedAt,
+              endDate: returnedAt,
+              note: request.body?.note?.trim() || rental.note,
               updatedAt: new Date(),
             })
             .where(eq(rentals.id, id))
@@ -354,6 +410,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
         return result;
       } catch (error) {
         request.log.error(error);
+        if (error instanceof Error && error.message === 'RENTAL_NOT_ACTIVE') {
+          return reply.status(409).send({ error: 'Rental is not active' });
+        }
         return reply.status(500).send({ error: 'Failed to return rental' });
       }
     },
@@ -374,9 +433,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
   }>('/:id', async (request, reply) => {
     try {
       const { id } = request.params;
-      const raw: any = request.body || {};
+      const raw = request.body || {};
 
-      const updates: Record<string, any> = {};
+      const updates: Partial<typeof rentals.$inferInsert> = {};
       if (raw.installationAddress !== undefined) {
         updates.installationAddress =
           raw.installationAddress && String(raw.installationAddress).trim() !== ''
@@ -401,9 +460,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance) {
       }
       if (
         raw.status !== undefined &&
-        ['active', 'ended', 'cancelled', 'archived'].includes(raw.status)
+        RENTAL_STATUSES.includes(raw.status as RentalStatus)
       ) {
-        updates.status = raw.status;
+        updates.status = raw.status as RentalStatus;
       }
       updates.updatedAt = new Date();
 

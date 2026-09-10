@@ -11,10 +11,10 @@ import {
   NavigationView,
   ScheduleStatus,
   AssociatedBankAccount,
-  MatchCandidate,
   DEFAULT_DEVICE_TYPES,
   AppUser,
-  UserRole
+  UserRole,
+  ReceiptData,
 } from '../types';
 const DEFAULT_SETTINGS: AppSettings = {
   companyName: 'Firma s.r.o.',
@@ -37,15 +37,23 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoPairToleranceDays: 3,
   overdueThresholdDays: 5,
 };
-import { isAccountMatch } from '../utils/pairingEngine';
 import { apiClient } from '../api/client';
 import { getNextPeriod } from '../utils/exportUtils';
+import { getErrorMessage } from '../utils/errors';
 
 export interface ToastMessage {
   id: string;
   message: string;
   type: 'success' | 'error' | 'info';
 }
+
+type CreateDeviceInput = Pick<
+  Device,
+  'name' | 'code' | 'type' | 'customerId' | 'monthlyRent' | 'startDate' | 'vs' | 'status'
+> & Partial<Pick<
+  Device,
+  'serialNumber' | 'monthlyPrice' | 'dueDay' | 'endDate' | 'location' | 'handoverProtocol'
+>>;
 
 export interface AppContextType {
   isLoading: boolean;
@@ -59,7 +67,7 @@ export interface AppContextType {
   allocations: PaymentAllocation[];
   settings: AppSettings;
   selectedPeriod: string;
-  setSelectedPeriod: (period: string) => void;
+  setSelectedPeriod: (period: string) => Promise<void>;
   availablePeriods: string[];
   currentView: NavigationView;
   setCurrentView: (view: NavigationView) => void;
@@ -88,14 +96,13 @@ export interface AppContextType {
 
   // Actions
   currentUserStr: string; // for backward compatibility where string was used
-  addDevice: (deviceData: Omit<Device, 'id'>) => Promise<Device>;
+  addDevice: (deviceData: CreateDeviceInput) => Promise<Device>;
   updateDevice: (device: Device) => Promise<void>;
   deleteDevice: (deviceId: string) => Promise<void>;
   archiveDevice: (deviceId: string, reason: string) => Promise<void>;
   restoreDevice: (deviceId: string) => Promise<void>;
-  terminateLease: (deviceId: string, returnDate?: string, note?: string) => Promise<void>;
+  terminateLease: (deviceId: string, returnDate?: string, note?: string, settlementMode?: 'end_of_month' | 'prorated') => Promise<void>;
   assignDeviceToCustomer: (deviceId: string, data: { customerId: string; startDate: string; endDate?: string; monthlyRent: number; dueDay: number; vs: string; location?: string; protocol?: import('../types').HandoverProtocol }) => Promise<void>;
-  recordCashPayment: (data: { scheduleId: string; amount: number; paymentDate: string; receiptNumber: string; note?: string; cashierName?: string }) => Promise<boolean>;
   recordBatchCashPayment: (data: {
     items: Array<{ scheduleId: string; amount: number }>;
     paymentDate: string;
@@ -107,9 +114,10 @@ export interface AppContextType {
   updateCustomer: (customer: Customer) => Promise<void>;
   
   // Associated bank accounts management
-  addAssociatedAccount: (customerId: string, account: Omit<AssociatedBankAccount, 'id' | 'addedAt'>) => void;
-  removeAssociatedAccount: (customerId: string, accountId: string) => void;
+  addAssociatedAccount: (customerId: string, account: Omit<AssociatedBankAccount, 'id' | 'addedAt'>) => Promise<void>;
+  removeAssociatedAccount: (customerId: string, accountId: string) => Promise<void>;
   updateAssociatedAccount: (customerId: string, account: AssociatedBankAccount) => void;
+  refundCustomerCredit: (customerId: string, amount: number, accountId: string) => Promise<void>;
 
   // Customer documents management
   addCustomerDocument: (customerId: string, doc: Omit<CustomerDocument, 'id' | 'uploadDate'> & { uploadDate?: string }) => void;
@@ -130,16 +138,15 @@ export interface AppContextType {
     rememberAccountForCustomer?: { customerId: string; payerName?: string; relationship?: string; note?: string }
   ) => Promise<boolean>;
 
-  confirmRecommendedPairing: (transactionId: string, rememberAccount?: boolean) => Promise<boolean>;
-
   batchMarkSchedulesPaid: (scheduleIds: string[]) => Promise<void>;
   manualMarkSchedulePaid: (scheduleId: string, note?: string) => Promise<void>;
   stornoPaymentAllocation: (allocationId: string) => Promise<boolean>;
   updateSettings: (newSettings: Partial<AppSettings>) => void;
 
-  importBankTransactions: (newTransactions: BankTransaction[]) => void;
+  refreshFinanceData: () => Promise<void>;
   navigateToDevice: (deviceId: string) => void;
-  navigateToCustomer: (customerId: string) => void;
+  navigateToCustomer: (customerId: string, scheduleFilter?: 'all' | 'unpaid' | 'paid') => void;
+  customerScheduleFilter: 'all' | 'unpaid' | 'paid';
   navigateToSchedule: (scheduleId: string) => void;
 
   // Computeds & Helpers
@@ -148,9 +155,6 @@ export interface AppContextType {
   getSchedule: (id: string) => PaymentSchedule | undefined;
   getTransaction: (id: string) => BankTransaction | undefined;
   updateTransaction: (id: string, updates: Partial<BankTransaction>) => void;
-  getCustomerTotalRent: (customerId: string) => number;
-  getCustomerTotalDebt: (customerId: string) => number;
-  getCustomerOverdueAmount: (customerId: string) => number;
   getCustomerDevices: (customerId: string) => Device[];
   getDeviceSchedules: (deviceId: string) => PaymentSchedule[];
   getOrCreateScheduleForDevice: (deviceId: string, period: string) => PaymentSchedule;
@@ -172,8 +176,8 @@ export interface AppContextType {
   formatDate: (dateStr?: string) => string;
   formatPeriod: (periodStr: string) => string;
   globalSearchQuery: string;
-  globalReceiptData: any;
-  setGlobalReceiptData: (data: any) => void;
+  globalReceiptData: ReceiptData | null;
+  setGlobalReceiptData: (data: ReceiptData | null) => void;
   setGlobalSearchQuery: (query: string) => void;
   toasts: ToastMessage[];
   addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -195,7 +199,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const { user } = useAuth();
   const [users, setUsers] = useState<AppUser[]>([]);
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('2026-09');
+  const currentAccountingPeriod = new Date().toISOString().slice(0, 7);
+  const [selectedPeriod, setSelectedPeriodState] = useState<string>(currentAccountingPeriod);
+  const [billingPeriods, setBillingPeriods] = useState<string[]>([]);
   const [currentView, setCurrentView] = useState<NavigationView>('dashboard');
 
   useEffect(() => {
@@ -204,7 +210,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: user.id,
         login: user.email,
         fullName: user.email,
-        role: user.role as any
+        role: user.role,
+        isActive: true,
+        email: user.email,
       });
     } else {
       setCurrentUser(null);
@@ -292,120 +300,115 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Selection states
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [customerScheduleFilter, setCustomerScheduleFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(null);
   const [pairingTransaction, setPairingTransaction] = useState<BankTransaction | null>(null);
 
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
-  const [globalReceiptData, setGlobalReceiptData] = useState<any | null>(null);
+  const [globalReceiptData, setGlobalReceiptData] = useState<ReceiptData | null>(null);
 
   // Fetch data from API on mount
   useEffect(() => {
     async function loadData() {
       try {
-        const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiAllocations] = await Promise.all([
+        await apiClient.billing.ensurePeriod(currentAccountingPeriod);
+        const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiAllocations, apiPeriods] = await Promise.all([
           apiClient.customers.getAll(),
           apiClient.equipment.getAll(),
           apiClient.rentals.getAll(),
           apiClient.finance.getSchedules(),
           apiClient.finance.getTransactions(),
           apiClient.finance.getAllocations().catch(() => []),
+          apiClient.billing.getPeriods(),
         ]);
         
         // Merge equipment and rentals to match frontend Device interface
-        const mergedDevices = apiEquipment.map((eq: any) => {
-          const activeRental = apiRentals.find((r: any) => r.equipmentId === eq.id && r.status === 'active');
+        const mergedDevices: Device[] = apiEquipment.map((equipment) => {
+          const activeRental = apiRentals.find((rental) => rental.equipmentId === equipment.id && rental.status === 'active');
           return {
-            ...eq,
-            status: activeRental ? 'rented' : eq.status,
-            code: eq.internalCode || eq.id,
+            id: equipment.id,
+            name: equipment.name,
+            type: equipment.type,
+            internalCode: equipment.internalCode,
+            serialNumber: equipment.serialNumber,
+            status: activeRental ? 'rented' : equipment.status,
+            code: equipment.internalCode || equipment.id,
             rentalId: activeRental?.id || null,
             customerId: activeRental?.customerId || null,
             customerName: activeRental?.customerName || null,
             variableSymbol: activeRental?.variableSymbol || null,
-            monthlyPrice: activeRental ? activeRental.monthlyPrice : eq.monthlyPrice,
-            monthlyRent: activeRental ? activeRental.monthlyPrice : eq.monthlyPrice,
+            monthlyPrice: activeRental ? activeRental.monthlyPrice : equipment.monthlyPrice,
+            monthlyRent: activeRental ? activeRental.monthlyPrice : equipment.monthlyPrice,
             paymentDay: activeRental?.billingDayInMonth || 15,
             dueDay: activeRental?.billingDayInMonth || 15,
             rentStartDate: activeRental?.startDate || null,
-            startDate: activeRental?.startDate || null,
+            startDate: activeRental?.startDate || '',
             rentEndDate: activeRental?.endDate || null,
-            endDate: activeRental?.endDate || null,
+            endDate: activeRental?.endDate || undefined,
             installationAddress: activeRental?.installationAddress || null,
-            location: activeRental?.installationAddress || null,
+            location: activeRental?.installationAddress || undefined,
+            protocolFile: equipment.protocolFile ?? null,
             vs: activeRental?.variableSymbol || '',
+            archivedAt: equipment.archivedAt,
+            archiveReason: equipment.archiveReason,
+            soldPrice: equipment.salePrice,
+            note: equipment.note,
           };
         });
 
-        const equipmentlessRentals = apiRentals.filter((r: any) => !r.equipmentId && r.status === 'active').map((r: any) => ({
-          id: r.id,
-          name: r.note || 'Služba',
+        const equipmentlessRentals: Device[] = apiRentals.filter((rental) => !rental.equipmentId && rental.status === 'active').map((rental) => ({
+          id: rental.id,
+          name: rental.note || 'Služba',
           type: 'Služba',
-          code: `R-${r.id.substring(0, 6)}`,
+          code: `R-${rental.id.substring(0, 6)}`,
           status: 'rented',
-          rentalId: r.id,
-          customerId: r.customerId,
-          customerName: r.customerName,
-          variableSymbol: r.variableSymbol,
-          monthlyPrice: r.monthlyPrice,
-          monthlyRent: r.monthlyPrice,
-          paymentDay: r.billingDayInMonth,
-          dueDay: r.billingDayInMonth,
-          rentStartDate: r.startDate,
-          startDate: r.startDate,
-          rentEndDate: r.endDate,
-          endDate: r.endDate,
-          installationAddress: r.installationAddress,
-          location: r.installationAddress,
-          vs: r.variableSymbol || '',
+          rentalId: rental.id,
+          customerId: rental.customerId,
+          customerName: rental.customerName ?? null,
+          variableSymbol: rental.variableSymbol,
+          monthlyPrice: rental.monthlyPrice,
+          monthlyRent: rental.monthlyPrice,
+          paymentDay: rental.billingDayInMonth,
+          dueDay: rental.billingDayInMonth,
+          rentStartDate: rental.startDate,
+          startDate: rental.startDate,
+          rentEndDate: rental.endDate,
+          endDate: rental.endDate ?? undefined,
+          installationAddress: rental.installationAddress,
+          location: rental.installationAddress ?? undefined,
+          protocolFile: null,
+          vs: rental.variableSymbol || '',
         }));
 
         setCustomers(apiCustomers || []);
         setDevices([...mergedDevices, ...equipmentlessRentals]);
         setSchedules(apiSchedules || []);
+        setBillingPeriods(apiPeriods.periods || []);
         
         // Ensure allocations is always an array to prevent "Cannot read properties of undefined (reading 'length')"
-        const safeTransactions = (apiTransactions || []).map((tx: any) => ({
-          ...tx,
-          allocations: tx.allocations || []
-        }));
+        const safeTransactions = apiTransactions;
         setTransactions(safeTransactions);
 
         // Load allocations from both database payment_allocations and embedded transactions.allocations
-        const loadedAllocations: PaymentAllocation[] = [];
-        (apiAllocations || []).forEach((a: any) => {
-          loadedAllocations.push({
-            ...a,
-            amount: Number(a.amount || 0),
-            allocatedAt: a.allocatedAt
-              ? (typeof a.allocatedAt === 'string' ? a.allocatedAt.slice(0, 10) : new Date(a.allocatedAt).toISOString().slice(0, 10))
-              : new Date().toISOString().slice(0, 10),
-            paymentType: a.paymentType || 'bank',
+        const loadedAllocations: PaymentAllocation[] = [...apiAllocations];
+
+        safeTransactions.forEach((transaction) => {
+          transaction.allocations.forEach((allocation) => {
+            if (!loadedAllocations.some((item) => item.id === allocation.id)) {
+              loadedAllocations.push({
+                ...allocation,
+                bankTransactionId: allocation.bankTransactionId || transaction.id,
+                allocatedAt: allocation.allocatedAt || transaction.date,
+                paymentType: allocation.paymentType || transaction.paymentType || 'bank',
+                receiptNumber: allocation.receiptNumber || transaction.receiptNumber,
+              });
+            }
           });
         });
 
-        safeTransactions.forEach((tx: any) => {
-          if (Array.isArray(tx.allocations)) {
-            tx.allocations.forEach((ta: any) => {
-              if (!loadedAllocations.some((la) => la.id === ta.id)) {
-                loadedAllocations.push({
-                  ...ta,
-                  bankTransactionId: ta.bankTransactionId || tx.id,
-                  amount: Number(ta.amount || 0),
-                  allocatedAt: ta.allocatedAt
-                    ? (typeof ta.allocatedAt === 'string' ? ta.allocatedAt.slice(0, 10) : new Date(ta.allocatedAt).toISOString().slice(0, 10))
-                    : tx.date,
-                  paymentType: ta.paymentType || tx.paymentType || 'bank',
-                  receiptNumber: ta.receiptNumber || tx.receiptNumber,
-                });
-              }
-            });
-          }
-        });
-
         setAllocations(loadedAllocations);
-      } catch (err) {
-        console.error('Failed to load data from API', err);
+      } catch {
         addToast('Chyba při načítání dat ze serveru. Zkontrolujte připojení k internetu.', 'error');
       } finally {
         setIsLoading(false);
@@ -415,16 +418,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const availablePeriods = useMemo(() => {
-    const pSet = new Set<string>();
+    const pSet = new Set<string>(billingPeriods);
     schedules.forEach((s) => pSet.add(s.period));
-    pSet.add('2026-09');
-    pSet.add('2026-08');
-    pSet.add('2026-07');
-    pSet.add('2026-06');
-    pSet.add('2026-05');
-    pSet.add('2026-04');
+    const now = new Date();
+    for (let offset = 0; offset <= 3; offset += 1) {
+      pSet.add(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)).toISOString().slice(0, 7));
+    }
     return Array.from(pSet).sort().reverse();
-  }, [schedules]);
+  }, [billingPeriods, schedules]);
+
+  const setSelectedPeriod = async (period: string) => {
+    if (period === selectedPeriod) return;
+    setIsFetching(true);
+    try {
+      await apiClient.billing.ensurePeriod(period);
+      const [freshSchedules, freshCustomers, freshPeriods] = await Promise.all([
+        apiClient.finance.getSchedules(),
+        apiClient.customers.getAll(),
+        apiClient.billing.getPeriods(),
+      ]);
+      setSchedules(freshSchedules || []);
+      setCustomers(freshCustomers || []);
+      setBillingPeriods(freshPeriods.periods || []);
+      setSelectedPeriodState(period);
+    } catch (error) {
+      addToast('Zúčtovací období se nepodařilo připravit.', 'error');
+      throw error;
+    } finally {
+      setIsFetching(false);
+    }
+  };
 
   // Helpers
   const getCustomer = (id: string) => customers.find((c) => c.id === id);
@@ -444,26 +467,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const getDeviceAllocations = (deviceId: string) =>
     allocations.filter((a) => a.deviceId === deviceId);
-
-  const getCustomerTotalRent = (customerId: string) => {
-    return devices
-      .filter((d) => d.customerId === customerId && d.status === 'Aktivní')
-      .reduce((sum, d) => sum + d.monthlyRent, 0);
-  };
-
-  const getCustomerTotalDebt = (customerId: string) => {
-    const today = new Date().toLocaleDateString('en-CA');
-    return schedules
-      .filter((s) => s.customerId === customerId && s.status !== 'paid' && s.remainingAmount > 0 && s.dueDate < today)
-      .reduce((sum, s) => sum + s.remainingAmount, 0);
-  };
-
-  const getCustomerOverdueAmount = (customerId: string) => {
-    const today = new Date().toLocaleDateString('en-CA');
-    return schedules
-      .filter((s) => s.customerId === customerId && s.status !== 'paid' && s.remainingAmount > 0 && s.dueDate < today)
-      .reduce((sum, s) => sum + s.remainingAmount, 0);
-  };
 
   const getPeriodSummary = (period: string) => {
     const today = new Date().toLocaleDateString('en-CA');
@@ -542,48 +545,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Associated Bank Accounts Management
-  const addAssociatedAccount = (
+  const addAssociatedAccount = async (
     customerId: string,
     accountData: Omit<AssociatedBankAccount, 'id' | 'addedAt'>
   ) => {
-    const newAcc: AssociatedBankAccount = {
-      ...accountData,
-      id: `ACC-${Date.now()}`,
-      addedAt: new Date().toISOString().slice(0, 10),
-    };
-
-    setCustomers((prev) =>
-      prev.map((c) => {
-        if (c.id === customerId) {
-          const list = c.associatedAccounts || [];
-          const secondary = c.bankAccounts || (c.bankAccount ? [c.bankAccount] : []);
-          const exists = secondary.some((a: any) => (typeof a === 'string' ? a : a?.account) === newAcc.accountNumber);
-          const updatedSecondary = exists
-            ? secondary
-            : [...secondary, { account: newAcc.accountNumber, note: newAcc.payerName || newAcc.relationship || c.name }];
-          return {
-            ...c,
-            bankAccounts: updatedSecondary,
-            associatedAccounts: [...list, newAcc],
-          };
-        }
-        return c;
-      })
-    );
+    try {
+      const created = await apiClient.customers.addAccount(customerId, {
+        account: accountData.accountNumber,
+        note: accountData.payerName || accountData.relationship || accountData.note,
+      });
+      setCustomers((prev) => prev.map((c) => c.id === customerId
+        ? { ...c, bankAccounts: [...(c.bankAccounts || []), created] }
+        : c));
+      addToast('Bankovní účet byl přidán pro párování.', 'success');
+    } catch (error: unknown) {
+      addToast(`Účet se nepodařilo přidat: ${getErrorMessage(error)}`, 'error');
+      throw error;
+    }
   };
 
-  const removeAssociatedAccount = (customerId: string, accountId: string) => {
-    setCustomers((prev) =>
-      prev.map((c) => {
-        if (c.id === customerId && c.associatedAccounts) {
-          return {
+  const removeAssociatedAccount = async (customerId: string, accountId: string) => {
+    try {
+      await apiClient.customers.deleteAccount(customerId, accountId);
+      setCustomers((prev) => prev.map((c) => c.id === customerId
+        ? {
             ...c,
-            associatedAccounts: c.associatedAccounts.filter((a) => a.id !== accountId),
-          };
-        }
-        return c;
-      })
-    );
+            bankAccounts: (c.bankAccounts || []).filter((account) => typeof account === 'string' || account.id !== accountId),
+            associatedAccounts: (c.associatedAccounts || []).filter((a) => a.id !== accountId),
+          }
+        : c));
+      addToast('Vazba bankovního účtu byla odstraněna.', 'success');
+    } catch (error: unknown) {
+      addToast(`Účet se nepodařilo odebrat: ${getErrorMessage(error)}`, 'error');
+      throw error;
+    }
   };
 
   const updateAssociatedAccount = (customerId: string, account: AssociatedBankAccount) => {
@@ -598,6 +593,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return c;
       })
     );
+  };
+
+  const refundCustomerCredit = async (customerId: string, amount: number, accountId: string) => {
+    try {
+      const result = await apiClient.customers.refundCredit(customerId, { amount, accountId });
+      setCustomers((prev) => prev.map((customer) => customer.id === customerId
+        ? { ...customer, creditBalance: result.creditBalance }
+        : customer));
+      addToast('Přeplatek byl zaevidován k vrácení na účet.', 'success');
+    } catch (error: unknown) {
+      addToast(`Přeplatek se nepodařilo vrátit: ${getErrorMessage(error)}`, 'error');
+      throw error;
+    }
   };
 
   // Customer Documents Management
@@ -631,9 +639,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // If attached to a rental as protocol, also update device.handoverProtocol
     if (doc.rentalId && doc.type === 'protokol') {
+      const rentalId = doc.rentalId;
       setDevices((prev) =>
         prev.map((d) => {
-          if (d.rentalId === doc.rentalId) {
+          if (d.rentalId === rentalId) {
             return {
               ...d,
               handoverProtocol: {
@@ -643,7 +652,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 uploadedAt: newDoc.uploadDate,
                 fileType: doc.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'other',
                 fileDataUrl: doc.fileUrl,
-                docNumber: `PP-${new Date().getFullYear()}-${doc.rentalId.slice(-4)}`,
+                docNumber: `PP-${new Date().getFullYear()}-${rentalId.slice(-4)}`,
               },
             };
           }
@@ -709,33 +718,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast(`Uživatel byl odebrán.`, 'success');
   };
 
-  const addDevice = async (deviceData: Omit<Device, 'id'>): Promise<Device> => {
+  const addDevice = async (deviceData: CreateDeviceInput): Promise<Device> => {
     try {
       if (deviceData.type) {
         addDeviceType(deviceData.type);
       }
       
-      const newDeviceFromApi = await apiClient.equipment.create(deviceData);
+      const newDeviceFromApi = await apiClient.equipment.create({
+        name: deviceData.name,
+        type: deviceData.type,
+        monthlyPrice: deviceData.monthlyPrice ?? deviceData.monthlyRent,
+      });
       
       // Merge with deviceData to ensure any missing frontend-only properties are present, but prioritize API response
       const newDevice: Device = {
         ...deviceData,
         ...newDeviceFromApi,
+        code: deviceData.code || newDeviceFromApi.internalCode,
+        customerId: deviceData.customerId,
+        customerName: null,
+        variableSymbol: deviceData.vs || null,
+        paymentDay: deviceData.dueDay ?? null,
+        rentStartDate: deviceData.startDate || null,
+        rentEndDate: deviceData.endDate || null,
+        installationAddress: deviceData.location || null,
+        protocolFile: null,
+        monthlyRent: Number(newDeviceFromApi.monthlyPrice ?? deviceData.monthlyRent),
+        startDate: deviceData.startDate,
+        vs: deviceData.vs,
       };
       const newDeviceId = newDevice.id;
       setDevices((prev) => [newDevice, ...prev]);
 
       // Synchronize handover protocol with customer.documents
-      const activeProtocol = newDevice.handoverProtocol || (newDevice as any).protocolFile;
+      const activeProtocol = newDevice.handoverProtocol || newDevice.protocolFile;
       if (newDevice.customerId && activeProtocol) {
         const docId = activeProtocol.id || `DOC-${newDeviceId}-${Date.now()}`;
         const newDoc: CustomerDocument = {
           id: docId,
-          name: activeProtocol.fileName,
+          name: activeProtocol.fileName || ('name' in activeProtocol ? activeProtocol.name : 'Předávací protokol'),
           fileUrl: activeProtocol.fileDataUrl,
           size: activeProtocol.fileSize || '150 kB',
           uploadDate: activeProtocol.uploadedAt || new Date().toISOString().slice(0, 10),
-          rentalId: (newDevice as any).rentalId || undefined,
+          rentalId: newDevice.rentalId || undefined,
           type: 'protokol',
         };
         setCustomers((prev) =>
@@ -744,7 +769,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const existing = c.documents || [];
               return {
                 ...c,
-                documents: [newDoc, ...existing.filter((d) => d.rentalId !== (newDevice as any).rentalId)],
+                documents: [newDoc, ...existing.filter((d) => d.rentalId !== newDevice.rentalId)],
               };
             }
             return c;
@@ -753,9 +778,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       return newDevice;
-    } catch (error: any) {
-      console.error('[addDevice] Failed:', error);
-      addToast(`Nepodařilo se přidat zařízení: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se přidat zařízení: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
@@ -771,17 +795,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setDevices((prev) => prev.map((d) => (d.id === updatedDevice.id ? updatedDevice : d)));
 
     // Synchronize handover protocol with customer.documents
-    const activeProtocol = updatedDevice.handoverProtocol || (updatedDevice as any).protocolFile;
+    const activeProtocol = updatedDevice.handoverProtocol || updatedDevice.protocolFile;
     if (updatedDevice.customerId) {
       if (activeProtocol) {
         const docId = activeProtocol.id || `DOC-${updatedDevice.id}`;
         const newDoc: CustomerDocument = {
           id: docId,
-          name: activeProtocol.fileName,
+          name: activeProtocol.fileName || ('name' in activeProtocol ? activeProtocol.name : 'Předávací protokol'),
           fileUrl: activeProtocol.fileDataUrl,
           size: activeProtocol.fileSize || '150 kB',
           uploadDate: activeProtocol.uploadedAt || new Date().toISOString().slice(0, 10),
-          rentalId: (updatedDevice as any).rentalId || undefined,
+          rentalId: updatedDevice.rentalId || undefined,
           type: 'protokol',
         };
         setCustomers((prev) =>
@@ -790,7 +814,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const existing = c.documents || [];
               return {
                 ...c,
-                documents: [newDoc, ...existing.filter((d) => d.id !== docId && d.rentalId !== (updatedDevice as any).rentalId)],
+                documents: [newDoc, ...existing.filter((d) => d.id !== docId && d.rentalId !== updatedDevice.rentalId)],
               };
             }
             return c;
@@ -803,7 +827,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (c.id === updatedDevice.customerId && c.documents) {
               return {
                 ...c,
-                documents: c.documents.filter((d) => d.rentalId !== (updatedDevice as any).rentalId || d.type !== 'protokol'),
+                documents: c.documents.filter((d) => d.rentalId !== updatedDevice.rentalId || d.type !== 'protokol'),
               };
             }
             return c;
@@ -811,8 +835,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       }
     }
-    } catch (error: any) {
-      addToast(`Nepodařilo se upravit zařízení: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se upravit zařízení: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
@@ -822,8 +846,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await apiClient.equipment.delete(deviceId);
       setDevices((prev) => prev.filter((d) => d.id !== deviceId));
       setSchedules((prev) => prev.filter((s) => s.deviceId !== deviceId));
-    } catch (error: any) {
-      addToast(`Nepodařilo se smazat zařízení: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se smazat zařízení: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
@@ -832,8 +856,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const updated = await apiClient.equipment.archive(deviceId, { reason });
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updated } : d)));
-    } catch (error: any) {
-      addToast(`Nepodařilo se archivovat zařízení: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se archivovat zařízení: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
@@ -842,19 +866,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const updated = await apiClient.equipment.update(deviceId, { status: 'available', archiveReason: null });
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updated } : d)));
-    } catch (error: any) {
-      addToast(`Nepodařilo se obnovit zařízení: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se obnovit zařízení: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
 
-  const terminateLease = async (deviceId: string, returnDate?: string, note?: string): Promise<void> => {
+  const terminateLease = async (deviceId: string, returnDate?: string, note?: string, settlementMode: 'end_of_month' | 'prorated' = 'end_of_month'): Promise<void> => {
     try {
       const device = devices.find(d => d.id === deviceId);
       if (!device) throw new Error('Zařízení nenalezeno.');
-      const rentalId = (device as any).rentalId || deviceId; // Fallback for synthetic rentals
+      const rentalId = device.rentalId || deviceId;
       
-      await apiClient.rentals.returnRental(rentalId, returnDate);
+      await apiClient.rentals.returnRental(rentalId, { returnedAt: returnDate, note, settlementMode });
 
       setDevices((prev) =>
       prev.map((d) => {
@@ -865,7 +889,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             customerId: null,
             customerName: null,
             rentalId: null,
-            previousCustomerId: d.customerId || (d as any).previousCustomerId || undefined,
+            previousCustomerId: d.customerId || d.previousCustomerId || undefined,
             variableSymbol: null,
             monthlyPrice: null,
             paymentDay: null,
@@ -888,8 +912,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     addToast('Pronájem byl úspěšně ukončen a zařízení vráceno na sklad.', 'success');
-    } catch (error: any) {
-      addToast(`Nepodařilo se ukončit výpůjčku: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se ukončit výpůjčku: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
@@ -909,32 +933,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<void> => {
     try {
       const dueDay = Math.min(28, Math.max(1, data.dueDay || 15));
-      const dueDayStr = String(dueDay).padStart(2, '0');
-
-      // Build schedules to insert – from startDate month up to current+1 month
-      const today = new Date();
-      const currentPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-      const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-      const nextPeriod = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}`;
-      const periodsToGen = [currentPeriod, nextPeriod].filter(
-        (period) => data.startDate.slice(0, 7) <= period
-      );
-
-      const schedulesToInsert = periodsToGen.map((period) => ({
-        id: `SCH-${deviceId}-${period}`,
-        period,
-        deviceId,
-        customerId: data.customerId,
-        vs: data.vs,
-        dueDate: `${period}-${dueDayStr}`,
-        scheduledAmount: String(data.monthlyRent),
-        paidAmount: '0',
-        remainingAmount: String(data.monthlyRent),
-        status: 'unpaid' as const,
-        isPrepaid: false,
-        invoiceNumber: `FV-${period.replace('-', '')}-${data.vs.slice(-4)}`,
-      }));
-
       const cleanLocation = data.location && data.location.trim() !== '' ? data.location.trim() : null;
       const cleanEndDate = data.endDate && data.endDate.trim() !== '' ? data.endDate.trim() : null;
 
@@ -958,7 +956,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (d.id === deviceId) {
             return {
               ...d,
-              ...result.rental,
               rentalId: result.rental.id,
               customerId: data.customerId,
               customerName: targetCust?.name || result.rental.customerName || null,
@@ -974,7 +971,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               monthlyRent: Math.max(0, data.monthlyRent),
               dueDay,
               vs: data.vs,
-              location: cleanLocation,
+              location: cleanLocation || undefined,
               handoverProtocol: data.protocol,
             };
           }
@@ -1009,118 +1006,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const existing = c.documents || [];
               return {
                 ...c,
-                documents: [newDoc, ...existing.filter((d) => (d as any).deviceId !== deviceId)],
+                documents: [newDoc, ...existing.filter((d) => d.deviceId !== deviceId)],
               };
             }
             return c;
           })
         );
       }
-    } catch (error: any) {
-      console.error('[assignDeviceToCustomer] Failed:', error);
-      addToast(`Nepodařilo se přiřadit zařízení: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se přiřadit zařízení: ${getErrorMessage(error)}`, 'error');
       throw error;
-    }
-  };
-
-  const recordCashPayment = async (data: {
-    scheduleId: string;
-    amount: number;
-    paymentDate: string;
-    receiptNumber: string;
-    note?: string;
-    cashierName?: string;
-  }): Promise<boolean> => {
-    const sch = schedules.find((s) => s.id === data.scheduleId);
-    if (!sch || data.amount <= 0) return false;
-
-    const txId = `TX-CASH-${Date.now()}`;
-    const allocId = `ALLOC-CASH-${Date.now()}`;
-    const cust = customers.find((c) => c.id === sch.customerId);
-
-    const newPaidAmount = sch.paidAmount + data.amount;
-    const newRemainingAmount = Math.max(0, sch.scheduledAmount - newPaidAmount);
-    let newStatus: ScheduleStatus = 'partially_paid';
-    if (newRemainingAmount === 0) {
-      newStatus = 'paid';
-    } else if (newPaidAmount === 0) {
-      newStatus = sch.status === 'overdue' ? 'overdue' : 'unpaid';
-    }
-
-    try {
-      // 1. Persist transaction to DB
-      const txPayload = {
-        id: txId,
-        date: data.paymentDate,
-        amount: String(data.amount),
-        counterAccount: 'POKLADNA',
-        counterAccountName: cust ? `Hotovost • ${cust.name}` : 'Příjmový pokladní doklad',
-        vs: sch.vs,
-        message: data.note ? `[Hotovost - ${data.receiptNumber}] ${data.note}` : `[Hotovost - ${data.receiptNumber}] Úhrada nájmu ${formatPeriod(sch.period)}`,
-        status: 'paired' as const,
-        paymentType: 'cash' as const,
-        receiptNumber: data.receiptNumber,
-        cashierName: data.cashierName || currentUser?.fullName || 'Uživatel',
-      };
-      const savedTx = await apiClient.finance.createTransaction(txPayload);
-
-      // 2. Persist allocation to DB
-      const allocPayload = {
-        id: allocId,
-        bankTransactionId: savedTx.id,
-        paymentScheduleId: sch.id,
-        customerId: sch.customerId,
-        deviceId: sch.deviceId,
-        amount: String(data.amount),
-        allocatedAt: data.paymentDate,
-        paymentType: 'cash' as const,
-        receiptNumber: data.receiptNumber,
-        note: data.note || `Příjmový pokladní doklad ${data.receiptNumber}`,
-      };
-      await apiClient.finance.createAllocations([allocPayload]);
-
-      // 3. Update schedule in DB
-      await apiClient.finance.updateSchedule(sch.id, {
-        paidAmount: String(newPaidAmount),
-        remainingAmount: String(newRemainingAmount),
-        status: newStatus,
-        lastPaymentDate: data.paymentDate,
-      });
-
-      // 4. Update local state
-      const allocation: PaymentAllocation = {
-        id: allocId,
-        bankTransactionId: savedTx.id,
-        paymentScheduleId: sch.id,
-        customerId: sch.customerId,
-        deviceId: sch.deviceId,
-        amount: data.amount,
-        allocatedAt: data.paymentDate,
-        paymentType: 'cash',
-        receiptNumber: data.receiptNumber,
-        note: data.note || `Příjmový pokladní doklad ${data.receiptNumber}`,
-      };
-      const newTx: BankTransaction = {
-        ...savedTx,
-        amount: data.amount,
-        allocations: [allocation],
-      };
-
-      setSchedules((prev) =>
-        prev.map((s) =>
-          s.id === sch.id
-            ? { ...s, paidAmount: newPaidAmount, remainingAmount: newRemainingAmount, status: newStatus, lastPaymentDate: data.paymentDate }
-            : s
-        )
-      );
-      setAllocations((prev) => [allocation, ...prev]);
-      setTransactions((prev) => [newTx, ...prev]);
-
-      return true;
-    } catch (error: any) {
-      console.error('[recordCashPayment] Failed:', error);
-      addToast(`Nepodařilo se zaznamenat platbu: ${error.message || 'Neznámá chyba'}`, 'error');
-      return false;
     }
   };
 
@@ -1309,11 +1204,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // 2. Persist newly created schedules if any FIRST to guarantee FK integrity
       if (newSchedulesCreated.length > 0) {
-        try {
-          await apiClient.finance.createSchedules(newSchedulesCreated);
-        } catch (sErr) {
-          console.warn('[recordBatchCashPayment] createSchedules warning:', sErr);
-        }
+        await apiClient.finance.createSchedules(newSchedulesCreated);
       }
 
       // 3. Persist allocations (batch)
@@ -1373,9 +1264,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setTransactions((prev) => [newTx, ...prev]);
 
       return true;
-    } catch (error: any) {
-      console.error('[recordBatchCashPayment] Failed:', error);
-      addToast(`Nepodařilo se zaznamenat platbu: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se zaznamenat platbu: ${getErrorMessage(error)}`, 'error');
       return false;
     }
   };
@@ -1390,8 +1280,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       setCustomers((prev) => [newCustomer, ...prev]);
       return newCustomer;
-    } catch (error: any) {
-      addToast(`Nepodařilo se přidat zákazníka: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se přidat zákazníka: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
@@ -1410,8 +1300,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return d;
         })
       );
-    } catch (error: any) {
-      addToast(`Nepodařilo se upravit zákazníka: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se upravit zákazníka: ${getErrorMessage(error)}`, 'error');
       throw error;
     }
   };
@@ -1461,47 +1351,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCustomers(apiCustomers);
 
       return true;
-    } catch (error: any) {
-      console.error('[allocateTransactionToMultipleSchedules] Failed:', error);
-      addToast(`Nepodařilo se přiřadit platbu: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se přiřadit platbu: ${getErrorMessage(error)}`, 'error');
       return false;
     }
-  };
-
-  const confirmRecommendedPairing = async (transactionId: string, rememberAccount = false): Promise<boolean> => {
-    const tx = transactions.find((t) => t.id === transactionId);
-    if (!tx) return false;
-
-    // Evaluate candidates
-    const evalRes = { topCandidate: tx.matchSuggestion };
-    const candidate = evalRes.topCandidate || tx.suggestedCandidate;
-    if (!candidate || candidate.matchedSchedules.length === 0) return false;
-
-    const allocationsProposal = candidate.matchedSchedules.map((ms) => ({
-      scheduleId: ms.scheduleId,
-      amount: ms.allocatedAmount,
-    }));
-
-    const reason = candidate.priority === 1
-      ? `P1: Potvrzená shoda dle VS ${tx.vs}`
-      : candidate.matchedAccount
-      ? `P2: Potvrzená shoda známého účtu plátce (${candidate.matchedAccount.relationship || 'Plátce'}: ${candidate.matchedAccount.payerName})`
-      : `P3: Potvrzená doporučená shoda se zákazníkem ${candidate.customerName}`;
-
-    const res = await allocateTransactionToMultipleSchedules(
-      transactionId,
-      allocationsProposal,
-      reason,
-      rememberAccount
-        ? {
-            customerId: candidate.customerId,
-            payerName: tx.counterAccountName,
-            relationship: candidate.matchedAccount?.relationship || 'Přidružený plátce',
-          }
-        : undefined
-    );
-
-    return res;
   };
 
   const batchMarkSchedulesPaid = async (scheduleIds: string[], customNote?: string): Promise<void> => {
@@ -1589,9 +1442,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAllocations((prev) => [...newAllocations, ...prev]);
         setTransactions((prev) => [...newTransactions, ...prev]);
       }
-    } catch (error: any) {
-      console.error('[batchMarkSchedulesPaid] Failed:', error);
-      addToast(`Nepodařilo se označit předpisy jako zaplacené: ${error.message || 'Neznámá chyba'}`, 'error');
+    } catch (error: unknown) {
+      addToast(`Nepodařilo se označit předpisy jako zaplacené: ${getErrorMessage(error)}`, 'error');
     }
   };
 
@@ -1616,15 +1468,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     try {
       const targetId = alloc ? alloc.id : allocationId;
-      await apiClient.finance.deleteAllocation(targetId);
-    } catch (error: any) {
-      console.error('[stornoPaymentAllocation] Failed to delete from DB:', error);
-      addToast(`Nepodařilo se stornovat alokaci: ${error.message || 'Neznámá chyba'}`, 'error');
+      await apiClient.finance.unpairAllocation(targetId);
+    } catch (error: unknown) {
+      addToast(`Platbu se nepodařilo odpárovat: ${getErrorMessage(error)}`, 'error');
       return false;
     }
 
     if (!alloc) {
-      addToast('Platba byla úspěšně stornována.', 'success');
+      addToast('Platba byla úspěšně odpárována.', 'success');
       return true;
     }
 
@@ -1642,10 +1493,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         newStatus = 'partially_paid';
       } else {
         // newPaidAmount === 0 -> determine if overdue or unpaid
-        const today = new Date().toISOString().slice(0, 10);
-        const currentMonth = today.slice(0, 7);
-        const isOverdue = sch.dueDate < today || sch.period < currentMonth;
-        newStatus = isOverdue ? 'overdue' : 'unpaid';
+        newStatus = 'unpaid';
       }
 
       // Check remaining allocations for lastPaymentDate
@@ -1681,55 +1529,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (tx) {
         const remainingTxAllocations = (tx.allocations || []).filter((a) => a.id !== allocationId);
 
-        const isCashOrManual =
-          alloc.paymentType === 'cash' ||
-          tx.paymentType === 'cash' ||
-          tx.id.startsWith('TX-CASH-') ||
-          tx.id.startsWith('MAN-') ||
-          tx.counterAccount === 'POKLADNA' ||
-          tx.counterAccount === 'RUČNÍ VYROVNÁNÍ';
-
-        if (isCashOrManual) {
-          if (remainingTxAllocations.length === 0) {
-            // Remove the cash/manual transaction completely
-            setTransactions((prev) => prev.filter((t) => t.id !== tx.id));
-          } else {
-            // Adjust transaction amount
-            setTransactions((prev) =>
-              prev.map((t) =>
-                t.id === tx.id
-                  ? {
-                      ...t,
-                      amount: Math.max(0, t.amount - alloc.amount),
-                      allocations: remainingTxAllocations,
-                    }
-                  : t
-              )
-            );
-          }
-        } else {
-          // Bank transfer transaction: unpair if no allocations remain
-          setTransactions((prev) =>
-            prev.map((t) => {
-              if (t.id !== tx.id) return t;
-              if (remainingTxAllocations.length === 0) {
-                return {
-                  ...t,
-                  status: 'unpaired',
-                  allocations: [],
-                };
-              }
-              return {
-                ...t,
-                allocations: remainingTxAllocations,
-              };
-            })
-          );
-        }
+        // Účetní transakci zachováme bez ohledu na způsob platby; mění se jen vazba.
+        setTransactions((prev) =>
+          prev.map((t) => {
+            if (t.id !== tx.id) return t;
+            return {
+              ...t,
+              status: remainingTxAllocations.length === 0 ? 'unassigned' : 'partially_allocated',
+              allocations: remainingTxAllocations,
+            };
+          })
+        );
       }
     }
 
-    addToast('Platba byla úspěšně stornována.', 'success');
+    addToast('Platba byla úspěšně odpárována a vrácena k vyřešení.', 'success');
     return true;
   };
 
@@ -1738,76 +1552,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
 
-  const importBankTransactions = (newTransactions: BankTransaction[]) => {
-    // Process new transactions with conservative pairing engine
-    const processed: BankTransaction[] = [];
-    const newAllocations: PaymentAllocation[] = [];
-    let currentSchedules = [...schedules];
+  const refreshFinanceData = async (): Promise<void> => {
+    const [freshCustomers, freshSchedules, freshTransactions, freshAllocations] = await Promise.all([
+      apiClient.customers.getAll(),
+      apiClient.finance.getSchedules(),
+      apiClient.finance.getTransactions(),
+      apiClient.finance.getAllocations(),
+    ]);
 
-    newTransactions.forEach((rawTx) => {
-      const topCand = rawTx.matchSuggestion;
-
-      if (topCand && topCand.confidence === 'HIGH') {
-        if (topCand.suggestedPrescriptionIds && topCand.suggestedPrescriptionIds.length > 0) {
-          const txAllocations: PaymentAllocation[] = [];
-          let remain = rawTx.amount;
-          topCand.suggestedPrescriptionIds.forEach((id: string, idx: number) => {
-            const sch = currentSchedules.find((s) => s.id === id);
-            if (!sch || remain <= 0) return;
-            
-            const allocatedAmount = Math.min(remain, sch.remainingAmount);
-            remain -= allocatedAmount;
-            
-            const allocId = `ALLOC-IMP-${Date.now()}-${idx}`;
-            const alloc: PaymentAllocation = {
-              id: allocId,
-              bankTransactionId: rawTx.id,
-              paymentScheduleId: sch.id,
-              customerId: sch.customerId,
-              deviceId: sch.deviceId,
-              amount: allocatedAmount,
-              allocatedAt: rawTx.date,
-              note: topCand.matchDetails?.explanation || 'Automatické spárování',
-            };
-            txAllocations.push(alloc);
-            newAllocations.push(alloc);
-
-            // Update local copy of schedule
-            const newPaid = sch.paidAmount + allocatedAmount;
-            const newRem = Math.max(0, sch.scheduledAmount - newPaid);
-            sch.paidAmount = newPaid;
-            sch.remainingAmount = newRem;
-            sch.status = newRem === 0 ? 'paid' : 'partially_paid';
-            sch.lastPaymentDate = rawTx.date;
-          });
-
-          processed.push({
-            ...rawTx,
-            status: 'paired',
-            pairingReason: topCand.matchDetails?.explanation,
-            pairingPriority: 1,
-            allocations: txAllocations,
-            suggestedCandidate: topCand,
-            suggestedCandidates: [topCand],
-          });
-          return;
-        }
-      }
-
-      // If requires_confirmation or unassigned
-      processed.push({
-        ...rawTx,
-        status: topCand ? 'requires_confirmation' : 'unassigned',
-        pairingReason: topCand?.matchDetails?.explanation || '',
-        pairingPriority: topCand?.confidence === 'HIGH' ? 1 : 2,
-        suggestedCandidate: topCand,
-        suggestedCandidates: topCand ? [topCand] : [],
-      });
-    });
-
-    setSchedules(currentSchedules);
-    setAllocations((prev) => [...newAllocations, ...prev]);
-    setTransactions((prev) => [...processed, ...prev]);
+    setCustomers(freshCustomers);
+    setSchedules(freshSchedules);
+    setTransactions(freshTransactions);
+    setAllocations(freshAllocations);
   };
 
   const navigateToDevice = (deviceId: string) => {
@@ -1817,8 +1573,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentView('devices');
   };
 
-  const navigateToCustomer = (customerId: string) => {
+  const navigateToCustomer = (customerId: string, scheduleFilter: 'all' | 'unpaid' | 'paid' = 'all') => {
     setSelectedCustomerId(customerId);
+    setCustomerScheduleFilter(scheduleFilter);
     setSelectedDeviceId(null);
     setSelectedScheduleId(null);
     setCurrentView('customers');
@@ -1857,6 +1614,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedDeviceId,
         selectedCustomerId,
         setSelectedCustomerId,
+        customerScheduleFilter,
         selectedScheduleId,
         setSelectedScheduleId,
         selectedTransactionId,
@@ -1879,24 +1637,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         restoreDevice,
         terminateLease,
         assignDeviceToCustomer,
-        recordCashPayment,
         recordBatchCashPayment,
         addCustomer,
         updateCustomer,
         addAssociatedAccount,
         removeAssociatedAccount,
         updateAssociatedAccount,
+        refundCustomerCredit,
         addCustomerDocument,
         removeCustomerDocument,
         allocateTransactionToSchedule,
         allocateTransactionToMultipleSchedules,
-        confirmRecommendedPairing,
         batchMarkSchedulesPaid,
         manualMarkSchedulePaid,
         stornoPaymentAllocation,
         updateSettings,
 
-        importBankTransactions,
+        refreshFinanceData,
         navigateToDevice,
         navigateToCustomer,
         navigateToSchedule,
@@ -1905,9 +1662,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         getSchedule,
         getTransaction,
         updateTransaction,
-        getCustomerTotalRent,
-        getCustomerTotalDebt,
-        getCustomerOverdueAmount,
         getCustomerDevices,
         getDeviceSchedules,
         getOrCreateScheduleForDevice,

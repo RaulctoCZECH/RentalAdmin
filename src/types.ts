@@ -16,6 +16,7 @@ export type DeviceStatus =
   | 'rented'       // Aktivně pronajato
   | 'archived'     // Vyřazeno z provozu
   | 'sold'         // Prodáno zákazníkovi
+  | 'maintenance'  // V servisu
   // Zpětná kompatibilita se starými hodnotami z DB
   | 'in_rental' | 'in_stock' | 'Aktivní' | 'Skladem' | 'V pronájmu' | 'Pozastavené' | 'Ukončené';
 
@@ -73,8 +74,24 @@ export interface AssociatedBankAccount {
 }
 
 export interface CustomerBankAccountItem {
+  id: string;
   account: string;
-  note: string;
+  note?: string;
+  verificationSource?: 'automatic' | 'manual';
+  createdAt?: string;
+}
+
+export type CreditLedgerEntryType = 'overpayment' | 'bank_payment' | 'applied' | 'credit_applied' | 'refund';
+
+export interface CreditLedgerEntry {
+  id: number;
+  customerId: string;
+  paymentId?: string | null;
+  scheduleId?: string | null;
+  amount: number;
+  entryType: CreditLedgerEntryType;
+  note?: string | null;
+  createdAt: string;
 }
 
 export type CustomerStatus = 'active' | 'paused' | 'inactive';
@@ -85,6 +102,8 @@ export interface CustomerDocument {
   size: string;
   uploadDate: string; // YYYY-MM-DD or formatted date
   rentalId?: string;
+  deviceId?: string;
+  deviceName?: string;
   fileUrl?: string;
   type?: 'protokol' | 'smlouva' | string;
 }
@@ -111,11 +130,12 @@ export interface Customer {
   note: string;
   createdDate: string;
   variableSymbol: string; // Jednotný VS zákazníka
-  bankAccounts: CustomerBankAccountItem[] | any;
+  bankAccounts: Array<CustomerBankAccountItem | string>;
   documents: CustomerDocument[];
 
   // Zpětná kompatibilita pro stávající views a pomocné funkce
   ic?: string;
+  vs?: string;
   street?: string;
   city?: string;
   zip?: string;
@@ -125,6 +145,9 @@ export interface Customer {
   contactPerson?: string;
   createdAt?: string;
   isArchived?: boolean;
+  creditBalance?: number | string;
+  activeDevicesCount?: number;
+  devices?: Device[];
 }
 
 export interface Device {
@@ -158,6 +181,53 @@ export interface Device {
   vs: string;
   location?: string;
   handoverProtocol?: HandoverProtocol;
+  rentalId?: string | null;
+  previousCustomerId?: string;
+  note?: string;
+}
+
+export interface RentalHistoryEntry {
+  id: string;
+  device_id: string | null;
+  customer_id: string;
+  customer_name: string;
+  start_date: string;
+  end_date: string | null;
+  status: 'active' | 'terminated';
+  monthly_fee: number;
+  total_paid: number;
+  handover_protocol: {
+    id: string;
+    file_name: string;
+    file_url: string;
+    uploaded_at: string;
+  } | null;
+}
+
+export interface DeviceDetailResponse extends Device {
+  current_rental: RentalHistoryEntry | null;
+  rental_history: RentalHistoryEntry[];
+}
+
+export interface Rental {
+  id: string;
+  customerId: string;
+  equipmentId: string | null;
+  quantity: number;
+  monthlyPrice: number;
+  billingDayInMonth: number;
+  variableSymbol: string | null;
+  installationAddress: string | null;
+  status: 'active' | 'terminated' | 'ended' | 'cancelled' | 'archived';
+  startDate: string;
+  endDate: string | null;
+  returnedAt: string | null;
+  note: string | null;
+  customerName?: string | null;
+  customerIco?: string | null;
+  equipmentName?: string | null;
+  equipmentType?: string | null;
+  equipmentInternalCode?: string | null;
 }
 
 export interface PaymentSchedule {
@@ -216,26 +286,106 @@ export interface MatchCandidate {
   confidenceText: string;
 }
 
+export interface TransactionMatchSuggestion {
+  customerId: string;
+  customerName: string;
+  confidence?: 'HIGH' | 'MEDIUM' | 'LOW';
+  matchType?: 'EXACT_VS' | 'SAVED_ACCOUNT' | 'TEXT_SUBSTRING' | string;
+  matchDetails?: {
+    field: string;
+    matchedValue: string;
+    explanation: string;
+  };
+  suggestedPrescriptionIds?: string[];
+}
+
+export interface ReceiptProviderDetails {
+  companyName?: string;
+  ico?: string;
+  dic?: string;
+  address?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  bankAccount?: string;
+  bankCode?: string;
+}
+
+export interface ReceiptData {
+  receiptNumber: string;
+  date: string;
+  totalAmount: number;
+  cashierName?: string;
+  payerName: string;
+  payerIc?: string;
+  payerAddress?: string;
+  purpose?: string;
+  paymentType?: 'cash' | 'bank' | 'bank_transfer' | 'prevod';
+  bankTransactionId?: string;
+  providerDetails?: ReceiptProviderDetails;
+  items: Array<{
+    scheduleId: string;
+    period: string;
+    customerName: string;
+    deviceName: string;
+    deviceCode?: string;
+    vs: string;
+    amount: number;
+  }>;
+}
+
 export interface BankTransaction {
   id: string;
   date: string; // YYYY-MM-DD
   amount: number;
   counterAccount: string;
-  counterAccountName?: string;
-  matchSuggestion?: any;
+  counterAccountName?: string | null;
+  matchSuggestion?: TransactionMatchSuggestion;
   vs: string;
-  message: string;
+  message: string | null;
   status: BankTransactionStatus;
   paymentType?: PaymentType; // 'bank' | 'cash'
   receiptNumber?: string; // For cash payments (Příjmový pokladní doklad)
   cashierName?: string;
   allocations: PaymentAllocation[];
+  customerId?: string;
+  deviceId?: string;
   isSuspiciousDuplicate?: boolean;
   rawCsvRow?: string;
   pairingReason?: string; // Zpětně dohledatelný důvod automatického spárování
   pairingPriority?: 1 | 2 | 3 | 4;
   suggestedCandidate?: MatchCandidate;
   suggestedCandidates?: MatchCandidate[];
+  receiptSnapshot?: {
+    providerDetails?: ReceiptProviderDetails;
+  };
+}
+
+export type GpcMatchStatus = 'MATCHED' | 'UNMATCHED';
+
+export interface GpcPreviewTransaction {
+  date: string;
+  amount: number;
+  counterAccount: string;
+  counterAccountName: string | null;
+  vs: string;
+  message: string | null;
+  rawLine: string;
+  status: GpcMatchStatus;
+  customerId: string | null;
+  customerName: string | null;
+}
+
+export interface GpcCommitResult {
+  committed: number;
+  matched: number;
+  unmatched: number;
+  duplicates: number;
+  results: Array<{
+    transactionId: string;
+    status: 'MATCHED' | 'UNMATCHED' | 'DUPLICATE';
+    allocatedAmount: number;
+    creditedAmount: number;
+  }>;
 }
 
 export interface AppSettings {

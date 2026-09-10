@@ -3,19 +3,17 @@ import React, { useState } from 'react';
 import { 
   Building, 
   Calendar, 
-  Save, 
   Database,
   Download,
   UploadCloud,
   CheckCircle2,
   AlertTriangle,
   FileSpreadsheet,
-  ToggleLeft,
-  ToggleRight,
   Info
 } from 'lucide-react';
 import { Users, Key, Shield, UserCog, UserCheck, UserX, Edit, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import type { AppUser } from '../../types';
 
 
 const UserManagementTab: React.FC = () => {
@@ -26,12 +24,12 @@ const UserManagementTab: React.FC = () => {
   const [newRole, setNewRole] = useState<'admin' | 'cashier'>('cashier');
 
   // Edit User State
-  const [editingUser, setEditingUser] = useState<any | null>(null);
+  const [editingUser, setEditingUser] = useState<AppUser | null>(null);
   const [editLogin, setEditLogin] = useState('');
   const [editFullName, setEditFullName] = useState('');
 
   // Reset Password State
-  const [resetPwdUser, setResetPwdUser] = useState<any | null>(null);
+  const [resetPwdUser, setResetPwdUser] = useState<AppUser | null>(null);
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [requirePwdChange, setRequirePwdChange] = useState(true);

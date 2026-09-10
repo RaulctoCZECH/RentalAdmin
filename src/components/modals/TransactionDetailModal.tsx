@@ -2,14 +2,9 @@ import React from 'react';
 import {
   X,
   CreditCard,
-  ArrowLeftRight,
-  CheckCircle2,
   AlertCircle,
   Link,
-  Clock,
-  ExternalLink,
   Banknote,
-  Building,
   Printer
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -21,8 +16,6 @@ export const TransactionDetailModal: React.FC = () => {
     setSelectedTransactionId,
     setGlobalReceiptData,
     transactions,
-    settings,
-    updateTransaction,
     customers,
     devices,
     schedules,
@@ -35,8 +28,6 @@ export const TransactionDetailModal: React.FC = () => {
     navigateToDevice,
     navigateToSchedule,
   } = useApp();
-
-  const [refreshKey, setRefreshKey] = React.useState(0);
 
   if (!selectedTransactionId) return null;
 
@@ -85,29 +76,8 @@ export const TransactionDetailModal: React.FC = () => {
     providerDetails: transaction.receiptSnapshot?.providerDetails || undefined,
   };
 
-  const handleRegenerate = () => {
-    if (updateTransaction) {
-      updateTransaction(transaction.id, {
-        receiptSnapshot: {
-          providerDetails: {
-            companyName: settings.companyName,
-            ico: settings.ico,
-            dic: settings.dic,
-            address: settings.address,
-            contactEmail: settings.contactEmail,
-            contactPhone: settings.contactPhone,
-            bankAccount: settings.bankAccount,
-            bankCode: settings.bankCode,
-          }
-        }
-      });
-      alert('Doklad byl úspěšně aktualizován dle platného nastavení.');
-    }
-  };
-
   return (
     <>
-            {true && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
         <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
@@ -340,9 +310,6 @@ export const TransactionDetailModal: React.FC = () => {
           </div>
         </div>
       </div>
-      )}
-
-
     </>
   );
 };

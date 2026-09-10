@@ -1,18 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   X,
   CalendarDays,
   HardDrive,
   Users,
   Check,
-  CheckCircle2,
-  AlertCircle,
   AlertTriangle,
-  CreditCard,
   ArrowRight,
-  FileText,
   Banknote,
-  Wallet,
   Printer,
   Trash2
 } from 'lucide-react';
@@ -27,8 +22,6 @@ export const ScheduleDetailModal: React.FC = () => {
     setSelectedScheduleId,
     setGlobalReceiptData,
     schedules,
-    updateTransaction,
-    settings,
     customers,
     devices,
     allocations,
@@ -40,8 +33,7 @@ export const ScheduleDetailModal: React.FC = () => {
     formatPeriod,
     navigateToCustomer,
     navigateToDevice,
-    manualMarkSchedulePaid,
-    batchMarkSchedulesPaid
+    manualMarkSchedulePaid
   } = useApp();
 
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);

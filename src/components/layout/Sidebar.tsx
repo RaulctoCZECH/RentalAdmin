@@ -3,12 +3,10 @@ import {
   LayoutDashboard,
   HardDrive,
   Users,
-  CalendarDays,
   CreditCard,
   FileSpreadsheet,
   Settings,
-  Layers,
-  AlertCircle
+  Layers
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { NavigationView } from '../../types';

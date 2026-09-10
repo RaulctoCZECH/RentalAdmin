@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Trash2, AlertTriangle, HardDrive } from 'lucide-react';
+import { X, Trash2, AlertTriangle } from 'lucide-react';
 import { Device } from '../../types';
 import { useApp } from '../../context/AppContext';
 

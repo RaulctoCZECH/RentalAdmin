@@ -1,24 +1,29 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
-import { DashboardView } from './components/views/DashboardView';
-import { DevicesView } from './components/views/DevicesView';
-import { CustomersView } from './components/views/CustomersView';
-import { PaymentsView } from './components/views/PaymentsView';
-import { BankImportView } from './components/views/BankImportView';
-import { SettingsView } from './components/views/SettingsView';
-import { ManualPairingModal } from './components/modals/ManualPairingModal';
-import { ScheduleDetailModal } from './components/modals/ScheduleDetailModal';
-import { GlobalReceiptModal } from './components/modals/GlobalReceiptModal';
-import { TransactionDetailModal } from './components/modals/TransactionDetailModal';
-import { LoginPage } from './components/views/LoginPage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginView } from './components/views/LoginView';
-import { useState } from 'react';
-
-
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { TopProgressBar } from './components/ui/TopProgressBar';
+
+const DashboardView = lazy(() => import('./components/views/DashboardView').then((module) => ({ default: module.DashboardView })));
+const DevicesView = lazy(() => import('./components/views/DevicesView').then((module) => ({ default: module.DevicesView })));
+const CustomersView = lazy(() => import('./components/views/CustomersView').then((module) => ({ default: module.CustomersView })));
+const PaymentsView = lazy(() => import('./components/views/PaymentsView').then((module) => ({ default: module.PaymentsView })));
+const BankImportView = lazy(() => import('./components/views/BankImportView').then((module) => ({ default: module.BankImportView })));
+const SettingsView = lazy(() => import('./components/views/SettingsView').then((module) => ({ default: module.SettingsView })));
+
+const ManualPairingModal = lazy(() => import('./components/modals/ManualPairingModal').then((module) => ({ default: module.ManualPairingModal })));
+const ScheduleDetailModal = lazy(() => import('./components/modals/ScheduleDetailModal').then((module) => ({ default: module.ScheduleDetailModal })));
+const GlobalReceiptModal = lazy(() => import('./components/modals/GlobalReceiptModal').then((module) => ({ default: module.GlobalReceiptModal })));
+const TransactionDetailModal = lazy(() => import('./components/modals/TransactionDetailModal').then((module) => ({ default: module.TransactionDetailModal })));
+
+const ViewFallback: React.FC = () => (
+  <div className="flex min-h-64 items-center justify-center" role="status" aria-label="Načítání obrazovky">
+    <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-b-blue-600" />
+  </div>
+);
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useApp();
@@ -56,38 +61,41 @@ const ToastContainer: React.FC = () => {
   );
 };
 
-import { TopProgressBar } from './components/ui/TopProgressBar';
-
 const MainLayout: React.FC = () => {
-  const { currentView } = useApp();
+  const {
+    currentView,
+    globalReceiptData,
+    pairingTransaction,
+    selectedScheduleId,
+    selectedTransactionId,
+  } = useApp();
 
   return (
     <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans text-slate-900 antialiased selection:bg-blue-600 selection:text-white">
       <TopProgressBar />
-      {/* Fixed Left Navigation Sidebar */}
       <Sidebar />
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Header */}
         <Header />
 
-        {/* Dynamic Viewport Container */}
         <main className="flex-1 overflow-y-auto bg-transparent">
-          {currentView === 'dashboard' && <DashboardView />}
-          {currentView === 'devices' && <DevicesView />}
-          {currentView === 'customers' && <CustomersView />}
-          {currentView === 'payments' && <PaymentsView />}
-          {currentView === 'bank_import' && <BankImportView />}
-          {currentView === 'settings' && <SettingsView />}
+          <Suspense fallback={<ViewFallback />}>
+            {currentView === 'dashboard' && <DashboardView />}
+            {currentView === 'devices' && <DevicesView />}
+            {currentView === 'customers' && <CustomersView />}
+            {currentView === 'payments' && <PaymentsView />}
+            {currentView === 'bank_import' && <BankImportView />}
+            {currentView === 'settings' && <SettingsView />}
+          </Suspense>
         </main>
       </div>
 
-      {/* Global Interactive Modals */}
-      <ManualPairingModal />
-      <ScheduleDetailModal />
-      <GlobalReceiptModal />
-      <TransactionDetailModal />
+      <Suspense fallback={null}>
+        {pairingTransaction && <ManualPairingModal />}
+        {selectedScheduleId && <ScheduleDetailModal />}
+        {globalReceiptData && <GlobalReceiptModal />}
+        {selectedTransactionId && <TransactionDetailModal />}
+      </Suspense>
       <ToastContainer />
     </div>
   );

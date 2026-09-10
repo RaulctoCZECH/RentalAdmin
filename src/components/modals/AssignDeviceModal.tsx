@@ -303,8 +303,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
       if (onSuccess) onSuccess();
       onClose();
-    } catch (err) {
-      console.error('[AssignDeviceModal] Error assigning device:', err);
+    } catch {
+      // Notifikaci chyby zajišťuje aplikační vrstva.
     }
   };
 
@@ -732,4 +732,3 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     </div>
   );
 };
-

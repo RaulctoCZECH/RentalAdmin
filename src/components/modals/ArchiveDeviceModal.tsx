@@ -28,8 +28,8 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
       await archiveDevice(device.id, reason);
       if (onSuccess) onSuccess();
       onClose();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // Notifikaci chyby zajišťuje aplikační vrstva.
     } finally {
       setIsSubmitting(false);
     }

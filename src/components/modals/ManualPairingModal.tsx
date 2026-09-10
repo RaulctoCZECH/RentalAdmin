@@ -1,30 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
-  Link,
-  CheckCircle2,
-  AlertCircle,
-  Building,
-  HardDrive,
-  Calendar,
-  CreditCard,
   Search,
-  ArrowRight,
   Sparkles,
-  UserCheck, User,
-  Check,
-  Plus,
-  ShieldCheck,
-  Info,
-  Zap,
-  Trash2,
-  Coins
+  User,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { StatusBadge } from '../common/StatusBadge';
-import { PaymentSchedule, Device } from '../../types';
-import { getNextPeriod, formatCzechDate } from '../../utils/exportUtils';
-import { Button } from '../ui/Button';
 
 export const ManualPairingModal: React.FC = () => {
   const {
@@ -34,7 +15,6 @@ export const ManualPairingModal: React.FC = () => {
     devices,
     schedules,
     allocateTransactionToMultipleSchedules,
-    getOrCreateScheduleForDevice,
     formatCurrency,
     formatDate,
     formatPeriod,
@@ -43,7 +23,6 @@ export const ManualPairingModal: React.FC = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
-  const [searchTerm, setSearchTerm] = useState<string>('');
   const [customerSearchQuery, setCustomerSearchQuery] = useState<string>('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState<boolean>(false);
 
@@ -51,9 +30,6 @@ export const ManualPairingModal: React.FC = () => {
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
   const [allocationNote, setAllocationNote] = useState<string>('');
   
-  // Custom dynamic future schedules created during breakdown
-  const [customFutureSchedules, setCustomFutureSchedules] = useState<PaymentSchedule[]>([]);
-
   // "Pamatovat si tento bankovní účet" state
   const [rememberAccount, setRememberAccount] = useState<boolean>(true);
   const [rememberPayerName, setRememberPayerName] = useState<string>('');
@@ -66,8 +42,6 @@ export const ManualPairingModal: React.FC = () => {
     if (pairingTransaction) {
       setRememberPayerName(pairingTransaction.counterAccountName || '');
       setRememberRelationship('Přidružený plátce');
-      setCustomFutureSchedules([]);
-
       if (topCandidate) {
         setSelectedCustomerId(topCandidate.customerId);
         setCustomerSearchQuery(topCandidate.customerName);
@@ -97,12 +71,6 @@ export const ManualPairingModal: React.FC = () => {
     }
   }, [pairingTransaction]);
 
-  // Active devices of currently selected customer
-  const customerActiveDevices = useMemo(() => {
-    if (!selectedCustomerId) return [];
-    return devices.filter((d) => d.customerId === selectedCustomerId && d.status === 'rented');
-  }, [selectedCustomerId, devices]);
-
   // All unpaid/partially paid schedules matching customer
   const availableSchedules = useMemo(() => {
     if (!selectedCustomerId) return [];
@@ -110,59 +78,10 @@ export const ManualPairingModal: React.FC = () => {
     return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }, [schedules, selectedCustomerId]);
 
-  // Identify all active allocations that are future/prepayment schedules
-  const allKnownSchedules = useMemo(() => {
-    return [...schedules, ...customFutureSchedules];
-  }, [schedules, customFutureSchedules]);
-
-  // Determine latest period already allocated to propose next period
-  const latestPeriodInBreakdown = useMemo(() => {
-    let maxP = '2026-09';
-    Object.keys(allocationsMap).forEach((id) => {
-      const sch = allKnownSchedules.find((s) => s.id === id);
-      if (sch && sch.period > maxP) {
-        maxP = sch.period;
-      }
-    });
-    return maxP;
-  }, [allocationsMap, allKnownSchedules]);
-
   if (!pairingTransaction) return null;
-
-  // Celkový součet všech dlužných předpisů zákazníka
-  const totalCustomerDebt = availableSchedules.reduce((sum, sch) => sum + sch.remainingAmount, 0);
-  const isOverpayment = pairingTransaction.amount > totalCustomerDebt;
 
   // Calculate sum of currently allocated amounts
   const totalAllocated: number = (Object.values(allocationsMap) as number[]).reduce((sum, v) => sum + (Number(v) || 0), 0);
-  const remainingTxAmount: number = Math.max(0, pairingTransaction.amount - totalAllocated);
-
-  const getBannerReasonText = () => {
-    if (!topCandidate || !topCandidate.matchDetails) return '';
-    return topCandidate.matchDetails.explanation;
-  };
-
-
-  const futureAllocatedSchedules = Object.keys(allocationsMap)
-    .filter((id) => allocationsMap[id] > 0)
-    .map((id) => {
-      let sch = allKnownSchedules.find((s) => s.id === id);
-      if (!sch && id.startsWith('SCH-')) {
-        const parts = id.replace('SCH-', '').split('-');
-        if (parts.length >= 3) {
-          const period = `${parts[parts.length - 2]}-${parts[parts.length - 1]}`;
-          const devId = parts.slice(0, parts.length - 2).join('-');
-          sch = getOrCreateScheduleForDevice(devId, period);
-        }
-      }
-      return sch;
-    })
-    .filter((s): s is PaymentSchedule => s !== undefined && (s.period > '2026-09' || s.isPrepaid === true || !availableSchedules.some(as => as.id === s.id)));
-
-  const nextSuggestedPeriod = getNextPeriod(latestPeriodInBreakdown);
-
-  // Toggle selection of standard schedule
-
   const handleAutoFifo = () => {
     let remain = pairingTransaction.amount;
     const next: { [scheduleId: string]: number } = {};
@@ -176,7 +95,7 @@ export const ManualPairingModal: React.FC = () => {
   };
 
   const handleToggleSchedule = (scheduleId: string) => {
-    const sch = allKnownSchedules.find((s) => s.id === scheduleId);
+    const sch = schedules.find((s) => s.id === scheduleId);
     if (!sch) return;
 
     setAllocationsMap((prev) => {
@@ -208,76 +127,6 @@ export const ManualPairingModal: React.FC = () => {
     });
   };
 
-  const handleRemoveFutureSchedule = (scheduleId: string) => {
-    setAllocationsMap((prev) => {
-      const next = { ...prev };
-      delete next[scheduleId];
-      return next;
-    });
-    setCustomFutureSchedules((prev) => prev.filter((s) => s.id !== scheduleId));
-  };
-
-  // ⚡ INTELLIGENT AUTO-BREAKDOWN of overpayment across future months
-  const handleAutoBreakdownOverpayment = () => {
-    if (remainingTxAmount <= 0) return;
-
-    const targetDevice = customerActiveDevices[0] || (devices.length > 0 ? devices[0] : null);
-    if (!targetDevice) return;
-
-    let unallocated = remainingTxAmount;
-    let currPeriod = latestPeriodInBreakdown;
-    const newAllocations = { ...allocationsMap };
-    const newFutureList: PaymentSchedule[] = [...customFutureSchedules];
-
-    while (unallocated > 0) {
-      currPeriod = getNextPeriod(currPeriod);
-      const monthlyRent = targetDevice.monthlyRent || 5000;
-      const allocAmt = Math.min(unallocated, monthlyRent);
-
-      const sch = getOrCreateScheduleForDevice(targetDevice.id, currPeriod);
-      if (!newFutureList.some((s) => s.id === sch.id)) {
-        newFutureList.push(sch);
-      }
-      newAllocations[sch.id] = allocAmt;
-      unallocated -= allocAmt;
-    }
-
-    setCustomFutureSchedules(newFutureList);
-    setAllocationsMap(newAllocations);
-  };
-
-  // Add a specific future period for prepayment
-  const handleAddFuturePeriod = (targetDev?: Device, periodToAdd?: string) => {
-    const dev = targetDev || customerActiveDevices[0];
-    if (!dev) return;
-
-    const period = periodToAdd || nextSuggestedPeriod;
-    const sch = getOrCreateScheduleForDevice(dev.id, period);
-
-    if (!customFutureSchedules.some((s) => s.id === sch.id)) {
-      setCustomFutureSchedules((prev) => [...prev, sch]);
-    }
-
-    const allocAmt = Math.min(remainingTxAmount > 0 ? remainingTxAmount : dev.monthlyRent, dev.monthlyRent);
-    setAllocationsMap((prev) => ({
-      ...prev,
-      [sch.id]: allocAmt,
-    }));
-  };
-
-  // Quick 1-click accept candidate
-  const handleApplyCandidate = (cand: any) => {
-    setSelectedCustomerId(cand.customerId);
-    setCustomerSearchQuery(cand.customerName);
-    const initialMap: { [scheduleId: string]: number } = {};
-    cand.matchedSchedules.forEach((ms) => {
-      initialMap[ms.scheduleId] = ms.allocatedAmount;
-    });
-    setAllocationsMap(initialMap);
-    // Poznámku necháme prázdnou, uživatel vyplní dle potřeby
-    setAllocationNote('');
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -301,7 +150,7 @@ export const ManualPairingModal: React.FC = () => {
         shouldRemember
           ? {
               customerId: selectedCustomerId,
-              payerName: rememberPayerName || pairingTransaction.counterAccountName,
+              payerName: rememberPayerName || pairingTransaction.counterAccountName || undefined,
               relationship: rememberRelationship || 'Přidružený plátce',
             }
           : undefined
@@ -465,19 +314,16 @@ export const ManualPairingModal: React.FC = () => {
                     <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-2xl max-h-52 overflow-y-auto divide-y divide-slate-100">
                       {(() => {
                          let filtered = customers.filter(c => c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) || (c.vs && c.vs.includes(customerSearchQuery)));
-                         
-                         // Put recommended candidate on top
-                         let candCust = null;
-                         if (topCandidate && !customerSearchQuery) {
-                           candCust = customers.find(c => c.id === topCandidate.customerId);
-                           if (candCust) {
-                             filtered = filtered.filter(c => c.id !== candCust.id);
-                             filtered.unshift(candCust);
-                           }
+                         const candidateCustomer = topCandidate && !customerSearchQuery
+                           ? customers.find(c => c.id === topCandidate.customerId)
+                           : undefined;
+                         if (candidateCustomer) {
+                           filtered = filtered.filter(c => c.id !== candidateCustomer.id);
+                           filtered.unshift(candidateCustomer);
                          }
 
                          return filtered.map((c) => {
-                           const isRecommended = candCust && c.id === candCust.id;
+                           const isRecommended = candidateCustomer?.id === c.id;
                           const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && s.status !== 'paid' && s.remainingAmount > 0);
                           return (
                             <div
@@ -561,7 +407,6 @@ export const ManualPairingModal: React.FC = () => {
                   ) : (
                     availableSchedules.map((sch) => {
                       const dev = devices.find((d) => d.id === sch.deviceId);
-                      const cust = customers.find((c) => c.id === sch.customerId);
                       const isAllocated = allocationsMap[sch.id] !== undefined && allocationsMap[sch.id] > 0;
                       const allocatedAmt = allocationsMap[sch.id] || sch.remainingAmount;
 

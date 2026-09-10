@@ -17,11 +17,8 @@ import { sql, eq } from 'drizzle-orm';
 import { hash } from '@node-rs/argon2';
 import { randomUUID } from 'crypto';
 
-async function seed() {
-  console.log('🌱 Zahajuji seedování realistických produkčních dat...');
-
+async function seed(): Promise<void> {
   // 1. Pročištění tabulek v korektním pořadí (FK závislosti)
-  console.log('🧹 Čištění stávajících provozních dat...');
   await db.execute(sql`
     TRUNCATE TABLE 
       payment_allocations,
@@ -37,7 +34,6 @@ async function seed() {
   `);
 
   // 2. Nastavení aplikace (app_settings)
-  console.log('⚙️  Vkládání výchozího nastavení aplikace...');
   await db.insert(appSettings).values({
     id: 1,
     companyName: 'RENTAL PRO s.r.o.',
@@ -62,7 +58,6 @@ async function seed() {
   });
 
   // 3. Administrátorský uživatel (admin@admin.cz / admin123)
-  console.log('👤 Inicializace administrátora (admin@admin.cz / admin123)...');
   const adminPasswordHash = await hash('admin123');
   const existingUser = await db.select().from(users).where(eq(users.email, 'admin@admin.cz')).limit(1);
   if (existingUser.length === 0) {
@@ -92,7 +87,6 @@ async function seed() {
   }
 
   // 4. Zákazníci (10 zákazníků s rozmanitou platební morálkou)
-  console.log('👥 Vkládání zákazníků...');
   const customersData = [
     {
       id: 'CUST-001',
@@ -281,7 +275,6 @@ async function seed() {
   }
 
   // 5. Zařízení (Equipment) – 20 položek s pestrým zastoupením kategorií i stavů
-  console.log('💻 Vkládání zařízení (evidence a sklad)...');
   const equipmentData = [
     // V pronájmu (rented) – Kancelářská technika
     {
@@ -500,7 +493,6 @@ async function seed() {
   const eqMap = new Map(equipmentData.map(e => [e.internalCode, e]));
 
   // 6. Pronájmy (Rentals)
-  console.log('📝 Vytváření aktivních nájemních smluv...');
   const rentalsData = [
     // CUST-001: Auto Bohemia s.r.o. (2 zařízení, vzorný zákazník)
     {
@@ -682,7 +674,6 @@ async function seed() {
   await db.insert(rentals).values(rentalsData);
 
   // 7. Platební předpisy (Payment Schedules), Bankovní transakce a Alokace za období 2026-04 až 2026-09
-  console.log('💰 Generování předpisů, transakcí a párování za 6 měsíců...');
 
   const periods = [
     { period: '2026-04', month: 4, year: 2026, start: '2026-04-01', end: '2026-04-30', due: '2026-04-15' },
@@ -855,7 +846,6 @@ async function seed() {
   }
 
   // 8. Nespárované položky v párovacím inboxu pro demonstraci párování
-  console.log('📥 Vkládání nespárovaných plateb do inboxu...');
   const unmatchedTransactions = [
     {
       // 1. Překlep ve VS: TechSoft poslal 1650 Kč (1200 + 450 Kč), ale s VS 2026050 místo 2026005
@@ -904,7 +894,6 @@ async function seed() {
   await db.insert(bankTransactions).values(unmatchedTransactions);
 
   // 9. Dokumenty (centrální evidence smluv a protokolů)
-  console.log('📁 Vkládání vzorových smluv a předávacích protokolů...');
   const firstRentals = rentalsData.slice(0, 5);
   for (let i = 0; i < firstRentals.length; i++) {
     const r = firstRentals[i];
@@ -934,15 +923,6 @@ async function seed() {
     ]);
   }
 
-  console.log('✅ ÚSPĚCH: Seedování databáze bylo úspěšně dokončeno!');
-  console.log(`   - Zařízení celkem: ${equipmentData.length} (V pronájmu, Skladem, Servis, Archiv)`);
-  console.log(`   - Zákazníků: ${customersData.length}`);
-  console.log(`   - Pronájmů: ${rentalsData.length}`);
-  console.log(`   - Nespárovaných položek v inboxu: ${unmatchedTransactions.length}`);
-  console.log(`   - Administrátor: admin@admin.cz / admin123`);
-  console.log(`   - Zvláštní dlužník: Filip Vondráček (8 měsíců po 5 000 Kč = 40 000 Kč celkový dluh)`);
-  console.log(`   - V termínu: Stavby Novák s.r.o. (2 200 Kč k 15. 9., 0 Kč minulý dluh)`);
-  console.log(`   - 1 měsíc zpoždění: Kavárna Slavia s.r.o. (1 500 Kč po splatnosti)`);
 }
 
 seed()

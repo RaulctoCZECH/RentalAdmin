@@ -5,14 +5,13 @@ import {
   BankTransaction,
   MatchCandidate,
   MatchCandidateSchedule,
-  AssociatedBankAccount,
   BankTransactionStatus
 } from '../types';
 
 /**
  * Normalizes a bank account number for comparison (removes whitespace, normalizes prefixes)
  */
-export function normalizeAccountNumber(acc?: string): string {
+export function normalizeAccountNumber(acc?: string | null): string {
   if (!acc) return '';
   return acc.replace(/\s+/g, '').toLowerCase();
 }
@@ -37,7 +36,7 @@ export function isAccountMatch(acc1?: string, acc2?: string): boolean {
 /**
  * Normalizes text for string matching (lowercase, removes diacritics)
  */
-export function normalizeText(text?: string): string {
+export function normalizeText(text?: string | null): string {
   if (!text) return '';
   return text
     .normalize('NFD')
@@ -72,9 +71,9 @@ export function getCustomerAllAccounts(customer: Customer): Array<{
   }
 
   if (customer.bankAccounts) {
-    customer.bankAccounts.forEach((acc: any) => {
-      const accStr = typeof acc === 'string' ? acc : acc?.account;
-      const accNote = typeof acc === 'string' ? 'Sekundární účet klienta' : (acc?.note || 'Sekundární účet klienta');
+    customer.bankAccounts.forEach((account) => {
+      const accStr = typeof account === 'string' ? account : account.account;
+      const accNote = typeof account === 'string' ? 'Sekundární účet klienta' : (account.note || 'Sekundární účet klienta');
       if (accStr && !result.some((r) => isAccountMatch(r.accountNumber, accStr))) {
         result.push({
           accountNumber: accStr,
@@ -139,7 +138,6 @@ export function evaluateTransactionPairing(
 
     // Name match checks
     const normCustName = normalizeText(customer.name);
-    const normContact = normalizeText(customer.contactPerson);
     // Extract key name tokens (surnames or major words > 3 chars)
     const nameTokens = `${customer.name} ${customer.contactPerson}`
       .split(/[\s,.-]+/)
@@ -314,7 +312,7 @@ export function evaluateTransactionPairing(
       candidates.push({
         customerId: customer.id,
         customerName: customer.name,
-        customerIc: customer.ic,
+        customerIc: customer.ic || customer.ico,
         score,
         isRecommended,
         priority,
@@ -339,8 +337,6 @@ export function evaluateTransactionPairing(
   // ----------------------------------------------------
 
   // Rule: Check if multiple top candidates have equal score/ambiguity
-  const highScoring = candidates.filter((c) => c.score >= 50);
-
   // PRIORITA 1 — VARIABILNÍ SYMBOL
   if (normTxVs) {
     const schedulesWithVs = unpaidSchedules.filter((s) => s.vs === normTxVs);

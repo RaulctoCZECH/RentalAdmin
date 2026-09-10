@@ -3,15 +3,12 @@ import {
   X,
   HardDrive,
   UserCheck,
-  Calendar,
   FileText,
   CheckCircle2,
   Trash2,
   Hash,
   FileUp,
-  Building,
-  AlertCircle,
-  Plus
+  AlertCircle
 } from 'lucide-react';
 import { Customer, HandoverProtocol } from '../../types';
 import { useApp } from '../../context/AppContext';
@@ -205,8 +202,8 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
       if (onSuccess) onSuccess();
       onClose();
-    } catch (err) {
-      console.error('[AssignDeviceToCustomerModal] Error assigning device:', err);
+    } catch {
+      // Notifikaci chyby zajišťuje aplikační vrstva.
     }
   };
 

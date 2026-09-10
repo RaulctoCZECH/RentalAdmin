@@ -1,38 +1,7 @@
 import React from 'react';
-import { X, Printer, Banknote, Building2, ArrowDownLeft, RefreshCw } from 'lucide-react';
+import { X, Printer, Banknote, Building2, RefreshCw } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-
-export interface ReceiptData {
-  receiptNumber: string;
-  date: string;
-  totalAmount: number;
-  cashierName?: string;
-  payerName: string;
-  payerIc?: string;
-  payerAddress?: string;
-  purpose?: string;
-  paymentType?: 'cash' | 'bank' | 'bank_transfer' | 'prevod';
-  bankTransactionId?: string;
-  providerDetails?: {
-    companyName?: string;
-    ico?: string;
-    dic?: string;
-    address?: string;
-    contactEmail?: string;
-    contactPhone?: string;
-    bankAccount?: string;
-    bankCode?: string;
-  };
-  items: Array<{
-    scheduleId: string;
-    period: string;
-    customerName: string;
-    deviceName: string;
-    deviceCode?: string;
-    vs: string;
-    amount: number;
-  }>;
-}
+import type { ReceiptData } from '../../types';
 
 interface ReceiptModalProps {
   receiptData: ReceiptData;
