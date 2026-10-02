@@ -39,7 +39,7 @@ export const equipmentSchema = z.object({
   type: z.string().trim().min(1, 'Vyberte typ zařízení.').max(255),
   description: z.string().max(10000).optional(),
   monthlyPrice: moneySchema.default('0.00'),
-  status: z.enum(['available', 'maintenance']).optional(),
+  status: z.enum(['available']).optional(),
 });
 export const pairPaymentSchema = z.object({
   customerId: z.string().min(1).optional(),

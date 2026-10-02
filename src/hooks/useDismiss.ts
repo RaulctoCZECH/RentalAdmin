@@ -18,6 +18,7 @@ export function useOnClickOutside<T extends HTMLElement>(
     if (!enabled) return;
 
     const listener = (event: MouseEvent | TouchEvent) => {
+      if (document.querySelector('[role="alertdialog"]')) return;
       const element = ref.current;
       const target = event.target;
       if (!element || !(target instanceof Node)) return;
@@ -47,7 +48,7 @@ export function useOnEscape(handler: DismissHandler, enabled = true): void {
     if (!enabled) return;
 
     const listener = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || document.querySelector('[role="alertdialog"]')) return;
       event.preventDefault();
       handlerRef.current(event);
     };

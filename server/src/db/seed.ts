@@ -452,15 +452,15 @@ async function seed(): Promise<void> {
       isArchived: false,
     },
 
-    // Servis a Archiv (maintenance, archived)
+    // Sklad a archiv
     {
       id: randomUUID(),
       internalCode: 'EQ-0018',
       name: 'Čisticí stroj Nilfisk SC401 B',
       type: 'Úklidová technika',
-      description: 'Bateriový podlahový mycí stroj – v dílně na pravidelném servisu sací lišty',
+      description: 'Bateriový podlahový mycí stroj',
       monthlyPrice: '3100.00',
-      status: 'maintenance' as const,
+      status: 'available' as const,
       isArchived: false,
     },
     {

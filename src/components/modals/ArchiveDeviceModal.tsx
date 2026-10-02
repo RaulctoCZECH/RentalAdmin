@@ -46,7 +46,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-amber-50/70 shrink-0">
           <div className="flex items-center gap-2.5">

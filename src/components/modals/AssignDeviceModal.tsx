@@ -364,7 +364,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-blue-50/70">
           <div className="flex items-center gap-2.5">
@@ -392,7 +392,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
         {/* Form body */}
         <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-6 pt-2 text-xs text-destructive">{message}</p>)}
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs min-h-0">
           {/* Device Summary Card */}
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -570,8 +570,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             </div>
           )}
 
-          {/* 3. POŘADÍ A FORMÁT NÁJEMNÍCH POLÍ */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Cena, splatnost a období pronájmu */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* 1. řádek: Měsíční nájem bez DPH (Kč) * */}
             <div>
               <label className="block font-semibold text-slate-700 mb-1">

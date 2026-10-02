@@ -596,7 +596,7 @@ export const DevicesView: React.FC = () => {
                   ) : currentSchedule ? (
                     <StatusBadge
                       type="schedule"
-                      status={currentSchedule.status}
+                      status={getScheduleEffectiveStatus(currentSchedule)}
                       dueDate={currentSchedule.dueDate}
                       period={currentSchedule.period}
                       isPrepaid={currentSchedule.isPrepaid}
@@ -788,7 +788,7 @@ export const DevicesView: React.FC = () => {
               )}
             </div>
 
-            {/* Location, Maintenance & Protocol */}
+            {/* Location & Protocol */}
             {hasLocationDetails && <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
               <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 Umístění & Detaily
@@ -919,7 +919,7 @@ export const DevicesView: React.FC = () => {
                         <td className="py-1.5 px-3 font-sans">
                           <StatusBadge
                             type="schedule"
-                            status={sch.status}
+                            status={getScheduleEffectiveStatus(sch)}
                             dueDate={sch.dueDate}
                             period={sch.period}
                             isPrepaid={sch.isPrepaid}

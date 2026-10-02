@@ -16,9 +16,8 @@ export type DeviceStatus =
   | 'rented'       // Aktivně pronajato
   | 'archived'     // Vyřazeno z provozu
   | 'sold'         // Prodáno zákazníkovi
-  | 'maintenance'  // V servisu
   // Zpětná kompatibilita se starými hodnotami z DB
-  | 'in_rental' | 'in_stock' | 'Aktivní' | 'Skladem' | 'V pronájmu' | 'Pozastavené' | 'Ukončené';
+  | 'in_rental' | 'in_stock' | 'Aktivní' | 'Skladem' | 'V pronájmu' | 'Ukončené';
 
 export type ArchiveReason = 'scrapped_damage' | 'sold_to_customer' | 'lost' | 'other';
 

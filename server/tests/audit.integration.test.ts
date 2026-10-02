@@ -16,6 +16,9 @@ test('real PostgreSQL API: concurrency, replay, rollback, exact credit and histo
   try {
     assert.equal((await call('GET', '/api/health')).statusCode, 200);
     assert.equal((await app.inject('/api/equipment')).statusCode, 401);
+    assert.equal((await call('POST','/api/equipment',{name:'Unsupported state',type:'Printer',status:'maintenance'})).statusCode,400);
+    const retiredState=await db.execute(sql`SELECT 1 FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='equipment_status' AND e.enumlabel='maintenance'`);
+    assert.equal(retiredState.length,0);
     const customerId = `AUDIT-${randomUUID()}`;
     await db.execute(sql`INSERT INTO customers(id,name,ico,variable_symbol) VALUES (${customerId},'Audit fixture',${randomUUID().slice(0,18)},'12345')`);
     const createKey = randomUUID();

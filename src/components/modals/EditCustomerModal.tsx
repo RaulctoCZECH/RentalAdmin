@@ -330,7 +330,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
         <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
@@ -357,9 +357,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
         {/* Form Body */}
         <form onChangeCapture={() => setErrorMsg(null)} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start text-xs min-h-0">
           {errorMsg && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
+            <div className="lg:col-span-2 p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -586,8 +586,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             )}
           </div>
 
-          {/* 3. INTERNÍ POZNÁMKA (Kompaktní) */}
-          <div className="space-y-1">
+          {/* Interní poznámka */}
+          <div className="lg:col-span-2 space-y-1">
             <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
               <FileText className="w-3.5 h-3.5 text-primary" />
               <span>Interní poznámka <span className="text-slate-600 font-normal text-xs">(volitelné)</span></span>

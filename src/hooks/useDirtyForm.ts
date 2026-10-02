@@ -1,8 +1,11 @@
+import { useConfirmation, unsavedChangesConfirmation } from '../components/common/ConfirmDialog';
 import { setFormDirty } from './dirtyRegistry';
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 
 /** Observe user edits only; server population does not mark a form dirty. */
 export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => void, enabled = true) {
+  const confirm = useConfirmation();
+  const closing = useRef(false);
   const dirty = useRef(false);
   const id = useRef(Symbol('form'));
   useEffect(() => {
@@ -25,12 +28,16 @@ export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => 
       setFormDirty(id.current, false);
     };
   }, [enabled, ref]);
-  const close = useCallback(() => {
-    if (!dirty.current || window.confirm('Máte neuložené změny. Opravdu je chcete zahodit?')) {
-      dirty.current = false;
-      setFormDirty(id.current, false);
-      onClose();
-    }
-  }, [onClose]);
+  const close = useCallback(async () => {
+    if (closing.current) return;
+    closing.current = true;
+    try {
+      if (!dirty.current || await confirm(unsavedChangesConfirmation)) {
+        dirty.current = false;
+        setFormDirty(id.current, false);
+        onClose();
+      }
+    } finally { closing.current = false; }
+  }, [onClose, confirm]);
   return Object.assign(close, { markClean: () => { dirty.current = false; setFormDirty(id.current, false); } });
 }

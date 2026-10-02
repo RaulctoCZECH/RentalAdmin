@@ -1,3 +1,4 @@
+import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
@@ -47,7 +48,7 @@ import { ApiError, apiClient, ApiDocument } from '../../api/client';
 import { calculateCustomerDebt, isCurrentDebtSchedule } from '../../utils/financeUtils';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
-import { formatScheduleLabel } from '../../utils/financeUtils';
+import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 import { SortableHeader, SortDirection } from '../common/SortableHeader';
 import { useTableSort, sortRows } from '../../hooks/useTableSort';
 import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '../../utils/historyFilters';
@@ -81,6 +82,8 @@ export const CustomersView: React.FC = () => {
     cancelCashPayment,
     unpairBankPayment
   } = useApp();
+
+  const confirm = useConfirmation();
 
   // The currently selected customer comes from the URL param
   const selectedCustomerId = urlCustomerId || null;
@@ -220,7 +223,7 @@ export const CustomersView: React.FC = () => {
       const next = new URLSearchParams(prev);
       next.set('tab', tab);
       return next;
-    }, { replace: true });
+    }, { replace: true, preventScrollReset: true });
   };
 
   const [expandedScheduleIds, setExpandedScheduleIds] = useState<Set<string>>(new Set());
@@ -659,8 +662,8 @@ export const CustomersView: React.FC = () => {
   // ── Guard 1: Loading skeleton ────────────────────────────────────────────────
   // Show a skeleton while we're still waiting for global data or the individual
   // fetch, so we never prematurely fall through to the list view or flash 404.
-  if (selectedCustomerId && Object.values(resourceStates).includes('error')) return <ErrorState message="Část údajů zákazníka se nepodařilo načíst." onRetry={() => { setResourceStates({}); setDetailAttempt(value => value + 1); }} />;
-  if (selectedCustomerId && Object.values(resourceStates).includes('loading')) return <LoadingState />;
+  if (selectedCustomerId && Object.entries(resourceStates).some(([key, value]) => key !== 'credit' && value === 'error')) return <ErrorState message="Část údajů zákazníka se nepodařilo načíst." onRetry={() => { setResourceStates({}); setDetailAttempt(value => value + 1); }} />;
+  if (selectedCustomerId && Object.entries(resourceStates).some(([key, value]) => key !== 'credit' && value === 'loading')) return <LoadingState />;
   if (selectedCustomerId && detailState === 'error') return <ErrorState message="Detail zákazníka se nepodařilo načíst." onRetry={() => void fetchCustomerDetail(selectedCustomerId)} />;
 
   if (selectedCustomerId && (isLoading || detailState === 'loading')) {
@@ -1138,7 +1141,7 @@ export const CustomersView: React.FC = () => {
                                 <Edit className="w-3.5 h-3.5" />
                               </button>
                               <button type="button" title="Odebrat účet z párování" onClick={async () => {
-                                if (window.confirm(`Odebrat účet ${acc.accountNumber} z párování?`)) await removeAssociatedAccount(selectedCustomer.id, acc.id);
+                                if (await confirm({ title: 'Odebrat bankovní účet?', message: `Účet ${acc.accountNumber} se přestane používat pro párování plateb.`, confirmLabel: 'Odebrat účet' })) await removeAssociatedAccount(selectedCustomer.id, acc.id);
                               }} className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded">
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1270,7 +1273,7 @@ export const CustomersView: React.FC = () => {
                             {currentSched ? (
                               <StatusBadge
                                 type="schedule"
-                                status={currentSched.status}
+                                status={getScheduleEffectiveStatus(currentSched)}
                                 dueDate={currentSched.dueDate}
                                 period={currentSched.period}
                                 isPrepaid={currentSched.isPrepaid}
@@ -1589,7 +1592,7 @@ export const CustomersView: React.FC = () => {
                         <td className="py-1.5 px-3 font-sans align-middle">
                           <StatusBadge
                             type="schedule"
-                            status={sch.status}
+                            status={getScheduleEffectiveStatus(sch)}
                             dueDate={sch.dueDate}
                             period={sch.period}
                             isPrepaid={sch.isPrepaid}
@@ -1799,7 +1802,7 @@ export const CustomersView: React.FC = () => {
               </div>
               <div className="font-mono text-sm font-bold text-emerald-700">{formatCurrency(Number(selectedCustomer.creditBalance || 0))}</div>
             </div>
-            <div className="overflow-x-auto">
+            {resourceStates.credit === 'loading' ? <LoadingState /> : resourceStates.credit === 'error' ? <ErrorState message="Kreditní knihu se nepodařilo načíst." onRetry={() => setDetailAttempt(value => value + 1)} /> : <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-100 border-b border-slate-200 text-slate-700"><tr><th className="py-2 px-3">Datum</th><th className="py-2 px-3">Typ</th><th className="py-2 px-3">Reference / poznámka</th><th className="py-2 px-3 text-right">Částka</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1813,7 +1816,7 @@ export const CustomersView: React.FC = () => {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </div>}
           </div>
         )}
 

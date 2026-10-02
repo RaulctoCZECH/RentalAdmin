@@ -14,7 +14,6 @@ import { removeUntouchedSchedulesAfter } from '../services/scheduleReconcile.ser
 const VALID_EQUIPMENT_STATUSES = [
   'available',
   'rented',
-  'maintenance',
   'sold',
   'archived',
 ] as const;
@@ -214,7 +213,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
       const monthlyPrice = raw.monthlyPrice;
 
       const status: EquipmentStatus =
-        raw.status === 'maintenance' ? 'maintenance' : 'available';
+        'available';
 
       const result = await db.transaction(async (tx) => {
         const internalCode = await generateInternalCode(tx);
@@ -280,7 +279,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0].message });
           updates.monthlyPrice = parsed.data;
         }
-        if (raw.status !== undefined && raw.status !== existing.status && !['available', 'maintenance'].includes(raw.status)) return reply.code(400).send({ error: 'Použijte akci pronájmu, prodeje nebo archivace.' });
+        if (raw.status !== undefined && raw.status !== existing.status && !['available'].includes(raw.status)) return reply.code(400).send({ error: 'Použijte akci pronájmu, prodeje nebo archivace.' });
         if (raw.status && raw.status !== existing.status) {
           if (existing.isArchived || existing.status === 'rented') throw new PaymentError('Pro změnu stavu použijte vrácení nebo obnovení zařízení.');
           updates.status = raw.status as EquipmentStatus;
@@ -582,7 +581,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
   });
 
   // ---------------------------------------------------------------------------
-  // PATCH /api/equipment/:id/status – změna stavu (maintenance, available)
+  // PATCH /api/equipment/:id/status – návrat do stavu available
   // ---------------------------------------------------------------------------
   fastify.patch<{
     Params: { id: string };

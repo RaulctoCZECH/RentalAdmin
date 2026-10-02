@@ -179,7 +179,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-lg max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className={`px-6 py-4.5 border-b border-slate-200 flex items-center justify-between shrink-0 transition-colors ${
           isBuyout ? 'bg-emerald-50/80' : 'bg-amber-50/70'
@@ -211,7 +211,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
-          <div className="p-6 space-y-6 text-xs overflow-y-auto min-h-0">
+          <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start text-xs overflow-y-auto min-h-0">
             {/* Device and Customer Summary */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
               <div className="flex items-center justify-between">
@@ -241,7 +241,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </div>
 
             {/* Odkup zařízení (Buyout toggle) */}
-            <div className={`p-4 border rounded-lg transition-colors space-y-3.5 ${isBuyout ? 'bg-emerald-50/40 border-emerald-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'}`}>
+            <div className={`md:col-span-2 p-4 border rounded-lg transition-colors space-y-3.5 ${isBuyout ? 'bg-emerald-50/40 border-emerald-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'}`}>
               <label className="flex items-center gap-2 cursor-pointer group select-none">
                 <input
                   type="checkbox"
@@ -255,7 +255,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </label>
 
               {isBuyout && (
-                <div className="pt-3 border-t border-slate-100 space-y-3 animate-in slide-in-from-top-2 duration-200">
+                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in slide-in-from-top-2 duration-200">
                   <div>
                     <label className="block text-slate-700 font-semibold mb-1">Kupní cena (Kč) <span className="text-rose-500">*</span></label>
                     <input
@@ -333,7 +333,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </div>
             )}
 
-            <fieldset className="space-y-2.5">
+            <fieldset className="md:col-span-2 space-y-2.5">
               <legend className="block text-slate-700 font-semibold mb-1.5">Způsob závěrečného vyúčtování nájmu</legend>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'end_of_month' ? 'border-blue-500 bg-blue-50/70 shadow-2xs' : 'border-slate-200 bg-white hover:border-slate-300'}`}>

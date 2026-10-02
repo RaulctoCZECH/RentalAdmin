@@ -30,7 +30,6 @@ import { relations, sql } from 'drizzle-orm';
 export const equipmentStatusEnum = pgEnum('equipment_status', [
   'available',    // na skladě, volné k pronájmu
   'rented',       // aktivně pronajato
-  'maintenance',  // v servisu / mimo provoz
   'sold',         // prodáno zákazníkovi
   'archived',     // trvale vyřazeno z evidence
 ]);

@@ -14,18 +14,13 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
   const sizeClasses = size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2.5 py-0.5 text-xs';
 
   if (type === 'schedule') {
-    if (period === 'ODKUP') {
-      const label = status === 'paid' ? 'Zaplaceno' : status === 'partially_paid' ? 'Částečně uhrazeno' : status === 'cancelled' ? 'Stornováno' : status === 'overdue' ? 'Po splatnosti' : 'Čeká na platbu';
-      return (
-        <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-purple-200 bg-purple-50 text-purple-700 ${sizeClasses}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" />
-          <span>{label}</span>
-        </span>
-      );
-    }
     const today = new Date().toLocaleDateString('en-CA');
+    if (!['paid', 'prepaid', 'cancelled'].includes(status) && dueDate) {
+      if (dueDate.slice(0, 10) < today) status = 'overdue';
+      else if (status === 'overdue') status = 'unpaid';
+    }
     const currentMonth = today.slice(0, 7);
-    const isFuturePeriod = isPrepaid || (period && period > currentMonth) || status === 'prepaid';
+    const isFuturePeriod = isPrepaid || (period && period !== 'ODKUP' && period > currentMonth) || status === 'prepaid';
     switch (status) {
       case 'prepaid':
         return (
@@ -125,15 +120,6 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
           <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-purple-200 bg-purple-50 text-purple-700 ${sizeClasses}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0"></span>
             <span>Prodáno</span>
-          </span>
-        );
-      case 'V servisu':
-      case 'Pozastavené':
-      case 'maintenance':
-        return (
-          <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-amber-200 bg-amber-50 text-amber-700 ${sizeClasses}`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
-            <span>V servisu</span>
           </span>
         );
       default:

@@ -18,7 +18,7 @@ import { CashPaymentModal } from './CashPaymentModal';
 import { PaymentAllocation } from '../../types';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
-import { formatScheduleLabel } from '../../utils/financeUtils';
+import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 
 export const ScheduleDetailModal: React.FC = () => {
   const {
@@ -123,7 +123,7 @@ export const ScheduleDetailModal: React.FC = () => {
     <>
       {!isCashModalOpen && !stornoAlloc && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-        <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
             <div className="flex items-center gap-2.5">
@@ -146,7 +146,7 @@ export const ScheduleDetailModal: React.FC = () => {
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs min-h-0">
             {schedule.status === 'cancelled' && (
               <div className="p-4 bg-rose-50 border border-rose-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
                 <div className="flex items-center gap-3">
@@ -174,7 +174,7 @@ export const ScheduleDetailModal: React.FC = () => {
                 <div className="mt-1">
                   <StatusBadge
                     type="schedule"
-                    status={schedule.status}
+                    status={getScheduleEffectiveStatus(schedule)}
                     dueDate={schedule.dueDate}
                     period={schedule.period}
                     isPrepaid={schedule.isPrepaid}

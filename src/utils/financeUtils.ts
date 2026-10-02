@@ -33,17 +33,11 @@ export const formatScheduleLabel = (schedule: PaymentSchedule, formatPeriod: (pe
   return period;
 };
 
-export const getScheduleEffectiveStatus = (s: PaymentSchedule): ScheduleStatus => {
-  if (s.period === 'ODKUP') {
-    if (s.status === 'cancelled') return 'cancelled';
-    if (s.remainingAmount <= 0) return 'paid';
-    if (s.paidAmount > 0) return 'partially_paid';
-    return s.dueDate < new Date().toLocaleDateString('en-CA') ? 'overdue' : 'unpaid';
-  }
+export const getScheduleEffectiveStatus = (s: Pick<PaymentSchedule, 'period' | 'status' | 'remainingAmount' | 'paidAmount' | 'scheduledAmount' | 'isPrepaid' | 'dueDate'>, today = new Date().toLocaleDateString('en-CA')): ScheduleStatus => {
+  if (s.status === 'cancelled') return 'cancelled';
   if (s.remainingAmount <= 0 || s.paidAmount >= s.scheduledAmount) {
     return s.isPrepaid || s.status === 'prepaid' ? 'prepaid' : 'paid';
   }
-  const today = new Date().toLocaleDateString('en-CA');
   const isOverdue = s.dueDate < today;
 
   if (s.paidAmount > 0) {
