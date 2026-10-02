@@ -366,13 +366,13 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-blue-50/70">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded bg-blue-100 text-blue-700">
-              <UserCheck className="w-5 h-5" />
+        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-blue-50/70">
+          <div className="flex items-center gap-2">
+            <div className="p-1 rounded bg-blue-100 text-blue-700">
+              <UserCheck className="w-3.5 h-3.5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900">
                 Přiřazení zařízení zákazníkovi (Nový pronájem)
               </h3>
               <p className="text-xs text-slate-500 font-mono">
@@ -385,14 +385,14 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Form body */}
         <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-6 pt-2 text-xs text-destructive">{message}</p>)}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs min-h-0">
+          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-4 pt-2 text-xs text-destructive">{message}</p>)}
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs min-h-0">
           {/* Device Summary Card */}
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -483,7 +483,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                     })}
 
                     {filteredCustomers.length === 0 && (
-                      <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                      <div className="px-3 py-2 text-xs text-slate-500 text-center">
                         Nenalezen žádný zákazník pro „{customerSearchInput}“
                       </div>
                     )}
@@ -571,7 +571,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           )}
 
           {/* Cena, splatnost a období pronájmu */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {/* 1. řádek: Měsíční nájem bez DPH (Kč) * */}
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
@@ -677,7 +677,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             const parsedRent = Number(monthlyRent);
 
             return (
-              <div className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-3">
+              <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
                 <div className="flex items-center gap-2">
                   <Calculator className="w-4 h-4 text-primary shrink-0" />
                   <span className="font-bold text-slate-900 text-xs">
@@ -685,7 +685,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {/* Poměrná část */}
                   <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     firstMonthMode === 'prorated'
@@ -816,6 +816,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             </label>
 
             <FileDropzone
+                variant="compact"
               files={attachedDocs}
               onAddFile={handleAddFile}
               onRemoveFile={handleRemoveDoc}
@@ -832,18 +833,18 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           </div>
 
           {/* 5. TLAČÍTKO V PATIČCE */}
-          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit"
               disabled={!customerId}
-              className="px-5 py-2 text-xs font-semibold text-white bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Uložit a aktivovat pronájem</span>

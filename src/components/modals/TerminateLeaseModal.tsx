@@ -181,17 +181,17 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className={`px-6 py-4.5 border-b border-slate-200 flex items-center justify-between shrink-0 transition-colors ${
+        <div className={`px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 transition-colors ${
           isBuyout ? 'bg-emerald-50/80' : 'bg-amber-50/70'
         }`}>
-          <div className="flex items-center gap-2.5">
-            <div className={`p-2 rounded transition-colors ${
+          <div className="flex items-center gap-2">
+            <div className={`p-1 rounded transition-colors ${
               isBuyout ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
             }`}>
-              {isBuyout ? <ShoppingBag className="w-5 h-5" /> : <Archive className="w-5 h-5" />}
+              {isBuyout ? <ShoppingBag className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900">
                 {isBuyout ? 'Ukončení pronájmu & Odkup zařízení' : 'Ukončení pronájmu & přesun na sklad'}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -205,15 +205,15 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
-          <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start text-xs overflow-y-auto min-h-0">
+          <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-start text-xs overflow-y-auto min-h-0">
             {/* Device and Customer Summary */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 font-medium flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-slate-600" /> Současný nájemce:
@@ -241,7 +241,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </div>
 
             {/* Odkup zařízení (Buyout toggle) */}
-            <div className={`md:col-span-2 p-4 border rounded-lg transition-colors space-y-3.5 ${isBuyout ? 'bg-emerald-50/40 border-emerald-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'}`}>
+            <div className={`md:col-span-2 p-3 border rounded-lg transition-colors space-y-2.5 ${isBuyout ? 'bg-emerald-50/40 border-emerald-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'}`}>
               <label className="flex items-center gap-2 cursor-pointer group select-none">
                 <input
                   type="checkbox"
@@ -255,7 +255,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </label>
 
               {isBuyout && (
-                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in slide-in-from-top-2 duration-200">
+                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-3 animate-in slide-in-from-top-2 duration-200">
                   <div>
                     <label className="block text-slate-700 font-semibold mb-1">Kupní cena (Kč) <span className="text-rose-500">*</span></label>
                     <input
@@ -271,7 +271,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   </div>
                   <div>
                     <label className="block text-slate-700 font-semibold mb-1.5">Způsob úhrady odkupu</label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                         buyoutPaymentMethod === 'cash'
                           ? 'border-emerald-500 bg-emerald-50/70 shadow-2xs'
@@ -333,9 +333,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </div>
             )}
 
-            <fieldset className="md:col-span-2 space-y-2.5">
+            <fieldset className="md:col-span-2 space-y-2">
               <legend className="block text-slate-700 font-semibold mb-1.5">Způsob závěrečného vyúčtování nájmu</legend>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'end_of_month' ? 'border-blue-500 bg-blue-50/70 shadow-2xs' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
                   <div>
                     <input type="radio" className="sr-only" checked={settlementMode === 'end_of_month'} onChange={() => setSettlementMode('end_of_month')} />
@@ -385,7 +385,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               {settlementMode !== 'none' && (
                 <div className="mt-3 pt-3 border-t border-slate-100 space-y-1.5">
                   <label className="block text-slate-700 font-semibold mb-1">Způsob úhrady vyúčtování nájmu</label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                       settlementPaymentMethod === 'cash'
                         ? 'border-blue-500 bg-blue-50/70 shadow-2xs'
@@ -440,7 +440,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </div>
 
             {/* Připojení dokladu / protokolu k ukončení (vždy viditelná zóna) */}
-            <div className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-3">
+            <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-primary" />
@@ -450,6 +450,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </div>
 
               <FileDropzone
+                variant="compact"
                 files={attachedDocs}
                 onAddFile={handleAddFile}
                 onRemoveFile={handleRemoveDoc}
@@ -463,18 +464,18 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit"
               disabled={isSubmitting || (isBuyout && (!buyoutPrice || !Number.isFinite(Number(buyoutPrice)) || Number(buyoutPrice) <= 0))}
-              className={`px-4 py-2 text-xs font-semibold text-white rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold text-white rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                 isBuyout
                   ? 'bg-emerald-600 hover:bg-emerald-700'
                   : 'bg-amber-600 hover:bg-amber-700'

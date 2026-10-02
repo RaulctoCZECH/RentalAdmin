@@ -398,11 +398,11 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
-        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-2">
-            <HardDrive className="w-5 h-5 text-primary" />
+            <HardDrive className="w-3.5 h-3.5 text-primary" />
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900">
                 Přidat nové zařízení
               </h3>
               <p className="text-xs text-slate-500">
@@ -414,15 +414,15 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Form */}
         <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-6 pt-2 text-xs text-destructive">{message}</p>)}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs min-h-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-4 pt-2 text-xs text-destructive">{message}</p>)}
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs min-h-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Název a typ zařízení */}
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
@@ -512,7 +512,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       );
                     })}
                     {filteredTypes.length === 0 && !isCustomType && (
-                      <div className="px-3 py-2.5 text-xs text-slate-600 text-center">
+                      <div className="px-3 py-1.5 text-xs text-slate-600 text-center">
                         Žádný odpovídající typ nenalezen
                       </div>
                     )}
@@ -523,7 +523,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     <button
                       type="button"
                       onClick={() => handleCreateCustomType(typeInput.trim())}
-                      className="w-full text-left px-3 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/80 flex items-center gap-2 border-t border-slate-200 bg-blue-50/70 transition-colors"
+                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/80 flex items-center gap-2 border-t border-slate-200 bg-blue-50/70 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5 text-primary shrink-0" />
                       <span>
@@ -547,7 +547,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                           }
                         }
                       }}
-                      className="w-full text-left px-3 py-2.5 text-xs font-semibold text-slate-600 hover:text-blue-700 hover:bg-slate-50 flex items-center gap-2 border-t border-slate-200 transition-colors"
+                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-blue-700 hover:bg-slate-50 flex items-center gap-2 border-t border-slate-200 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5 shrink-0" />
                       <span>Vytvořit novou kategorii...</span>
@@ -609,7 +609,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       <button
                         type="button"
                         onClick={handleClearCustomer}
-                        className={`w-full text-left px-3 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors ${
+                        className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors ${
                           !customerId ? 'bg-blue-50 text-blue-800 font-medium' : 'text-slate-600 hover:bg-slate-50'
                         }`}
                       >
@@ -654,7 +654,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       })}
 
                       {filteredCustomers.length === 0 && (
-                        <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                        <div className="px-3 py-2 text-xs text-slate-500 text-center">
                           Nenalezen žádný zákazník pro „{customerSearchInput}“
                         </div>
                       )}
@@ -827,6 +827,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </label>
 
                   <FileDropzone
+                variant="compact"
                     files={attachedDocs}
                     onAddFile={handleAddFile}
                     onRemoveFile={handleRemoveDoc}
@@ -845,17 +846,17 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3 shrink-0">
+          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit" disabled={isSubmitting} aria-busy={isSubmitting}
-              className="px-5 py-2 text-xs font-semibold text-white bg-primary rounded hover:bg-primary-hover transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-primary rounded hover:bg-primary-hover transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
             >
               {customerId ? (
                 <Check className="w-3.5 h-3.5" />

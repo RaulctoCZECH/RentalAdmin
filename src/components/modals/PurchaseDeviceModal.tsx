@@ -219,13 +219,13 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-emerald-50/80">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded bg-emerald-100 text-emerald-800">
-              <ShoppingBag className="w-5 h-5" />
+        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-emerald-50/80">
+          <div className="flex items-center gap-2">
+            <div className="p-1 rounded bg-emerald-100 text-emerald-800">
+              <ShoppingBag className="w-3.5 h-3.5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900">
                 Přímý prodej / Odkup zařízení
               </h3>
               <p className="text-xs text-slate-500 font-mono">
@@ -238,13 +238,13 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Form body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start text-xs min-h-0">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start text-xs min-h-0">
             {/* Device Summary Card */}
             <div className="lg:col-span-2 p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -262,7 +262,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             </div>
 
             {/* Zákazník Toggle */}
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                 <h4 className="font-bold text-sm text-slate-800">Údaje kupujícího</h4>
                 <div className="flex items-center bg-slate-100 p-0.5 rounded-md">
@@ -348,7 +348,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-in fade-in zoom-in-95 duration-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-in fade-in zoom-in-95 duration-200">
                   <div className="space-y-1">
                     <label className="block text-slate-700 font-semibold mb-1">
                       Název / Jméno <span className="text-rose-500">*</span>
@@ -418,12 +418,12 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             </div>
 
             {/* Sale details */}
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                 <h4 className="font-bold text-sm text-slate-800">Parametry prodeje</h4>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">Kupní cena (Kč) <span className="text-rose-500">*</span></label>
                   <input
@@ -451,7 +451,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1.5">Způsob úhrady</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     buyoutPaymentMethod === 'cash'
                       ? 'border-emerald-500 bg-emerald-50/70 shadow-2xs'
@@ -491,7 +491,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             </div>
 
             {/* Připojení dokladu / protokolu k ukončení */}
-            <div className="lg:col-span-2 border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-3">
+            <div className="lg:col-span-2 border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   Připojit doklady
@@ -500,6 +500,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
               </div>
 
               <FileDropzone
+                variant="compact"
                 files={attachedDocs}
                 onAddFile={handleAddFile}
                 onRemoveFile={handleRemoveDoc}
@@ -513,18 +514,18 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit"
               disabled={isSubmitting || (!buyoutPrice || !Number.isFinite(Number(buyoutPrice)) || Number(buyoutPrice) <= 0)}
-              className="px-4 py-2 text-xs font-semibold text-white rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-emerald-600 hover:bg-emerald-700"
+              className="px-3 py-1.5 text-xs font-semibold text-white rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-emerald-600 hover:bg-emerald-700"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>

@@ -185,22 +185,22 @@ export const ManualPairingModal: React.FC = () => {
       <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
-        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
-          <h3 className="text-base font-bold text-slate-900">
+        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
+          <h3 className="text-sm font-semibold text-slate-900">
             Párování platby
           </h3>
           <button
             onClick={() => setPairingTransaction(null)}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Transakční lišta */}
-        <div className="px-6 pt-6 shrink-0">
-          <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex items-center justify-between gap-6">
-            <div className="flex items-center gap-6">
+        <div className="px-4 pt-3 shrink-0">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
               <div>
                 <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Datum</div>
                 <div className="text-slate-900 font-medium text-sm">{formatDate(pairingTransaction.date)}</div>
@@ -244,7 +244,7 @@ export const ManualPairingModal: React.FC = () => {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs min-h-0">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs min-h-0">
             <>
               {/* Banner doporučené shody */}
               {selectedCustomerId ? (() => {
@@ -256,8 +256,8 @@ export const ManualPairingModal: React.FC = () => {
                 const contact = c.phone || c.email || '';
                 
                 return (
-                  <div className={`border rounded-lg px-3 py-1.5 flex items-center justify-between gap-3 ${isSmartMatch ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`border rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 ${isSmartMatch ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
+                    <div className="flex items-center gap-2 min-w-0">
                       {isSmartMatch ? <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />}
                       <div className="flex flex-col min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -322,7 +322,7 @@ export const ManualPairingModal: React.FC = () => {
                       }}
                       onFocus={() => setIsCustomerDropdownOpen(true)}
                       onBlur={() => setTimeout(() => setIsCustomerDropdownOpen(false), 200)}
-                      className="w-full text-xs py-2.5 pl-10 pr-4 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500 font-medium transition-shadow"
+                      className="w-full text-xs py-1.5 pl-10 pr-4 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500 font-medium transition-shadow"
                     />
                   </div>
                   {isCustomerDropdownOpen && (
@@ -410,7 +410,7 @@ export const ManualPairingModal: React.FC = () => {
 
                 <div className="border border-slate-200 rounded-lg max-h-[220px] overflow-y-auto divide-y divide-slate-100 bg-white">
                   {availableSchedules.length === 0 ? (
-                    <div className="p-4 text-xs">
+                    <div className="p-3 text-xs">
                       {!selectedCustomerId 
                         ? <div className="text-center text-slate-500">Vyberte zákazníka pro zobrazení jeho předpisů.</div>
                         : (
@@ -528,7 +528,7 @@ export const ManualPairingModal: React.FC = () => {
             {selectedCustomerId && (() => {
               const rawZ = unallocatedRemainder;
               return (
-                <div className="px-6 pt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs font-mono font-bold tabular-nums">
+                <div className="px-4 pt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs font-mono font-bold tabular-nums">
                   <span className="text-slate-500">Platba <span className="text-slate-900 ml-1">{formatCurrency(pairingTransaction.amount)}</span></span>
                   <span className="text-slate-500">Použito <span className="text-emerald-700 ml-1">{formatCurrency(totalAllocated)}</span></span>
                   {isOverAllocated ? (
@@ -548,10 +548,10 @@ export const ManualPairingModal: React.FC = () => {
                 </div>
               );
             })()}
-            <div className="px-6 py-4.5 flex items-center justify-between gap-4">
+            <div className="px-3 py-2 flex items-center justify-between gap-3">
               <button
                 type="button"
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
                 onClick={() => setPairingTransaction(null)}
               >
                 Zrušit
@@ -559,7 +559,7 @@ export const ManualPairingModal: React.FC = () => {
               <button
                 type="submit"
                 disabled={!selectedCustomerId || isSubmitting || isAllocationInvalid || (availableSchedules.length > 0 && totalAllocated === 0)}
-                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isSubmitting ? 'Párování...' : (() => {
                   if (!selectedCustomerId) return 'Vyberte zákazníka a předpis';

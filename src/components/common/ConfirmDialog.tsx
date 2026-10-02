@@ -59,13 +59,13 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
     {options && createPortal(
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) settle(false); }}>
         <div ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-2xl">
-          <div className="flex items-start gap-4 p-6">
-            <div className="shrink-0 rounded-full bg-amber-50 p-3 text-amber-600"><AlertTriangle className="h-6 w-6" aria-hidden="true" /></div>
-            <div><h2 id="confirmation-title" className="text-lg font-semibold text-slate-900">{options.title}</h2><p id="confirmation-description" className="mt-2 text-sm leading-relaxed text-slate-600">{options.message}</p></div>
+          <div className="flex items-start gap-3 p-4">
+            <div className="shrink-0 rounded-full bg-amber-50 p-2 text-amber-600"><AlertTriangle className="h-4 w-4" aria-hidden="true" /></div>
+            <div><h2 id="confirmation-title" className="text-sm font-semibold text-slate-900">{options.title}</h2><p id="confirmation-description" className="mt-1 text-xs leading-relaxed text-slate-600">{options.message}</p></div>
           </div>
-          <div className="flex flex-col-reverse gap-3 rounded-b-xl border-t border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end">
-            <button ref={cancel} type="button" className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>
-            <button type="button" className="rounded-lg bg-destructive px-4 py-2.5 text-sm font-medium text-white hover:bg-destructive-hover" onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</button>
+          <div className="flex flex-col-reverse gap-2 rounded-b-xl border-t border-slate-200 bg-slate-50 px-3 py-2 sm:flex-row sm:justify-end">
+            <button ref={cancel} type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>
+            <button type="button" className="rounded-lg bg-destructive px-3 py-1.5 text-xs font-medium text-white hover:bg-destructive-hover" onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</button>
           </div>
         </div>
       </div>, document.body,

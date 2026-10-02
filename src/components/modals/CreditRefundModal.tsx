@@ -56,22 +56,22 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
       <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white w-full max-w-3xl rounded-lg border border-slate-200 shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] my-auto overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <div className="flex items-center gap-2 text-indigo-700">
-            <Banknote className="w-5 h-5" />
-            <h3 className="font-bold text-slate-800">Vrátit přeplatek klientovi (VPD)</h3>
+            <Banknote className="w-3.5 h-3.5" />
+            <h3 className="text-sm font-semibold text-slate-800">Vrátit přeplatek klientovi (VPD)</h3>
           </div>
           <button
             onClick={confirmClose}
             className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 rounded transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-hidden">
-          <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5 items-start text-xs overflow-y-auto min-h-0">
-            <div className="md:col-span-2 bg-emerald-50/70 border border-emerald-200 rounded-lg p-4 flex items-center justify-between">
+          <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3 items-start text-xs overflow-y-auto min-h-0">
+            <div className="md:col-span-2 bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 flex items-center justify-between">
               <div>
                 <span className="block text-xs font-semibold text-emerald-800 uppercase tracking-wider mb-0.5">Dostupný kredit k vrácení</span>
                 <strong className="text-base font-mono font-bold text-emerald-700">{formatCurrency(maxAmount)}</strong>
@@ -100,7 +100,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Způsob vrácení <span className="text-rose-500">*</span></label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                   paymentMethod === 'cash'
                     ? 'border-indigo-500 bg-indigo-50/70 shadow-2xs'
@@ -161,18 +161,18 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
             </div>
           </div>
 
-          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit"
               disabled={isSubmitting || !amount || parseFloat(amount) <= 0 || parseFloat(amount) > maxAmount}
-              className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors shadow-xs cursor-pointer"
+              className="px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors shadow-xs cursor-pointer"
             >
               Potvrdit vratku
             </button>

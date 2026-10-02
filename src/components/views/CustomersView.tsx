@@ -1877,13 +1877,13 @@ export const CustomersView: React.FC = () => {
         {/* Storno / Delete Payment Confirmation Modal */}
         {stornoAlloc && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 max-w-md w-full p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-start gap-3">
+            <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 max-w-md w-full p-4 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-start gap-2">
                 <div className="p-2.5 rounded-full bg-rose-100 text-rose-600 shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
+                  <AlertTriangle className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 className="text-sm font-semibold text-slate-900">
                     {isCashStorno ? 'Stornovat PPD (Hotovost)?' : 'Odpárovat bankovní platbu?'}
                   </h3>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">
@@ -1911,7 +1911,7 @@ export const CustomersView: React.FC = () => {
                     if (isCashStorno) await cancelCashPayment(transactionId);
                     else await unpairBankPayment(transactionId);
                   }}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-destructive hover:bg-destructive-hover rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-destructive hover:bg-destructive-hover rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
                   {isCashStorno ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
                   <span>{isCashStorno ? 'Stornovat' : 'Odpárovat'}</span>

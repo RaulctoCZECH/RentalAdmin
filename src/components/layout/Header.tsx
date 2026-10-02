@@ -45,11 +45,11 @@ const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addT
   return (
     <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="font-semibold text-slate-800">Změna hesla</h3>
-          <button onClick={onClose} className="text-slate-600 hover:text-slate-600"><X className="w-4 h-4" /></button>
+        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-slate-800">Změna hesla</h3>
+          <button onClick={onClose} className="text-slate-600 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
         </div>
-        <form onSubmit={handleSubmit} className="p-4 space-y-3 text-sm">
+        <form onSubmit={handleSubmit} className="p-3 space-y-2 text-sm">
           <div>
             <label className="block text-slate-700 mb-1 font-medium text-xs">Současné heslo</label>
             <input type="password" required value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />

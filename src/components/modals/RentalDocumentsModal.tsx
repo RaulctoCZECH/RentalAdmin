@@ -122,22 +122,22 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between px-6 py-4.5 border-b border-slate-200 bg-slate-50 shrink-0">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100 bg-slate-50 shrink-0">
           <div>
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-primary" />
+            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <FileText className="w-3.5 h-3.5 text-primary" />
               Dokumenty pronájmu
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">Nájemce: <strong className="text-slate-700">{customerName}</strong></p>
           </div>
           <button onClick={confirmClose} className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 rounded transition-colors cursor-pointer">
-            <X className="w-5 h-5" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="p-6 flex-1 overflow-y-auto space-y-5 min-h-0 text-xs">
+        <div className="p-4 flex-1 overflow-y-auto space-y-3 min-h-0 text-xs">
           {/* Vždy viditelná plná nahrávací zóna s povinným výběrem kategorie */}
-          <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3 space-y-2">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-slate-800 text-xs flex items-center gap-1.5">
                 <Upload className="w-4 h-4 text-primary" />
@@ -147,6 +147,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
             </div>
 
             <FileDropzone
+                variant="compact"
               onAddFile={handleAddFile}
               category={uploadDocType}
               onCategoryChange={(cat) => setUploadDocType(cat)}
@@ -161,9 +162,9 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               Přiložené dokumenty ({documents.length})
             </h3>
             {loadError ? <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => void loadDocuments()} /> : isLoading ? (
-              <div className="text-center p-8 text-slate-500 text-sm">Načítám dokumenty...</div>
+              <div className="text-center p-4 text-slate-500 text-sm">Načítám dokumenty...</div>
             ) : documents.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded p-8 flex flex-col items-center justify-center text-slate-500 bg-slate-50/50">
+              <div className="border border-dashed border-slate-200 rounded p-4 flex flex-col items-center justify-center text-slate-500 bg-slate-50/50">
                 <FileText className="w-8 h-8 mb-2 opacity-30 text-slate-400" />
                 <p className="text-xs font-medium text-slate-600">K tomuto pronájmu nejsou připojeny žádné dokumenty.</p>
                 <p className="text-xs mt-1 text-slate-400">Nahrajte nájemní smlouvu nebo předávací protokol pomocí zóny výše.</p>
@@ -171,7 +172,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
             ) : (
             <ul className="divide-y divide-slate-100 border-t border-slate-100 mt-2">
               {documents.map((doc) => (
-                <li key={doc.id} className="flex items-center justify-between py-3 px-2 hover:bg-slate-50/70 transition-colors group relative">
+                <li key={doc.id} className="flex items-center justify-between py-2 px-2 hover:bg-slate-50/70 transition-colors group relative">
                   {deletingDocId === doc.id ? (
                     <div className="w-full flex items-center justify-between bg-rose-50/80 p-2 rounded border border-rose-200 animate-in fade-in zoom-in-95">
                       <div className="flex items-center gap-2 text-rose-800 text-sm font-semibold pl-1">
@@ -197,7 +198,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                     </div>
                   ) : (
                     <>
-                      <div className="flex items-center gap-3 overflow-hidden">
+                      <div className="flex items-center gap-2 overflow-hidden">
                         <div className="text-slate-400 shrink-0">
                           <FileText className="w-4 h-4" />
                         </div>
@@ -238,8 +239,8 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
         </div>
         </div>
         
-        <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
-          <button onClick={confirmClose} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded hover:bg-slate-50 transition-colors cursor-pointer">
+        <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+          <button onClick={confirmClose} className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded hover:bg-slate-50 transition-colors cursor-pointer">
             Zavřít
           </button>
         </div>

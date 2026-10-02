@@ -1189,13 +1189,13 @@ export const DevicesView: React.FC = () => {
         {stornoAlloc && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-              <div className="p-5 space-y-4">
-                <div className="flex items-start gap-3.5">
+              <div className="p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
                   <div className="p-2.5 rounded-full bg-amber-100 text-amber-700 shrink-0">
-                    <AlertTriangle className="w-6 h-6" />
+                    <AlertTriangle className="w-4 h-4" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-base font-bold text-slate-900">
+                    <h3 className="text-sm font-semibold text-slate-900">
                       {isCashStorno ? 'Stornovat PPD (Hotovost)?' : 'Odpárovat bankovní platbu?'}
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
@@ -1246,7 +1246,7 @@ export const DevicesView: React.FC = () => {
                       : await unpairBankPayment(stornoAlloc.bankTransactionId);
                     if (success) setStornoAlloc(null);
                   }}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
                   {isCashStorno ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
                   <span>{isCashStorno ? 'Potvrdit storno' : 'Potvrdit odpárování'}</span>

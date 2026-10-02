@@ -194,11 +194,11 @@ const UserManagementTab: React.FC = () => {
       {editingUser && (
         <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div ref={editDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="font-semibold text-slate-800">Úprava uživatele</h3>
-              <button onClick={() => setEditingUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>
+            <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-800">Úprava uživatele</h3>
+              <button onClick={() => setEditingUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
             </div>
-            <form onSubmit={handleEditSubmit} className="p-4 space-y-3 text-sm">
+            <form onSubmit={handleEditSubmit} className="p-3 space-y-2 text-sm">
               <div>
                 <label className="block text-slate-700 mb-1 font-medium text-xs">Jméno a příjmení</label>
                 <input required value={editFullName} onChange={e => setEditFullName(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
@@ -220,11 +220,11 @@ const UserManagementTab: React.FC = () => {
       {resetPwdUser && (
         <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div ref={resetPasswordDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-800 text-sm">Nastavit nové heslo pro: {resetPwdUser.fullName}</h3>
-              <button onClick={() => setResetPwdUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>
+              <button onClick={() => setResetPwdUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
             </div>
-            <form onSubmit={handleResetPwdSubmit} className="p-4 space-y-3 text-sm">
+            <form onSubmit={handleResetPwdSubmit} className="p-3 space-y-2 text-sm">
               <div>
                 <label className="block text-slate-700 mb-1 font-medium text-xs">Nové heslo</label>
                 <input type="password" required value={newPwd} onChange={e => setNewPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />

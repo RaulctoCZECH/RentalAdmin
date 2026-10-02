@@ -340,27 +340,27 @@ export const BankImportView: React.FC = () => {
 
       {importOutcome && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div role="dialog" aria-modal="true" aria-labelledby="bank-import-result-title" className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
-            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-              <CheckCircle2 className="h-7 w-7" />
+          <div role="dialog" aria-modal="true" aria-labelledby="bank-import-result-title" className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-4">
+            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+              <CheckCircle2 className="h-4 w-4" />
             </div>
-            <h3 id="bank-import-result-title" className="text-xl font-bold text-slate-900">Výpis byl úspěšně zpracován</h3>
+            <h3 id="bank-import-result-title" className="text-sm font-semibold text-slate-900">Výpis byl úspěšně zpracován</h3>
             <p className="mt-2 text-sm leading-6 text-slate-600">
               Celkem načteno <strong className="text-slate-900">{importOutcome.statementTotal}</strong> transakcí. Zkontrolujte níže stav zpracování.
             </p>
 
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
                 <div className="font-mono text-2xl font-bold text-emerald-700">{importOutcome.matched}</div>
                 <div className="mt-1 text-xs font-bold uppercase tracking-wide text-emerald-900">Nově zapsáno</div>
                 <p className="mt-2 text-xs leading-5 text-emerald-800">Úspěšně spárováno a zaúčtováno.</p>
               </div>
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
                 <div className="font-mono text-2xl font-bold text-amber-700">{importOutcome.unmatched}</div>
                 <div className="mt-1 text-xs font-bold uppercase tracking-wide text-amber-900">K dořešení</div>
                 <p className="mt-2 text-xs leading-5 text-amber-800">Nezařazené platby čekají na ruční přiřazení.</p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <div className="font-mono text-2xl font-bold text-slate-700">{importOutcome.duplicates}</div>
                 <div className="mt-1 text-xs font-bold uppercase tracking-wide text-slate-700">Duplicity</div>
                 <p className="mt-2 text-xs leading-5 text-slate-600">Již existují v databázi, bezpečně přeskočeno.</p>
@@ -372,7 +372,7 @@ export const BankImportView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => navigateAfterImport('dashboard')}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Zpět na přehled
                 </button>
@@ -380,7 +380,7 @@ export const BankImportView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigateAfterImport(importOutcome.unmatched > 0 ? 'payments' : 'dashboard')}
-                className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+                className="rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
               >
                 {importOutcome.unmatched > 0 ? `Přejít k dořešení (${formatPaymentCount(importOutcome.unmatched)}) →` : 'Přejít na přehled'}
               </button>

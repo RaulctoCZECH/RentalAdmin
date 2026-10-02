@@ -145,9 +145,12 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   actionButton,
   error,
   disabled = false,
+  variant = 'default',
+  compact = false,
   className = '',
   id,
 }) => {
+  const isCompact = compact || variant === 'compact';
   const [isDragging, setIsDragging] = useState(false);
   const [internalError, setInternalError] = useState<string | null>(null);
   const [localCategory, setLocalCategory] = useState<DocumentCategory>(category || 'handover_protocol');
@@ -297,7 +300,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   const hasFiles = isMultiMode ? files.length > 0 : Boolean(singleFileInfo);
 
   return (
-    <div className={`w-full space-y-3 ${className}`}>
+    <div className={`w-full ${isCompact ? 'space-y-2' : 'space-y-3'} ${className}`}>
       {/* Hidden native file input */}
       <input
         ref={fileInputRef}
@@ -321,7 +324,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
               return (
                 <div
                   key={doc.id || `${docName}-${idx}`}
-                  className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-lg flex items-center justify-between gap-3 animate-in fade-in duration-150"
+                  className={`${isCompact ? 'p-2 gap-2' : 'p-3 gap-3'} bg-emerald-50/80 border border-emerald-200 rounded-lg flex items-center justify-between animate-in fade-in duration-150`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-md shrink-0">
@@ -485,7 +488,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
       {/* 3. FORMULÁŘ PRO NAHRÁVÁNÍ (ZOBRAZEN KDYŽ NENÍ ŽÁDNÝ SOUBOR NEBO PŘI PŘIDÁVÁNÍ DALŠÍHO) */}
       {(!hasFiles || (isMultiMode && isAddingMore)) && (
-        <div className={`space-y-3 ${isMultiMode && isAddingMore ? 'p-3.5 bg-slate-50 border border-slate-200 rounded-lg' : ''}`}>
+        <div className={`${isCompact ? 'space-y-2' : 'space-y-3'} ${isMultiMode && isAddingMore ? 'p-3.5 bg-slate-50 border border-slate-200 rounded-lg' : ''}`}>
           {/* Záhlaví formuláře při přidávání dalšího dokumentu */}
           {isMultiMode && isAddingMore && (
             <div className="flex items-center justify-between pb-1">
@@ -546,7 +549,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   fileInputRef.current?.click();
                 }
               }}
-              className={`w-full border-2 border-dashed rounded-lg p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-1.5 ${
+              className={`w-full border-dashed rounded-lg cursor-pointer transition-all ${isCompact ? 'border grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 p-3 text-left' : 'border-2 p-5 text-center flex flex-col items-center justify-center gap-1.5'} ${
                 disabled
                   ? 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed pointer-events-none'
                   : isDragging
@@ -554,8 +557,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   : 'border-slate-300 bg-slate-50/60 hover:bg-blue-50/40 hover:border-blue-400 text-slate-600 shadow-2xs'
               }`}
             >
-              <div className="p-2.5 bg-blue-50 text-primary rounded-full shrink-0 mb-0.5 shadow-2xs">
-                <FileUp className="w-5 h-5" />
+              <div className={`${isCompact ? 'p-1.5 row-span-2' : 'p-2.5 mb-0.5'} bg-blue-50 text-primary rounded-full shrink-0 shadow-2xs`}>
+                <FileUp className={isCompact ? 'w-4 h-4' : 'w-5 h-5'} />
               </div>
               <div className="text-xs font-semibold text-slate-800">
                 {label}
