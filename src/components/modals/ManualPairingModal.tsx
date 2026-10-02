@@ -202,17 +202,17 @@ export const ManualPairingModal: React.FC = () => {
           <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex items-center justify-between gap-6">
             <div className="flex items-center gap-6">
               <div>
-                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Datum</div>
+                <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Datum</div>
                 <div className="text-slate-900 font-medium text-sm">{formatDate(pairingTransaction.date)}</div>
               </div>
               <div className="w-px h-8 bg-slate-200"></div>
               <div>
-                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Částka</div>
+                <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Částka</div>
                 <div className="font-bold text-slate-900 text-base tabular-nums font-mono">{formatCurrency(pairingTransaction.amount)}</div>
               </div>
               <div className="w-px h-8 bg-slate-200"></div>
               <div>
-                <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Protiúčet</div>
+                <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Protiúčet</div>
                 <div className="text-slate-900 font-medium text-sm">
                   {pairingTransaction.counterAccountName || 'Neznámý'} <span className="text-slate-500 text-xs font-mono ml-1">({pairingTransaction.counterAccount || 'Bez čísla'})</span>
                 </div>
@@ -220,7 +220,7 @@ export const ManualPairingModal: React.FC = () => {
             </div>
             
             <div className="flex-1 max-w-sm text-right overflow-hidden">
-              <div className="text-slate-500 text-[10px] uppercase tracking-wider font-bold mb-0.5">Zpráva pro příjemce</div>
+              <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Zpráva pro příjemce</div>
               {pairingTransaction.message ? (
                 <div className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs text-slate-700 font-mono inline-block max-w-full truncate">
                   {(() => {
@@ -263,7 +263,7 @@ export const ManualPairingModal: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="font-bold text-slate-900 text-xs">{c.name}</span>
                           {unpaidSchedules.length > 0 && (
-                            <span className="bg-rose-50 text-rose-700 border border-rose-200 px-1.5 rounded text-[10px] font-bold">
+                            <span className="bg-rose-50 text-rose-700 border border-rose-200 px-1.5 rounded text-xs font-bold">
                               {unpaidSchedules.length} dluhů
                             </span>
                           )}
@@ -271,7 +271,7 @@ export const ManualPairingModal: React.FC = () => {
                           {isSmartMatch && topCandidate?.confidence === 'MEDIUM' && <span className="bg-blue-100 text-blue-800 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">Střední shoda</span>}
                           {isSmartMatch && topCandidate?.confidence === 'LOW' && <span className="bg-amber-100 text-amber-800 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider">Nízká shoda</span>}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-mono flex items-center gap-x-1.5 whitespace-nowrap overflow-hidden">
+                        <div className="text-xs text-slate-500 font-mono flex items-center gap-x-1.5 whitespace-nowrap overflow-hidden">
                           {c.vs && (
                             <>
                               <span>VS: {c.vs}</span>
@@ -301,7 +301,7 @@ export const ManualPairingModal: React.FC = () => {
                         setCustomerSearchQuery('');
                         setAllocationsMap({});
                       }}
-                      className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 underline decoration-blue-300 px-1 shrink-0"
+                      className="text-xs font-semibold text-primary hover:text-blue-800 underline decoration-blue-300 px-1 shrink-0"
                     >
                       Změnit zákazníka
                     </button>
@@ -363,7 +363,7 @@ export const ManualPairingModal: React.FC = () => {
                                   )}
                                 </div>
                                 {unpaidSchedules.length > 0 && (
-                                  <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                                  <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full text-xs font-bold">
                                     {unpaidSchedules.length} dluhů
                                   </span>
                                 )}
@@ -401,7 +401,7 @@ export const ManualPairingModal: React.FC = () => {
                     <button 
                       type="button" 
                       onClick={handleAutoFifo}
-                      className="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2 py-1 rounded transition-colors"
+                      className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2 py-1 rounded transition-colors"
                     >
                       Zaplatit nejstarší dluhy (FIFO)
                     </button>
@@ -440,19 +440,19 @@ export const ManualPairingModal: React.FC = () => {
                             className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
                           />
                           <div className="min-w-0 whitespace-nowrap">
-                            <div className="text-[10px] uppercase font-bold text-slate-400 leading-tight">Období</div>
+                            <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Období</div>
                             <div className="font-medium text-slate-900 truncate">{formatPeriod(sch.period)}</div>
                           </div>
                           <div className="min-w-0 whitespace-nowrap">
-                            <div className="text-[10px] uppercase font-bold text-slate-400 leading-tight">Zařízení</div>
+                            <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Zařízení</div>
                             <div className="text-slate-800 font-medium truncate" title={dev?.name}>{dev?.name || dev?.code || 'Neznámé'}</div>
                           </div>
                           <div className="text-right whitespace-nowrap">
-                            <div className="text-[10px] uppercase font-bold text-slate-400 leading-tight">Předepsáno</div>
+                            <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Předepsáno</div>
                             <div className="font-mono font-bold tabular-nums text-slate-700">{formatCurrency(sch.scheduledAmount)}</div>
                           </div>
                           <div className="text-right whitespace-nowrap">
-                            <div className="text-[10px] uppercase font-bold text-slate-400 leading-tight">Zbývá doplatit</div>
+                            <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Zbývá doplatit</div>
                             <div className={`font-mono font-bold tabular-nums ${isAllocated ? 'text-emerald-700' : 'text-slate-900'}`}>{formatCurrency(sch.remainingAmount)}</div>
                           </div>
                           <div className="flex flex-col items-end gap-0.5 min-w-0">
@@ -470,7 +470,7 @@ export const ManualPairingModal: React.FC = () => {
                                   onClick={(e) => e.stopPropagation()}
                                 />
                                 {allocatedAmt < sch.remainingAmount && (
-                                  <div className="text-amber-700 text-[10px] font-medium whitespace-nowrap">
+                                  <div className="text-amber-700 text-xs font-medium whitespace-nowrap">
                                     zbývá <span className="font-mono font-bold tabular-nums">{formatCurrency(sch.remainingAmount - allocatedAmt)}</span>
                                   </div>
                                 )}
@@ -492,14 +492,14 @@ export const ManualPairingModal: React.FC = () => {
                       type="checkbox"
                       checked={rememberAccount}
                       onChange={(e) => setRememberAccount(e.target.checked)}
-                      className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                      className="w-4 h-4 text-primary rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                     />
-                    <span className="text-slate-700 text-[13px]">
+                    <span className="text-slate-700 text-sm">
                       Trvale přiřadit bankovní účet <strong className="font-mono">{pairingTransaction.counterAccount}</strong> k zákazníkovi <strong>{selectedCustomerObj.name}</strong>
                     </span>
                   </label>
                   {topCandidate && selectedCustomerObj.id !== topCandidate.customerId && (
-                    <div className="ml-6 text-[11px] text-amber-700 font-medium">
+                    <div className="ml-6 text-xs text-amber-700 font-medium">
                       Pozor: Protiúčet {pairingTransaction.counterAccountName || pairingTransaction.counterAccount} bude svázán s {selectedCustomerObj.name}.
                     </div>
                   )}
@@ -541,7 +541,7 @@ export const ManualPairingModal: React.FC = () => {
                     <span className="text-slate-500">Do kreditu <span className={`ml-1 ${rawZ > EPS ? 'text-indigo-700' : 'text-slate-900'}`}>{formatCurrency(Math.max(0, rawZ))}</span></span>
                   )}
                   {isCreditWithPartial && (
-                    <span className="basis-full font-sans font-medium text-[11px] text-amber-700">
+                    <span className="basis-full font-sans font-medium text-xs text-amber-700">
                       Kredit lze vytvořit jen když jsou všechny vybrané předpisy uhrazeny celé. Zbytek platby přiřaďte na předpis.
                     </span>
                   )}

@@ -1,3 +1,4 @@
+import { formatDate, formatPeriod } from './formatters';
 import { PaymentSchedule, Customer, Device } from '../types';
 
 /**
@@ -6,7 +7,7 @@ import { PaymentSchedule, Customer, Device } from '../types';
 export function getDaysOverdue(dueDateStr: string, referenceDateStr?: string): number {
   if (!dueDateStr) return 0;
   const due = new Date(dueDateStr);
-  const ref = referenceDateStr ? new Date(referenceDateStr) : new Date(new Date().toLocaleDateString('en-CA'));
+  const ref = referenceDateStr ? new Date(referenceDateStr) : new Date(new Date().toISOString().slice(0, 10));
   const diffTime = ref.getTime() - due.getTime();
   const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
   return Math.max(0, diffDays);
@@ -15,37 +16,12 @@ export function getDaysOverdue(dueDateStr: string, referenceDateStr?: string): n
 /**
  * Formats a Czech date YYYY-MM-DD -> DD.MM.YYYY
  */
-export function formatCzechDate(dateStr?: string): string {
-  if (!dateStr) return '';
-  const parts = dateStr.split('-');
-  if (parts.length !== 3) return dateStr;
-  return `${parts[2]}.${parts[1]}.${parts[0]}`;
-}
+export const formatCzechDate = (value?: string) => formatDate(value, '');
 
 /**
  * Formats a period string YYYY-MM -> Month Year (e.g. '08/2026 (Srpen 2026)')
  */
-export function formatPeriodName(periodStr: string): string {
-  if (!periodStr) return '';
-  if (periodStr === 'ODKUP') return 'Odkup (jednorázově)';
-  const [year, month] = periodStr.split('-');
-  const monthNames: { [key: string]: string } = {
-    '01': 'Leden',
-    '02': 'Únor',
-    '03': 'Březen',
-    '04': 'Duben',
-    '05': 'Květen',
-    '06': 'Červen',
-    '07': 'Červenec',
-    '08': 'Srpen',
-    '09': 'Září',
-    '10': 'Říjen',
-    '11': 'Listopad',
-    '12': 'Prosinec',
-  };
-  const name = monthNames[month] || month;
-  return `${month}/${year} (${name} ${year})`;
-}
+export const formatPeriodName = formatPeriod;
 
 /**
  * Calculates next or previous period string (e.g. '2026-09' + 1 -> '2026-10')

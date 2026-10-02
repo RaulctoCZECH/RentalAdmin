@@ -148,13 +148,13 @@ export const TransactionDetailModal: React.FC = () => {
             {/* Raw Bank / Cash Data */}
             <div className="border border-slate-200 rounded-lg p-4 bg-white space-y-3">
               <div className="flex items-center justify-between">
-                <div className="font-bold text-slate-800 uppercase text-[10px] tracking-wider">
+                <div className="font-bold text-slate-800 uppercase text-xs tracking-wider">
                   {isCash ? 'Údaje o pokladní úhradě' : 'Údaje z bankovního výpisu'}
                 </div>
                 {isCash && (
                   <button
                     onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
-                    className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     <span>Stáhnout / Tisknout PPD</span>
@@ -165,42 +165,42 @@ export const TransactionDetailModal: React.FC = () => {
               {isCash ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-700 font-mono">
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Číslo dokladu (PPD)</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Číslo dokladu (PPD)</span>
                     <span className="font-bold font-mono text-emerald-700">{transaction.receiptNumber || `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-HOTOVOST`}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Plátce (Zákazník)</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Plátce (Zákazník)</span>
                     <span className="font-semibold text-slate-900">{transaction.counterAccountName || 'Neuvedeno'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Variabilní symbol</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Variabilní symbol</span>
                     <span className="font-bold text-blue-700">{transaction.vs || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Pokladník / Zapsal</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Pokladník / Zapsal</span>
                     <span className="font-semibold text-slate-800">{transaction.cashierName || currentUser?.fullName || 'Uživatel'}</span>
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Účel platby / Poznámka</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Účel platby / Poznámka</span>
                     <span className="font-sans italic text-slate-800">"{transaction.message || '—'}"</span>
                   </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-700 font-mono">
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Číslo protiúčtu</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Číslo protiúčtu</span>
                     <span className="font-semibold text-slate-900">{transaction.counterAccount}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Název účtu plátce</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Název účtu plátce</span>
                     <span className="font-semibold text-slate-900">{transaction.counterAccountName || 'Neuvedeno'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Variabilní symbol</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Variabilní symbol</span>
                     <span className="font-bold text-blue-700">{transaction.vs || '— (nevyplněn)'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Zpráva pro příjemce</span>
+                    <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Zpráva pro příjemce</span>
                     <span className="font-sans italic text-slate-800">"{transaction.message || '—'}"</span>
                   </div>
                 </div>
@@ -209,7 +209,7 @@ export const TransactionDetailModal: React.FC = () => {
 
             {/* Allocations / Linked Items */}
             <div>
-              <div className="font-bold text-slate-800 uppercase text-[10px] tracking-wider mb-2 flex items-center justify-between">
+              <div className="font-bold text-slate-800 uppercase text-xs tracking-wider mb-2 flex items-center justify-between">
                 <span>Přiřazeno k (Zákazník → Zařízení → Předpis)</span>
               </div>
 
@@ -217,7 +217,7 @@ export const TransactionDetailModal: React.FC = () => {
                 <div className="p-6 border border-dashed border-amber-200 bg-amber-50/50 rounded-lg text-center space-y-2">
                   <AlertCircle className="w-6 h-6 text-amber-500 mx-auto" />
                   <div className="font-semibold text-slate-800">Tato platba zatím není přiřazena k žádnému předpisu</div>
-                  <p className="text-slate-600 text-[11px] max-w-md mx-auto">
+                  <p className="text-slate-600 text-xs max-w-md mx-auto">
                     Systém nenašel automatickou shodu dle variabilního symbolu. Použijte tlačítko v patičce pro ruční přiřazení k zákazníkovi a konkrétnímu předpisu.
                   </p>
                 </div>
@@ -240,7 +240,7 @@ export const TransactionDetailModal: React.FC = () => {
                                 setSelectedTransactionId(null);
                                 if (cust) navigateToCustomer(cust.id);
                               }}
-                              className="hover:text-blue-600 hover:underline"
+                              className="hover:text-primary hover:underline"
                             >
                               {cust?.name || 'Zákazník'}
                             </button>
@@ -250,7 +250,7 @@ export const TransactionDetailModal: React.FC = () => {
                                 setSelectedTransactionId(null);
                                 if (dev) navigateToDevice(dev.id);
                               }}
-                              className="hover:text-blue-600 hover:underline"
+                              className="hover:text-primary hover:underline"
                             >
                               {dev?.name || 'Zařízení'}
                             </button>
@@ -260,12 +260,12 @@ export const TransactionDetailModal: React.FC = () => {
                                 setSelectedTransactionId(null);
                                 if (sch) navigateToSchedule(sch.id);
                               }}
-                              className="hover:text-blue-600 hover:underline font-mono"
+                              className="hover:text-primary hover:underline font-mono"
                             >
                               {sch ? formatPeriod(sch.period) : 'Předpis'}
                             </button>
                           </div>
-                          <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                          <div className="text-xs text-slate-500 font-mono mt-0.5">
                             Alokováno: {formatDate(alloc.allocatedAt)} • {getPaymentDisplayNote(transaction, alloc.note)}
                           </div>
                         </div>
@@ -306,7 +306,7 @@ export const TransactionDetailModal: React.FC = () => {
               {remainingToAllocate > 0 && (
                 <button
                   onClick={handleOpenPairing}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded hover:bg-blue-700 transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-primary rounded hover:bg-primary-hover transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Link className="w-4 h-4" />
                   <span>Přiřadit ke klientovi / předpisu</span>

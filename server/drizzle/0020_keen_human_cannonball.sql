@@ -1,0 +1,3 @@
+ALTER TABLE "rentals" ADD COLUMN IF NOT EXISTS "first_month_mode" varchar(10) DEFAULT 'prorated' NOT NULL;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "customers" ADD CONSTRAINT "ck_customer_credit" CHECK ("customers"."credit_balance" >= 0); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "equipment" ADD CONSTRAINT "ck_equipment_price" CHECK ("equipment"."monthly_price" >= 0 AND ("equipment"."sale_price" IS NULL OR "equipment"."sale_price" >= 0)); EXCEPTION WHEN duplicate_object THEN NULL; END $$;

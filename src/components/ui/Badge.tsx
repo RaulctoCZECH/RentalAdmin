@@ -16,7 +16,7 @@ interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 export function Badge({ variant = 'neutral', className = '', ...props }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${variantClasses[variant]} ${className}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-bold ${variantClasses[variant]} ${className}`}
       {...props}
     />
   );

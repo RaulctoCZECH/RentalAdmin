@@ -1,3 +1,4 @@
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useMemo } from 'react';
 import {
   X,
@@ -31,8 +32,9 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 }) => {
   const { devices, assignDeviceToCustomer, formatCurrency } = useApp();
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnEscape(confirmClose, isOpen);
 
   // Stock devices available for assignment
   const stockDevices = devices.filter((d) => d.status === 'Skladem' || !d.customerId);
@@ -254,7 +256,8 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
       });
 
       if (onSuccess) onSuccess();
-      onClose();
+      confirmClose.markClean();
+    onClose();
     } catch {
       // Notifikaci chyby zajišťuje aplikační vrstva.
     }
@@ -279,7 +282,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -325,12 +328,12 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     <HardDrive className="w-4 h-4 text-slate-500 shrink-0" />
                     <div>
                       <span className="font-bold text-slate-900">{selectedDevice.name}</span>
-                      <div className="text-[11px] text-slate-500 font-mono">
+                      <div className="text-xs text-slate-500 font-mono">
                         Typ: {selectedDevice.type}
                       </div>
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded font-medium text-[11px] shrink-0">
+                  <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded font-medium text-xs shrink-0">
                     Skladem
                   </span>
                 </div>
@@ -412,7 +415,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     <button
                       type="button"
                       onClick={generateNewVs}
-                      className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1 cursor-pointer"
+                      className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Hash className="w-3 h-3" /> Vygenerovat nový
                     </button>
@@ -430,12 +433,12 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   />
                   <div className="mt-1">
                     {isExistingVs ? (
-                      <p className="text-[11px] text-blue-700 flex items-center gap-1 font-medium bg-blue-50 p-1.5 rounded border border-blue-200">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <p className="text-xs text-blue-700 flex items-center gap-1 font-medium bg-blue-50 p-1.5 rounded border border-blue-200">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0" />
                         <span>Použit stávající VS zákazníka (všechny pronájmy hradí pod jedním VS).</span>
                       </p>
                     ) : (
-                      <p className="text-[11px] text-emerald-700 flex items-center gap-1 font-medium bg-emerald-50 p-1.5 rounded border border-emerald-200">
+                      <p className="text-xs text-emerald-700 flex items-center gap-1 font-medium bg-emerald-50 p-1.5 rounded border border-emerald-200">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         <span>První pronájem zákazníka — vygenerován nový unikátní VS smlouvy.</span>
                       </p>
@@ -456,7 +459,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                 return (
                   <div className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-3">
                     <div className="flex items-center gap-2">
-                      <Calculator className="w-4 h-4 text-blue-600 shrink-0" />
+                      <Calculator className="w-4 h-4 text-primary shrink-0" />
                       <span className="font-bold text-slate-900 text-xs">
                         Účtování prvního měsíce (pronájem začíná {sd}. den v měsíci)
                       </span>
@@ -481,7 +484,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                           <span className="block font-bold text-slate-900 leading-tight">
                             Poměrná část
                           </span>
-                          <span className="block text-[10px] text-slate-600 mt-1">
+                          <span className="block text-xs text-slate-600 mt-1">
                             {remainingDays} z {totalDays} dní
                             {parsedRent > 0 && (
                               <span className="block font-bold font-mono text-slate-800 mt-0.5">
@@ -510,7 +513,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                           <span className="block font-bold text-slate-900 leading-tight">
                             Celý první měsíc
                           </span>
-                          <span className="block text-[10px] text-slate-600 mt-1">
+                          <span className="block text-xs text-slate-600 mt-1">
                             Plná měsíční částka
                             {parsedRent > 0 && (
                               <span className="block font-bold font-mono text-slate-800 mt-0.5">
@@ -539,7 +542,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                           <span className="block font-bold text-slate-900 leading-tight">
                             První měsíc zdarma
                           </span>
-                          <span className="block text-[10px] text-slate-600 mt-1">
+                          <span className="block text-xs text-slate-600 mt-1">
                             Fakturace začíná až 1. dnem následujícího měsíce
                           </span>
                         </div>
@@ -548,7 +551,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
                     {/* Náhled prvního předpisu */}
                     {previewFirstInvoice && (
-                      <div className={`mt-2.5 p-2.5 rounded-md border text-[11px] flex items-start gap-2 ${
+                      <div className={`mt-2.5 p-2.5 rounded-md border text-xs flex items-start gap-2 ${
                         previewFirstInvoice.isFree
                           ? 'bg-slate-100 border-slate-200 text-slate-600'
                           : 'bg-blue-50 border-blue-200 text-blue-800'
@@ -597,10 +600,10 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
               <div className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-blue-600" />
+                    <FileText className="w-4 h-4 text-primary" />
                     <span className="font-bold text-slate-900">Předávací protokol / Dokumenty</span>
                   </div>
-                  <span className="text-[11px] text-slate-500">PDF, DOCX, obrázky</span>
+                  <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
                 </div>
 
                 <div className="space-y-3">
@@ -631,7 +634,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
           <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={confirmClose}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
@@ -639,7 +642,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
             <button
               type="submit"
               disabled={stockDevices.length === 0 || !selectedDeviceId}
-              className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-5 py-2 text-xs font-semibold text-white bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Aktivovat pronájem a přiřadit</span>

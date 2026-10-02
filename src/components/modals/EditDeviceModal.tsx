@@ -1,3 +1,7 @@
+import { useBlurValidation } from '../../hooks/useBlurValidation';
+import { equipmentSchema } from '../../../server/src/shared/contracts';
+import { formatFileSize } from '../../utils/formatters';
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -74,7 +78,9 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   });
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   const typeDropdownRef = useRef<HTMLDivElement>(null);
 
   // Sync state when device prop changes
@@ -111,9 +117,9 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   }, [device, isOpen]);
 
   useOnClickOutside(typeDropdownRef, () => setIsTypeDropdownOpen(false), isTypeDropdownOpen);
-  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(() => setIsTypeDropdownOpen(false), isTypeDropdownOpen);
-  useOnEscape(onClose, isOpen && !isTypeDropdownOpen);
+  useOnEscape(confirmClose, isOpen && !isTypeDropdownOpen);
 
   // Creatable combobox types calculation
   const filteredTypes = useMemo(() => {
@@ -146,6 +152,9 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   const handleTypeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+    const amountCheck = equipmentSchema.shape.monthlyPrice.safeParse(monthlyRent);
+    if (!amountCheck.success) { addToast(amountCheck.error.issues[0].message, 'error'); return; }
+    if (isSaving) return;
       if (isCustomType && typeInput.trim()) {
         handleCreateCustomType(typeInput.trim());
       } else if (filteredTypes.length > 0) {
@@ -193,18 +202,8 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
     }
   };
 
-  const handleMonthlyRentBlur = () => {
-    if (monthlyRent === '' || isNaN(Number(monthlyRent)) || Number(monthlyRent) < 0) {
-      setMonthlyRent(0);
-    }
-  };
 
   // File size formatting
-  const formatFileSize = (bytes: number): string => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
 
   // Process protocol file (multi-upload)
   const handleAddFile = (file: File, category: DocumentType) => {
@@ -233,16 +232,19 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   };
 
   const handleRemoveDoc = (index: number) => {
+    if (!attachedDocs[index]?.file) { addToast('Uložené dokumenty spravujte v detailu pronájmu.', 'info'); return; }
     setAttachedDocs((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleUpdateDocCategory = (index: number, category: DocumentType) => {
+    if (!attachedDocs[index]?.file) { addToast('Uložené dokumenty spravujte v detailu pronájmu.', 'info'); return; }
     setAttachedDocs((prev) =>
       prev.map((doc, idx) => (idx === index ? { ...doc, category } : doc))
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isSaving, setIsSaving] = useState(false);
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const finalType = typeInput.trim() ? (typeInput.trim() as DeviceType) : type;
@@ -276,9 +278,15 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       handoverProtocol: isAssigned ? firstProtocol : undefined,
     };
 
-    updateDevice(updated);
-    if (onSuccess) onSuccess();
-    onClose();
+    setIsSaving(true);
+    try {
+      await updateDevice(updated, attachedDocs.filter(doc => !!doc.fileDataUrl).map(doc => ({ fileName: doc.name, fileUrl: doc.fileDataUrl!, documentType: doc.category })));
+      if (onSuccess) onSuccess();
+      confirmClose.markClean();
+      onClose();
+    } catch {
+      // AppContext displays the error; keep the form and its edits open.
+    } finally { setIsSaving(false); }
   };
 
   if (!isOpen) return null;
@@ -310,7 +318,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -318,7 +326,8 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-6 pt-2 text-xs text-destructive">{message}</p>)}
           <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
           {/* 1. Název zařízení * (full-width) */}
           <div>
@@ -328,7 +337,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             <input
               type="text"
               required
-              value={name}
+              name="name" aria-invalid={!!validation.errors.name} value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-900 text-xs font-semibold shadow-2xs"
@@ -382,7 +391,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                             className="flex-1 px-3 py-2 text-xs flex items-center gap-2"
                           >
                             <span className={isSelected ? 'font-semibold' : ''}>{t}</span>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                            {isSelected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
                           </button>
                           <button
                             type="button"
@@ -419,7 +428,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       onClick={() => handleCreateCustomType(typeInput.trim())}
                       className="w-full text-left px-3 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/80 flex items-center gap-2 border-t border-slate-200 bg-blue-50/70 transition-colors"
                     >
-                      <Plus className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <Plus className="w-3.5 h-3.5 text-primary shrink-0" />
                       <span>
                         Vytvořit typ: <strong className="text-blue-900 font-bold">{typeInput.trim()}</strong>
                       </span>
@@ -453,11 +462,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             <div className="pt-3 border-t border-slate-200 space-y-3.5 bg-slate-50/60 p-3.5 rounded-lg border">
               <div className="flex items-center justify-between pb-1 border-b border-slate-200">
                 <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                  <HardDrive className="w-3.5 h-3.5 text-blue-600" />
+                  <HardDrive className="w-3.5 h-3.5 text-primary" />
                   Parametry aktivního pronájmu
                 </span>
                 {assignedCustomer && (
-                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-sm">
+                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-sm">
                     {assignedCustomer.name}
                   </span>
                 )}
@@ -475,9 +484,9 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       required
                       min={0}
                       step="1"
-                      value={monthlyRent}
+                      name="monthlyPrice" aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
                       onChange={handleMonthlyRentChange}
-                      onBlur={handleMonthlyRentBlur}
+
                       className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-900 font-mono text-xs font-bold shadow-2xs"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 font-medium select-none">
@@ -531,7 +540,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     onChange={setEndDate}
                     placeholder="DD. MM. YYYY"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     Nevyplněno = na dobu neurčitou
                   </p>
                 </div>
@@ -561,7 +570,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
                   <span>Předávací protokol / Dokumenty</span>
                   {attachedDocs.length > 0 && (
-                    <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-1">
+                    <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
                       <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
                     </span>
                   )}
@@ -586,7 +595,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             /* Zařízení je na skladě */
             <div className="pt-2 border-t border-slate-200">
               <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg flex items-center gap-2.5 text-xs text-blue-800">
-                <AlertCircle className="w-4 h-4 text-blue-600 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-primary shrink-0" />
                 <span>
                   Zařízení je aktuálně vedeno <strong>na skladě</strong> (nemá přiřazeného zákazníka). Pokud jej chcete pronajmout zákazníkovi, použijte tlačítko <em>„Pronajmout zákazníkovi“</em> v přehledu zařízení.
                 </span>
@@ -599,14 +608,14 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={confirmClose}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
-              type="submit"
-              className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+              type="submit" disabled={isSaving} aria-busy={isSaving}
+              className="px-5 py-2 text-xs font-semibold text-white bg-primary hover:bg-primary-hover rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Uložit změny</span>

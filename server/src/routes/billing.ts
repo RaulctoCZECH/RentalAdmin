@@ -1,3 +1,5 @@
+import { generateBillingSchedule, type FirstMonthMode } from '../services/billing.service.js';
+import { cents, decimal, multiplyMoney } from '../shared/money.js';
 import { FastifyInstance } from 'fastify';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { db } from '../db/index.js';
@@ -16,10 +18,6 @@ function periodBounds(period: string) {
     end: `${period}-${String(lastDay).padStart(2, '0')}`,
     dueDate: `${period}-15`,
   };
-}
-
-function money(value: number) {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 export default async function billingRoutes(fastify: FastifyInstance): Promise<void> {
@@ -89,49 +87,38 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
         const inserted = [] as Array<typeof paymentSchedules.$inferSelect>;
         for (const rental of eligibleRentals) {
           const customer = customerById.get(rental.customerId);
-          if (!customer) continue;
+          if (!customer || customer.isArchived) continue;
 
-          const amount = money(Number(rental.monthlyPrice) * rental.quantity);
-          const [schedule] = await tx
-            .insert(paymentSchedules)
-            .values({
-              rentalId: rental.id,
-              customerId: rental.customerId,
-              period,
-              periodMonth: bounds.month,
-              periodYear: bounds.year,
-              variableSymbol: rental.variableSymbol || customer.variableSymbol,
-              periodStartDate: rental.startDate > bounds.start ? rental.startDate : bounds.start,
-              periodEndDate: rental.endDate && rental.endDate < bounds.end ? rental.endDate : bounds.end,
-              dueDate: bounds.dueDate,
-              scheduledAmount: amount.toFixed(2),
-              paidAmount: '0.00',
-              remainingAmount: amount.toFixed(2),
-              status: bounds.dueDate < today ? 'overdue' : 'unpaid',
-              isPrepaid: false,
-            })
+          const row = generateBillingSchedule({
+            rentalId: rental.id, customerId: rental.customerId, startDate: rental.startDate,
+            endDate: rental.endDate ?? undefined, monthlyPrice: multiplyMoney(rental.monthlyPrice, rental.quantity),
+            billingDayInMonth: rental.billingDayInMonth, variableSymbol: rental.variableSymbol || customer.variableSymbol,
+            firstMonthMode: rental.firstMonthMode as FirstMonthMode, throughDate: bounds.end,
+          }).find(row => row.period === period);
+          if (!row) continue;
+          const [schedule] = await tx.insert(paymentSchedules).values(row)
             .onConflictDoNothing()
             .returning();
           if (schedule) inserted.push(schedule);
         }
 
         const creditByCustomer = new Map(
-          lockedCustomers.map((customer) => [customer.id, money(Number(customer.creditBalance))]),
+          lockedCustomers.map((customer) => [customer.id, cents(customer.creditBalance)]),
         );
-        let totalApplied = 0;
+        let totalApplied = 0n;
         let paidByCredit = 0;
 
         for (const schedule of inserted) {
-          const balance = creditByCustomer.get(schedule.customerId) ?? 0;
-          const scheduledAmount = Number(schedule.scheduledAmount);
-          const applied = money(Math.min(balance, scheduledAmount));
+          const balance = creditByCustomer.get(schedule.customerId) ?? 0n;
+          const scheduledAmount = cents(schedule.scheduledAmount);
+          const applied = balance < scheduledAmount ? balance : scheduledAmount;
           if (applied <= 0) continue;
 
-          const remaining = money(scheduledAmount - applied);
+          const remaining = scheduledAmount - applied;
           await tx.update(paymentSchedules).set({
-            paidAmount: applied.toFixed(2),
-            remainingAmount: remaining.toFixed(2),
-            status: remaining === 0 ? 'paid' : 'partially_paid',
+            paidAmount: decimal(applied),
+            remainingAmount: decimal(remaining),
+            status: remaining === 0n ? 'paid' : 'partially_paid',
             lastPaymentDate: today,
             updatedAt: new Date(),
           }).where(eq(paymentSchedules.id, schedule.id));
@@ -139,21 +126,21 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
           await tx.insert(customerCreditLedger).values({
             customerId: schedule.customerId,
             scheduleId: schedule.id,
-            amount: (-applied).toFixed(2),
+            amount: decimal(-applied),
             entryType: 'credit_applied',
             note: `Automatický zápočet kreditu na předpis ${period}`,
           });
 
-          creditByCustomer.set(schedule.customerId, money(balance - applied));
-          totalApplied = money(totalApplied + applied);
-          if (remaining === 0) paidByCredit += 1;
+          creditByCustomer.set(schedule.customerId, balance - applied);
+          totalApplied = totalApplied + applied;
+          if (remaining === 0n) paidByCredit += 1;
         }
 
         for (const [customerId, balance] of creditByCustomer) {
-          const original = Number(customerById.get(customerId)?.creditBalance ?? 0);
-          if (money(original) !== balance) {
+          const original = cents(customerById.get(customerId)?.creditBalance ?? '0');
+          if (original !== balance) {
             await tx.update(customers).set({
-              creditBalance: balance.toFixed(2),
+              creditBalance: decimal(balance),
               updatedAt: new Date(),
             }).where(eq(customers.id, customerId));
           }
@@ -161,7 +148,7 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
 
         return {
           created: inserted.length,
-          creditApplied: totalApplied.toFixed(2),
+          creditApplied: decimal(totalApplied),
           paidByCredit,
         };
       });

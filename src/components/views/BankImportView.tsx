@@ -202,7 +202,7 @@ export const BankImportView: React.FC = () => {
               if (file) void handleFile(file);
             }}
           />
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-blue-600">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-primary">
             {isParsing ? <LoaderCircle className="h-7 w-7 animate-spin" /> : <Upload className="h-7 w-7" />}
           </div>
           <h3 className="font-semibold text-slate-900">
@@ -270,7 +270,7 @@ export const BankImportView: React.FC = () => {
                 <span className={`mr-1.5 h-2 w-2 rounded-full ${activeFilter === 'unmatched' ? 'bg-amber-300' : 'bg-amber-500'}`} />
                 K dořešení ({summary.unmatched})
               </button>
-              <span className="ml-auto hidden text-[11px] text-slate-400 lg:inline">
+              <span className="ml-auto hidden text-xs text-slate-400 lg:inline">
                 V náhledu se platby neupravují ani ručně nepárují.
               </span>
             </div>
@@ -278,7 +278,7 @@ export const BankImportView: React.FC = () => {
 
           <div className="max-h-[65vh] overflow-auto overscroll-contain rounded-xl border border-slate-200 bg-white shadow-sm">
             <table className="min-w-[1120px] w-full border-collapse text-xs">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_rgb(226_232_240)]">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 shadow-[0_1px_0_0_rgb(226_232_240)]">
                 <tr>
                   <th className="whitespace-nowrap px-3 py-2">Datum</th>
                   <th className="px-3 py-2">Protiúčet &amp; majitel</th>
@@ -302,7 +302,7 @@ export const BankImportView: React.FC = () => {
                     <td className="whitespace-nowrap px-3 py-2">
                       <div className="font-mono font-medium text-slate-700">{transaction.counterAccount || '—'}</div>
                       {transaction.counterAccountName && (
-                        <div className="mt-0.5 max-w-[220px] truncate text-[11px] text-slate-500" title={transaction.counterAccountName}>
+                        <div className="mt-0.5 max-w-[220px] truncate text-xs text-slate-500" title={transaction.counterAccountName}>
                           {transaction.counterAccountName}
                         </div>
                       )}
@@ -321,11 +321,11 @@ export const BankImportView: React.FC = () => {
                     <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold text-slate-900">{formatCurrency(transaction.amount)}</td>
                     <td className="whitespace-nowrap px-3 py-2">
                       {transaction.status === 'MATCHED' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                           <CheckCircle2 className="h-3 w-3" /> 100% Shoda
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
                           <AlertCircle className="h-3 w-3" /> Neznámý VS
                         </span>
                       )}

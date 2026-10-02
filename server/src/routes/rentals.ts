@@ -1,12 +1,16 @@
+import { PaymentError } from '../services/payment.service.js';
+import { createRental } from '../services/rentalCreate.service.js';
+import { updateRental } from '../services/rentalUpdate.service.js';
+import { randomUUID } from 'node:crypto';
+import { createRentalSchema, moneySchema } from '../shared/contracts.js';
+import { cents, decimal, maxCents, minCents } from '../shared/money.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { rentals, equipment, customers, customerCreditLedger, paymentSchedules, bankTransactions, paymentAllocations } from '../db/schema.js';
 import { eq, and, sql } from 'drizzle-orm';
-import { generateBillingSchedule } from '../services/billing.service.js';
-import { calculateTerminationRent } from '../services/terminationSettlement.service.js';
+import { terminationRentCents } from '../services/terminationSettlement.service.js';
 import { getErrorMessage } from '../utils/errors.js';
-import { currentBillingPeriod } from '../utils/billingHorizon.js';
-import { removeUntouchedSchedulesAfter, repriceUntouchedSchedules } from '../services/scheduleReconcile.service.js';
+import { removeUntouchedSchedulesAfter } from '../services/scheduleReconcile.service.js';
 
 const RENTAL_STATUSES = ['active', 'terminated', 'ended', 'cancelled', 'archived'] as const;
 type RentalStatus = typeof RENTAL_STATUSES[number];
@@ -37,8 +41,11 @@ interface CreateRentalBody {
 export default async function rentalsRoutes(fastify: FastifyInstance): Promise<void> {
 
   // GET /api/rentals – vrátí všechny aktivní pronájmy s daty zákazníka a zařízení
-  fastify.get('/', async (request, reply) => {
+  fastify.get<{ Querystring: { customerId?: string; status?: string } }>('/', async (request, reply) => {
     try {
+      const { customerId, status } = request.query;
+      if (status && !RENTAL_STATUSES.includes(status as RentalStatus)) return reply.code(400).send({ error: 'Neplatný stav pronájmu.' });
+      const filters = [customerId ? eq(rentals.customerId, customerId) : undefined, status ? eq(rentals.status, status as RentalStatus) : undefined];
       const allRentals = await db
         .select({
           rental: rentals,
@@ -50,7 +57,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
         })
         .from(rentals)
         .leftJoin(customers, eq(rentals.customerId, customers.id))
-        .leftJoin(equipment, eq(rentals.equipmentId, equipment.id));
+        .leftJoin(equipment, eq(rentals.equipmentId, equipment.id)).where(and(...filters));
 
       return allRentals.map((row) => ({
         ...row.rental,
@@ -104,45 +111,6 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
     }
   });
 
-  // GET /api/rentals?customerId= – pronájmy konkrétního zákazníka
-  fastify.get<{ Querystring: { customerId?: string; status?: string } }>(
-    '/by-customer',
-    async (request, reply) => {
-      try {
-        const { customerId, status } = request.query;
-        if (!customerId || customerId.trim() === '') {
-          return reply.status(400).send({ error: 'customerId query param is required' });
-        }
-
-        const conditions = [eq(rentals.customerId, customerId.trim())];
-        if (status && RENTAL_STATUSES.includes(status.trim() as RentalStatus)) {
-          conditions.push(eq(rentals.status, status.trim() as RentalStatus));
-        }
-
-        const rows = await db
-          .select({
-            rental: rentals,
-            equipmentName: equipment.name,
-            equipmentType: equipment.type,
-            equipmentInternalCode: equipment.internalCode,
-          })
-          .from(rentals)
-          .leftJoin(equipment, eq(rentals.equipmentId, equipment.id))
-          .where(and(...conditions));
-
-        return rows.map((row) => ({
-          ...row.rental,
-          equipmentName: row.equipmentName ?? null,
-          equipmentType: row.equipmentType ?? null,
-          equipmentInternalCode: row.equipmentInternalCode ?? null,
-        }));
-      } catch (error) {
-        request.log.error(error);
-        return reply.status(500).send({ error: 'Failed to fetch rentals by customer' });
-      }
-    },
-  );
-
   // ---------------------------------------------------------------------------
   // POST /api/rentals
   //
@@ -155,167 +123,17 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
   // ---------------------------------------------------------------------------
   fastify.post<{ Body: CreateRentalBody }>('/', async (request, reply) => {
     try {
-      const raw = request.body;
-
-      // --- Validace vstupů ---
-      if (!raw.customerId || String(raw.customerId).trim() === '') {
-        return reply.status(400).send({ error: 'customerId is required' });
-      }
-      if (!raw.startDate || String(raw.startDate).trim() === '') {
-        return reply.status(400).send({ error: 'startDate is required' });
-      }
-      if (!raw.monthlyPrice || isNaN(parseFloat(String(raw.monthlyPrice)))) {
-        return reply.status(400).send({ error: 'monthlyPrice must be a valid number' });
-      }
-
-      const customerId = String(raw.customerId).trim();
-      const startDate = String(raw.startDate).trim();
-      const monthlyPrice = String(parseFloat(String(raw.monthlyPrice)).toFixed(2));
-      const billingDayInMonth = Math.min(
-        28,
-        Math.max(1, Math.floor(Number(raw.billingDayInMonth ?? 15))),
-      );
-      const firstMonthMode: 'prorated' | 'full' | 'free' =
-        raw.firstMonthMode === 'full' || raw.firstMonthMode === 'free'
-          ? raw.firstMonthMode
-          : 'prorated';
-      const equipmentId =
-        raw.equipmentId && String(raw.equipmentId).trim() !== ''
-          ? String(raw.equipmentId).trim()
-          : null;
-      const quantity = Math.max(1, Math.floor(Number(raw.quantity ?? 1)));
-      const endDate =
-        raw.endDate && String(raw.endDate).trim() !== ''
-          ? String(raw.endDate).trim()
-          : null;
-      const variableSymbol =
-        raw.variableSymbol && String(raw.variableSymbol).trim() !== ''
-          ? String(raw.variableSymbol).trim()
-          : null;
-      const installationAddress =
-        raw.installationAddress && String(raw.installationAddress).trim() !== ''
-          ? String(raw.installationAddress).trim()
-          : null;
-      const note =
-        raw.note && String(raw.note).trim() !== '' ? String(raw.note).trim() : null;
-
-      const result = await db.transaction(async (tx) => {
-        // 1. Ověření zákazníka
-        const custRows = await tx
-          .select({ id: customers.id, isArchived: customers.isArchived })
-          .from(customers)
-          .where(eq(customers.id, customerId))
-          .limit(1);
-
-        if (custRows.length === 0) {
-          throw new Error(`Customer "${customerId}" not found`);
-        }
-        if (custRows[0].isArchived) {
-          throw new Error(`Customer "${customerId}" is archived and cannot have new rentals`);
-        }
-
-        // 2. Ověření zařízení (pokud je zadáno)
-        if (equipmentId !== null) {
-          const eqRows = await tx
-            .select({ id: equipment.id, status: equipment.status, isArchived: equipment.isArchived })
-            .from(equipment)
-            .where(eq(equipment.id, equipmentId))
-            .limit(1);
-
-          if (eqRows.length === 0) {
-            throw new Error(`Equipment "${equipmentId}" not found`);
-          }
-          if (eqRows[0].isArchived) {
-            throw new Error(`Equipment "${equipmentId}" is archived`);
-          }
-          if (eqRows[0].status !== 'available' && eqRows[0].status !== 'maintenance') {
-            throw new Error(
-              `Equipment "${equipmentId}" is not available (current status: ${eqRows[0].status})`,
-            );
-          }
-        }
-
-        // 3. Vložení záznamu pronájmu
-        const insertedRentals = await tx
-          .insert(rentals)
-          .values({
-            customerId,
-            equipmentId,
-            quantity,
-            monthlyPrice,
-            billingDayInMonth,
-            variableSymbol,
-            installationAddress,
-            startDate,
-            endDate,
-            note,
-            status: 'active',
-          })
-          .returning();
-
-        const rental = insertedRentals[0];
-
-        // 4. Přepnutí statusu zařízení na 'rented'
-        if (equipmentId !== null) {
-          await tx
-            .update(equipment)
-            .set({ status: 'rented', updatedAt: new Date() })
-            .where(eq(equipment.id, equipmentId));
-        }
-
-        // 5. Generování platebního plánu od startDate do dnes (včetně aktuálního měsíce)
-        const billingRows = generateBillingSchedule({
-          rentalId: rental.id,
-          customerId,
-          startDate,
-          monthlyPrice,
-          billingDayInMonth,
-          variableSymbol: variableSymbol ?? undefined,
-          endDate: endDate ?? undefined,
-          firstMonthMode,
-        });
-
-        let insertedSchedules: typeof paymentSchedules.$inferSelect[] = [];
-        if (billingRows.length > 0) {
-          insertedSchedules = await tx
-            .insert(paymentSchedules)
-            .values(
-              billingRows.map((row) => ({
-                rentalId: row.rentalId,
-                customerId: row.customerId,
-                period: row.period,
-                periodMonth: row.periodMonth,
-                periodYear: row.periodYear,
-                variableSymbol: row.variableSymbol,
-                periodStartDate: row.periodStartDate,
-                periodEndDate: row.periodEndDate,
-                dueDate: row.dueDate,
-                scheduledAmount: row.scheduledAmount,
-                paidAmount: row.paidAmount,
-                remainingAmount: row.remainingAmount,
-                status: row.status,
-                isPrepaid: row.isPrepaid,
-              })),
-            )
-            .onConflictDoNothing()
-            .returning();
-        }
-
-        return {
-          rental,
-          schedules: insertedSchedules.map(s => ({
-            ...s,
-            deviceId: equipmentId || rental.id
-          }))
-        };
-      });
+      const parsed = createRentalSchema.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0].message });
+      const result = await createRental(parsed.data);
 
       return reply.status(201).send(result);
     } catch (error: unknown) {
+      if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error({ err: error }, 'Failed to create rental');
       const message = getErrorMessage(error);
-      const isClientError = message.includes('not found') || message.includes('archived');
-      const status = isClientError ? 400 : 500;
+      const isClientError = message.includes('not found') || message.includes('archived') || message.includes('not available');
+      const status = isClientError ? 409 : 500;
       return reply.status(status).send({
         error: isClientError ? message : 'Failed to create rental',
       });
@@ -344,10 +162,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
         const returnedDate = new Date(`${returnedAt}T00:00:00Z`);
         if (Number.isNaN(returnedDate.getTime()) || returnedDate.toISOString().slice(0, 10) !== returnedAt) return reply.status(400).send({ error: 'Invalid return date' });
         const isBuyout = request.body?.isBuyout === true;
-        const buyoutPrice = request.body?.buyoutPrice;
-        if (isBuyout && (typeof buyoutPrice !== 'number' || !Number.isFinite(buyoutPrice) || buyoutPrice <= 0 || Math.abs(Math.round(buyoutPrice * 100) - buyoutPrice * 100) > 0.000001 || buyoutPrice > 9999999999.99)) {
-          return reply.status(400).send({ error: 'Kupní cena musí být kladná částka v Kč s nejvýše dvěma desetinnými místy.' });
-        }
+        const parsedBuyout = moneySchema.safeParse(request.body?.buyoutPrice);
+        const buyoutPrice = parsedBuyout.success ? parsedBuyout.data : undefined;
+        if (isBuyout && (!buyoutPrice || cents(buyoutPrice) <= 0n)) return reply.code(400).send({ error: 'Zadejte platnou kladnou kupní cenu.' });
         const monthEnd = new Date(Date.UTC(returnedDate.getUTCFullYear(), returnedDate.getUTCMonth() + 1, 0));
 
         const result = await db.transaction(async (tx) => {
@@ -373,6 +190,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
 
           const rental = rentalRows[0];
           const rentalId = rental.id;
+          if (returnedAt <= rental.startDate) throw new Error('INVALID_RETURN_INTERVAL');
           if (rental.status !== 'active') {
             if (rental.status === 'terminated' && rental.returnedAt === returnedAt && rental.equipmentId) {
               const [equipmentRows, buyoutSchedules] = await Promise.all([
@@ -396,9 +214,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                   (request.body?.buyoutPaymentMethod === 'cash') === wasCashBuyout &&
                   currentEquipment.soldToCustomerId === rental.customerId &&
                   currentEquipment.soldAt?.toISOString().slice(0, 10) === returnedAt &&
-                  currentEquipment.salePrice === buyoutPrice!.toFixed(2) &&
+                  currentEquipment.salePrice === buyoutPrice! &&
                   existingBuyout?.customerId === rental.customerId &&
-                  existingBuyout.scheduledAmount === buyoutPrice!.toFixed(2)) {
+                  existingBuyout.scheduledAmount === buyoutPrice!) {
                 return rental;
               }
               if (!isBuyout && currentEquipment?.status === 'available' && !existingBuyout) {
@@ -413,32 +231,32 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
 
           const period = returnedAt.slice(0, 7);
           let targetScheduleId: string | null = null;
-          let targetScheduledAmount = 0;
-          let targetRemainingAmount = 0;
+          let targetScheduledAmount = 0n;
+          let targetRemainingAmount = 0n;
 
           if (settlementMode === 'prorated') {
             const scheduleRows = await tx.select().from(paymentSchedules).where(and(
               eq(paymentSchedules.rentalId, rentalId),
               eq(paymentSchedules.period, period),
             )).limit(1);
-            const proratedAmount = calculateTerminationRent(Number(rental.monthlyPrice), rental.quantity, 'prorated', returnedDate);
+            const proratedAmount = terminationRentCents(rental.monthlyPrice, rental.quantity, 'prorated', returnedDate, rental.startDate);
 
             if (scheduleRows.length) {
               const schedule = scheduleRows[0];
               targetScheduleId = schedule.id;
-              const paidAmount = Number(schedule.paidAmount);
-              const creditedAmount = Math.max(0, paidAmount - proratedAmount);
-              const effectivePaid = Math.min(paidAmount, proratedAmount);
-              const remaining = Math.max(0, proratedAmount - effectivePaid);
+              const paidAmount = cents(schedule.paidAmount);
+              const creditedAmount = maxCents(0n, paidAmount - proratedAmount);
+              const effectivePaid = minCents(paidAmount, proratedAmount);
+              const remaining = maxCents(0n, proratedAmount - effectivePaid);
               targetScheduledAmount = proratedAmount;
               targetRemainingAmount = remaining;
 
               await tx.update(paymentSchedules).set({
-                scheduledAmount: String(proratedAmount),
-                paidAmount: String(effectivePaid),
-                remainingAmount: String(remaining),
+                scheduledAmount: decimal(proratedAmount),
+                paidAmount: decimal(effectivePaid),
+                remainingAmount: decimal(remaining),
                 periodEndDate: returnedAt,
-                status: remaining === 0 ? 'paid' : effectivePaid > 0 ? 'partially_paid' : 'unpaid',
+                status: remaining === 0n ? 'paid' : effectivePaid > 0 ? 'partially_paid' : 'unpaid',
                 isPrepaid: false,
                 note: schedule.note ? `${schedule.note} | Závěrečné vyúčtování – poměrná část` : 'Závěrečné vyúčtování – poměrná část',
                 updatedAt: new Date(),
@@ -446,13 +264,13 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
 
               if (creditedAmount > 0) {
                 await tx.update(customers).set({
-                  creditBalance: sql`${customers.creditBalance} + ${creditedAmount}`,
+                  creditBalance: sql`${customers.creditBalance} + ${decimal(creditedAmount)}`,
                   updatedAt: new Date(),
                 }).where(eq(customers.id, rental.customerId));
                 await tx.insert(customerCreditLedger).values({
                   customerId: rental.customerId,
                   scheduleId: schedule.id,
-                  amount: String(creditedAmount),
+                  amount: decimal(creditedAmount),
                   entryType: 'overpayment',
                   note: `Kredit z poměrného vyúčtování pronájmu ${rental.id}`,
                 });
@@ -470,10 +288,10 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                 periodStartDate: `${period}-01`,
                 periodEndDate: returnedAt,
                 dueDate: returnedAt,
-                scheduledAmount: String(proratedAmount),
+                scheduledAmount: decimal(proratedAmount),
                 paidAmount: '0',
-                remainingAmount: String(proratedAmount),
-                status: proratedAmount === 0 ? 'paid' : 'unpaid',
+                remainingAmount: decimal(proratedAmount),
+                status: proratedAmount === 0n ? 'paid' : 'unpaid',
                 isPrepaid: false,
                 note: `Závěrečné vyúčtování – poměrná část k ${returnedAt}`,
               }).returning();
@@ -487,7 +305,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
             if (scheduleRows.length) {
               const schedule = scheduleRows[0];
               targetScheduleId = schedule.id;
-              const paidAmount = Number(schedule.paidAmount);
+              const paidAmount = cents(schedule.paidAmount);
               await tx.update(paymentSchedules).set({
                 scheduledAmount: '0',
                 paidAmount: '0',
@@ -500,13 +318,13 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
 
               if (paidAmount > 0) {
                 await tx.update(customers).set({
-                  creditBalance: sql`${customers.creditBalance} + ${paidAmount}`,
+                  creditBalance: sql`${customers.creditBalance} + ${decimal(paidAmount)}`,
                   updatedAt: new Date(),
                 }).where(eq(customers.id, rental.customerId));
                 await tx.insert(customerCreditLedger).values({
                   customerId: rental.customerId,
                   scheduleId: schedule.id,
-                  amount: String(paidAmount),
+                  amount: decimal(paidAmount),
                   entryType: 'overpayment',
                   note: `Kredit z odpuštěného vyúčtování pronájmu ${rental.id}`,
                 });
@@ -536,33 +354,33 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               eq(paymentSchedules.rentalId, rentalId),
               eq(paymentSchedules.period, period),
             )).limit(1);
-            const fullAmount = calculateTerminationRent(Number(rental.monthlyPrice), rental.quantity, 'end_of_month', returnedDate);
+            const fullAmount = terminationRentCents(rental.monthlyPrice, rental.quantity, 'end_of_month', returnedDate);
             if (scheduleRows.length) {
               const schedule = scheduleRows[0];
               targetScheduleId = schedule.id;
-              const paidAmount = Number(schedule.paidAmount);
-              const creditedAmount = Math.max(0, paidAmount - fullAmount);
-              const effectivePaid = Math.min(paidAmount, fullAmount);
+              const paidAmount = cents(schedule.paidAmount);
+              const creditedAmount = maxCents(0n, paidAmount - fullAmount);
+              const effectivePaid = minCents(paidAmount, fullAmount);
               targetScheduledAmount = fullAmount;
-              targetRemainingAmount = Math.max(0, fullAmount - effectivePaid);
+              targetRemainingAmount = maxCents(0n, fullAmount - effectivePaid);
               await tx.update(paymentSchedules).set({
-                scheduledAmount: String(fullAmount),
-                paidAmount: String(effectivePaid),
-                remainingAmount: String(targetRemainingAmount),
-                status: targetRemainingAmount === 0 ? 'paid' : effectivePaid > 0 ? 'partially_paid' : 'unpaid',
+                scheduledAmount: decimal(fullAmount),
+                paidAmount: decimal(effectivePaid),
+                remainingAmount: decimal(targetRemainingAmount),
+                status: targetRemainingAmount === 0n ? 'paid' : effectivePaid > 0 ? 'partially_paid' : 'unpaid',
                 isPrepaid: false,
                 note: schedule.note ? `${schedule.note} | Závěrečné vyúčtování – celý měsíc` : 'Závěrečné vyúčtování – celý měsíc',
                 updatedAt: new Date(),
               }).where(eq(paymentSchedules.id, schedule.id));
               if (creditedAmount > 0) {
                 await tx.update(customers).set({
-                  creditBalance: sql`${customers.creditBalance} + ${creditedAmount}`,
+                  creditBalance: sql`${customers.creditBalance} + ${decimal(creditedAmount)}`,
                   updatedAt: new Date(),
                 }).where(eq(customers.id, rental.customerId));
                 await tx.insert(customerCreditLedger).values({
                   customerId: rental.customerId,
                   scheduleId: schedule.id,
-                  amount: String(creditedAmount),
+                  amount: decimal(creditedAmount),
                   entryType: 'overpayment',
                   note: `Kredit z upraveného závěrečného vyúčtování pronájmu ${rental.id}`,
                 });
@@ -580,10 +398,10 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                 periodStartDate: `${period}-01`,
                 periodEndDate: `${period}-${monthEnd.getUTCDate().toString().padStart(2, '0')}`,
                 dueDate: returnedAt,
-                scheduledAmount: String(fullAmount),
+                scheduledAmount: decimal(fullAmount),
                 paidAmount: '0',
-                remainingAmount: String(fullAmount),
-                status: fullAmount === 0 ? 'paid' : 'unpaid',
+                remainingAmount: decimal(fullAmount),
+                status: fullAmount === 0n ? 'paid' : 'unpaid',
                 isPrepaid: false,
                 note: 'Závěrečné vyúčtování – celý měsíc',
               }).onConflictDoNothing().returning();
@@ -593,11 +411,11 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
 
           // Pokud je zvolena okamžitá úhrada v hotovosti (PPD) a zbývá částka k úhradě:
           if (paymentMethod === 'cash' && targetScheduleId && targetRemainingAmount > 0) {
-            const receiptNumber = `PPD-${returnedDate.getUTCFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-            const txId = `TX-CASH-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+            const receiptNumber = `PPD-${returnedDate.getUTCFullYear()}-${randomUUID()}`;
+            const txId = `TX-CASH-${randomUUID()}`;
 
             await tx.update(paymentSchedules).set({
-              paidAmount: String(targetScheduledAmount),
+              paidAmount: decimal(targetScheduledAmount),
               remainingAmount: '0',
               status: 'paid',
               lastPaymentDate: returnedAt,
@@ -607,7 +425,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
             await tx.insert(bankTransactions).values({
               id: txId,
               date: returnedAt,
-              amount: String(targetRemainingAmount),
+              amount: decimal(targetRemainingAmount),
               counterAccount: 'POKLADNA',
               counterAccountName: `Hotovost (PPD)`,
               vs: rental.variableSymbol || '',
@@ -618,7 +436,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               cashierName: 'Uživatel',
             });
 
-            const allocId = `ALLOC-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+            const allocId = `ALLOC-${randomUUID()}`;
 
             await tx.insert(paymentAllocations).values({
               id: allocId,
@@ -626,7 +444,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               paymentScheduleId: targetScheduleId,
               customerId: rental.customerId,
               rentalId: rental.id,
-              amount: String(targetRemainingAmount),
+              amount: decimal(targetRemainingAmount),
               allocatedAt: returnedDate,
               paymentType: 'cash',
               receiptNumber,
@@ -638,11 +456,22 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
           // Uhrazené či částečně uhrazené řádky zůstávají kvůli auditu zachované.
           await removeUntouchedSchedulesAfter(tx, rental.id, period);
 
-          // Prodej musí předcházet ukončení smlouvy: trigger při ukončení
-          // převádí dosud pronajaté zařízení automaticky na sklad.
+          const updatedRentals = await tx
+            .update(rentals)
+            .set({
+              status: 'terminated',
+              returnedAt,
+              endDate: returnedAt,
+              note: request.body?.note?.trim() || rental.note,
+              updatedAt: new Date(),
+            })
+            .where(eq(rentals.id, rental.id))
+            .returning();
+
+          // Terminate first so the equipment lifecycle guard sees no active rental.
           if (rental.equipmentId) {
             if (isBuyout) {
-              const salePrice = buyoutPrice!.toFixed(2);
+              const salePrice = buyoutPrice!;
               const soldToCustomerId = rental.customerId;
               const soldAt = returnedDate;
               const isCash = request.body.buyoutPaymentMethod === 'cash';
@@ -662,7 +491,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                 .returning({ id: equipment.id });
               if (soldEquipment.length !== 1) throw new Error('EQUIPMENT_NOT_AVAILABLE_FOR_BUYOUT');
 
-              if (soldToCustomerId && parseFloat(salePrice) > 0) {
+              if (soldToCustomerId && cents(salePrice) > 0n) {
                 const vs = rental.variableSymbol;
 
                 const scheduleResult = await tx.insert(paymentSchedules).values({
@@ -670,7 +499,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                   customerId: soldToCustomerId,
                   period: 'ODKUP',
                   periodMonth: 99,
-                  periodYear: soldAt.getFullYear(),
+                  periodYear: soldAt.getUTCFullYear(),
                   variableSymbol: vs,
                   periodStartDate: soldAt.toISOString().slice(0, 10),
                   periodEndDate: soldAt.toISOString().slice(0, 10),
@@ -685,9 +514,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
 
                 if (isCash) {
                   const newScheduleId = scheduleResult[0].id;
-                  const receiptNumber = `PPD-${soldAt.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-                  const txId = `TX-CASH-BUYOUT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-                  const allocId = `ALLOC-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+                  const receiptNumber = `PPD-${soldAt.getUTCFullYear()}-${randomUUID()}`;
+                  const txId = `TX-CASH-BUYOUT-${randomUUID()}`;
+                  const allocId = `ALLOC-${randomUUID()}`;
 
                   await tx.insert(bankTransactions).values({
                     id: txId,
@@ -725,18 +554,6 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
             }
           }
 
-          const updatedRentals = await tx
-            .update(rentals)
-            .set({
-              status: 'terminated',
-              returnedAt,
-              endDate: returnedAt,
-              note: request.body?.note?.trim() || rental.note,
-              updatedAt: new Date(),
-            })
-            .where(eq(rentals.id, rental.id))
-            .returning();
-
           return updatedRentals[0];
         });
 
@@ -747,6 +564,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
         return result;
       } catch (error) {
         request.log.error(error);
+        if (error instanceof Error && error.message === 'INVALID_RETURN_INTERVAL') return reply.code(400).send({ error: 'Vrácení musí být později než začátek pronájmu.' });
         if (error instanceof Error && error.message === 'RENTAL_NOT_ACTIVE') {
           return reply.status(409).send({ error: 'Tento pronájem již byl ukončen.' });
         }
@@ -764,95 +582,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
   // ---------------------------------------------------------------------------
   // PATCH /api/rentals/:id – obecná aktualizace metadat pronájmu
   // ---------------------------------------------------------------------------
-  fastify.patch<{
-    Params: { id: string };
-    Body: Partial<{
-      installationAddress: string;
-      note: string;
-      endDate: string;
-      variableSymbol: string;
-      status: string;
-      monthlyPrice: string | number;
-    }>;
-  }>('/:id', async (request, reply) => {
-    try {
-      const { id } = request.params;
-      const raw = request.body || {};
-
-      const updates: Partial<typeof rentals.$inferInsert> = {};
-      if (raw.installationAddress !== undefined) {
-        updates.installationAddress =
-          raw.installationAddress && String(raw.installationAddress).trim() !== ''
-            ? String(raw.installationAddress).trim()
-            : null;
-      }
-      if (raw.note !== undefined) {
-        updates.note =
-          raw.note && String(raw.note).trim() !== '' ? String(raw.note).trim() : null;
-      }
-      if (raw.endDate !== undefined) {
-        updates.endDate =
-          raw.endDate && String(raw.endDate).trim() !== ''
-            ? String(raw.endDate).trim()
-            : null;
-      }
-      if (raw.variableSymbol !== undefined) {
-        updates.variableSymbol =
-          raw.variableSymbol && String(raw.variableSymbol).trim() !== ''
-            ? String(raw.variableSymbol).trim()
-            : null;
-      }
-      if (
-        raw.status !== undefined &&
-        RENTAL_STATUSES.includes(raw.status as RentalStatus)
-      ) {
-        updates.status = raw.status as RentalStatus;
-      }
-      let priceChanged = false;
-      if (raw.monthlyPrice !== undefined) {
-        const parsed = parseFloat(String(raw.monthlyPrice));
-        if (!Number.isFinite(parsed) || parsed < 0) {
-          return reply.status(400).send({ error: 'monthlyPrice must be a non-negative number' });
-        }
-        updates.monthlyPrice = parsed.toFixed(2);
-        priceChanged = true;
-      }
-      updates.updatedAt = new Date();
-
-      const updated = await db.transaction(async (tx) => {
-        const result = await tx
-          .update(rentals)
-          .set(updates)
-          .where(eq(rentals.id, id))
-          .returning();
-        if (result.length === 0) return null;
-
-        const rental = result[0];
-        const thisPeriod = currentBillingPeriod();
-
-        // Budoucí předpisy musí odpovídat reálnému stavu smlouvy.
-        if (rental.status !== 'active') {
-          const lastBilled = (rental.returnedAt || rental.endDate)?.slice(0, 7) ?? thisPeriod;
-          await removeUntouchedSchedulesAfter(tx, rental.id, lastBilled < thisPeriod ? lastBilled : thisPeriod);
-        } else if (rental.endDate) {
-          await removeUntouchedSchedulesAfter(tx, rental.id, rental.endDate.slice(0, 7));
-        }
-        if (priceChanged) {
-          await repriceUntouchedSchedules(tx, rental.id, thisPeriod, Number(rental.monthlyPrice) * rental.quantity);
-        }
-        return rental;
-      });
-
-      if (!updated) {
-        return reply.status(404).send({ error: 'Rental not found' });
-      }
-
-      return updated;
-    } catch (error) {
-      request.log.error(error);
-      return reply.status(500).send({ error: 'Failed to update rental' });
-    }
-  });
+  fastify.patch<{ Params: { id: string } }>('/:id', async request => updateRental(request.params.id, request.body));
 
   // ---------------------------------------------------------------------------
   // GET /api/rentals/:id/schedules – platební plán daného pronájmu

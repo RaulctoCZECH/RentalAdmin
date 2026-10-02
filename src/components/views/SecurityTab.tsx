@@ -50,7 +50,7 @@ export const SecurityTab: React.FC = () => {
   return (
     <div className="bg-white rounded-md border border-slate-200 shadow-sm p-6">
       <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
-        <Shield className="w-5 h-5 text-blue-600" /> Zabezpečení účtu
+        <Shield className="w-5 h-5 text-primary" /> Zabezpečení účtu
       </h3>
       
       {user?.twoFactorEnabled ? (
@@ -85,7 +85,7 @@ export const SecurityTab: React.FC = () => {
                 <h5 className="font-bold text-slate-800 mb-2">1. Naskenujte QR kód</h5>
                 <p className="text-xs text-slate-500 mb-4">
                   Otevřete svou authenticator aplikaci a naskenujte tento kód. Případně zadejte klíč manuálně: <br/>
-                  <code className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-blue-600 mt-1 inline-block">{secret}</code>
+                  <code className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-primary mt-1 inline-block">{secret}</code>
                 </p>
                 <div className="bg-white p-2 border border-slate-200 rounded-md inline-block mb-6">
                   <img src={qrCode} alt="2FA QR Code" className="w-48 h-48" />

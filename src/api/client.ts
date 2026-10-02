@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { createRentalSchema, createEquipmentSchema, pairPaymentSchema, type CreateRentalInput, type RentalAttachment } from '../../server/src/shared/contracts';
 import type {
   BankTransaction,
   BankTransactionStatus,
@@ -26,7 +27,9 @@ type NumericValue = string | number | null | undefined;
 type ApiResult = { success?: boolean; deleted?: boolean; message?: string };
 
 interface ApiErrorBody {
-  error?: string;
+  error?: string | { code: string; message: string };
+  success?: boolean;
+  data?: unknown;
 }
 
 interface EquipmentDto extends Omit<Partial<Device>, 'monthlyPrice' | 'monthlyRent' | 'soldPrice'> {
@@ -35,6 +38,8 @@ interface EquipmentDto extends Omit<Partial<Device>, 'monthlyPrice' | 'monthlyRe
   type: string;
   status: DeviceStatus;
   internalCode: string;
+  documents?: ApiDocument[];
+  initialRental?: { rental: RentalDto; schedules: PaymentScheduleDto[]; documents: ApiDocument[] };
   monthlyPrice: NumericValue;
   monthlyRent?: NumericValue;
   salePrice?: NumericValue;
@@ -196,29 +201,52 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return typeof value === 'object' && value !== null && 'error' in value;
 }
 
-async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+const pendingKeys = new Map<string, string>();
+const inFlight = new Map<string, Promise<unknown>>();
+async function storageKey(identity: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+  return 'rental-request:' + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function performRequest<T>(endpoint: string, options: RequestInit, identity: string): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
+  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(options.method ?? 'GET') && !endpoint.startsWith('/auth/');
+  const persistedKey = mutation ? await storageKey(identity) : '';
+  if (mutation && !headers.has('Idempotency-Key')) {
+    let stored: string | null = null;
+    try { stored = sessionStorage.getItem(persistedKey); } catch { /* Private browser storage may be unavailable. */ }
+    const key = pendingKeys.get(identity) ?? stored ?? crypto.randomUUID();
+    try { sessionStorage.setItem(persistedKey, key); } catch { /* Keep the in-memory retry key. */ }
+    pendingKeys.set(identity, key);
+    headers.set('Idempotency-Key', key);
   }
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
-
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers, credentials: 'include' });
+  const body: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
-    const errorData: unknown = await response.json().catch(() => null);
-    throw new Error(
-      isApiErrorBody(errorData) && typeof errorData.error === 'string'
-        ? errorData.error
-        : `API request failed (${response.status})`,
-    );
+    if (response.status < 500) { pendingKeys.delete(identity); try { sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ } }
+    const detail = isApiErrorBody(body) ? body.error : null;
+    throw new ApiError(typeof detail === 'string' ? detail : detail?.message ?? `Požadavek se nepodařilo dokončit (${response.status}).`, response.status);
   }
-
+  pendingKeys.delete(identity);
+  try { if (persistedKey) sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  if (isApiErrorBody(body) && body.success === true) return body.data as T;
+  return body as T;
+}
+
+function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const identity = JSON.stringify([options.method ?? 'GET', endpoint, options.body ?? null]);
+  // A double click shares both the pending request and its idempotency key.
+  const existing = inFlight.get(identity);
+  if (existing) return existing as Promise<T>;
+  const promise = performRequest<T>(endpoint, options, identity).finally(() => inFlight.delete(identity));
+  inFlight.set(identity, promise);
+  return promise;
 }
 
 export const api = {
@@ -343,7 +371,7 @@ const parseRentalHistory = (rental: RentalHistoryEntryDto): RentalHistoryEntry =
 export const apiClient = {
   devices: {
     getDetail: (id: string): Promise<DeviceDetailResponse> =>
-      fetchApi<DeviceDetailDto>(`/devices/${id}`).then((result) => ({
+      fetchApi<DeviceDetailDto>(`/equipment/${id}`).then((result) => ({
         ...parseEquipment(result),
         code: result.code ?? result.internalCode,
         customerId: result.customerId ?? null,
@@ -370,14 +398,15 @@ export const apiClient = {
       return fetchApi<EquipmentDto[]>(`/equipment${query}`).then((rows) => rows.map(parseEquipment));
     },
     getById: (id: string) => fetchApi<EquipmentDto>(`/equipment/${id}`).then(parseEquipment),
-    create: (data: { name: string; type: string; description?: string; monthlyPrice?: NumericValue }) =>
-      fetchApi<EquipmentDto>('/equipment', { method: 'POST', body: JSON.stringify(data) }).then(parseEquipment),
-    update: (id: string, data: Partial<Device>) =>
+    create: (data: { name: string; type: string; description?: string; monthlyPrice?: NumericValue; initialRental?: CreateRentalInput }) =>
+      fetchApi<EquipmentDto>('/equipment', { method: 'POST', body: JSON.stringify(createEquipmentSchema.parse(data)) }).then(result => ({ ...parseEquipment(result), initialRental: result.initialRental ? { documents: result.initialRental.documents, rental: parseRental(result.initialRental.rental), schedules: result.initialRental.schedules.map(parseSchedule) } : undefined })),
+    update: (id: string, data: Partial<Device> & { rental?: { attachments?: RentalAttachment[]; id: string; monthlyPrice: number; billingDayInMonth: number; installationAddress?: string; variableSymbol?: string; startDate: string; endDate: string | null } }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseEquipment),
     sell: (id: string, data: { salePrice: NumericValue; soldToCustomerId?: string; soldAt?: string; paymentMethod?: 'cash' | 'bank'; rentalId?: string }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}/sell`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseEquipment),
     archive: (id: string, data?: { reason?: string }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}/archive`, { method: 'PATCH', body: data ? JSON.stringify(data) : undefined }).then(parseEquipment),
+    restore: (id: string) => fetchApi<EquipmentDto>(`/equipment/${id}/restore`, { method: 'PATCH' }).then(parseEquipment),
     setStatus: (id: string, status: string) =>
       fetchApi<EquipmentDto>(`/equipment/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }).then(parseEquipment),
     delete: (id: string) => fetchApi<ApiResult>(`/equipment/${id}`, { method: 'DELETE' }),
@@ -419,9 +448,10 @@ export const apiClient = {
     getByCustomer: (customerId: string, status?: string) => {
       const qs = new URLSearchParams({ customerId });
       if (status) qs.set('status', status);
-      return fetchApi<RentalDto[]>(`/rentals/by-customer?${qs.toString()}`).then((rows) => rows.map(parseRental));
+      return fetchApi<RentalDto[]>(`/rentals?${qs.toString()}`).then((rows) => rows.map(parseRental));
     },
     create: (data: {
+      attachments?: RentalAttachment[];
       customerId: string;
       equipmentId?: string;
       quantity?: number;
@@ -434,10 +464,11 @@ export const apiClient = {
       note?: string;
       /** Způsob účtování prvního (neúplného) měsíce. Výchozí: 'prorated'. */
       firstMonthMode?: 'prorated' | 'full' | 'free';
-    }) => fetchApi<{ rental: RentalDto; schedules: PaymentScheduleDto[] }>('/rentals', {
+    }) => fetchApi<{ rental: RentalDto; schedules: PaymentScheduleDto[]; documents: ApiDocument[] }>('/rentals', {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify(createRentalSchema.parse(data)),
     }).then((result) => ({
+      documents: result.documents,
       rental: parseRental(result.rental),
       schedules: result.schedules.map(parseSchedule),
     })),
@@ -450,6 +481,9 @@ export const apiClient = {
   },
 
   finance: {
+    settleSchedules: (scheduleIds: string[], note?: string) => fetchApi('/finance/settlements', { method: 'POST', body: JSON.stringify({ scheduleIds, note }) }),
+    cashPayment: (data: { items: Array<{ scheduleId: string; amount: number }>; paymentDate: string; receiptNumber: string; customerId?: string; directAmount?: number; note?: string; cashierName?: string }) =>
+      fetchApi<BankTransactionDto>('/finance/cash-payments', { method: 'POST', body: JSON.stringify(data) }).then(parseTransaction),
     getTransactions: () => fetchApi<BankTransactionDto[]>('/finance/transactions').then((rows) => rows.map(parseTransaction)),
     getSchedules: () => fetchApi<PaymentScheduleDto[]>('/finance/schedules').then((rows) => rows.map(parseSchedule)),
     getAllocations: () => fetchApi<PaymentAllocationDto[]>('/finance/allocations').then((rows) => rows.map(parseAllocation)),
@@ -463,7 +497,7 @@ export const apiClient = {
     updateSchedule: (id: string, data: UpdateScheduleInput) =>
       fetchApi<PaymentScheduleDto>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
     pairPayment: (id: string, payload: PairPaymentPayload) =>
-      fetchApi<{ success: true }>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(payload) }),
+      fetchApi<{ success: true }>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(pairPaymentSchema.parse(payload)) }),
     unpairBankPayment: (id: string) =>
       fetchApi<BankTransactionDto>(`/finance/payments/${id}/unpair`, { method: 'POST' }).then(parseTransaction),
     cancelCashPayment: (id: string, cancelledBy?: string) =>
@@ -508,8 +542,8 @@ export const apiClient = {
       const query = qs.size ? `?${qs.toString()}` : '';
       return fetchApi<ApiDocument[]>(`/documents${query}`);
     },
-    getByCustomer: (customerId: string) => fetchApi<ApiDocument[]>(`/documents/by-customer/${encodeURIComponent(customerId)}`),
-    getByRental: (rentalId: string) => fetchApi<ApiDocument[]>(`/documents/by-rental/${encodeURIComponent(rentalId)}`),
+    getByCustomer: (customerId: string) => fetchApi<ApiDocument[]>(`/documents?customerId=${encodeURIComponent(customerId)}`),
+    getByRental: (rentalId: string) => fetchApi<ApiDocument[]>(`/documents?rentalId=${encodeURIComponent(rentalId)}`),
     create: (data: {
       customerId: string;
       rentalId?: string | null;

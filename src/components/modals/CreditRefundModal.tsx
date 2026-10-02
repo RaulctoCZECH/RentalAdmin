@@ -1,3 +1,4 @@
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef } from 'react';
 import { Banknote, X } from 'lucide-react';
 import { Customer } from '../../types';
@@ -24,8 +25,9 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnEscape(confirmClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -43,7 +45,8 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
         note: note.trim() || 'Vratka přeplatku',
       });
       if (success) {
-        onClose();
+        confirmClose.markClean();
+    onClose();
       }
     } finally {
       setIsSubmitting(false);
@@ -59,7 +62,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
             <h3 className="font-bold text-slate-800">Vrátit přeplatek klientovi (VPD)</h3>
           </div>
           <button
-            onClick={onClose}
+            onClick={confirmClose}
             className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 rounded transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -112,7 +115,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
                       onChange={() => setPaymentMethod('cash')}
                     />
                     <span className="block font-bold text-slate-900 leading-tight text-xs">Hotovost (Pokladna)</span>
-                    <span className="block text-[11px] text-slate-600 mt-0.5">Výplata hotovosti z pokladny (VPD)</span>
+                    <span className="block text-xs text-slate-600 mt-0.5">Výplata hotovosti z pokladny (VPD)</span>
                   </div>
                 </label>
                 <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
@@ -129,7 +132,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
                       onChange={() => setPaymentMethod('bank')}
                     />
                     <span className="block font-bold text-slate-900 leading-tight text-xs">Bankovní převod</span>
-                    <span className="block text-[11px] text-slate-600 mt-0.5">Odeslání částky na účet klienta</span>
+                    <span className="block text-xs text-slate-600 mt-0.5">Odeslání částky na účet klienta</span>
                   </div>
                 </label>
               </div>
@@ -161,7 +164,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
           <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={confirmClose}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
             >
               Zrušit

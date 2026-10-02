@@ -1,3 +1,4 @@
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ShoppingBag, HardDrive, CheckCircle2, Search, User, MapPin, Building, Phone, Mail } from 'lucide-react';
@@ -24,6 +25,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   const { customers, sellDevice, addCustomer, addToast, refreshFinanceData, refreshDevices } = useApp();
 
   const modalRef = useRef<HTMLDivElement>(null);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
 
   const [customerId, setCustomerId] = useState('');
@@ -51,9 +53,9 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnEscape(onClose, isOpen && !isCustomerDropdownOpen);
+  useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
 
   // Filtered customers based on search input
   const filteredCustomers = useMemo(() => {
@@ -202,7 +204,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
       await Promise.allSettled([refreshDevices(), refreshFinanceData()]);
       addToast(`Zařízení bylo úspěšně prodáno.`, 'success');
       if (onSuccess) onSuccess();
-      onClose();
+      confirmClose.markClean();
+    onClose();
     } catch (err: any) {
       // toast error inside sellDevice / addCustomer
     } finally {
@@ -232,7 +235,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -248,12 +251,12 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 <HardDrive className="w-4 h-4 text-slate-500" />
                 <div>
                   <span className="font-bold text-slate-900">{device.name}</span>
-                  <div className="text-[11px] text-slate-500 font-mono">
+                  <div className="text-xs text-slate-500 font-mono">
                     Typ: {device.type}
                   </div>
                 </div>
               </div>
-              <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded font-medium text-[11px]">
+              <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded font-medium text-xs">
                 Skladové zařízení
               </span>
             </div>
@@ -331,7 +334,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                                     <span>{cust.name}</span>
                                     {customerId === cust.id && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
                                   </div>
-                                  <div className="text-[11px] text-slate-500 mt-0.5 space-x-2">
+                                  <div className="text-xs text-slate-500 mt-0.5 space-x-2">
                                     {cust.phone && <span>Tel: {cust.phone}</span>}
                                     {cust.ic && <span>IČO: {cust.ic}</span>}
                                   </div>
@@ -463,7 +466,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                         onChange={() => setBuyoutPaymentMethod('cash')}
                       />
                       <span className="block font-bold text-slate-900 leading-tight text-xs">Hotovost (PPD)</span>
-                      <span className="block text-[11px] text-slate-600 mt-0.5">Vystavit příjmový pokladní doklad</span>
+                      <span className="block text-xs text-slate-600 mt-0.5">Vystavit příjmový pokladní doklad</span>
                     </div>
                   </label>
                   <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
@@ -480,7 +483,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                         onChange={() => setBuyoutPaymentMethod('bank')}
                       />
                       <span className="block font-bold text-slate-900 leading-tight text-xs">Bankovní převod</span>
-                      <span className="block text-[11px] text-slate-600 mt-0.5">Vystavit předpis a spárovat z banky</span>
+                      <span className="block text-xs text-slate-600 mt-0.5">Vystavit předpis a spárovat z banky</span>
                     </div>
                   </label>
                 </div>
@@ -493,7 +496,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   Připojit doklady
                 </span>
-                <span className="text-[11px] text-slate-500">PDF, DOCX, obrázky</span>
+                <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
               </div>
 
               <FileDropzone
@@ -513,7 +516,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
           <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={confirmClose}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit

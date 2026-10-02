@@ -1,3 +1,4 @@
+import { ZodError } from 'zod';
 import 'dotenv/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -6,10 +7,10 @@ import staticFiles from '@fastify/static';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { sql } from 'drizzle-orm';
-import { db, createMigrationClient } from './db/index.js';
+import { db } from './db/index.js';
+import { runMigrations } from './db/runMigrations.js';
+import { registerApi } from './plugins/api.js';
 import equipmentRoutes from './routes/equipment.js';
 import customersRoutes from './routes/customers.js';
 import rentalsRoutes from './routes/rentals.js';
@@ -43,9 +44,10 @@ function getSecret(name: 'COOKIE_SECRET' | 'JWT_SECRET', developmentFallback: st
   return developmentFallback;
 }
 
-async function bootstrap(): Promise<void> {
+export async function buildApp() {
   const app = Fastify({
-    logger: IS_PRODUCTION
+    bodyLimit: 25 * 1024 * 1024,
+    logger: process.env.NODE_ENV === 'test' ? false : IS_PRODUCTION
       ? { level: 'info' }
       : {
           level: 'info',
@@ -56,31 +58,11 @@ async function bootstrap(): Promise<void> {
         },
   });
 
-  app.log.info('Running database migrations');
-  const migrationClient = createMigrationClient();
-  const migrationDb = drizzle(migrationClient);
-
-  try {
-    await migrate(migrationDb, { migrationsFolder: './drizzle' });
-    app.log.info('Database migrations completed');
-  } catch (error: unknown) {
-    const code = typeof error === 'object' && error !== null && 'code' in error
-      ? String(error.code)
-      : '';
-    if (['42P07', '42710', '42701'].includes(code)) {
-      app.log.warn({ err: error }, 'Migration object already exists; continuing boot');
-    } else {
-      app.log.error({ err: error }, 'Database migration failed');
-      if (IS_PRODUCTION) {
-        process.exit(1);
-      }
-    }
-  } finally {
-    await migrationClient.end();
-  }
+  await runMigrations();
+  registerApi(app);
 
   await app.register(cors, {
-    origin: true,
+    origin: (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(origin => origin.trim()),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
@@ -139,6 +121,7 @@ async function bootstrap(): Promise<void> {
 
   app.setErrorHandler((error, request, reply) => {
     request.log.error({ err: error }, 'Unhandled request error');
+    if (error instanceof ZodError) return reply.code(400).send({ error: error.issues[0]?.message || 'Zkontrolujte zadané údaje.' });
     const rawStatus = typeof error === 'object' && error !== null && 'statusCode' in error
       ? Number(error.statusCode)
       : 500;
@@ -150,7 +133,7 @@ async function bootstrap(): Promise<void> {
   });
 
   // 4. Health check endpoint
-  app.get('/api/health', async (_request, _reply) => {
+  app.get('/api/health', async (_request, reply) => {
     let dbStatus = 'disconnected';
     try {
       await db.execute(sql`SELECT 1`);
@@ -158,6 +141,7 @@ async function bootstrap(): Promise<void> {
     } catch {
       dbStatus = 'error';
     }
+    if (dbStatus !== 'connected') return reply.code(503).send({ error: 'Databáze není dostupná.' });
     return {
       status: 'ok',
       timestamp: new Date().toISOString(),
@@ -192,20 +176,17 @@ async function bootstrap(): Promise<void> {
     });
 
     // SPA catch-all: any request that didn't match /api/* or a static asset gets index.html.
-    app.setNotFoundHandler((_request, reply) => {
+    app.setNotFoundHandler((request, reply) => {
+      if (request.url.startsWith('/api/')) return reply.code(404).send({ error: 'Požadovaný endpoint nebyl nalezen.' });
       return reply.sendFile('index.html');
     });
 
     app.log.info({ distPath }, 'Serving SPA static files with history-API fallback');
   }
 
-  try {
-    await app.listen({ port: PORT, host: HOST });
-    app.log.info({ host: HOST, port: PORT }, 'Server started');
-  } catch (err) {
-    app.log.error(err);
-    process.exit(1);
-  }
+  return app;
 }
 
-bootstrap();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  buildApp().then(app => app.listen({ port: PORT, host: HOST })).catch(error => { console.error(error); process.exitCode = 1; });
+}

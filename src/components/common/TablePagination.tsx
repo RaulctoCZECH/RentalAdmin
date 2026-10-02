@@ -65,7 +65,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
       {/* Center: Page Size Selector */}
       {onPageSizeChange && (
         <div className="flex items-center gap-1.5 select-none">
-          <span className="text-[11px] text-slate-500 font-medium">Zobrazit:</span>
+          <span className="text-xs text-slate-500 font-medium">Zobrazit:</span>
           <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs gap-0.5">
             {pageSizeOptions.map((opt) => (
               <button

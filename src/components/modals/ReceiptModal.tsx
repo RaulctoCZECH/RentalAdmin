@@ -1,3 +1,4 @@
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useRef } from 'react';
 import { X, Printer, Banknote, Building2, RefreshCw } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -21,8 +22,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     formatCurrency, formatDate, formatPeriod } = useApp();
 
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnEscape(confirmClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -128,7 +130,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={onClose}
+              onClick={confirmClose}
               className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -146,7 +148,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <div className="border-b-2 border-slate-800 pb-4 flex items-start justify-between">
               <div>
                 <span
-                  className={`text-[10px] uppercase font-bold tracking-widest ${
+                  className={`text-xs uppercase font-bold tracking-widest ${
                     isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
                   }`}
                 >
@@ -167,9 +169,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </div>
 
               <div className="text-right">
-                <div className="text-[10px] text-slate-500 uppercase">Datum vystavení</div>
+                <div className="text-xs text-slate-500 uppercase">Datum vystavení</div>
                 <div className="font-mono font-bold text-sm text-slate-900">{formatDate(receiptData.date)}</div>
-                <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                <div className="text-xs text-slate-500 font-mono mt-0.5">
                   {isBankTransfer ? 'Spárováno s bankovním účtem' : 'Pokladna: HLAVNÍ'}
                 </div>
               </div>
@@ -179,11 +181,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <div className="grid grid-cols-2 gap-6 border-b border-slate-200 pb-5">
               {/* Příjemce */}
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                   Příjemce (Dodavatel)
                 </span>
                 <div className="font-bold text-slate-900 text-sm">{receiptData.providerDetails?.companyName || settings.companyName || 'MedEquip Rent s.r.o.'}</div>
-                <div className="text-slate-600 font-mono text-[11px] leading-relaxed">
+                <div className="text-slate-600 font-mono text-xs leading-relaxed">
                   IČO: {receiptData.providerDetails?.ico || settings.ico || 'Neuvedeno'} • DIČ: {receiptData.providerDetails?.dic || settings.dic || 'Neuvedeno'}<br />
                   {receiptData.providerDetails?.address || settings.address || 'Adresa chybí'}<br />
                   Bankovní účet: {receiptData.providerDetails?.bankAccount || settings.bankAccount}/{receiptData.providerDetails?.bankCode || settings.bankCode}
@@ -192,11 +194,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
               {/* Plátce */}
               <div className="space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                   Plátce (Zákazník)
                 </span>
                 <div className="font-bold text-slate-900 text-sm">{receiptData.payerName}</div>
-                <div className="text-slate-600 font-mono text-[11px] leading-relaxed">
+                <div className="text-slate-600 font-mono text-xs leading-relaxed">
 
                   {receiptData.payerAddress || 'Adresa sídla odběratele'}<br />
                   {isBankTransfer ? 'Forma úhrady: Bankovním převodem' : 'Forma úhrady: V hotovosti'}
@@ -206,12 +208,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             {/* Items Table */}
             <div className="space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Předmět úhrady / Položky předpisu nájemného
               </div>
               <div className="border border-slate-200 rounded overflow-hidden">
                 <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 font-mono text-[11px]">
+                  <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 font-mono text-xs">
                     <tr>
                       <th className="p-2">Předpis / Období</th>
                       <th className="p-2">Zařízení</th>
@@ -228,7 +230,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                         <td className="p-2 font-sans text-slate-800">
                           <div>{item.deviceName}</div>
                           {item.deviceCode && (
-                            <span className="text-[10px] text-slate-500 font-mono">Kód: {item.deviceCode}</span>
+                            <span className="text-xs text-slate-500 font-mono">Kód: {item.deviceCode}</span>
                           )}
                         </td>
                         <td className="p-2 font-bold text-blue-700">
@@ -250,7 +252,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             {/* Purpose / Note (for cash / PPD) */}
             {!isBankTransfer && receiptData.purpose && (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-700">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700">
                 <span className="font-semibold block text-slate-500 uppercase text-[9px]">Účel platby / Poznámka</span>
                 <span>{receiptData.purpose}</span>
               </div>
@@ -266,7 +268,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             >
               <div>
                 <span
-                  className={`text-[10px] uppercase font-sans font-bold block ${
+                  className={`text-xs uppercase font-sans font-bold block ${
                     isBankTransfer ? 'text-blue-900' : 'text-emerald-900'
                   }`}
                 >
@@ -291,7 +293,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                       ELEKTRONICKY ZPRACOVÁNO V SYSTÉMU
                     </div>
                     <div className="border-b border-slate-300 w-full my-1.5"></div>
-                    <div className="text-[10px] text-slate-500 tracking-wider uppercase font-medium">
+                    <div className="text-xs text-slate-500 tracking-wider uppercase font-medium">
                       OVĚŘENÝ ELEKTRONICKÝ ZÁZNAM TRANSAKCE
                     </div>
                   </div>
@@ -301,23 +303,23 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div className="grid grid-cols-2 gap-8 pt-8 border-t border-slate-200">
                 <div className="text-center space-y-8">
                   <div className="border-b border-dashed border-slate-400 h-6"></div>
-                  <div className="text-[10px] text-slate-600 uppercase">
+                  <div className="text-xs text-slate-600 uppercase">
                     Podpis plátce (složil)
                   </div>
                 </div>
 
                 <div className="text-center space-y-8">
-                  <div className="border-b border-dashed border-slate-400 h-6 flex items-end justify-center font-serif text-slate-700 italic pb-0.5 text-[11px]">
+                  <div className="border-b border-dashed border-slate-400 h-6 flex items-end justify-center font-serif text-slate-700 italic pb-0.5 text-xs">
                     {cashierOrProcessor}
                   </div>
-                  <div className="text-[10px] text-slate-600 uppercase">
+                  <div className="text-xs text-slate-600 uppercase">
                     Podpis pokladníka (přijal: <strong>{cashierOrProcessor}</strong>)
                   </div>
                 </div>
               </div>
             )}
 
-            <div className="text-center pt-2 text-[10px] text-slate-600 print:text-slate-600">
+            <div className="text-center pt-2 text-xs text-slate-600 print:text-slate-600">
               Doklad byl vygenerován elektronickým systémem správy pronájmů dne {formatDate(receiptData.date)}.<br />
               V případě dotazů: {receiptData.providerDetails?.contactPhone || settings.contactPhone} | {displayEmail}
             </div>
@@ -327,7 +329,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         {/* Footer - Non-printable */}
         <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between print:hidden shrink-0">
           <button
-            onClick={onClose}
+            onClick={confirmClose}
             className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
           >
             Zavřít
@@ -346,7 +348,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               onClick={handleSavePdf}
               className={`flex items-center gap-1.5 px-5 py-2 text-white rounded text-sm font-semibold transition-colors shadow-sm cursor-pointer ${
                 isBankTransfer
-                  ? 'bg-blue-600 hover:bg-blue-700'
+                  ? 'bg-primary hover:bg-primary-hover'
                   : 'bg-emerald-600 hover:bg-emerald-700'
               }`}
             >

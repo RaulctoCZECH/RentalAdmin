@@ -1,3 +1,4 @@
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, AlertTriangle, Archive, Calendar, Users, ShoppingBag, FileText } from 'lucide-react';
@@ -61,8 +62,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const proratedInfo = calculateProratedAmount(device.monthlyRent, returnDate);
 
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnEscape(confirmClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -166,7 +168,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
       }
 
       if (onSuccess) onSuccess(isBuyout);
-      onClose();
+      confirmClose.markClean();
+    onClose();
     } catch {
       // Notifikaci chyby zajišťuje aplikační vrstva.
     } finally {
@@ -199,7 +202,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -283,7 +286,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                             onChange={() => setBuyoutPaymentMethod('cash')}
                           />
                           <span className="block font-bold text-slate-900 leading-tight text-xs">Hotovost (PPD)</span>
-                          <span className="block text-[11px] text-slate-600 mt-0.5">Vystavit příjmový pokladní doklad</span>
+                          <span className="block text-xs text-slate-600 mt-0.5">Vystavit příjmový pokladní doklad</span>
                         </div>
                       </label>
                       <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
@@ -300,7 +303,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                             onChange={() => setBuyoutPaymentMethod('bank')}
                           />
                           <span className="block font-bold text-slate-900 leading-tight text-xs">Bankovní převod</span>
-                          <span className="block text-[11px] text-slate-600 mt-0.5">Vystavit předpis a spárovat z banky</span>
+                          <span className="block text-xs text-slate-600 mt-0.5">Vystavit předpis a spárovat z banky</span>
                         </div>
                       </label>
                     </div>
@@ -316,7 +319,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   <div>
                     <div className="font-bold text-slate-900">Kontrola neuhrazených předpisů</div>
-                    <div className="mt-0.5 text-[11px] text-slate-700">
+                    <div className="mt-0.5 text-xs text-slate-700">
                       {unpaidSchedules.length}{' '}
                       {unpaidSchedules.length === 1
                         ? 'neuhrazený předpis'
@@ -337,28 +340,28 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   <div>
                     <input type="radio" className="sr-only" checked={settlementMode === 'end_of_month'} onChange={() => setSettlementMode('end_of_month')} />
                     <span className="block font-bold text-slate-900 leading-tight">K poslednímu dni měsíce</span>
-                    <span className="block text-[10px] text-slate-600 mt-1">Aktuální měsíc bude účtován celý.</span>
+                    <span className="block text-xs text-slate-600 mt-1">Aktuální měsíc bude účtován celý.</span>
                   </div>
                 </label>
                 <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'prorated' ? 'border-blue-500 bg-blue-50/70 shadow-2xs' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
                   <div>
                     <input type="radio" className="sr-only" checked={settlementMode === 'prorated'} onChange={() => setSettlementMode('prorated')} />
                     <span className="block font-bold text-slate-900 leading-tight">Poměrná část</span>
-                    <span className="block text-[10px] text-slate-600 mt-1">Předpis se přepočítá do data vrácení.</span>
+                    <span className="block text-xs text-slate-600 mt-1">Předpis se přepočítá do data vrácení.</span>
                   </div>
                 </label>
                 <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'none' ? 'border-blue-500 bg-blue-50/70 shadow-2xs' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
                   <div>
                     <input type="radio" className="sr-only" checked={settlementMode === 'none'} onChange={() => setSettlementMode('none')} />
                     <span className="block font-bold text-slate-900 leading-tight">Neúčtovat poslední měsíc</span>
-                    <span className="block text-[10px] text-slate-600 mt-1">Aktuální měsíc bude zcela vynechán / odpuštěn.</span>
+                    <span className="block text-xs text-slate-600 mt-1">Aktuální měsíc bude zcela vynechán / odpuštěn.</span>
                   </div>
                 </label>
               </div>
 
               {/* Dynamický šedý text s reálným výpočtem částky / informací */}
               {settlementMode === 'prorated' && (
-                <div className="mt-2.5 p-2.5 bg-slate-100 border border-slate-200 rounded-md text-[11px] text-slate-600 flex items-center justify-between animate-in fade-in slide-in-from-top-1">
+                <div className="mt-2.5 p-2.5 bg-slate-100 border border-slate-200 rounded-md text-xs text-slate-600 flex items-center justify-between animate-in fade-in slide-in-from-top-1">
                   <span>
                     Vypočtená poměrná část k <strong>{proratedInfo.formattedDate}</strong>:
                   </span>
@@ -368,7 +371,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                 </div>
               )}
               {settlementMode === 'none' && (
-                <div className="mt-2.5 p-2.5 bg-slate-100 border border-slate-200 rounded-md text-[11px] text-slate-600 flex items-center justify-between animate-in fade-in slide-in-from-top-1">
+                <div className="mt-2.5 p-2.5 bg-slate-100 border border-slate-200 rounded-md text-xs text-slate-600 flex items-center justify-between animate-in fade-in slide-in-from-top-1">
                   <span>
                     Předpis za aktuální měsíc:
                   </span>
@@ -397,7 +400,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                           onChange={() => setSettlementPaymentMethod('cash')}
                         />
                         <span className="block font-bold text-slate-900 leading-tight text-xs">Hotovost (PPD)</span>
-                        <span className="block text-[10px] text-slate-600 mt-0.5">Okamžitá úhrada na místě do pokladny</span>
+                        <span className="block text-xs text-slate-600 mt-0.5">Okamžitá úhrada na místě do pokladny</span>
                       </div>
                     </label>
                     <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
@@ -414,7 +417,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                           onChange={() => setSettlementPaymentMethod('bank')}
                         />
                         <span className="block font-bold text-slate-900 leading-tight text-xs">Bankovní převod</span>
-                        <span className="block text-[10px] text-slate-600 mt-0.5">Vystavit předpis (platba na účet)</span>
+                        <span className="block text-xs text-slate-600 mt-0.5">Vystavit předpis (platba na účet)</span>
                       </div>
                     </label>
                   </div>
@@ -440,10 +443,10 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             <div className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-blue-600" />
+                  <FileText className="w-4 h-4 text-primary" />
                   Připojit doklad / protokol k ukončení
                 </span>
-                <span className="text-[11px] text-slate-500">PDF, DOCX, obrázky</span>
+                <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
               </div>
 
               <FileDropzone
@@ -463,7 +466,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
           <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={confirmClose}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit

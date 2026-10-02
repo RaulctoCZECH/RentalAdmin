@@ -1,0 +1,36 @@
+import { setFormDirty } from './dirtyRegistry';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
+
+/** Observe user edits only; server population does not mark a form dirty. */
+export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => void, enabled = true) {
+  const dirty = useRef(false);
+  const id = useRef(Symbol('form'));
+  useEffect(() => {
+    if (!enabled) { dirty.current = false; return; }
+    const element = ref.current;
+    const markDirty = () => { dirty.current = true; setFormDirty(id.current, true); };
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirty.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    element?.addEventListener('input', markDirty);
+    element?.addEventListener('change', markDirty);
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => {
+      element?.removeEventListener('input', markDirty);
+      element?.removeEventListener('change', markDirty);
+      window.removeEventListener('beforeunload', beforeUnload);
+      dirty.current = false;
+      setFormDirty(id.current, false);
+    };
+  }, [enabled, ref]);
+  const close = useCallback(() => {
+    if (!dirty.current || window.confirm('Máte neuložené změny. Opravdu je chcete zahodit?')) {
+      dirty.current = false;
+      setFormDirty(id.current, false);
+      onClose();
+    }
+  }, [onClose]);
+  return Object.assign(close, { markClean: () => { dirty.current = false; setFormDirty(id.current, false); } });
+}

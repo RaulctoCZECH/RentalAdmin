@@ -127,7 +127,7 @@ export const ScheduleDetailModal: React.FC = () => {
           {/* Header */}
           <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
             <div className="flex items-center gap-2.5">
-              <CalendarDays className="w-5 h-5 text-blue-600" />
+              <CalendarDays className="w-5 h-5 text-primary" />
               <div>
                 <h3 className="text-base font-bold text-slate-900">
                   Detail předpisu platby • {formatScheduleLabel(schedule, formatPeriod)}
@@ -207,7 +207,7 @@ export const ScheduleDetailModal: React.FC = () => {
               {/* Customer Box */}
               <div className="p-3.5 border border-slate-200 rounded-lg hover:border-slate-300 transition-colors">
                 <div className="flex items-center justify-between text-slate-600 mb-1.5">
-                  <span className="font-bold text-[10px] uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                  <span className="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1">
                     <Users className="w-3.5 h-3.5" /> Nájemce (Zákazník)
                   </span>
                   {customer && (
@@ -216,7 +216,7 @@ export const ScheduleDetailModal: React.FC = () => {
                         setSelectedScheduleId(null);
                         navigateToCustomer(customer.id);
                       }}
-                      className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5"
+                      className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-0.5"
                     >
                       Otevřít detail <ArrowRight className="w-3 h-3" />
                     </button>
@@ -233,7 +233,7 @@ export const ScheduleDetailModal: React.FC = () => {
               {/* Device Box */}
               <div className="p-3.5 border border-slate-200 rounded-lg hover:border-slate-300 transition-colors">
                 <div className="flex items-center justify-between text-slate-600 mb-1.5">
-                  <span className="font-bold text-[10px] uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                  <span className="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1">
                     <HardDrive className="w-3.5 h-3.5" /> Pronajaté zařízení
                   </span>
                   {device && (
@@ -242,7 +242,7 @@ export const ScheduleDetailModal: React.FC = () => {
                         setSelectedScheduleId(null);
                         navigateToDevice(device.id);
                       }}
-                      className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5"
+                      className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-0.5"
                     >
                       Otevřít detail <ArrowRight className="w-3 h-3" />
                     </button>
@@ -259,24 +259,24 @@ export const ScheduleDetailModal: React.FC = () => {
 
             {/* Payment Details & Due Date */}
             <div className="border border-slate-200 rounded-lg p-3.5 bg-white space-y-2">
-              <div className="font-bold text-slate-800 uppercase text-[10px] tracking-wider">
+              <div className="font-bold text-slate-800 uppercase text-xs tracking-wider">
                 Parametry předpisu
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-slate-700">
                 <div>
-                  <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Variabilní symbol</span>
+                  <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Variabilní symbol</span>
                   <span className="font-bold text-slate-900">{schedule.vs}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Datum splatnosti</span>
+                  <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Datum splatnosti</span>
                   <span className="font-semibold text-slate-900">{formatDate(schedule.dueDate)}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Datum poslední úhrady</span>
+                  <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Datum poslední úhrady</span>
                   <span className="font-semibold text-slate-900">{formatDate(schedule.lastPaymentDate) || '—'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Číslo daňového dokladu</span>
+                  <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Číslo daňového dokladu</span>
                   <span className="font-semibold text-slate-900">{schedule.invoiceNumber || '—'}</span>
                 </div>
               </div>
@@ -284,7 +284,7 @@ export const ScheduleDetailModal: React.FC = () => {
 
             {/* History of Bank & Cash Allocations linked to this schedule */}
             <div>
-              <div className="font-bold text-slate-800 uppercase text-[10px] tracking-wider mb-2">
+              <div className="font-bold text-slate-800 uppercase text-xs tracking-wider mb-2">
                 Přiřazené úhrady ({linkedAllocations.length})
               </div>
 
@@ -295,7 +295,7 @@ export const ScheduleDetailModal: React.FC = () => {
               ) : (
                 <div className="border border-slate-200 rounded overflow-hidden">
                   <table className="w-full text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                       <tr>
                         <th className="p-2.5 w-24">Datum úhrady</th>
                         <th className="p-2.5 w-40">Způsob / Doklad</th>
@@ -319,7 +319,7 @@ export const ScheduleDetailModal: React.FC = () => {
                             <td className="p-2.5 align-middle">{formatDate(alloc.allocatedAt)}</td>
                             <td className="p-2.5 font-sans align-middle">
                               {isManual ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 bg-blue-100/90 border border-blue-200 px-2 py-0.5 rounded">
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-800 bg-blue-100/90 border border-blue-200 px-2 py-0.5 rounded">
                                   <Check className="w-3 h-3 text-blue-700" />
                                   <span>Ruční vyrovnání / Zápočet</span>
                                 </span>
@@ -327,7 +327,7 @@ export const ScheduleDetailModal: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => { const data = generateReceiptData(alloc); if(data) { setGlobalReceiptData(data); setSelectedScheduleId(null); } }}
-                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/70 hover:bg-emerald-200 border border-emerald-300 px-2 py-0.5 rounded font-mono cursor-pointer transition-colors"
+                                  className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 bg-emerald-100/70 hover:bg-emerald-200 border border-emerald-300 px-2 py-0.5 rounded font-mono cursor-pointer transition-colors"
                                   title="Zobrazit a vytisknout pokladní doklad"
                                 >
                                   <Banknote className="w-3 h-3 text-emerald-700" />
@@ -352,7 +352,7 @@ export const ScheduleDetailModal: React.FC = () => {
                                       <Printer className="w-2.5 h-2.5 text-blue-500 opacity-70" />
                                     </button>
                                   </div>
-                                  {tx && <div className="text-[10px] text-slate-500 font-mono">{tx.counterAccount}</div>}
+                                  {tx && <div className="text-xs text-slate-500 font-mono">{tx.counterAccount}</div>}
                                 </div>
                                 );
                               })()}
@@ -360,16 +360,16 @@ export const ScheduleDetailModal: React.FC = () => {
                             <td className="p-2.5 text-right font-bold text-emerald-700 align-middle">{formatCurrency(alloc.amount)}</td>
                             <td className="p-2.5 font-sans align-middle">
                               {isCash ? (
-                                <span className="text-[10px] text-slate-600 truncate max-w-[120px] block" title={tx?.cashierName || 'Neznámý uživatel'}>
+                                <span className="text-xs text-slate-600 truncate max-w-[120px] block" title={tx?.cashierName || 'Neznámý uživatel'}>
                                   {tx?.cashierName || 'Neznámý'}
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-sm">
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-sm">
                                   Bankovní import (GPC)
                                 </span>
                               )}
                             </td>
-                            <td className="p-2.5 text-slate-600 font-sans text-[11px] align-middle">{getPaymentDisplayNote(tx, alloc.note)}</td>
+                            <td className="p-2.5 text-slate-600 font-sans text-xs align-middle">{getPaymentDisplayNote(tx, alloc.note)}</td>
                             <td className="p-2.5 text-center">
                               <div className="flex items-center justify-center gap-1">
                                 {!isManual && (
@@ -389,7 +389,7 @@ export const ScheduleDetailModal: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setStornoAlloc(alloc)}
-                                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold transition-colors ${isCash ? 'text-rose-700 hover:bg-rose-50' : 'text-amber-800 hover:bg-amber-50'}`}
+                                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-bold transition-colors ${isCash ? 'text-rose-700 hover:bg-rose-50' : 'text-amber-800 hover:bg-amber-50'}`}
                                   title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}
                                 >
                                   {isCash ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
@@ -503,7 +503,7 @@ export const ScheduleDetailModal: React.FC = () => {
                     setSelectedScheduleId(null);
                   }
                 }}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-1.5 text-xs font-semibold text-white bg-destructive hover:bg-destructive-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Potvrdit odpis</span>
@@ -571,7 +571,7 @@ export const ScheduleDetailModal: React.FC = () => {
                   if (isCashStorno) void cancelCashPayment(transactionId);
                   else void unpairBankPayment(transactionId);
                 }}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-1.5 text-xs font-semibold text-white bg-destructive hover:bg-destructive-hover rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
               >
                 {isCashStorno ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
                 <span>{isCashStorno ? 'Stornovat' : 'Odpárovat'}</span>

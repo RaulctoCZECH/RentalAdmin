@@ -1,7 +1,10 @@
+import { formatFileSize } from '../../utils/formatters';
+import { ErrorState } from '../ui/AsyncState';
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useRef } from 'react';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle } from 'lucide-react';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
-import { apiClient } from '../../api/client';
+import { type ApiDocument, apiClient } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone } from '../common/FileDropzone';
 
@@ -37,22 +40,25 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
   onClose
 }) => {
   const { addToast } = useApp();
-  const [documents, setDocuments] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<ApiDocument[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [uploadDocType, setUploadDocType] = useState<DocumentType>('contract');
   const [isUploading, setIsUploading] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnEscape(confirmClose, isOpen);
 
   const loadDocuments = async () => {
     setIsLoading(true);
+    setLoadError(false);
     try {
       const docs = await apiClient.documents.getByRental(rentalId);
       setDocuments(docs || []);
     } catch (e) {
-      addToast('Nepodařilo se načíst dokumenty', 'error');
+      setLoadError(true);
     } finally {
       setIsLoading(false);
     }
@@ -119,12 +125,12 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-slate-200 bg-slate-50 shrink-0">
           <div>
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-blue-600" />
+              <FileText className="w-4 h-4 text-primary" />
               Dokumenty pronájmu
             </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">Nájemce: <strong className="text-slate-700">{customerName}</strong></p>
+            <p className="text-xs text-slate-500 mt-0.5">Nájemce: <strong className="text-slate-700">{customerName}</strong></p>
           </div>
-          <button onClick={onClose} className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 rounded transition-colors cursor-pointer">
+          <button onClick={confirmClose} className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 rounded transition-colors cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -134,10 +140,10 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
           <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-4 space-y-3">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-slate-800 text-xs flex items-center gap-1.5">
-                <Upload className="w-4 h-4 text-blue-600" />
+                <Upload className="w-4 h-4 text-primary" />
                 Nahrát nový dokument k pronájmu
               </h3>
-              <span className="text-[11px] text-slate-500">PDF, DOCX, obrázky</span>
+              <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
             </div>
 
             <FileDropzone
@@ -154,13 +160,13 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
             <h3 className="font-semibold text-slate-800 text-xs mb-2">
               Přiložené dokumenty ({documents.length})
             </h3>
-            {isLoading ? (
+            {loadError ? <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => void loadDocuments()} /> : isLoading ? (
               <div className="text-center p-8 text-slate-500 text-sm">Načítám dokumenty...</div>
             ) : documents.length === 0 ? (
               <div className="border border-dashed border-slate-200 rounded p-8 flex flex-col items-center justify-center text-slate-500 bg-slate-50/50">
                 <FileText className="w-8 h-8 mb-2 opacity-30 text-slate-400" />
                 <p className="text-xs font-medium text-slate-600">K tomuto pronájmu nejsou připojeny žádné dokumenty.</p>
-                <p className="text-[10px] mt-1 text-slate-400">Nahrajte nájemní smlouvu nebo předávací protokol pomocí zóny výše.</p>
+                <p className="text-xs mt-1 text-slate-400">Nahrajte nájemní smlouvu nebo předávací protokol pomocí zóny výše.</p>
               </div>
             ) : (
             <ul className="divide-y divide-slate-100 border-t border-slate-100 mt-2">
@@ -183,7 +189,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                         <button
                           onClick={() => confirmDelete(doc.id)}
                           disabled={isDeleting}
-                          className="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 border border-transparent rounded hover:bg-rose-700 transition-colors"
+                          className="px-3 py-1.5 text-xs font-semibold text-white bg-destructive border border-transparent rounded hover:bg-destructive-hover transition-colors"
                         >
                           {isDeleting ? 'Mažu...' : 'Ano, smazat'}
                         </button>
@@ -197,10 +203,10 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                         </div>
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-800 text-sm truncate" title={doc.fileName}>{doc.fileName}</p>
-                          <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5">
+                          <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
                             <span className="font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">{formatDocumentType(doc.documentType)}</span>
                             <span>•</span>
-                            <span>{(doc.fileSize / 1024 / 1024).toFixed(2)} MB</span>
+                            <span>{doc.fileSizeBytes == null ? 'Velikost neuvedena' : formatFileSize(doc.fileSizeBytes)}</span>
                             <span>•</span>
                             <span>{new Date(doc.createdAt).toLocaleDateString('cs-CZ')}</span>
                           </div>
@@ -208,9 +214,9 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                       </div>
                       <div className="flex items-center gap-1 shrink-0 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
                         <a
-                          href={doc.fileUrl || doc.fileDataUrl}
+                          href={doc.fileUrl}
                           download={doc.fileName}
-                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                          className="p-1.5 text-slate-400 hover:text-primary hover:bg-blue-50 rounded transition-colors"
                           title="Stáhnout dokument"
                         >
                           <Download className="w-4 h-4" />
@@ -233,7 +239,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
         </div>
         
         <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
-          <button onClick={onClose} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded hover:bg-slate-50 transition-colors cursor-pointer">
+          <button onClick={confirmClose} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded hover:bg-slate-50 transition-colors cursor-pointer">
             Zavřít
           </button>
         </div>

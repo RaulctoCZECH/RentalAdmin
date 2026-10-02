@@ -1,7 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
-import { eq, or } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import { hash, verify as verifyPassword } from '@node-rs/argon2';
 import { generateSecret, verify as verifyOTP, generateURI } from 'otplib';
 import qrcode from 'qrcode';
@@ -30,11 +30,6 @@ const enable2faSchema = z.object({
 export default async function (app: FastifyInstance): Promise<void> {
   // Prvotní registrace - pouze pokud neexistuje žádný uživatel
   app.post('/register', async (request, reply) => {
-    const allUsers = await db.select().from(users).limit(1);
-    if (allUsers.length > 0) {
-      return reply.status(403).send({ error: 'Registrace je uzavřena. Administrátor již existuje.' });
-    }
-
     const parsed = registerSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: parsed.error.issues[0]?.message || 'Neplatná data' });
@@ -42,12 +37,19 @@ export default async function (app: FastifyInstance): Promise<void> {
     const { email, password } = parsed.data;
     
     const passwordHash = await hash(password);
-    const [newUser] = await db.insert(users).values({
+    const newUser = await db.transaction(async tx => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+      const existing = await tx.select({ id: users.id }).from(users).limit(1);
+      if (existing.length) return null;
+      const [created] = await tx.insert(users).values({
       email,
       passwordHash,
       role: 'admin',
       twoFactorEnabled: false
     }).returning();
+      return created;
+    });
+    if (!newUser) return reply.code(403).send({ error: 'Registrace je uzavřena. Administrátor již existuje.' });
     
     return reply.status(201).send({ status: 'success', user: { id: newUser.id, email: newUser.email } });
   });
@@ -78,12 +80,12 @@ export default async function (app: FastifyInstance): Promise<void> {
       .limit(1);
 
     if (!user) {
-      return reply.status(401).send({ error: 'Uživatel s tímto e-mailem nebyl nalezen.' });
+      return reply.status(401).send({ error: 'Nesprávné přihlašovací údaje.' });
     }
 
     const isMatch = await verifyPassword(user.passwordHash, password);
     if (!isMatch) {
-      return reply.status(401).send({ error: 'Nesprávné heslo.' });
+      return reply.status(401).send({ error: 'Nesprávné přihlašovací údaje.' });
     }
 
     if (user.twoFactorEnabled) {

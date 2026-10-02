@@ -1,3 +1,4 @@
+import { cents as toCents, decimal as formatCents, minCents, maxCents } from '../shared/money.js';
 import { createHash } from 'node:crypto';
 import { FastifyInstance } from 'fastify';
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
@@ -18,7 +19,7 @@ import {
 } from '../utils/gpcParser.js';
 
 const MAX_IMPORT_ITEMS = 1_000;
-const MAX_LEDGER_BALANCE_CENTS = 9_999_999_999;
+const MAX_LEDGER_BALANCE_CENTS = 999_999_999_999n;
 
 const commitPaymentSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -68,14 +69,6 @@ class BankImportConflictError extends Error {
     super(message);
     this.name = 'BankImportConflictError';
   }
-}
-
-function toCents(amount: number | string): number {
-  return Math.round(Number(amount) * 100);
-}
-
-function formatCents(amount: number): string {
-  return (amount / 100).toFixed(2);
 }
 
 function fingerprint(payment: Pick<CommitPayment, 'date' | 'amount' | 'vs'>): string {
@@ -335,17 +328,17 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
           for (const schedule of schedules) {
             if (remainingCents <= 0) break;
             const scheduleRemainingCents = toCents(schedule.remainingAmount);
-            const appliedCents = Math.min(remainingCents, scheduleRemainingCents);
+            const appliedCents = minCents(remainingCents, scheduleRemainingCents);
             if (appliedCents <= 0) continue;
 
             const newPaidCents = toCents(schedule.paidAmount) + appliedCents;
-            const newRemainingCents = Math.max(0, scheduleRemainingCents - appliedCents);
+            const newRemainingCents = maxCents(0n, scheduleRemainingCents - appliedCents);
             await tx
               .update(paymentSchedules)
               .set({
                 paidAmount: formatCents(newPaidCents),
                 remainingAmount: formatCents(newRemainingCents),
-                status: newRemainingCents === 0 ? 'paid' : 'partially_paid',
+                status: newRemainingCents === 0n ? 'paid' : 'partially_paid',
                 lastPaymentDate: !schedule.lastPaymentDate || schedule.lastPaymentDate < payment.date
                   ? payment.date
                   : schedule.lastPaymentDate,
@@ -378,7 +371,7 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
             remainingCents -= appliedCents;
           }
 
-          const newBalanceCents = (balanceByCustomer.get(customerId) ?? 0) + remainingCents;
+          const newBalanceCents = (balanceByCustomer.get(customerId) ?? 0n) + remainingCents;
           if (newBalanceCents > MAX_LEDGER_BALANCE_CENTS) {
             throw new BankImportConflictError(
               `Kredit zákazníka ${customerId} by překročil povolený limit.`,
@@ -388,8 +381,8 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
           results.push({
             transactionId,
             status: 'MATCHED',
-            allocatedAmount: (amountCents - remainingCents) / 100,
-            creditedAmount: remainingCents / 100,
+            allocatedAmount: Number(formatCents(amountCents - remainingCents)),
+            creditedAmount: Number(formatCents(remainingCents)),
           });
         }
 

@@ -1,3 +1,4 @@
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
@@ -144,8 +145,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   }, [customer, isOpen]);
 
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnEscape(confirmClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -288,7 +290,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
         const savedCustomer = await addCustomer(newCustData);
         if (onSuccess) onSuccess(savedCustomer);
-        onClose();
+        confirmClose.markClean();
+    onClose();
       } else {
         const updatedCust: Customer = {
           ...customer,
@@ -311,7 +314,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
         await updateCustomer(updatedCust);
         if (onSuccess) onSuccess(updatedCust);
-        onClose();
+        confirmClose.markClean();
+    onClose();
       }
     } catch (error: unknown) {
       setErrorMsg(getErrorMessage(error, 'Nepodařilo se uložit zákazníka.'));
@@ -331,7 +335,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         {/* Header */}
         <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className={`p-1.5 rounded ${isNew ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'}`}>
+            <div className={`p-1.5 rounded ${isNew ? 'bg-primary text-white' : 'bg-blue-100 text-blue-700'}`}>
               {isNew ? <UserPlus className="w-4 h-4" /> : <Edit className="w-4 h-4" />}
             </div>
             <div>
@@ -344,7 +348,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -352,7 +356,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form onChangeCapture={() => setErrorMsg(null)} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
           {errorMsg && (
             <div className="p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
@@ -364,7 +368,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           {/* 1. ZÁKLADNÍ & KONTAKTNÍ ÚDAJE (Kompaktní sekce) */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
-              <User className="w-3.5 h-3.5 text-blue-600" />
+              <User className="w-3.5 h-3.5 text-primary" />
               <span>Základní & kontaktní údaje</span>
             </div>
 
@@ -432,7 +436,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1">
-                  E-mail <span className="text-slate-600 font-normal text-[11px]">(nepovinné)</span>
+                  E-mail <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
                 </label>
                 <input
                   type="email"
@@ -447,7 +451,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 3: Adresa (bydliště / instalace) */}
             <div>
               <label className="block text-slate-700 font-semibold mb-1">
-                Adresa (bydliště / instalace) <span className="text-slate-600 font-normal text-[11px]">(nepovinné)</span>
+                Adresa (bydliště / instalace) <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
               </label>
               <input
                 type="text"
@@ -463,10 +467,10 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between border-b border-slate-200 pb-1">
               <div className="flex items-center gap-1.5 text-slate-900 font-bold">
-                <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                <span>Bankovní účty pro automatické párování <span className="text-slate-600 font-normal text-[11px]">(volitelné)</span></span>
+                <CreditCard className="w-3.5 h-3.5 text-primary" />
+                <span>Bankovní účty pro automatické párování <span className="text-slate-600 font-normal text-xs">(volitelné)</span></span>
               </div>
-              <span className="text-[10px] text-slate-500">
+              <span className="text-xs text-slate-500">
                 Párování plateb z CSV výpisů
               </span>
             </div>
@@ -535,7 +539,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   id="btn-modal-add-account"
                   type="button"
                   onClick={handleAddAccount}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-xs transition-colors flex items-center justify-center gap-1 shrink-0 shadow-2xs cursor-pointer"
+                  className="px-3 py-1.5 bg-primary hover:bg-primary-hover text-white rounded font-semibold text-xs transition-colors flex items-center justify-center gap-1 shrink-0 shadow-2xs cursor-pointer"
                   title="Přidat účet do seznamu"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -585,8 +589,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           {/* 3. INTERNÍ POZNÁMKA (Kompaktní) */}
           <div className="space-y-1">
             <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
-              <FileText className="w-3.5 h-3.5 text-blue-600" />
-              <span>Interní poznámka <span className="text-slate-600 font-normal text-[11px]">(volitelné)</span></span>
+              <FileText className="w-3.5 h-3.5 text-primary" />
+              <span>Interní poznámka <span className="text-slate-600 font-normal text-xs">(volitelné)</span></span>
             </div>
             <textarea
               rows={2}
@@ -604,7 +608,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             <Button
               type="button"
               variant="secondary"
-              onClick={onClose}
+              onClick={confirmClose}
               className="text-xs cursor-pointer"
             >
               Zrušit

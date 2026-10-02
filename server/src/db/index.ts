@@ -1,5 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
+import { transactionContext } from './context.js';
 import * as schema from './schema.js';
 
 const connectionString = process.env.DATABASE_URL;
@@ -15,7 +16,18 @@ const queryClient = postgres(connectionString, {
   connect_timeout: 10,
 });
 
-export const db = drizzle(queryClient, { schema });
+export const rootDb = drizzle(queryClient, { schema });
+// All operations inside a write request use the same connection and transaction.
+export const db = new Proxy(rootDb, {
+  get(target, property) {
+    const active = transactionContext.getStore();
+    if (active && property === 'transaction') return async (callback: (tx: NonNullable<ReturnType<typeof transactionContext.getStore>>) => unknown) => callback(active);
+    const receiver = active ?? target;
+    const value = Reflect.get(receiver, property);
+    return typeof value === 'function' ? value.bind(receiver) : value;
+  },
+});
+export const closeDatabase = () => queryClient.end();
 
 // Separate connection for migrations (single, non-pooled)
 export function createMigrationClient() {

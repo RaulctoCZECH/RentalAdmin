@@ -156,7 +156,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
           disabled={disabled}
           onClick={triggerPicker}
           title="Otevřít kalendář"
-          className="p-1 text-slate-600 hover:text-blue-600 rounded transition-colors"
+          className="p-1 text-slate-600 hover:text-primary rounded transition-colors"
         >
           <CalendarIcon className="w-4 h-4" />
         </button>

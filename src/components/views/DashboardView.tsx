@@ -233,7 +233,7 @@ export const DashboardView: React.FC = () => {
               Období: {formatPeriod(selectedPeriod)}
             </span>
             <span className="text-slate-400">•</span>
-            <span className="text-[11px] text-slate-500 font-mono">
+            <span className="text-xs text-slate-500 font-mono">
               {summary.totalSchedules} předpisů u {periodCustomerCount} zákazníků
             </span>
           </div>
@@ -243,7 +243,7 @@ export const DashboardView: React.FC = () => {
         <div className="grid grid-cols-2 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-slate-200">
           {/* Celkem předpisů */}
           <div className="p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
               Předpisy
             </div>
             {isLoading ? (
@@ -253,12 +253,12 @@ export const DashboardView: React.FC = () => {
                 {summary.totalSchedules}
               </div>
             )}
-            <div className="text-[10px] text-slate-500 mt-0.5">u {periodCustomerCount} zákazníků</div>
+            <div className="text-xs text-slate-500 mt-0.5">u {periodCustomerCount} zákazníků</div>
           </div>
 
           {/* Předepsaná částka */}
           <div className="p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
               Předepsaná částka
             </div>
             {isLoading ? (
@@ -272,7 +272,7 @@ export const DashboardView: React.FC = () => {
 
           {/* Zaplaceno */}
           <div className="p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 mb-0.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-0.5">
               Zaplaceno
             </div>
             {isLoading ? (
@@ -286,7 +286,7 @@ export const DashboardView: React.FC = () => {
 
           {/* Nezaplaceno */}
           <div className="p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
               Nezaplaceno ({getMonthNameUpper(selectedPeriod)})
             </div>
             {isLoading ? (
@@ -300,7 +300,7 @@ export const DashboardView: React.FC = () => {
 
           {/* Po splatnosti */}
           <div className="p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-600 mb-0.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-rose-600 mb-0.5">
               Dluhy z minulosti
             </div>
             {isLoading ? (
@@ -310,7 +310,7 @@ export const DashboardView: React.FC = () => {
                 {formatCurrency(summary.overdueAmount)}
               </div>
             )}
-            <div className="text-[10px] text-slate-500 mt-0.5 leading-tight">kumulativně za všechny minulé měsíce</div>
+            <div className="text-xs text-slate-500 mt-0.5 leading-tight">kumulativně za všechny minulé měsíce</div>
           </div>
         </div>
       </div>
@@ -323,7 +323,7 @@ export const DashboardView: React.FC = () => {
             <h2 className="text-sm font-bold text-slate-900">
               Zákazníci s předpisem
             </h2>
-            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-mono font-semibold border border-slate-200">
+            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-mono font-semibold border border-slate-200">
               {displayedCustomers.length}
             </span>
             <span className="text-slate-300 hidden sm:inline">|</span>
@@ -359,7 +359,7 @@ export const DashboardView: React.FC = () => {
               className={`px-3 py-1 rounded-full transition-colors font-medium border ${
                 filterActionStatus === 'unpaid'
                   ? 'bg-blue-500 text-white border-blue-500'
-                  : 'bg-white text-blue-600 border-slate-200 hover:bg-blue-50'
+                  : 'bg-white text-primary border-slate-200 hover:bg-blue-50'
               }`}
             >
               Nezaplaceno (v termínu) ({customerCounts.unpaid})
@@ -412,8 +412,8 @@ export const DashboardView: React.FC = () => {
                     >
                       {/* Customer */}
                       <td className="py-2 px-3 align-middle">
-                        <div className="font-semibold text-slate-900 text-xs group-hover:text-blue-600 transition-colors">{row.customerName}</div>
-                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                        <div className="font-semibold text-slate-900 text-xs group-hover:text-primary transition-colors">{row.customerName}</div>
+                        <div className="text-xs text-slate-400 font-mono mt-0.5">
                           {row.customerPhone !== '—' 
                             ? row.customerPhone.replace(/\D/g, '').length === 9 
                               ? row.customerPhone.replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')
@@ -432,7 +432,7 @@ export const DashboardView: React.FC = () => {
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
-                              <span className="w-fit rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 font-medium">
+                              <span className="w-fit rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 font-medium">
                                 {row.currentDeviceCount} zařízení / {row.currentPrescriptionCount} předpisy
                               </span>
                             )}
@@ -467,21 +467,21 @@ export const DashboardView: React.FC = () => {
                       {/* Status */}
                       <td className="py-2 px-3 text-center align-middle">
                         {row.badgeType === 'past_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-medium border border-rose-200">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium border border-rose-200">
                             Dluží z minulosti ({row.pastOverdueCount}x)
                           </button>
                         ) : row.badgeType === 'current_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-medium border border-rose-200">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium border border-rose-200">
                             Po splatnosti
                           </button>
                         ) : row.badgeType === 'in_term' ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-medium border border-blue-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium border border-blue-200">
                             {row.currentDueDate
                               ? `V termínu (do ${formatDueDateShort(row.currentDueDate)})`
                               : 'V termínu'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium border border-emerald-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium border border-emerald-200">
                             Uhrazeno
                           </span>
                         )}
@@ -522,11 +522,11 @@ export const DashboardView: React.FC = () => {
               <h2 className="text-sm font-bold text-slate-900">
                 Platby k vyřešení a schválení párování
               </h2>
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-mono font-semibold border border-slate-200">
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-mono font-semibold border border-slate-200">
                 {unassignedTransactions.length}
               </span>
             </div>
-            <div className="text-[10px] text-slate-500">
+            <div className="text-xs text-slate-500">
               Globální přehled plateb čekajících na spárování bez ohledu na vybrané období
             </div>
           </div>
@@ -610,7 +610,7 @@ export const DashboardView: React.FC = () => {
                       <td className="py-2 px-3">
                         <span className="font-mono font-semibold text-slate-800 block">{tx.counterAccount || 'Neznámý účet'}</span>
                         {tx.counterAccountName && (
-                          <span className="text-[10px] text-slate-500 block mt-0.5">{tx.counterAccountName}</span>
+                          <span className="text-xs text-slate-500 block mt-0.5">{tx.counterAccountName}</span>
                         )}
                       </td>
 
@@ -632,7 +632,7 @@ export const DashboardView: React.FC = () => {
                           {tx.vs ? `VS: ${tx.vs}` : <span className="text-slate-400 font-normal italic">Bez VS</span>}
                         </span>
                         {tx.message && (
-                          <span className="text-[11px] text-slate-500 italic truncate max-w-xs block mt-0.5">
+                          <span className="text-xs text-slate-500 italic truncate max-w-xs block mt-0.5">
                             "{tx.message}"
                           </span>
                         )}

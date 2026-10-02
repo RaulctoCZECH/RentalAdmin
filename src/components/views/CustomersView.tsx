@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
@@ -42,7 +43,7 @@ import { CreditRefundModal } from '../modals/CreditRefundModal';
 import { TerminateLeaseModal } from '../modals/TerminateLeaseModal';
 import { CustomerDocumentsModal, formatDocumentType } from '../modals/CustomerDocumentsModal';
 import { Device, Customer, PaymentAllocation, CreditLedgerEntry, Rental } from '../../types';
-import { apiClient, ApiDocument } from '../../api/client';
+import { ApiError, apiClient, ApiDocument } from '../../api/client';
 import { calculateCustomerDebt, isCurrentDebtSchedule } from '../../utils/financeUtils';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
@@ -101,7 +102,7 @@ export const CustomersView: React.FC = () => {
   // 'found'   – fetch returned a (possibly archived) customer.
   // '404'     – the ID truly does not exist in the DB.
   // '410'     – record exists but has isArchived = true (Soft-deleted / Gone).
-  type DetailState = 'idle' | 'loading' | 'found' | '404' | '410';
+  type DetailState = 'idle' | 'loading' | 'found' | '404' | '410' | 'error';
   const [detailState, setDetailState] = useState<DetailState>('idle');
   const [fetchedCustomer, setFetchedCustomer] = useState<Customer | null>(null);
 
@@ -113,9 +114,8 @@ export const CustomersView: React.FC = () => {
         const result = await apiClient.customers.getById(id);
         setFetchedCustomer(result);
         setDetailState(result.isArchived ? '410' : 'found');
-      } catch {
-        // apiClient throws on non-2xx; a 404 from the server means not found.
-        setDetailState('404');
+      } catch (error) {
+        setDetailState(error instanceof ApiError && error.status === 404 ? '404' : 'error');
       }
     },
     [],
@@ -224,6 +224,8 @@ export const CustomersView: React.FC = () => {
   };
 
   const [expandedScheduleIds, setExpandedScheduleIds] = useState<Set<string>>(new Set());
+  const [resourceStates, setResourceStates] = useState<Record<string, string>>({});
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [creditLedger, setCreditLedger] = useState<CreditLedgerEntry[]>([]);
   const [showAddAccount, setShowAddAccount] = useState(false);
   const [accountDraft, setAccountDraft] = useState({ account: '', bankCode: '', owner: '' });
@@ -238,11 +240,14 @@ export const CustomersView: React.FC = () => {
 
 
   useEffect(() => {
-    if (!selectedCustomerId || financeTab !== 'credit') return;
+    if (!selectedCustomerId || financeTab !== 'credit') { setResourceStates(previous => ({ ...previous, credit: 'ready' })); return; }
+    let active = true;
+    setResourceStates(previous => ({ ...previous, credit: 'loading' }));
     apiClient.customers.getCreditLedger(selectedCustomerId)
-      .then(setCreditLedger)
-      .catch(() => setCreditLedger([]));
-  }, [selectedCustomerId, financeTab]);
+      .then(rows => { if (active) { setCreditLedger(rows); setResourceStates(previous => ({ ...previous, credit: 'ready' })); } })
+      .catch(() => { if (active) setResourceStates(previous => ({ ...previous, credit: 'error' })); });
+    return () => { active = false; };
+  }, [selectedCustomerId, financeTab, detailAttempt]);
 
   // Detail view device tabs: 'active' | 'terminated'
   const [deviceTab, setDeviceTab] = useState<'active' | 'terminated'>('active');
@@ -264,20 +269,22 @@ export const CustomersView: React.FC = () => {
     if (!selectedCustomerId) { setCustomerRentals([]); return; }
     let active = true;
     setCustomerRentals([]);
+    setResourceStates(previous => ({ ...previous, rentals: 'loading' }));
     apiClient.rentals.getByCustomer(selectedCustomerId)
-      .then((rows) => { if (active) setCustomerRentals(rows); })
-      .catch(() => { if (active) setCustomerRentals([]); });
+      .then((rows) => { if (active) { setCustomerRentals(rows); setResourceStates(previous => ({ ...previous, rentals: 'ready' })); } })
+      .catch(() => { if (active) setResourceStates(previous => ({ ...previous, rentals: 'error' })); });
     return () => { active = false; };
-  }, [selectedCustomerId, rentalRefresh]);
+  }, [selectedCustomerId, rentalRefresh, detailAttempt]);
 
   useEffect(() => {
     if (!selectedCustomerId) { setCustomerDocs([]); return; }
     let active = true;
+    setResourceStates(previous => ({ ...previous, documents: 'loading' }));
     apiClient.documents.getByCustomer(selectedCustomerId)
-      .then((rows) => { if (active) setCustomerDocs(rows || []); })
-      .catch(() => { if (active) setCustomerDocs([]); });
+      .then((rows) => { if (active) { setCustomerDocs(rows || []); setResourceStates(previous => ({ ...previous, documents: 'ready' })); } })
+      .catch(() => { if (active) setResourceStates(previous => ({ ...previous, documents: 'error' })); });
     return () => { active = false; };
-  }, [selectedCustomerId, docsRefresh]);
+  }, [selectedCustomerId, docsRefresh, detailAttempt]);
 
   useEffect(() => {
     setHistoryDeviceFilter('all');
@@ -652,6 +659,10 @@ export const CustomersView: React.FC = () => {
   // ── Guard 1: Loading skeleton ────────────────────────────────────────────────
   // Show a skeleton while we're still waiting for global data or the individual
   // fetch, so we never prematurely fall through to the list view or flash 404.
+  if (selectedCustomerId && Object.values(resourceStates).includes('error')) return <ErrorState message="Část údajů zákazníka se nepodařilo načíst." onRetry={() => { setResourceStates({}); setDetailAttempt(value => value + 1); }} />;
+  if (selectedCustomerId && Object.values(resourceStates).includes('loading')) return <LoadingState />;
+  if (selectedCustomerId && detailState === 'error') return <ErrorState message="Detail zákazníka se nepodařilo načíst." onRetry={() => void fetchCustomerDetail(selectedCustomerId)} />;
+
   if (selectedCustomerId && (isLoading || detailState === 'loading')) {
     return (
       <div className="p-6 space-y-6 max-w-7xl mx-auto" role="status" aria-label="Načítání zákazníka">
@@ -723,12 +734,12 @@ export const CustomersView: React.FC = () => {
 
     const historyQuickFilters = (
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-white border border-slate-300 rounded-sm text-[11px] text-slate-700">
+        <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-white border border-slate-300 rounded-sm text-xs text-slate-700">
           <option value="all">Všechny způsoby úhrady</option>
           <option value="cash">Hotovost / PPD</option>
           <option value="bank">Bankovní převod / čeká</option>
         </select>
-        <select aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)} className="h-8 px-2 bg-white border border-slate-300 rounded-sm text-[11px] text-slate-700 max-w-52">
+        <select aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)} className="h-8 px-2 bg-white border border-slate-300 rounded-sm text-xs text-slate-700 max-w-52">
           <option value="all">Všechna zařízení</option>
           {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name} · {device.code || device.internalCode}</option>)}
         </select>
@@ -794,7 +805,7 @@ export const CustomersView: React.FC = () => {
               onClick={() => setIsAssignModalOpen(true)}
               className="px-3 py-1.5 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 hover:text-blue-800 rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
             >
-              <Plus className="w-3.5 h-3.5 text-blue-600" />
+              <Plus className="w-3.5 h-3.5 text-primary" />
               <span>Přiřadit zařízení ze skladu</span>
             </button>
 
@@ -845,7 +856,7 @@ export const CustomersView: React.FC = () => {
         <div className="bg-white p-4 rounded-sm border border-slate-200 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-slate-200 pb-3.5">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 uppercase tracking-wider">
+              <div className="flex items-center gap-2 text-xs font-semibold text-primary uppercase tracking-wider">
                 <User className="w-3.5 h-3.5" />
                 <span>Karta klienta</span>
                 <span className="text-slate-700">•</span>
@@ -861,7 +872,7 @@ export const CustomersView: React.FC = () => {
               </h2>
               <div className="flex items-center gap-2 pt-0.5">
                 <StatusBadge type="customer" status={selectedCustomer.status ?? 'active'} />
-                <span className="text-[11px] text-slate-500 font-mono">
+                <span className="text-xs text-slate-500 font-mono">
                   {selectedCustomer.phone}
                 </span>
               </div>
@@ -870,28 +881,28 @@ export const CustomersView: React.FC = () => {
             {/* Four primary customer KPIs */}
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 w-full lg:w-auto text-xs">
               <div className="min-w-36 bg-slate-50 px-3 py-2 rounded border border-slate-200">
-                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Aktivních zařízení</span>
+                <span className="text-slate-500 block text-xs uppercase font-semibold">Aktivních zařízení</span>
                 <span className="text-sm font-bold text-slate-900 font-mono tabular-nums">{activeCustomerDevices.length} ks</span>
               </div>
               <div className="min-w-36 bg-blue-50/60 px-3 py-2 rounded border border-blue-100">
-                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Měsíční nájem celkem</span>
+                <span className="text-slate-500 block text-xs uppercase font-semibold">Měsíční nájem celkem</span>
                 <span className="text-sm font-bold text-blue-700 font-mono tabular-nums">{formatCurrency(totalMonthlyRent)}</span>
               </div>
               <div className="min-w-36 bg-rose-50/50 px-3 py-2 rounded border border-rose-100">
-                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Celkový dluh</span>
+                <span className="text-slate-500 block text-xs uppercase font-semibold">Celkový dluh</span>
                 <span className={`text-sm font-bold font-mono tabular-nums ${totalDebt > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                   {formatCurrency(totalDebt)}
                 </span>
               </div>
               <div className="min-w-44 bg-emerald-50/60 px-3 py-2 rounded border border-emerald-200">
-                <span className="text-emerald-700 block text-[10px] uppercase font-semibold">Zůstatek kreditu (přeplatky)</span>
+                <span className="text-emerald-700 block text-xs uppercase font-semibold">Zůstatek kreditu (přeplatky)</span>
                 <span className={`text-sm font-bold font-mono tabular-nums ${Number(selectedCustomer.creditBalance) > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
                   {Number(selectedCustomer.creditBalance) > 0 ? '+' : ''}{formatCurrency(Number(selectedCustomer.creditBalance || 0))}
                 </span>
                 {Number(selectedCustomer.creditBalance) > 0 && (
                   <button type="button" onClick={() => {
                     setIsRefundModalOpen(true);
-                  }} className="block mt-1 text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer">
+                  }} className="block mt-1 text-xs font-bold text-emerald-700 hover:underline cursor-pointer">
                     Vrátit přeplatek (VPD)
                   </button>
                 )}
@@ -904,7 +915,7 @@ export const CustomersView: React.FC = () => {
             {/* Box 1: KONTAKTNÍ ÚDAJE & ADRESA */}
             <div className="p-3 bg-slate-50/80 rounded-sm border border-slate-200 flex flex-col justify-between space-y-2.5">
               <div className="space-y-2">
-                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <div className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                   <Building className="w-3 h-3 text-slate-500" /> Kontaktní údaje & adresa
                 </div>
 
@@ -917,7 +928,7 @@ export const CustomersView: React.FC = () => {
                         {selectedCustomer.street || [selectedCustomer.city, selectedCustomer.zip].filter(Boolean).join(', ') || 'Adresa sídla neuvedena'}
                       </div>
                       {selectedCustomer.city && selectedCustomer.street && (
-                        <div className="text-slate-500 text-[11px] leading-tight">
+                        <div className="text-slate-500 text-xs leading-tight">
                           {[selectedCustomer.city, selectedCustomer.zip].filter(Boolean).join(', ')}
                         </div>
                       )}
@@ -928,7 +939,7 @@ export const CustomersView: React.FC = () => {
                   {selectedCustomer.contactPerson && (
                     <div className="flex items-center gap-1.5 text-slate-800">
                       <User className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                      <span className="font-medium text-slate-800 text-[11px] truncate">
+                      <span className="font-medium text-slate-800 text-xs truncate">
                         {selectedCustomer.contactPerson}
                       </span>
                     </div>
@@ -936,7 +947,7 @@ export const CustomersView: React.FC = () => {
 
                   {/* Telefon */}
                   {selectedCustomer.phone && (
-                    <div className="flex items-center gap-1.5 text-slate-900 font-mono font-semibold text-[11px]">
+                    <div className="flex items-center gap-1.5 text-slate-900 font-mono font-semibold text-xs">
                       <Phone className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                       <span>{selectedCustomer.phone}</span>
                     </div>
@@ -944,7 +955,7 @@ export const CustomersView: React.FC = () => {
 
                   {/* E-mail */}
                   {selectedCustomer.email && (
-                    <div className="flex items-center gap-1.5 text-slate-700 font-mono text-[11px] truncate">
+                    <div className="flex items-center gap-1.5 text-slate-700 font-mono text-xs truncate">
                       <Mail className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                       <a
                         href={`mailto:${selectedCustomer.email}`}
@@ -957,7 +968,7 @@ export const CustomersView: React.FC = () => {
 
                   {/* Interní poznámka */}
                   {selectedCustomer.note && (
-                    <div className="text-[10px] text-slate-600 italic bg-white/80 p-1.5 rounded border border-slate-200/70 mt-1">
+                    <div className="text-xs text-slate-600 italic bg-white/80 p-1.5 rounded border border-slate-200/70 mt-1">
                       "{selectedCustomer.note}"
                     </div>
                   )}
@@ -965,7 +976,7 @@ export const CustomersView: React.FC = () => {
               </div>
 
               {/* Kompaktní spodní patičkový řádek */}
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-end text-[10px] text-slate-500">
+              <div className="pt-2 border-t border-slate-200 flex items-center justify-end text-xs text-slate-500">
                 <div>
                   Zákazníkem od: <strong className="font-mono text-slate-700">{formatDate(selectedCustomer.createdAt)}</strong>
                 </div>
@@ -976,10 +987,10 @@ export const CustomersView: React.FC = () => {
             <div className="p-3 bg-slate-50/80 rounded-sm border border-slate-200 flex flex-col justify-between space-y-2">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  <div className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-primary" />
                     <span>Dokumenty a smlouvy</span>
-                    <span className="px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 text-[10px] font-mono font-bold">
+                    <span className="px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 text-xs font-mono font-bold">
                       {customerDocs.length}
                     </span>
                   </div>
@@ -987,7 +998,7 @@ export const CustomersView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsDocumentsModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 hover:text-blue-800 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 hover:text-blue-800 transition-colors"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     Správa dokumentů
@@ -998,7 +1009,7 @@ export const CustomersView: React.FC = () => {
                   {customerDocs.length === 0 ? (
                     <div className="py-5 px-3 text-center bg-white rounded border border-dashed border-slate-200 text-slate-600">
                       <FileText className="w-5 h-5 text-slate-700 mx-auto mb-1" />
-                      <p className="text-[11px]">Zatím nebyly nahrány žádné smlouvy ani předávací protokoly.</p>
+                      <p className="text-xs">Zatím nebyly nahrány žádné smlouvy ani předávací protokoly.</p>
                     </div>
                   ) : (
                     [...customerDocs]
@@ -1012,14 +1023,14 @@ export const CustomersView: React.FC = () => {
                             className="flex items-center justify-between gap-2 p-1.5 bg-white border border-slate-200 rounded text-xs hover:border-slate-300 transition-colors shadow-2xs"
                           >
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <div className="p-1 bg-blue-50 text-blue-600 rounded shrink-0">
+                              <div className="p-1 bg-blue-50 text-primary rounded shrink-0">
                                 <FileText className="w-3.5 h-3.5" />
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="font-semibold text-slate-900 text-xs truncate max-w-full" title={doc.fileName}>
                                   {doc.fileName}
                                 </div>
-                                <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
                                   <span className="shrink-0 font-medium text-slate-700">{formatDocumentType(doc.documentType)}</span>
                                   <span className="shrink-0">•</span>
                                   <span className="shrink-0 font-mono">{formatDate(doc.createdAt)}</span>
@@ -1059,13 +1070,13 @@ export const CustomersView: React.FC = () => {
             <div className="relative min-h-64 p-3 bg-blue-50/40 rounded-sm border border-blue-200/60">
               <div className="absolute inset-3 flex flex-col gap-2 min-h-0">
                 <div className="flex items-center justify-between gap-2 shrink-0">
-                  <div className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                    <CreditCard className="w-3 h-3 text-blue-600" /> Bankovní účty pro párování
+                  <div className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <CreditCard className="w-3 h-3 text-primary" /> Bankovní účty pro párování
                   </div>
                   <button
                     type="button"
                     onClick={() => (showAddAccount && editingAccountId === null ? closeAccountForm() : startAddAccount())}
-                    className="text-[10px] font-bold text-blue-700 hover:text-blue-900"
+                    className="text-xs font-bold text-blue-700 hover:text-blue-900"
                   >
                     {showAddAccount && editingAccountId === null ? 'Zavřít' : '+ Přidat účet'}
                   </button>
@@ -1076,27 +1087,27 @@ export const CustomersView: React.FC = () => {
                     <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5">
                       <label className="space-y-0.5">
                         <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Číslo účtu *</span>
-                        <input required autoFocus inputMode="numeric" pattern="(\d{1,6}-)?\d{2,10}" title="Např. 123456789 nebo 19-123456789" value={accountDraft.account} onChange={(event) => setAccountDraft((draft) => ({ ...draft, account: event.target.value }))} placeholder="123456789" className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] bg-white font-mono font-bold tabular-nums focus:border-blue-500 focus:outline-hidden" />
+                        <input required autoFocus inputMode="numeric" pattern="(\d{1,6}-)?\d{2,10}" title="Např. 123456789 nebo 19-123456789" value={accountDraft.account} onChange={(event) => setAccountDraft((draft) => ({ ...draft, account: event.target.value }))} placeholder="123456789" className="w-full px-2 py-1 border border-slate-300 rounded text-xs bg-white font-mono font-bold tabular-nums focus:border-blue-500 focus:outline-hidden" />
                       </label>
                       <label className="space-y-0.5">
                         <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Kód banky *</span>
-                        <input required inputMode="numeric" pattern="\d{4}" maxLength={4} title="4 číslice, např. 0100" value={accountDraft.bankCode} onChange={(event) => setAccountDraft((draft) => ({ ...draft, bankCode: event.target.value }))} placeholder="0100" className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] bg-white font-mono font-bold tabular-nums focus:border-blue-500 focus:outline-hidden" />
+                        <input required inputMode="numeric" pattern="\d{4}" maxLength={4} title="4 číslice, např. 0100" value={accountDraft.bankCode} onChange={(event) => setAccountDraft((draft) => ({ ...draft, bankCode: event.target.value }))} placeholder="0100" className="w-full px-2 py-1 border border-slate-300 rounded text-xs bg-white font-mono font-bold tabular-nums focus:border-blue-500 focus:outline-hidden" />
                       </label>
                     </div>
                     <div className="flex items-end gap-1.5">
                       <label className="min-w-0 flex-1 space-y-0.5">
                         <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Majitel účtu *</span>
-                        <input required value={accountDraft.owner} onChange={(event) => setAccountDraft((draft) => ({ ...draft, owner: event.target.value }))} placeholder="Jméno nebo název majitele" className="w-full px-2 py-1 border border-slate-300 rounded text-[11px] bg-white focus:border-blue-500 focus:outline-hidden" />
+                        <input required value={accountDraft.owner} onChange={(event) => setAccountDraft((draft) => ({ ...draft, owner: event.target.value }))} placeholder="Jméno nebo název majitele" className="w-full px-2 py-1 border border-slate-300 rounded text-xs bg-white focus:border-blue-500 focus:outline-hidden" />
                       </label>
-                      <button type="button" onClick={closeAccountForm} className="px-2 py-1 bg-white border border-slate-300 text-slate-700 rounded text-[10px] font-bold hover:bg-slate-50">Zrušit</button>
-                      <button disabled={isAccountSaving} className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[10px] font-bold disabled:opacity-50">{editingAccountId ? 'Uložit' : 'Přidat'}</button>
+                      <button type="button" onClick={closeAccountForm} className="px-2 py-1 bg-white border border-slate-300 text-slate-700 rounded text-xs font-bold hover:bg-slate-50">Zrušit</button>
+                      <button disabled={isAccountSaving} className="px-2 py-1 bg-primary hover:bg-primary-hover text-white rounded text-xs font-bold disabled:opacity-50">{editingAccountId ? 'Uložit' : 'Přidat'}</button>
                     </div>
                   </form>
                 )}
 
                 <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-1 thin-scrollbar">
                   {allCustomerAccounts.length === 0 ? (
-                    <div className="text-slate-600 italic text-[11px] py-1">
+                    <div className="text-slate-600 italic text-xs py-1">
                       Nejsou evidovány žádné bankovní účty.
                     </div>
                   ) : (
@@ -1113,7 +1124,7 @@ export const CustomersView: React.FC = () => {
                               <span className="text-slate-400">/</span>
                               <span className={`font-mono font-bold tabular-nums text-xs ${acc.bankCode ? 'text-slate-900' : 'text-amber-700'}`}>{acc.bankCode || 'chybí kód'}</span>
                             </div>
-                            <div className="text-slate-700 text-[10px] truncate" title={acc.payerName}>
+                            <div className="text-slate-700 text-xs truncate" title={acc.payerName}>
                               <span className="text-slate-400">Majitel: </span>{acc.payerName || <span className="text-amber-700">neuveden</span>}
                             </div>
                             <div className={`inline-flex items-center gap-1 text-[9px] font-semibold ${acc.verificationSource === 'automatic' ? 'text-emerald-700' : 'text-slate-500'}`}>
@@ -1123,7 +1134,7 @@ export const CustomersView: React.FC = () => {
                           </div>
                           {acc.removable && (
                             <div className="flex items-center shrink-0">
-                              <button type="button" title="Upravit účet" onClick={() => startEditAccount(acc)} className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded">
+                              <button type="button" title="Upravit účet" onClick={() => startEditAccount(acc)} className="p-1 text-slate-400 hover:text-primary hover:bg-blue-50 rounded">
                                 <Edit className="w-3.5 h-3.5" />
                               </button>
                               <button type="button" title="Odebrat účet z párování" onClick={async () => {
@@ -1152,7 +1163,7 @@ export const CustomersView: React.FC = () => {
           {/* Header with Tab Switcher */}
           <div className="p-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50">
             <div className="flex items-center gap-2.5">
-              <HardDrive className="w-4 h-4 text-blue-600" />
+              <HardDrive className="w-4 h-4 text-primary" />
               <div className="flex items-center p-0.5 bg-slate-200 rounded-sm text-xs font-semibold">
                 <button
                   onClick={() => setDeviceTab('active')}
@@ -1164,7 +1175,7 @@ export const CustomersView: React.FC = () => {
                 >
                   <span>Aktivní pronájmy</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-sm text-[10px] font-mono tabular-nums font-bold ${
+                    className={`px-1.5 py-0.2 rounded-sm text-xs font-mono tabular-nums font-bold ${
                       deviceTab === 'active' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300 text-slate-700'
                     }`}
                   >
@@ -1183,7 +1194,7 @@ export const CustomersView: React.FC = () => {
                   <Archive className="w-3 h-3 text-slate-500" />
                   <span>Ukončené pronájmy</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-sm text-[10px] font-mono tabular-nums font-bold ${
+                    className={`px-1.5 py-0.2 rounded-sm text-xs font-mono tabular-nums font-bold ${
                       deviceTab === 'terminated' ? 'bg-slate-800 text-white' : 'bg-slate-300 text-slate-700'
                     }`}
                   >
@@ -1228,7 +1239,7 @@ export const CustomersView: React.FC = () => {
                         <div className="mt-2">
                           <button
                             onClick={() => setIsAssignModalOpen(true)}
-                            className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-sm font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1 bg-primary hover:bg-primary-hover text-white rounded-sm font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" /> Přiřadit zařízení ze skladu
                           </button>
@@ -1265,14 +1276,14 @@ export const CustomersView: React.FC = () => {
                                 isPrepaid={currentSched.isPrepaid}
                               />
                             ) : (
-                              <span className="text-slate-600 font-mono text-[11px]">—</span>
+                              <span className="text-slate-600 font-mono text-xs">—</span>
                             )}
                           </td>
                           <td className="py-1.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               onClick={() => setTerminatingDevice(d)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-sm text-[11px] font-semibold transition-colors cursor-pointer shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-sm text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                               title="Ukončit pronájem a vrátit zařízení na sklad"
                             >
                               <Archive className="w-3 h-3 text-amber-700" />
@@ -1335,7 +1346,7 @@ export const CustomersView: React.FC = () => {
                         >
                           <td className="py-1.5 px-3 font-semibold text-slate-800 group-hover:text-blue-700">
                             {d.name}
-                            <div className="text-[10px] text-slate-600 font-mono font-normal">
+                            <div className="text-xs text-slate-600 font-mono font-normal">
                               VS: {vsDisplay}
                             </div>
                           </td>
@@ -1343,29 +1354,29 @@ export const CustomersView: React.FC = () => {
                             {d.type}
                           </td>
                           <td className="py-1.5 px-3 font-mono tabular-nums text-slate-700">
-                            <div className="font-semibold text-[11px]">{dateDisplay}</div>
+                            <div className="font-semibold text-xs">{dateDisplay}</div>
                           </td>
                           <td className="py-1.5 px-3 text-right font-mono tabular-nums text-slate-600">
                             {formatCurrency(rentDisplay)}
                           </td>
                           <td className="py-1.5 px-3">
-                            <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-sm border ${isBuyout ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>
+                            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-sm border ${isBuyout ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>
                               {isBuyout ? 'Odkoupeno' : 'Vráceno na sklad'}
                             </span>
                             {d.location && (
-                              <div className="text-[10px] text-slate-500 truncate max-w-xs">
+                              <div className="text-xs text-slate-500 truncate max-w-xs">
                                 {d.location}
                               </div>
                             )}
                           </td>
                           <td className="py-1.5 px-3">
                             {d.handoverProtocol ? (
-                              <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-blue-50 border border-blue-200 rounded-sm text-[10px] text-blue-700 font-medium">
-                                <FileText className="w-3 h-3 text-blue-600 shrink-0" />
+                              <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-blue-50 border border-blue-200 rounded-sm text-xs text-blue-700 font-medium">
+                                <FileText className="w-3 h-3 text-primary shrink-0" />
                                 <span className="font-mono tabular-nums font-bold">{d.handoverProtocol.docNumber}</span>
                               </div>
                             ) : (
-                              <span className="text-slate-600 font-mono text-[11px]">—</span>
+                              <span className="text-slate-600 font-mono text-xs">—</span>
                             )}
                           </td>
                         </tr>
@@ -1439,13 +1450,13 @@ export const CustomersView: React.FC = () => {
             {/* Filter Bar: Period / Year Dropdown & Summary */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-200 text-xs">
               <div className="flex items-center gap-2">
-                <label className="text-slate-600 font-semibold flex items-center gap-1 text-[11px]">
+                <label className="text-slate-600 font-semibold flex items-center gap-1 text-xs">
                   <Filter className="w-3 h-3 text-slate-600" /> Období:
                 </label>
                 <select
                   value={historyPeriodFilter}
                   onChange={(e) => setHistoryPeriodFilter(e.target.value)}
-                  className="px-2 py-0.5 bg-white border border-slate-300 rounded-sm font-semibold text-slate-800 text-[11px] focus:border-blue-500 focus:outline-hidden"
+                  className="px-2 py-0.5 bg-white border border-slate-300 rounded-sm font-semibold text-slate-800 text-xs focus:border-blue-500 focus:outline-hidden"
                 >
                   <option value="all">Všechna období ({customerSchedules.length} předpisů)</option>
                   <optgroup label="Celé roky">
@@ -1472,7 +1483,7 @@ export const CustomersView: React.FC = () => {
                       setHistoryDeviceFilter('all');
                       setHistoryMethodFilter('all');
                     }}
-                    className="text-[10px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1 ml-1"
+                    className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-1 ml-1"
                   >
                     <RotateCcw className="w-2.5 h-2.5" /> Zrušit filtry
                   </button>
@@ -1482,7 +1493,7 @@ export const CustomersView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowFutureCustomerSchedules((prev) => !prev)}
-                    className="text-[11px] text-blue-600 hover:text-blue-800 font-medium hover:underline ml-2 cursor-pointer"
+                    className="text-xs text-primary hover:text-blue-800 font-medium hover:underline ml-2 cursor-pointer"
                   >
                     {showFutureCustomerSchedules
                       ? 'Skrýt budoucí období'
@@ -1491,7 +1502,7 @@ export const CustomersView: React.FC = () => {
                 )}
               </div>
 
-              <div className="text-slate-500 font-mono text-[10px]">
+              <div className="text-slate-500 font-mono text-xs">
                 Zobrazeno: <strong className="text-slate-800">{filteredCustomerSchedules.length}</strong> z {customerSchedules.length} předpisů
               </div>
             </div>
@@ -1552,7 +1563,7 @@ export const CustomersView: React.FC = () => {
                         <td className="py-1.5 px-3 align-middle">
                           <div className="text-blue-700 font-bold">{sch.vs}</div>
                           {sch.invoiceNumber && (
-                            <div className="text-[10px] text-slate-600 font-normal">{sch.invoiceNumber}</div>
+                            <div className="text-xs text-slate-600 font-normal">{sch.invoiceNumber}</div>
                           )}
                         </td>
                         <td className="py-1.5 px-3 text-right font-mono font-bold text-slate-900 align-middle">
@@ -1592,7 +1603,7 @@ export const CustomersView: React.FC = () => {
                               <div className="w-full bg-white border border-rose-200 rounded text-xs overflow-hidden">
                                 <div className="px-3 py-2 bg-rose-50 border-b border-rose-200 flex items-center gap-2">
                                   <AlertTriangle className="w-4 h-4 text-rose-600" />
-                                  <strong className="text-rose-800 uppercase tracking-wider text-[10px]">Odpis / Storno pohledávky</strong>
+                                  <strong className="text-rose-800 uppercase tracking-wider text-xs">Odpis / Storno pohledávky</strong>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-3">
                                   <div className="sm:col-span-1">
@@ -1611,7 +1622,7 @@ export const CustomersView: React.FC = () => {
                               </div>
                             ) : (
                               <>
-                                <div className="text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-2">Vazba na bankovní transakci / doklad</div>
+                                <div className="text-xs uppercase tracking-wider font-bold text-slate-500 mb-2">Vazba na bankovní transakci / doklad</div>
                                 {scheduleAllocations.length === 0 ? (
                                   <div className="text-xs text-slate-500">Detail transakce není k historickému předpisu dostupný.</div>
                                 ) : scheduleAllocations.map((allocation) => {
@@ -1701,12 +1712,12 @@ export const CustomersView: React.FC = () => {
                         <td className="py-2 px-3">{formatDate(alloc.allocatedAt)}</td>
                         <td className="py-2 px-3 font-sans">
                           {isCash ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">
                               <Banknote className="w-3 h-3 text-emerald-600" />
                               <span>PPD (Hotovost)</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-sm">
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-sm">
                               <span>Bankovní převod</span>
                             </span>
                           )}
@@ -1738,7 +1749,7 @@ export const CustomersView: React.FC = () => {
                         <td className="py-2 px-3 text-right text-emerald-700 font-bold">
                           {formatCurrency(alloc.amount)}
                         </td>
-                        <td className="py-2 px-3 font-sans text-slate-600 text-[11px]">
+                        <td className="py-2 px-3 font-sans text-slate-600 text-xs">
                           {getPaymentDisplayNote(tx, alloc.note)}
                         </td>
                         <td className="py-2 px-3 text-center">
@@ -1757,7 +1768,7 @@ export const CustomersView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setStornoAlloc(alloc)}
-                              className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-[10px] font-bold transition-colors ${
+                              className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-bold transition-colors ${
                                 isCash
                                   ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                                   : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
@@ -1784,7 +1795,7 @@ export const CustomersView: React.FC = () => {
             <div className="p-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <div>
                 <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Kreditní kniha (ledger)</h3>
-                <p className="text-[10px] text-slate-500 mt-0.5">Neměnná auditní stopa vzniku, čerpání a vracení přeplatků.</p>
+                <p className="text-xs text-slate-500 mt-0.5">Neměnná auditní stopa vzniku, čerpání a vracení přeplatků.</p>
               </div>
               <div className="font-mono text-sm font-bold text-emerald-700">{formatCurrency(Number(selectedCustomer.creditBalance || 0))}</div>
             </div>
@@ -1897,7 +1908,7 @@ export const CustomersView: React.FC = () => {
                     if (isCashStorno) await cancelCashPayment(transactionId);
                     else await unpairBankPayment(transactionId);
                   }}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-destructive hover:bg-destructive-hover rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
                   {isCashStorno ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
                   <span>{isCashStorno ? 'Stornovat' : 'Odpárovat'}</span>
@@ -1927,7 +1938,7 @@ export const CustomersView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <Users className="w-4 h-4 text-blue-600" />
+            <Users className="w-4 h-4 text-primary" />
             <span>Přehled zákazníků a nájemců</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -2065,7 +2076,7 @@ export const CustomersView: React.FC = () => {
                 setFilterStatus('');
                 setCustomerTab('all');
               }}
-              className="flex items-center gap-1 text-slate-600 hover:text-blue-600 font-semibold text-xs cursor-pointer"
+              className="flex items-center gap-1 text-slate-600 hover:text-primary font-semibold text-xs cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Resetovat filtry</span>
@@ -2120,7 +2131,7 @@ export const CustomersView: React.FC = () => {
               ) : filteredCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-500 font-sans align-middle">
-                    Nenalezeni žádní zákazníci vyhovující zadaným filtrům.
+                    <EmptyState onCreate={() => { setCustomerToEdit(null); setIsEditModalOpen(true); }}>Nenalezeni žádní zákazníci vyhovující zadaným filtrům.</EmptyState>
                   </td>
                 </tr>
               ) : (
@@ -2143,21 +2154,21 @@ export const CustomersView: React.FC = () => {
                       {/* 1. Zákazník: [Příjmení Jméno] tučně + VS přímo pod ním */}
                       <td className="py-2.5 px-4 align-middle">
                         <div className="flex items-center gap-2">
-                          <div className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors text-xs">
+                          <div className="font-bold text-slate-900 group-hover:text-primary transition-colors text-xs">
                             {c.name}
                           </div>
                           {Number(c.creditBalance) > 0 && (
-                            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap">
+                            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap">
                               Kredit: {formatCurrency(Number(c.creditBalance))}
                             </span>
                           )}
                         </div>
                         {customerVs ? (
-                          <div className="text-xs text-blue-600 font-mono font-medium mt-0.5">
+                          <div className="text-xs text-primary font-mono font-medium mt-0.5">
                             VS: {customerVs}
                           </div>
                         ) : (
-                          <div className="text-[11px] text-slate-600 font-mono mt-0.5">
+                          <div className="text-xs text-slate-600 font-mono mt-0.5">
                             VS neuveden
                           </div>
                         )}
@@ -2165,9 +2176,9 @@ export const CustomersView: React.FC = () => {
 
                       {/* 2. Kontakt: Telefon (primárně) + E-mail (menším šedým písmem pod telefonem) */}
                       <td className="py-2.5 px-4 align-middle text-slate-700">
-                        <div className="font-mono text-slate-900 font-semibold text-[11px]">{c.phone || '—'}</div>
+                        <div className="font-mono text-slate-900 font-semibold text-xs">{c.phone || '—'}</div>
                         {c.email && (
-                          <div className="text-[10px] text-slate-500 font-normal truncate mt-0.5">{c.email}</div>
+                          <div className="text-xs text-slate-500 font-normal truncate mt-0.5">{c.email}</div>
                         )}
                       </td>
 
@@ -2185,17 +2196,17 @@ export const CustomersView: React.FC = () => {
                       <td className="py-2.5 px-4 align-middle text-right">
                         <div className="flex items-center justify-end gap-3">
                           {debtInfo.overallStatus === 'overdue' ? (
-                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold shadow-xs">
+                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold shadow-xs">
                               <AlertTriangle className="w-3.5 h-3.5" />
                               <span>Dluh: {formatCurrency(debtInfo.totalDebtAmount)}</span>
                             </div>
                           ) : debtInfo.overallStatus === 'unpaid' ? (
-                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold shadow-xs">
+                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold shadow-xs">
                               <Clock className="w-3.5 h-3.5 text-blue-500" />
-                              <span>K úhradě: {formatCurrency(debtInfo.totalDebtAmount)} <span className="font-medium text-[10px] text-slate-500">(v termínu)</span></span>
+                              <span>K úhradě: {formatCurrency(debtInfo.totalDebtAmount)} <span className="font-medium text-xs text-slate-500">(v termínu)</span></span>
                             </div>
                           ) : (
-                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shadow-xs">
+                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shadow-xs">
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>Vše uhrazeno</span>
                             </div>

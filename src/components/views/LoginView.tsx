@@ -98,7 +98,7 @@ export const LoginView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => { setEmail('admin@admin.cz'); setPassword('admin123'); setError(''); }}
-                className="px-2 py-1 bg-slate-600 hover:bg-slate-500 text-white rounded text-[11px] font-medium transition-colors"
+                className="px-2 py-1 bg-slate-600 hover:bg-slate-500 text-white rounded text-xs font-medium transition-colors"
               >
                 Vyplnit
               </button>
@@ -151,7 +151,7 @@ export const LoginView: React.FC = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : (isRegister ? 'Zaregistrovat se' : 'Přihlásit se')}
               </button>
@@ -185,7 +185,7 @@ export const LoginView: React.FC = () => {
               <button
                 onClick={handle2FASubmit}
                 disabled={loading || code.length !== 6}
-                className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Ověřit'}
               </button>

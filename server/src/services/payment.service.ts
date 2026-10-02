@@ -1,0 +1,51 @@
+import { eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { db } from '../db/index.js';
+import { bankTransactions, customers, customerCreditLedger, paymentAllocations, paymentSchedules, customerBankAccounts } from '../db/schema.js';
+import { cents, decimal } from '../shared/money.js';
+import { pairPaymentSchema } from '../shared/contracts.js';
+import type { z } from 'zod';
+export class PaymentError extends Error {
+  constructor(message: string, readonly statusCode = 409) { super(message); }
+}
+export async function pairPayment(id: string, input: z.infer<typeof pairPaymentSchema>) {
+  return db.transaction(async tx => {
+    const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).for('update');
+    if (!payment) throw new PaymentError('Platba nebyla nalezena.', 404);
+    if (payment.status === 'cancelled') throw new PaymentError('Stornovanou platbu nelze přiřadit.');
+    const existing = await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id));
+    const credit = await tx.select().from(customerCreditLedger).where(eq(customerCreditLedger.paymentId, id));
+    // Once money has entered the credit ledger, reallocation must reverse that
+    // ledger first. Otherwise the same funds could pay twice.
+    if (credit.length) throw new PaymentError('Platba již byla převedena na kredit. Nejprve ji odpárujte.');
+    let available = cents(payment.amount) - existing.reduce((sum, row) => sum + cents(row.amount), 0n);
+    const created: typeof paymentAllocations.$inferSelect[] = [];
+    for (const item of [...input.allocations].sort((a, b) => a.scheduleId.localeCompare(b.scheduleId))) {
+      const amount = cents(item.amount);
+      const [schedule] = await tx.select().from(paymentSchedules).where(eq(paymentSchedules.id, item.scheduleId)).for('update');
+      if (!schedule) throw new PaymentError('Předpis nebyl nalezen.', 404);
+      if (schedule.status === 'cancelled') throw new PaymentError('Stornovaný předpis nelze uhradit.');
+      if (input.customerId && schedule.customerId !== input.customerId) throw new PaymentError('Předpis patří jinému zákazníkovi.');
+      if (amount <= 0n || amount > available || amount > cents(schedule.remainingAmount)) throw new PaymentError('Částka přesahuje zůstatek platby nebo předpisu.');
+      const paid = cents(schedule.paidAmount) + amount;
+      const remaining = cents(schedule.scheduledAmount) - paid;
+      await tx.update(paymentSchedules).set({ paidAmount: decimal(paid), remainingAmount: decimal(remaining), status: remaining === 0n ? 'paid' : 'partially_paid', lastPaymentDate: payment.date, updatedAt: new Date() }).where(eq(paymentSchedules.id, schedule.id));
+      const rows = await tx.insert(paymentAllocations).values({ id: `ALLOC-${randomUUID()}`, bankTransactionId: id, paymentScheduleId: schedule.id, customerId: schedule.customerId, rentalId: schedule.rentalId, amount: decimal(amount), allocatedAt: new Date(`${payment.date}T00:00:00Z`), paymentType: payment.paymentType, receiptNumber: payment.receiptNumber, note: input.note }).returning();
+      created.push(...rows);
+      available -= amount;
+    }
+    if (available > 0n && input.customerId) {
+      const [customer] = await tx.select().from(customers).where(eq(customers.id, input.customerId)).for('update');
+      if (!customer || customer.isArchived) throw new PaymentError('Vyberte aktivního zákazníka.');
+      await tx.update(customers).set({ creditBalance: decimal(cents(customer.creditBalance) + available), updatedAt: new Date() }).where(eq(customers.id, customer.id));
+      await tx.insert(customerCreditLedger).values({ customerId: customer.id, paymentId: id, amount: decimal(available), entryType: 'overpayment', note: input.note || `Přeplatek z platby ${id}` });
+      available = 0n;
+    }
+    if (input.rememberAccount && input.customerId && payment.counterAccount) {
+      if (input.rememberAccount.customerId !== input.customerId) throw new PaymentError('Bankovní účet patří jinému zákazníkovi.');
+      await tx.execute(sql`INSERT INTO customer_bank_accounts (customer_id, account, note, verification_source) SELECT ${input.customerId}, ${payment.counterAccount}, ${input.rememberAccount.note ?? null}, 'automatic' WHERE NOT EXISTS (SELECT 1 FROM ${customerBankAccounts} WHERE customer_id = ${input.customerId} AND account = ${payment.counterAccount})`);
+    }
+    await tx.update(bankTransactions).set({ status: available === 0n ? 'paired' : (existing.length + created.length > 0 ? 'partially_allocated' : 'unassigned'), updatedAt: new Date() }).where(eq(bankTransactions.id, id));
+    return created;
+  });
+}

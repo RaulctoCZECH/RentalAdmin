@@ -127,6 +127,41 @@
       "when": 1799752740664,
       "tag": "0017_restore_schedule_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1799752740665,
+      "tag": "0018_audit_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1790937301555,
+      "tag": "0019_common_mongu",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1790937966434,
+      "tag": "0020_keen_human_cannonball",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1790938217952,
+      "tag": "0021_big_lyja",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1799752740666,
+      "tag": "0022_validate_integrity",
+      "breakpoints": true
     }
   ]
 }

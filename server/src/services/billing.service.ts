@@ -1,3 +1,5 @@
+import { cents, decimal, prorate } from '../shared/money.js';
+import { dateOnlySchema } from '../shared/contracts.js';
 /**
  * billing.service.ts
  *
@@ -39,6 +41,7 @@ export interface BillingScheduleParams {
    * Výchozí hodnota: 'prorated' (zachování původního chování).
    */
   firstMonthMode?: FirstMonthMode;
+  throughDate?: string;
 }
 
 export interface BillingPeriodRow {
@@ -65,10 +68,10 @@ export interface BillingPeriodRow {
 /**
  * Vrátí počet dnů v daném měsíci a roce.
  * Využívá fakt, že new Date(year, month, 0) vrátí poslední den předchozího
- * měsíce – tj. new Date(year, month, 0).getDate() = počet dnů v měsíci.
+ * měsíce – tj. new Date(Date.UTC(year, month, 0)).getUTCDate() = počet dnů v měsíci.
  */
 function daysInMonth(year: number, month: number): number {
-  return new Date(year, month, 0).getDate();
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
 /**
@@ -86,6 +89,7 @@ function toIsoDate(year: number, month: number, day: number): string {
  * pásmy (UTC midnight vs. local midnight).
  */
 function parseIsoDate(dateStr: string): { year: number; month: number; day: number } {
+  dateOnlySchema.parse(dateStr);
   const parts = dateStr.split('-');
   if (parts.length !== 3) {
     throw new Error(`Invalid ISO date string: "${dateStr}"`);
@@ -117,19 +121,6 @@ function compareDateStr(a: string, b: string): number {
  * @param totalDays - celkový počet dní v daném měsíci
  * @param fullMonthAmount - plná měsíční cena v Kč
  */
-function prorataAmount(
-  startDay: number,
-  totalDays: number,
-  fullMonthAmount: number,
-): number {
-  if (startDay <= 1) {
-    return fullMonthAmount;
-  }
-  const remainingDays = totalDays - startDay + 1;
-  const ratio = remainingDays / totalDays;
-  return Math.round(fullMonthAmount * ratio * 100) / 100;
-}
-
 // ---------------------------------------------------------------------------
 // Hlavní funkce
 // ---------------------------------------------------------------------------
@@ -159,10 +150,10 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
     firstMonthMode = 'prorated',
   } = params;
 
-  const fullMonthAmount = parseFloat(monthlyPrice);
-  if (isNaN(fullMonthAmount) || fullMonthAmount < 0) {
-    throw new Error(`Invalid monthlyPrice: "${monthlyPrice}"`);
-  }
+  const fullMonthAmount = cents(monthlyPrice);
+  if (fullMonthAmount < 0n) throw new Error('Invalid monthlyPrice');
+  if (endDate && (dateOnlySchema.parse(endDate) <= startDate)) throw new Error('Invalid rental interval');
+  if (!Number.isInteger(billingDayInMonth) || billingDayInMonth < 1 || billingDayInMonth > 28) throw new Error('Invalid billing day');
 
   const effectiveBillingDay = Math.min(Math.max(1, Math.floor(billingDayInMonth)), 28);
 
@@ -173,9 +164,9 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
   const todayStr = toIsoDate(today.getUTCFullYear(), today.getUTCMonth() + 1, today.getUTCDate());
 
   // Horní mez: aktuální datum (dnes) nebo endDate – co nastane dříve
-  let upperBoundStr = todayStr;
+  let upperBoundStr = params.throughDate ? dateOnlySchema.parse(params.throughDate) : todayStr;
   if (endDate && endDate.trim() !== '') {
-    if (compareDateStr(endDate, todayStr) < 0) {
+    if (compareDateStr(endDate, upperBoundStr) < 0) {
       upperBoundStr = endDate;
     }
   }
@@ -231,7 +222,7 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
     // ---------------------------------------------------------------------------
     // Výpočet částky pro první měsíc podle firstMonthMode
     // ---------------------------------------------------------------------------
-    let amount: number;
+    let amount: bigint;
 
     if (isFirstPeriod && startDay > 1) {
       // Pronájem nezačíná 1. dnem – aplikujeme zvolený režim
@@ -252,7 +243,7 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
         case 'prorated':
         default:
           // Poměrná část
-          amount = prorataAmount(startDay, totalDaysInMonth, fullMonthAmount);
+          amount = prorate(fullMonthAmount, periodEndDay - periodStartDay + 1, totalDaysInMonth);
           break;
       }
     } else {
@@ -260,7 +251,8 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
       amount = fullMonthAmount;
     }
 
-    const amountStr = amount.toFixed(2);
+    if (!(isFirstPeriod && firstMonthMode === 'full') && !(isFirstPeriod && startDay > 1) && periodEndDay < totalDaysInMonth) amount = prorate(fullMonthAmount, periodEndDay - periodStartDay + 1, totalDaysInMonth);
+    const amountStr = decimal(amount);
     const period = `${curYear}-${String(curMonth).padStart(2, '0')}`;
 
     rows.push({

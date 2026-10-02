@@ -128,7 +128,7 @@ export const PaymentsView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-blue-600" />
+            <CreditCard className="w-4 h-4 text-primary" />
             <span>Transakce & Pokladna</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -293,14 +293,14 @@ export const PaymentsView: React.FC = () => {
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50/70 border-b border-slate-200">
               <tr>
-                <SortableHeader label="Datum" active={paymentSort?.key === 'date'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('date')} paddingClassName="px-3 py-2" className="text-[11px] font-semibold uppercase tracking-wider text-slate-500" />
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Typ</th>
-                <SortableHeader label="Částka" active={paymentSort?.key === 'amount'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('amount')} align="right" paddingClassName="px-3 py-2" className="text-[11px] font-semibold uppercase tracking-wider text-slate-500" />
-                <SortableHeader label="Plátce / Protiúčet" active={paymentSort?.key === 'payer'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('payer')} paddingClassName="px-3 py-2" className="text-[11px] font-semibold uppercase tracking-wider text-slate-500" />
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">VS</th>
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Poznámka / Zpráva</th>
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Přiřazeno k</th>
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-right">Stav & Akce</th>
+                <SortableHeader label="Datum" active={paymentSort?.key === 'date'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('date')} paddingClassName="px-3 py-2" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
+                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Typ</th>
+                <SortableHeader label="Částka" active={paymentSort?.key === 'amount'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('amount')} align="right" paddingClassName="px-3 py-2" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
+                <SortableHeader label="Plátce / Protiúčet" active={paymentSort?.key === 'payer'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('payer')} paddingClassName="px-3 py-2" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
+                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">VS</th>
+                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Poznámka / Zpráva</th>
+                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Přiřazeno k</th>
+                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500 text-right">Stav & Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
@@ -346,11 +346,11 @@ export const PaymentsView: React.FC = () => {
                       {/* Typ úhrady */}
                       <td className="py-2.5 px-3 align-middle text-xs">
                         {isCash ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-[10px] font-semibold text-slate-500">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-500">
                             PPD (Hotovost)
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-[10px] uppercase font-semibold text-slate-500">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-xs uppercase font-semibold text-slate-500">
                             PŘEVOD
                           </span>
                         )}
@@ -365,7 +365,7 @@ export const PaymentsView: React.FC = () => {
                           {!isCash && tx.counterAccount ? tx.counterAccount : 'PPD (Hotovost)'}
                         </div>
                         {tx.counterAccountName && (
-                          <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[180px]" title={tx.counterAccountName}>
+                          <div className="text-xs text-slate-500 mt-0.5 truncate max-w-[180px]" title={tx.counterAccountName}>
                             {tx.counterAccountName}
                           </div>
                         )}
@@ -389,7 +389,7 @@ export const PaymentsView: React.FC = () => {
                               return (
                                 <div key={alloc.id} className="flex flex-col">
                                   <span className="font-medium text-slate-800 text-xs truncate max-w-[160px]">{cust?.name}</span>
-                                  <span className="text-[11px] text-slate-400">{dev?.code || dev?.name} {sch && `(${formatPeriod(sch.period)})`}</span>
+                                  <span className="text-xs text-slate-400">{dev?.code || dev?.name} {sch && `(${formatPeriod(sch.period)})`}</span>
                                 </div>
                               );
                             })}
@@ -403,7 +403,7 @@ export const PaymentsView: React.FC = () => {
                             return (
                                 <div className="flex flex-col">
                                   <span className="font-medium text-slate-800 text-xs truncate max-w-[160px]">{targetName}</span>
-                                  <span className="text-[11px] text-slate-400">Návrh k potvrzení</span>
+                                  <span className="text-xs text-slate-400">Návrh k potvrzení</span>
                                 </div>
                             );
                           })()
@@ -415,22 +415,22 @@ export const PaymentsView: React.FC = () => {
                       <td className="py-2.5 px-3 align-middle whitespace-nowrap text-right">
                         <div className="flex items-center justify-end gap-2">
                           {tx.status === 'cancelled' && (
-                            <span className="bg-slate-100 text-slate-600 border border-slate-300 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                            <span className="bg-slate-100 text-slate-600 border border-slate-300 px-2 py-0.5 rounded-full text-xs font-medium">
                               Stornováno
                             </span>
                           )}
                           {tx.status === 'paired' && (
-                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-xs font-medium">
                               Spárováno
                             </span>
                           )}
                           {tx.status === 'requires_confirmation' && (
-                            <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                            <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full text-xs font-medium">
                               K potvrzení
                             </span>
                           )}
                           {(tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
-                            <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                            <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full text-xs font-medium">
                               Nepřiřazeno
                             </span>
                           )}

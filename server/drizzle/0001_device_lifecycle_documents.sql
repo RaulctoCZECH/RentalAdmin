@@ -13,16 +13,16 @@
 -- PostgreSQL nedovoluje DROP VALUE, proto: CREATE nový enum, konverze sloupce, DROP starý.
 
 -- Nový enum device_status (čisté hodnoty)
-DO $$ BEGIN CREATE TYPE "public"."device_status_new" AS ENUM('available', 'rented', 'archived', 'sold'); EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN CREATE TYPE "public"."archive_reason" AS ENUM('scrapped_damage', 'sold_to_customer', 'lost', 'other'); EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
-DO $$ BEGIN CREATE TYPE "public"."document_type" AS ENUM('contract', 'handover_protocol', 'return_protocol', 'purchase_agreement', 'other'); EXCEPTION WHEN duplicate_object THEN null; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."device_status_new" AS ENUM('available', 'rented', 'archived', 'sold'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."archive_reason" AS ENUM('scrapped_damage', 'sold_to_customer', 'lost', 'other'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."document_type" AS ENUM('contract', 'handover_protocol', 'return_protocol', 'purchase_agreement', 'other'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
 
 -- ---------------------------------------------------------------------------
 -- 2. Konverze sloupce devices.status na nový enum (s backfillem starých hodnot)
 -- ---------------------------------------------------------------------------
 
 -- Nejprve přidáme pomocný textový sloupec pro konverzi
-ALTER TABLE "devices" ADD COLUMN "status_new" "device_status_new";--> statement-breakpoint
+ALTER TABLE "devices" ADD COLUMN IF NOT EXISTS "status_new" "device_status_new";--> statement-breakpoint
 
 -- Backfill: mapování starých → nových hodnot
 UPDATE "devices" SET "status_new" =
@@ -42,7 +42,7 @@ ALTER TABLE "devices" ALTER COLUMN "status_new" SET NOT NULL;--> statement-break
 ALTER TABLE "devices" ALTER COLUMN "status_new" SET DEFAULT 'available'::device_status_new;--> statement-breakpoint
 
 -- Zahodíme starý sloupec a přejmenujeme nový
-ALTER TABLE "devices" DROP COLUMN "status";--> statement-breakpoint
+ALTER TABLE "devices" DROP COLUMN IF EXISTS "status";--> statement-breakpoint
 ALTER TABLE "devices" RENAME COLUMN "status_new" TO "status";--> statement-breakpoint
 
 -- Zahodíme starý enum a přejmenujeme nový
@@ -72,13 +72,13 @@ CREATE TABLE IF NOT EXISTS "documents" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );--> statement-breakpoint
 
-ALTER TABLE "documents"
+DO $$ BEGIN ALTER TABLE "documents"
   ADD CONSTRAINT "documents_customer_id_customers_id_fk"
-  FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+  FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
 
-ALTER TABLE "documents"
+DO $$ BEGIN ALTER TABLE "documents"
   ADD CONSTRAINT "documents_device_id_devices_id_fk"
-  FOREIGN KEY ("device_id") REFERENCES "public"."devices"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+  FOREIGN KEY ("device_id") REFERENCES "public"."devices"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
 
 -- ---------------------------------------------------------------------------
 -- 5. Rozšíření payment_schedules o period_month, period_year + unique constraint
@@ -99,6 +99,6 @@ ALTER TABLE "payment_schedules" ALTER COLUMN "period_month" SET NOT NULL;--> sta
 ALTER TABLE "payment_schedules" ALTER COLUMN "period_year" SET NOT NULL;--> statement-breakpoint
 
 -- Unikátní constraint: zabrání duplicitním předpisům
-ALTER TABLE "payment_schedules"
+DO $$ BEGIN ALTER TABLE "payment_schedules"
   ADD CONSTRAINT "uq_payment_schedule_device_period"
-  UNIQUE ("device_id", "period_month", "period_year");--> statement-breakpoint
+  UNIQUE ("device_id", "period_month", "period_year"); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint

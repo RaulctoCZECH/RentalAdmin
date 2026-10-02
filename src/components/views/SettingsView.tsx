@@ -87,7 +87,7 @@ const UserManagementTab: React.FC = () => {
         </div>
         <button 
           onClick={() => setIsAddUserOpen(true)}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
+          className="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
         >
           <UserCog className="w-4 h-4" />
           <span>Nový uživatel</span>
@@ -115,7 +115,7 @@ const UserManagementTab: React.FC = () => {
             </div>
             <div className="flex items-end gap-2">
               <button type="button" onClick={() => setIsAddUserOpen(false)} className="px-3 py-1.5 text-slate-600 hover:bg-slate-50 border border-slate-200 rounded text-sm flex-1 cursor-pointer">Zrušit</button>
-              <button type="submit" className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-medium flex-1 cursor-pointer">Vytvořit</button>
+              <button type="submit" className="px-3 py-1.5 bg-primary hover:bg-primary-hover text-white rounded text-sm font-medium flex-1 cursor-pointer">Vytvořit</button>
             </div>
           </form>
         </div>
@@ -154,14 +154,14 @@ const UserManagementTab: React.FC = () => {
                   <div className="flex items-center justify-end gap-1">
                     <button 
                       onClick={() => { setEditingUser(u); setEditLogin(u.login); setEditFullName(u.fullName); }}
-                      className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-600 hover:text-primary hover:bg-blue-50 rounded transition-colors cursor-pointer"
                       title="Upravit login / jméno"
                     >
                       <Edit className="w-4 h-4" />
                     </button>
                     <button 
                       onClick={() => { setResetPwdUser(u); setNewPwd(''); setConfirmPwd(''); setRequirePwdChange(true); }}
-                      className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-600 hover:text-primary hover:bg-blue-50 rounded transition-colors cursor-pointer"
                       title="Změnit heslo"
                     >
                       <Key className="w-4 h-4" />
@@ -169,7 +169,7 @@ const UserManagementTab: React.FC = () => {
                     <button 
                       onClick={() => updateUserRole(u.id, u.role === 'admin' ? 'cashier' : 'admin')}
                       disabled={u.id === currentUser?.id}
-                      className="px-2 py-1 text-xs text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50 hover:text-blue-600 disabled:opacity-50 transition-colors ml-1 cursor-pointer"
+                      className="px-2 py-1 text-xs text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50 hover:text-primary disabled:opacity-50 transition-colors ml-1 cursor-pointer"
                       title={u.id === currentUser?.id ? 'Nemůžete změnit vlastní administrátorskou roli' : 'Změnit roli'}
                     >
                       Změnit roli
@@ -209,7 +209,7 @@ const UserManagementTab: React.FC = () => {
               </div>
               <div className="pt-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingUser(null)} className="px-3 py-1.5 text-slate-600 hover:bg-slate-50 border border-slate-200 rounded cursor-pointer">Zrušit</button>
-                <button type="submit" className="px-3 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium cursor-pointer">Uložit změny</button>
+                <button type="submit" className="px-3 py-1.5 bg-primary text-white rounded hover:bg-primary-hover font-medium cursor-pointer">Uložit změny</button>
               </div>
             </form>
           </div>
@@ -234,12 +234,12 @@ const UserManagementTab: React.FC = () => {
                 <input type="password" required value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
               </div>
               <label className="flex items-center gap-2 cursor-pointer mt-3">
-                <input type="checkbox" checked={requirePwdChange} onChange={e => setRequirePwdChange(e.target.checked)} className="rounded text-blue-600 border-slate-300" />
+                <input type="checkbox" checked={requirePwdChange} onChange={e => setRequirePwdChange(e.target.checked)} className="rounded text-primary border-slate-300" />
                 <span className="text-xs text-slate-700 leading-tight">Vyžadovat změnu hesla při příštím přihlášení</span>
               </label>
               <div className="pt-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setResetPwdUser(null)} className="px-3 py-1.5 text-slate-600 hover:bg-slate-50 border border-slate-200 rounded cursor-pointer">Zrušit</button>
-                <button type="submit" className="px-3 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium cursor-pointer">Nastavit heslo</button>
+                <button type="submit" className="px-3 py-1.5 bg-primary text-white rounded hover:bg-primary-hover font-medium cursor-pointer">Nastavit heslo</button>
               </div>
             </form>
           </div>
@@ -312,21 +312,21 @@ export const SettingsView: React.FC = () => {
           <div className="flex gap-4 mt-2 border-b border-slate-200">
             <button 
               onClick={() => setActiveTab('general')}
-              className={`pb-2 text-sm font-semibold border-b-2 transition-colors ${activeTab === 'general' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+              className={`pb-2 text-sm font-semibold border-b-2 transition-colors ${activeTab === 'general' ? 'border-blue-600 text-primary' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
             >
               Obecné nastavení
             </button>
             {currentUser?.role === 'admin' && (
               <button 
                 onClick={() => setActiveTab('users')}
-                className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'users' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'users' ? 'border-blue-600 text-primary' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
               >
                 <Users className="w-4 h-4" /> Organizace a uživatelé
               </button>
             )}
             <button 
               onClick={() => setActiveTab('security')}
-              className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'security' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+              className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'security' ? 'border-blue-600 text-primary' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
             >
               <Shield className="w-4 h-4" /> Zabezpečení
             </button>
@@ -336,7 +336,7 @@ export const SettingsView: React.FC = () => {
         <div className="flex items-center gap-3">
           {/* DEMO ROLE SWITCHER */}
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-md border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-600 uppercase ml-1 mr-1">Demo:</span>
+            <span className="text-xs font-bold text-slate-600 uppercase ml-1 mr-1">Demo:</span>
             {users.map(u => (
               <button
                 key={u.id}
@@ -371,7 +371,7 @@ export const SettingsView: React.FC = () => {
         {/* KARTA 1: ÚDAJE SPOLEČNOSTI & DOKLADY O PLATBÁCH */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-3">
-            <Building className="w-4 h-4 text-blue-600" />
+            <Building className="w-4 h-4 text-primary" />
             <span>Údaje společnosti & Doklady o platbách</span>
           </h3>
           
@@ -421,7 +421,7 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
           <div className="pt-4 border-t border-slate-100 flex justify-end">
-            <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm shadow-blue-600/20">
+            <button type="submit" className="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-lg text-sm font-medium transition-colors shadow-sm shadow-blue-600/20">
               Uložit údaje společnosti
             </button>
           </div>
@@ -430,7 +430,7 @@ export const SettingsView: React.FC = () => {
         {/* KARTA 2: PRAVIDLA EVIDENCE & PÁROVÁNÍ PLATEB */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-3">
-            <Calendar className="w-4 h-4 text-blue-600" />
+            <Calendar className="w-4 h-4 text-primary" />
             <span>Pravidla evidence & Párování plateb</span>
           </h3>
           
@@ -449,7 +449,7 @@ export const SettingsView: React.FC = () => {
                 <div className="pr-4">
                   <div className="text-sm font-medium text-slate-800">Automaticky párovat podle shody částky a jména (pokud chybí variabilní symbol)</div>
                 </div>
-                <button type="button" onClick={() => setAutoPairByName(!autoPairByName)} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${autoPairByName ? 'bg-blue-600' : 'bg-slate-200'}`}>
+                <button type="button" onClick={() => setAutoPairByName(!autoPairByName)} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${autoPairByName ? 'bg-primary' : 'bg-slate-200'}`}>
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${autoPairByName ? 'translate-x-6' : 'translate-x-1'}`} />
                 </button>
               </label>
@@ -458,7 +458,7 @@ export const SettingsView: React.FC = () => {
                 <div className="pr-4">
                   <div className="text-sm font-medium text-slate-800">Povolit částečné úhrady předpisů</div>
                 </div>
-                <button type="button" onClick={() => setAllowPartialPayments(!allowPartialPayments)} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${allowPartialPayments ? 'bg-blue-600' : 'bg-slate-200'}`}>
+                <button type="button" onClick={() => setAllowPartialPayments(!allowPartialPayments)} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${allowPartialPayments ? 'bg-primary' : 'bg-slate-200'}`}>
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${allowPartialPayments ? 'translate-x-6' : 'translate-x-1'}`} />
                 </button>
               </label>
@@ -466,7 +466,7 @@ export const SettingsView: React.FC = () => {
           </div>
           
           <div className="pt-4 border-t border-slate-100 flex justify-end">
-            <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm shadow-blue-600/20">
+            <button type="submit" className="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-lg text-sm font-medium transition-colors shadow-sm shadow-blue-600/20">
               Uložit pravidla
             </button>
           </div>
@@ -476,7 +476,7 @@ export const SettingsView: React.FC = () => {
       {/* KARTA 3: SPRÁVA DAT & ZÁLOHOVÁNÍ */}
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
         <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-3">
-          <Database className="w-4 h-4 text-blue-600" />
+          <Database className="w-4 h-4 text-primary" />
           <span>Správa dat & Zálohování</span>
         </h3>
 
@@ -486,7 +486,7 @@ export const SettingsView: React.FC = () => {
             <h4 className="text-sm font-semibold text-slate-800 mb-3">Záloha a export dat</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <button onClick={() => downloadFile('zaloha_db.sqlite', 'mock_data')} className="flex flex-col items-center justify-center gap-2 p-4 border border-slate-200 rounded-xl hover:bg-slate-50 hover:border-blue-300 transition-colors group">
-                <Download className="w-6 h-6 text-blue-600 group-hover:scale-110 transition-transform" />
+                <Download className="w-6 h-6 text-primary group-hover:scale-110 transition-transform" />
                 <span className="text-sm font-medium text-slate-700 text-center leading-tight">Databáze SQLite<br/>(.sqlite)</span>
               </button>
               <button onClick={() => downloadFile('export.xlsx', 'mock_data')} className="flex flex-col items-center justify-center gap-2 p-4 border border-slate-200 rounded-xl hover:bg-slate-50 hover:border-emerald-300 transition-colors group">

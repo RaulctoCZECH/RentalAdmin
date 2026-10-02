@@ -1,3 +1,4 @@
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Trash2, AlertTriangle } from 'lucide-react';
@@ -21,14 +22,16 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
   const { deleteDevice } = useApp();
 
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnEscape(confirmClose, isOpen);
 
   if (!isOpen) return null;
 
   const handleDelete = () => {
     deleteDevice(device.id);
     if (onSuccess) onSuccess();
+    confirmClose.markClean();
     onClose();
   };
 
@@ -51,7 +54,7 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={confirmClose}
             className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -62,17 +65,17 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
         <div className="p-6 space-y-4 text-xs">
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
             <div className="font-bold text-slate-900 text-sm">{device.name}</div>
-            <div className="text-slate-600 font-mono text-[11px]">
+            <div className="text-slate-600 font-mono text-xs">
               Typ: {device.type}
             </div>
-            <div className="text-slate-500 text-[11px]">
+            <div className="text-slate-500 text-xs">
               Stav: <span className="font-semibold text-slate-800">{device.status}</span>
             </div>
           </div>
 
           <div className="flex items-start gap-2.5 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-900">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-            <p className="text-[11px] leading-relaxed">
+            <p className="text-xs leading-relaxed">
               Opravdu si přejete toto zařízení vyřadit z evidence? Zařízení bude trvale odebráno ze skladu.
             </p>
           </div>
@@ -82,7 +85,7 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
         <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
           <button
             type="button"
-            onClick={onClose}
+            onClick={confirmClose}
             className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
           >
             Zrušit
@@ -90,7 +93,7 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
           <button
             type="button"
             onClick={handleDelete}
-            className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-white bg-destructive hover:bg-destructive-hover rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
             <span>Potvrdit vyřazení</span>

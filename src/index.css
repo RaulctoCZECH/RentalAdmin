@@ -1,5 +1,25 @@
 @import "tailwindcss";
 
+@theme {
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-secondary: #475569;
+  --color-destructive: #e11d48;
+  --color-destructive-hover: #be123c;
+  --color-surface: #ffffff;
+  --color-foreground: #0f172a;
+  --color-border: #cbd5e1;
+  --color-border-hover: #94a3b8;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.75rem;
+}
+:root { --space-control: 0.75rem; --space-panel: 1.5rem; }
+button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
 @keyframes indeterminate {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
@@ -8,7 +28,7 @@
 /* Globální minimalistický scrollbar (WebKit & Firefox) pro celou aplikaci */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--color-border) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -21,13 +41,13 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1; /* slate-300 */
+  background-color: var(--color-border); /* slate-300 */
   border-radius: 3px;
   transition: background-color 0.15s ease;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #94a3b8; /* slate-400 */
+  background-color: var(--color-border-hover); /* slate-400 */
 }
 
 *::-webkit-scrollbar-button {
@@ -44,12 +64,12 @@
 .subtle-scrollbar,
 .thin-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--color-border) transparent;
 }
 
 .subtle-scrollbar:hover,
 .thin-scrollbar:hover {
-  scrollbar-color: #94a3b8 transparent;
+  scrollbar-color: var(--color-border-hover) transparent;
 }
 
 /* Print styles for clean Příjmový pokladní doklad (PPD) without app UI */
@@ -68,8 +88,8 @@
   /* Hide entire body contents by default */
   body {
     visibility: hidden !important;
-    background: #ffffff !important;
-    color: #0f172a !important;
+    background: var(--color-surface) !important;
+    color: var(--color-foreground) !important;
     margin: 0 !important;
     padding: 0 !important;
     min-height: 100% !important;
@@ -102,8 +122,8 @@
     max-width: 100% !important;
     margin: 0 !important;
     padding: 24px !important;
-    background: #ffffff !important;
-    border: 2px solid #0f172a !important;
+    background: var(--color-surface) !important;
+    border: 2px solid var(--color-foreground) !important;
     border-radius: 4px !important;
     box-shadow: none !important;
     page-break-inside: avoid;

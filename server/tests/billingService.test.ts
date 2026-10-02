@@ -187,29 +187,10 @@ test('bez firstMonthMode: výchozí chování je prorated', () => {
 // ---------------------------------------------------------------------------
 
 test('dueDate oprava funguje přes přelom roku (pronájem 20. 12., splatnost 10.)', () => {
-  const rows = generateBillingSchedule({
-    ...BASE_PARAMS,
-    startDate: '2026-12-20',
-    billingDayInMonth: 10,
-    // Horní mez bude dnes (18. 9. 2026) < startDate → no rows
-    // Pokud startDate je v budoucnosti, žádné řádky se negenerují (upperBound = today)
-    // Pro test použijeme endDate = startDate
-    endDate: '2026-12-20',
-  });
-
-  if (rows.length === 0) {
-    // startDate je v budoucnosti vůči today (2026-09-18 je dnes ale startDate = 12-20 je v budoucnu)
-    // Systém generuje jen do today → 0 řádků je OK v tomto případě
-    // Přeskočíme assertion (jiný test by musel mockovat 'today')
-    assert.ok(true, 'No rows generated as startDate is in the future relative to today');
-    return;
-  }
-
-  const first = rows[0];
-  assert.ok(
-    first.dueDate >= '2026-12-20',
-    `dueDate "${first.dueDate}" musí být >= startDate "2026-12-20"`,
-  );
+  const rows = generateBillingSchedule({ ...BASE_PARAMS, startDate: '2024-12-20', endDate: '2025-01-20', billingDayInMonth: 10 });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].dueDate, '2024-12-20');
+  assert.equal(rows[1].dueDate, '2025-01-10');
 });
 
 // ---------------------------------------------------------------------------

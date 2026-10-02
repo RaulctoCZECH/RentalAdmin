@@ -12,8 +12,11 @@ import {
   uuid,
   unique,
   index,
+  jsonb,
+  uniqueIndex,
+  check,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 
 // ---------------------------------------------------------------------------
 // Enums
@@ -115,12 +118,13 @@ export const customers = pgTable('customers', {
   zip: varchar('zip', { length: 10 }),
   bankAccount: text('bank_account'),
   /** Soft-delete: při archivaci se nastaví true, záznamy zůstávají v DB */
-  creditBalance: numeric('credit_balance', { precision: 10, scale: 2 }).default('0.00').notNull(),
+  creditBalance: numeric('credit_balance', { precision: 12, scale: 2 }).default('0.00').notNull(),
   isArchived: boolean('is_archived').default(false).notNull(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => ({
+  creditCheck: check('ck_customer_credit', sql`${t.creditBalance} >= 0`),
   isArchivedIdx: index('idx_customers_is_archived').on(t.isArchived),
 }));
 
@@ -159,7 +163,7 @@ export const equipment = pgTable(
     monthlyPrice: numeric('monthly_price', { precision: 12, scale: 2 }).notNull().default('0'),
     status: equipmentStatusEnum('status').default('available').notNull(),
     /** Soft-delete flag */
-  creditBalance: numeric('credit_balance', { precision: 10, scale: 2 }).default('0.00').notNull(),
+  creditBalance: numeric('credit_balance', { precision: 12, scale: 2 }).default('0.00').notNull(),
     isArchived: boolean('is_archived').default(false).notNull(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** Prodej zákazníkovi */
@@ -172,6 +176,7 @@ export const equipment = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
+    priceCheck: check('ck_equipment_price', sql`${t.monthlyPrice} >= 0 AND (${t.salePrice} IS NULL OR ${t.salePrice} >= 0)`),
     internalCodeIdx: index('idx_equipment_internal_code').on(t.internalCode),
     statusIdx: index('idx_equipment_status').on(t.status),
     isArchivedIdx: index('idx_equipment_is_archived').on(t.isArchived),
@@ -204,6 +209,7 @@ export const rentals = pgTable(
     variableSymbol: varchar('variable_symbol', { length: 20 }),
     installationAddress: text('installation_address'),
     status: rentalStatusEnum('status').default('active').notNull(),
+    firstMonthMode: varchar('first_month_mode', { length: 10 }).default('prorated').notNull(),
     startDate: date('start_date').notNull(),
     endDate: date('end_date'),
     /** Skutečné datum ukončení (vrácení) */
@@ -213,6 +219,10 @@ export const rentals = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
+    oneActive: uniqueIndex('uq_rentals_one_active_per_equipment').on(t.equipmentId).where(sql`${t.equipmentId} IS NOT NULL AND ${t.status} = 'active'`),
+    dates: check('ck_rental_dates', sql`${t.endDate} IS NULL OR ${t.endDate} > ${t.startDate}`),
+    returned: check('ck_rental_return', sql`${t.returnedAt} IS NULL OR ${t.returnedAt} > ${t.startDate}`),
+    values: check('ck_rental_values', sql`${t.quantity} > 0 AND (${t.equipmentId} IS NULL OR ${t.quantity} = 1) AND ${t.monthlyPrice} >= 0 AND ${t.billingDayInMonth} BETWEEN 1 AND 28`),
     customerIdx: index('idx_rentals_customer_id').on(t.customerId),
     equipmentIdx: index('idx_rentals_equipment_id').on(t.equipmentId),
     statusIdx: index('idx_rentals_status').on(t.status),
@@ -344,10 +354,10 @@ export const paymentAllocations = pgTable('payment_allocations', {
   id: text('id').primaryKey(),
   bankTransactionId: text('bank_transaction_id')
     .notNull()
-    .references(() => bankTransactions.id, { onDelete: 'cascade' }),
+    .references(() => bankTransactions.id, { onDelete: 'restrict' }),
   paymentScheduleId: uuid('payment_schedule_id')
     .notNull()
-    .references(() => paymentSchedules.id, { onDelete: 'cascade' }),
+    .references(() => paymentSchedules.id, { onDelete: 'restrict' }),
   customerId: text('customer_id')
     .notNull()
     .references(() => customers.id, { onDelete: 'restrict' }),
@@ -499,8 +509,26 @@ export const customerCreditLedger = pgTable('customer_credit_ledger', {
   customerId: text('customer_id').references(() => customers.id).notNull(),
   paymentId: text('payment_id').references(() => bankTransactions.id),
   scheduleId: uuid('schedule_id').references(() => paymentSchedules.id),
-  amount: numeric('amount', { precision: 10, scale: 2 }).notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   entryType: varchar('entry_type', { length: 30 }).default('overpayment').notNull(),
   note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const apiIdempotency = pgTable('api_idempotency', {
+  scope: text('scope').primaryKey(),
+  fingerprint: varchar('fingerprint', { length: 64 }).notNull(),
+  statusCode: integer('status_code').notNull(),
+  response: jsonb('response').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const auditEvents = pgTable('audit_events', {
+  id: serial('id').primaryKey(),
+  tableName: text('table_name').notNull(),
+  operation: varchar('operation', { length: 10 }).notNull(),
+  actor: text('actor').notNull(),
+  oldRow: jsonb('old_row'),
+  newRow: jsonb('new_row'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });

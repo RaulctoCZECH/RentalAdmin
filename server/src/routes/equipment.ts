@@ -1,3 +1,9 @@
+import { createRental } from '../services/rentalCreate.service.js';
+import { updateRental } from '../services/rentalUpdate.service.js';
+import { PaymentError } from '../services/payment.service.js';
+import { randomUUID } from 'node:crypto';
+import { cents, decimal } from '../shared/money.js';
+import { createEquipmentSchema, moneySchema } from '../shared/contracts.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { equipment, customers, documents, paymentSchedules, rentals, bankTransactions, paymentAllocations } from '../db/schema.js';
@@ -16,6 +22,7 @@ const VALID_EQUIPMENT_STATUSES = [
 type EquipmentStatus = typeof VALID_EQUIPMENT_STATUSES[number];
 
 interface EquipmentWriteBody {
+  rental?: { attachments?: import('../shared/contracts.js').RentalAttachment[]; id: string; monthlyPrice?: string | number; billingDayInMonth?: number; installationAddress?: string; variableSymbol?: string; startDate?: string; endDate?: string | null };
   name?: string;
   type?: string;
   description?: string;
@@ -92,6 +99,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
 
       return rows;
     } catch (error: unknown) {
+      if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to fetch equipment' });
     }
@@ -136,7 +144,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
       const rentalHistory = rentalRows.map(({ rental, customerName }) => {
         const paidTotal = scheduleRows
           .filter((schedule) => schedule.rentalId === rental.id)
-          .reduce((sum, schedule) => sum + Number(schedule.paidAmount || 0), 0);
+          .reduce((sum, schedule) => sum + cents(schedule.paidAmount || '0'), 0n);
         const protocol = protocolRows
           .filter((document) => document.rentalId === rental.id)
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
@@ -148,8 +156,8 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           start_date: rental.startDate,
           end_date: rental.endDate || rental.returnedAt,
           status: rental.status === 'active' ? 'active' : 'terminated',
-          monthly_fee: Number(rental.monthlyPrice),
-          total_paid: paidTotal,
+          monthly_fee: rental.monthlyPrice,
+          total_paid: decimal(paidTotal),
           handover_protocol: protocol ? {
             id: protocol.id,
             file_name: protocol.fileName,
@@ -180,7 +188,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
     Body: EquipmentWriteBody;
   }>('/', async (request, reply) => {
     try {
-      const raw = request.body || {};
+      const parsedBody = createEquipmentSchema.safeParse(request.body);
+      if (!parsedBody.success) return reply.code(400).send({ error: parsedBody.error.issues[0].message });
+      const raw = parsedBody.data;
 
       const name = raw.name && String(raw.name).trim() !== ''
         ? String(raw.name).trim()
@@ -201,10 +211,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           ? String(raw.description).trim()
           : null;
 
-      const monthlyPrice =
-        raw.monthlyPrice != null && !isNaN(parseFloat(String(raw.monthlyPrice)))
-          ? String(parseFloat(String(raw.monthlyPrice)).toFixed(2))
-          : '0.00';
+      const monthlyPrice = raw.monthlyPrice;
 
       const status: EquipmentStatus =
         raw.status === 'maintenance' ? 'maintenance' : 'available';
@@ -225,11 +232,15 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           })
           .returning();
 
-        return inserted[0];
+        if (!raw.initialRental) return inserted[0];
+        const initialRental = await createRental({ ...raw.initialRental, equipmentId: inserted[0].id });
+        const [current] = await tx.select().from(equipment).where(eq(equipment.id, inserted[0].id));
+        return { ...current, initialRental };
       });
 
       return reply.status(201).send(result);
     } catch (error: unknown) {
+      if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to create equipment' });
     }
@@ -248,6 +259,8 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
         const { id } = request.params;
         const raw = request.body || {};
 
+        const [existing] = await db.select().from(equipment).where(eq(equipment.id, id)).for('update');
+        if (!existing) return reply.code(404).send({ error: 'Zařízení nebylo nalezeno.' });
         const updates: Partial<typeof equipment.$inferInsert> = {};
 
         if (raw.name !== undefined && String(raw.name).trim() !== '') {
@@ -263,17 +276,16 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
               : null;
         }
         if (raw.monthlyPrice !== undefined) {
-          const parsed = parseFloat(String(raw.monthlyPrice));
-          if (!isNaN(parsed)) {
-            updates.monthlyPrice = parsed.toFixed(2);
-          }
+          const parsed = moneySchema.safeParse(raw.monthlyPrice);
+          if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0].message });
+          updates.monthlyPrice = parsed.data;
         }
-        if (
-          raw.status !== undefined &&
-          VALID_EQUIPMENT_STATUSES.includes(raw.status as EquipmentStatus)
-        ) {
+        if (raw.status !== undefined && raw.status !== existing.status && !['available', 'maintenance'].includes(raw.status)) return reply.code(400).send({ error: 'Použijte akci pronájmu, prodeje nebo archivace.' });
+        if (raw.status && raw.status !== existing.status) {
+          if (existing.isArchived || existing.status === 'rented') throw new PaymentError('Pro změnu stavu použijte vrácení nebo obnovení zařízení.');
           updates.status = raw.status as EquipmentStatus;
         }
+        if (raw.rental) { const { id: rentalId, ...rentalBody } = raw.rental; await updateRental(rentalId, rentalBody, id); }
 
         updates.updatedAt = new Date();
 
@@ -287,8 +299,10 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           return reply.status(404).send({ error: 'Equipment not found' });
         }
 
-        return result[0];
+        const rentalDocuments = raw.rental ? await db.select().from(documents).where(eq(documents.rentalId, raw.rental.id)) : [];
+        return { ...result[0], documents: rentalDocuments };
       } catch (error: unknown) {
+        if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to update equipment' });
       }
@@ -315,11 +329,11 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
       const { id } = request.params;
       const raw = request.body || {};
 
-      const salePriceRaw = raw.salePrice;
-      if (salePriceRaw == null || isNaN(parseFloat(String(salePriceRaw)))) {
+      const salePriceRaw = moneySchema.safeParse(raw.salePrice);
+      if (!salePriceRaw.success) {
         return reply.status(400).send({ error: 'salePrice is required and must be a valid number' });
       }
-      const salePrice = String(parseFloat(String(salePriceRaw)).toFixed(2));
+      const salePrice = salePriceRaw.data;
 
       const soldToCustomerId =
         raw.soldToCustomerId && String(raw.soldToCustomerId).trim() !== ''
@@ -339,6 +353,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           .select()
           .from(equipment)
           .where(eq(equipment.id, id))
+          .for('update')
           .limit(1);
 
         if (eqRows.length === 0) {
@@ -408,7 +423,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           .where(eq(equipment.id, id))
           .returning();
 
-        if (soldToCustomerId && parseFloat(salePrice) > 0) {
+        if (soldToCustomerId && cents(salePrice) > 0n) {
           if (!targetRentalId) {
             throw new Error('Nelze vytvořit předpis za odkup, chybí návaznost na pronájem.');
           }
@@ -417,14 +432,15 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
 
           // Fetch the rental to get its variable symbol
           const rentalRecord = await tx.select().from(rentals).where(eq(rentals.id, targetRentalId)).limit(1);
-          const vs = rentalRecord.length > 0 ? rentalRecord[0].variableSymbol : null;
+          if (!rentalRecord[0] || rentalRecord[0].equipmentId !== id || rentalRecord[0].customerId !== soldToCustomerId) throw new PaymentError('Odkup musí patřit pronájmu stejného zařízení a zákazníka.');
+          const vs = rentalRecord[0].variableSymbol;
           
           const scheduleResult = await tx.insert(paymentSchedules).values({
             rentalId: targetRentalId,
             customerId: soldToCustomerId,
             period: 'ODKUP',
             periodMonth: 99,
-            periodYear: soldAt.getFullYear(),
+            periodYear: soldAt.getUTCFullYear(),
             variableSymbol: vs,
             periodStartDate: soldAt.toISOString().slice(0, 10),
             periodEndDate: soldAt.toISOString().slice(0, 10),
@@ -439,9 +455,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           const newScheduleId = scheduleResult[0].id;
 
           if (isCash) {
-            const receiptNumber = `PPD-${soldAt.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-            const txId = `TX-CASH-BUYOUT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-            const allocId = `ALLOC-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+            const receiptNumber = `PPD-${soldAt.getUTCFullYear()}-${randomUUID()}`;
+            const txId = `TX-CASH-BUYOUT-${randomUUID()}`;
+            const allocId = `ALLOC-${randomUUID()}`;
             
             await tx.insert(bankTransactions).values({
               id: txId,
@@ -481,6 +497,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
 
       return result;
     } catch (error: unknown) {
+      if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
       const message = getErrorMessage(error);
       const isConflict = message.includes('not found') || message.includes('archived') || message.includes('already sold');
@@ -509,6 +526,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           .select()
           .from(equipment)
           .where(eq(equipment.id, id))
+          .for('update')
           .limit(1);
 
         if (eqRows.length === 0) {
@@ -552,6 +570,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
 
       return result;
     } catch (error: unknown) {
+      if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
       const message = getErrorMessage(error);
       const isConflict = message.includes('already archived') || message.includes('active rentals');
@@ -619,6 +638,15 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to update equipment status' });
     }
+  });
+
+  fastify.patch<{ Params: { id: string } }>('/:id/restore', async (request, reply) => {
+    const [existing] = await db.select().from(equipment).where(eq(equipment.id, request.params.id)).for('update');
+    if (!existing) return reply.code(404).send({ error: 'Zařízení nebylo nalezeno.' });
+    if (existing.status === 'sold') throw new PaymentError('Prodané zařízení nelze obnovit bez storna prodeje.');
+    if (!existing.isArchived) return existing;
+    const [updated] = await db.update(equipment).set({ status: 'available', isArchived: false, archivedAt: null, updatedAt: new Date() }).where(eq(equipment.id, existing.id)).returning();
+    return updated;
   });
 
   // ---------------------------------------------------------------------------

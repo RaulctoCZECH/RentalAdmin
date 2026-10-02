@@ -1,3 +1,4 @@
+import { LoadingState, ErrorState } from './components/ui/AsyncState';
 import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
@@ -20,11 +21,7 @@ const ScheduleDetailModal = lazy(() => import('./components/modals/ScheduleDetai
 const GlobalReceiptModal = lazy(() => import('./components/modals/GlobalReceiptModal').then((module) => ({ default: module.GlobalReceiptModal })));
 const TransactionDetailModal = lazy(() => import('./components/modals/TransactionDetailModal').then((module) => ({ default: module.TransactionDetailModal })));
 
-const ViewFallback: React.FC = () => (
-  <div className="flex min-h-64 items-center justify-center" role="status" aria-label="Načítání obrazovky">
-    <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-b-blue-600" />
-  </div>
-);
+const ViewFallback = LoadingState;
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useApp();
@@ -32,7 +29,7 @@ const ToastContainer: React.FC = () => {
   if (toasts.length === 0) return null;
   
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5">
+    <div aria-live="polite" aria-atomic="false" className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5">
       {toasts.map((toast) => (
         <div 
           key={toast.id}
@@ -64,6 +61,7 @@ const ToastContainer: React.FC = () => {
 
 const MainLayout: React.FC = () => {
   const {
+    isLoading, loadError, retryLoad,
     globalReceiptData,
     pairingTransaction,
     selectedScheduleId,
@@ -71,7 +69,7 @@ const MainLayout: React.FC = () => {
   } = useApp();
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans text-slate-900 antialiased selection:bg-blue-600 selection:text-white">
+    <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans text-slate-900 antialiased selection:bg-primary selection:text-white">
       <TopProgressBar />
       <Sidebar />
 
@@ -79,7 +77,7 @@ const MainLayout: React.FC = () => {
         <Header />
 
         <main className="flex-1 overflow-y-auto bg-transparent">
-          <Suspense fallback={<ViewFallback />}>
+          {loadError ? <ErrorState message={loadError} onRetry={retryLoad} /> : isLoading ? <LoadingState /> : <Suspense fallback={<ViewFallback />}>
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardView />} />
@@ -93,7 +91,7 @@ const MainLayout: React.FC = () => {
               {/* Fallback: redirect unknown paths to dashboard */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
-          </Suspense>
+          </Suspense>}
         </main>
       </div>
 

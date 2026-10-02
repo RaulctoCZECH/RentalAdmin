@@ -1,10 +1,10 @@
-CREATE TYPE "public"."bank_transaction_status" AS ENUM('paired', 'partially_allocated', 'requires_confirmation', 'unassigned');--> statement-breakpoint
-CREATE TYPE "public"."customer_status" AS ENUM('active', 'paused', 'inactive');--> statement-breakpoint
-CREATE TYPE "public"."device_status" AS ENUM('in_rental', 'in_stock', 'Aktivní', 'Skladem', 'V pronájmu', 'Pozastavené', 'Ukončené');--> statement-breakpoint
-CREATE TYPE "public"."payment_type" AS ENUM('bank', 'cash');--> statement-breakpoint
-CREATE TYPE "public"."schedule_status" AS ENUM('paid', 'partially_paid', 'unpaid', 'overdue', 'prepaid');--> statement-breakpoint
-CREATE TYPE "public"."user_role" AS ENUM('admin', 'cashier');--> statement-breakpoint
-CREATE TABLE "app_settings" (
+DO $$ BEGIN CREATE TYPE "public"."bank_transaction_status" AS ENUM('paired', 'partially_allocated', 'requires_confirmation', 'unassigned'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."customer_status" AS ENUM('active', 'paused', 'inactive'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."device_status" AS ENUM('in_rental', 'in_stock', 'Aktivní', 'Skladem', 'V pronájmu', 'Pozastavené', 'Ukončené'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."payment_type" AS ENUM('bank', 'cash'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."schedule_status" AS ENUM('paid', 'partially_paid', 'unpaid', 'overdue', 'prepaid'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN CREATE TYPE "public"."user_role" AS ENUM('admin', 'cashier'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "app_settings" (
 	"id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
 	"company_name" text,
 	"ico" varchar(20),
@@ -28,7 +28,7 @@ CREATE TABLE "app_settings" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "app_users" (
+CREATE TABLE IF NOT EXISTS "app_users" (
 	"id" text PRIMARY KEY NOT NULL,
 	"login" varchar(100) NOT NULL,
 	"full_name" text NOT NULL,
@@ -42,7 +42,7 @@ CREATE TABLE "app_users" (
 	CONSTRAINT "app_users_login_unique" UNIQUE("login")
 );
 --> statement-breakpoint
-CREATE TABLE "bank_transactions" (
+CREATE TABLE IF NOT EXISTS "bank_transactions" (
 	"id" text PRIMARY KEY NOT NULL,
 	"date" date NOT NULL,
 	"amount" numeric(12, 2) NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE "bank_transactions" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "customer_bank_accounts" (
+CREATE TABLE IF NOT EXISTS "customer_bank_accounts" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"customer_id" text NOT NULL,
 	"account" text NOT NULL,
@@ -70,7 +70,7 @@ CREATE TABLE "customer_bank_accounts" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "customer_documents" (
+CREATE TABLE IF NOT EXISTS "customer_documents" (
 	"id" text PRIMARY KEY NOT NULL,
 	"customer_id" text NOT NULL,
 	"name" text NOT NULL,
@@ -84,7 +84,7 @@ CREATE TABLE "customer_documents" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "customers" (
+CREATE TABLE IF NOT EXISTS "customers" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
 	"ico" varchar(20) NOT NULL,
@@ -106,7 +106,7 @@ CREATE TABLE "customers" (
 	CONSTRAINT "customers_ico_unique" UNIQUE("ico")
 );
 --> statement-breakpoint
-CREATE TABLE "devices" (
+CREATE TABLE IF NOT EXISTS "devices" (
 	"id" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
 	"type" text NOT NULL,
@@ -132,7 +132,7 @@ CREATE TABLE "devices" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "payment_allocations" (
+CREATE TABLE IF NOT EXISTS "payment_allocations" (
 	"id" text PRIMARY KEY NOT NULL,
 	"bank_transaction_id" text NOT NULL,
 	"payment_schedule_id" text NOT NULL,
@@ -146,7 +146,7 @@ CREATE TABLE "payment_allocations" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "payment_schedules" (
+CREATE TABLE IF NOT EXISTS "payment_schedules" (
 	"id" text PRIMARY KEY NOT NULL,
 	"period" varchar(7) NOT NULL,
 	"device_id" text NOT NULL,
@@ -164,12 +164,12 @@ CREATE TABLE "payment_schedules" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE "customer_bank_accounts" ADD CONSTRAINT "customer_bank_accounts_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "customer_documents" ADD CONSTRAINT "customer_documents_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "devices" ADD CONSTRAINT "devices_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_bank_transaction_id_bank_transactions_id_fk" FOREIGN KEY ("bank_transaction_id") REFERENCES "public"."bank_transactions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_payment_schedule_id_payment_schedules_id_fk" FOREIGN KEY ("payment_schedule_id") REFERENCES "public"."payment_schedules"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_device_id_devices_id_fk" FOREIGN KEY ("device_id") REFERENCES "public"."devices"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "payment_schedules" ADD CONSTRAINT "payment_schedules_device_id_devices_id_fk" FOREIGN KEY ("device_id") REFERENCES "public"."devices"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "payment_schedules" ADD CONSTRAINT "payment_schedules_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action;
+DO $$ BEGIN ALTER TABLE "customer_bank_accounts" ADD CONSTRAINT "customer_bank_accounts_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "customer_documents" ADD CONSTRAINT "customer_documents_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "devices" ADD CONSTRAINT "devices_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE set null ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_bank_transaction_id_bank_transactions_id_fk" FOREIGN KEY ("bank_transaction_id") REFERENCES "public"."bank_transactions"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_payment_schedule_id_payment_schedules_id_fk" FOREIGN KEY ("payment_schedule_id") REFERENCES "public"."payment_schedules"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "payment_allocations" ADD CONSTRAINT "payment_allocations_device_id_devices_id_fk" FOREIGN KEY ("device_id") REFERENCES "public"."devices"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "payment_schedules" ADD CONSTRAINT "payment_schedules_device_id_devices_id_fk" FOREIGN KEY ("device_id") REFERENCES "public"."devices"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;--> statement-breakpoint
+DO $$ BEGIN ALTER TABLE "payment_schedules" ADD CONSTRAINT "payment_schedules_customer_id_customers_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."customers"("id") ON DELETE cascade ON UPDATE no action; EXCEPTION WHEN duplicate_object THEN NULL; END $$;

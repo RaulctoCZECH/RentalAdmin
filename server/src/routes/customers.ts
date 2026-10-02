@@ -1,3 +1,5 @@
+import { moneySchema } from '../shared/contracts.js';
+import { cents, decimal } from '../shared/money.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { customers, customerBankAccounts, customerCreditLedger, rentals, documents } from '../db/schema.js';
@@ -219,8 +221,9 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
   fastify.post<{ Params: { id: string }; Body: { amount?: number; accountId?: string; paymentMethod?: 'cash' | 'bank'; receiptNumber?: string; note?: string } }>(
     '/:id/credit/refund',
     async (request, reply) => {
-      const amount = Number(request.body?.amount);
-      if (!Number.isFinite(amount) || amount <= 0) return reply.status(400).send({ error: 'Částka musí být vyšší než nula.' });
+      const parsedAmount = moneySchema.safeParse(request.body?.amount);
+      if (!parsedAmount.success || cents(parsedAmount.data) <= 0n) return reply.status(400).send({ error: 'Zadejte kladnou částku s nejvýše dvěma desetinnými místy.' });
+      const amount = parsedAmount.data;
       
       const isBank = request.body?.paymentMethod === 'bank';
       if (isBank && !request.body?.accountId) return reply.status(400).send({ error: 'Vyberte cílový účet.' });
@@ -247,7 +250,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
           const [ledgerEntry] = await tx.insert(customerCreditLedger).values({
             customerId: request.params.id,
-            amount: String(-amount),
+            amount: decimal(-cents(amount)),
             entryType: 'refund',
             note: noteText,
           }).returning();
