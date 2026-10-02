@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   HardDrive,
@@ -9,59 +10,52 @@ import {
   Layers
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { NavigationView } from '../../types';
 
 export const Sidebar: React.FC = () => {
   const {
-    currentView,
-    setCurrentView,
-    setSelectedDeviceId,
-    setSelectedCustomerId,
-    setSelectedScheduleId,
-    setSelectedTransactionId,
     getPeriodSummary,
     selectedPeriod,
-    currentUser
+    currentUser,
   } = useApp();
 
+  const location = useLocation();
   const summary = getPeriodSummary(selectedPeriod);
 
-  const navItems: { id: NavigationView; label: string; icon: React.FC<{ className?: string }>; badge?: number; badgeType?: 'rose' | 'amber' }[] = [
+  const navItems: { path: string; label: string; icon: React.FC<{ className?: string }>; badge?: number; badgeType?: 'rose' | 'amber' }[] = [
     {
-      id: 'dashboard',
+      path: '/dashboard',
       label: 'Přehled',
       icon: LayoutDashboard,
     },
     {
-      id: 'devices',
+      path: '/devices',
       label: 'Zařízení',
       icon: HardDrive,
     },
     {
-      id: 'customers',
+      path: '/customers',
       label: 'Zákazníci',
       icon: Users,
     },
     {
-      id: 'payments',
+      path: '/payments',
       label: 'Platby',
       icon: CreditCard,
       badge: summary.unassignedTransactionsCount > 0 ? summary.unassignedTransactionsCount : undefined,
       badgeType: 'amber',
     },
     {
-      id: 'bank_import',
+      path: '/import',
       label: 'Import banky',
       icon: FileSpreadsheet,
     },
   ];
 
-  const handleNavClick = (viewId: NavigationView) => {
-    setSelectedDeviceId(null);
-    setSelectedCustomerId(null);
-    setSelectedScheduleId(null);
-    setSelectedTransactionId(null);
-    setCurrentView(viewId);
+  const isActive = (path: string) => {
+    if (path === '/customers') {
+      return location.pathname === '/customers' || location.pathname.startsWith('/customers/');
+    }
+    return location.pathname === path || location.pathname.startsWith(path + '/');
   };
 
   return (
@@ -86,20 +80,20 @@ export const Sidebar: React.FC = () => {
         </div>
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = currentView === item.id;
+          const active = isActive(item.path);
           return (
-            <button
-              key={item.id}
-              id={`nav-btn-${item.id}`}
-              onClick={() => handleNavClick(item.id)}
+            <Link
+              key={item.path}
+              to={item.path}
+              id={`nav-btn-${item.path.replace('/', '')}`}
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                isActive
+                active
                   ? 'bg-blue-50 text-blue-700 font-semibold'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-500'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-600' : 'text-slate-500'}`} />
                 <span className="truncate">{item.label}</span>
               </div>
               {item.badge !== undefined && item.badge > 0 && (
@@ -113,28 +107,28 @@ export const Sidebar: React.FC = () => {
                   {item.badge}
                 </span>
               )}
-              {item.id === 'dashboard' && summary.overdueCount > 0 && (
+              {item.path === '/dashboard' && summary.overdueCount > 0 && (
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shadow-[0_0_4px_rgba(244,63,94,0.5)]"></span>
               )}
-            </button>
+            </Link>
           );
         })}
       </nav>
 
       {/* Bottom section: Settings & System Status */}
       <div className="p-2 border-t border-slate-200 bg-white space-y-0.5">
-        <button
+        <Link
+          to="/settings"
           id="nav-btn-settings"
-          onClick={() => handleNavClick('settings')}
           className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            currentView === 'settings'
+            isActive('/settings')
               ? 'bg-blue-50 text-blue-700 font-semibold'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
           }`}
         >
-          <Settings className={`w-4 h-4 ${currentView === 'settings' ? 'text-blue-600' : 'text-slate-500'}`} />
+          <Settings className={`w-4 h-4 ${isActive('/settings') ? 'text-blue-600' : 'text-slate-500'}`} />
           <span>Nastavení</span>
-        </button>
+        </Link>
 
         <div className="px-2.5 pt-2 pb-1 text-[10px] text-slate-500">
           {currentUser?.role === 'admin' ? (

@@ -1,8 +1,9 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { equipment, customers, documents, paymentSchedules, rentals } from '../db/schema.js';
+import { equipment, customers, documents, paymentSchedules, rentals, bankTransactions, paymentAllocations } from '../db/schema.js';
 import { eq, and, desc, inArray } from 'drizzle-orm';
 import { getErrorMessage } from '../utils/errors.js';
+import { removeUntouchedSchedulesAfter } from '../services/scheduleReconcile.service.js';
 
 const VALID_EQUIPMENT_STATUSES = [
   'available',
@@ -306,6 +307,8 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
       salePrice: string | number;
       soldToCustomerId?: string;
       soldAt?: string;
+      paymentMethod?: 'cash' | 'bank';
+      rentalId?: string;
     };
   }>('/:id/sell', async (request, reply) => {
     try {
@@ -362,21 +365,41 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           }
         }
 
-        // Ukončení aktivních pronájmů tohoto zařízení
-        await tx
+        // Ukončení aktivních pronájmů tohoto zařízení (fallback pro jistotu)
+        const activeRentals = await tx
           .update(rentals)
           .set({
             status: 'terminated',
             returnedAt: soldAt.toISOString().slice(0, 10),
             updatedAt: new Date(),
           })
-          .where(and(eq(rentals.equipmentId, id), eq(rentals.status, 'active')));
+          .where(and(eq(rentals.equipmentId, id), eq(rentals.status, 'active')))
+          .returning();
 
-        // Přepnutí statusu na 'sold'
+        for (const terminated of activeRentals) {
+          await removeUntouchedSchedulesAfter(tx, terminated.id, soldAt.toISOString().slice(0, 7));
+        }
+
+        let targetRentalId = raw.rentalId || null;
+        if (!targetRentalId && activeRentals.length > 0) {
+          targetRentalId = activeRentals[0].id;
+        } else if (!targetRentalId && soldToCustomerId) {
+          const pastRentals = await tx.select().from(rentals)
+            .where(and(eq(rentals.equipmentId, id), eq(rentals.customerId, soldToCustomerId)))
+            .orderBy(desc(rentals.createdAt))
+            .limit(1);
+          if (pastRentals.length > 0) {
+            targetRentalId = pastRentals[0].id;
+          }
+        }
+
+        // Přepnutí statusu na 'sold' a přesun do archivu
         const updated = await tx
           .update(equipment)
           .set({
             status: 'sold',
+            isArchived: true,
+            archivedAt: soldAt,
             soldAt,
             salePrice,
             soldToCustomerId,
@@ -384,6 +407,70 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           })
           .where(eq(equipment.id, id))
           .returning();
+
+        if (soldToCustomerId && parseFloat(salePrice) > 0) {
+          if (!targetRentalId) {
+            throw new Error('Nelze vytvořit předpis za odkup, chybí návaznost na pronájem.');
+          }
+          
+          const isCash = raw.paymentMethod === 'cash';
+
+          // Fetch the rental to get its variable symbol
+          const rentalRecord = await tx.select().from(rentals).where(eq(rentals.id, targetRentalId)).limit(1);
+          const vs = rentalRecord.length > 0 ? rentalRecord[0].variableSymbol : null;
+          
+          const scheduleResult = await tx.insert(paymentSchedules).values({
+            rentalId: targetRentalId,
+            customerId: soldToCustomerId,
+            period: 'ODKUP',
+            periodMonth: 99,
+            periodYear: soldAt.getFullYear(),
+            variableSymbol: vs,
+            periodStartDate: soldAt.toISOString().slice(0, 10),
+            periodEndDate: soldAt.toISOString().slice(0, 10),
+            dueDate: soldAt.toISOString().slice(0, 10),
+            scheduledAmount: salePrice,
+            paidAmount: isCash ? salePrice : '0',
+            remainingAmount: isCash ? '0' : salePrice,
+            status: isCash ? 'paid' : 'unpaid',
+            note: 'Odkup zařízení',
+          }).returning();
+          
+          const newScheduleId = scheduleResult[0].id;
+
+          if (isCash) {
+            const receiptNumber = `PPD-${soldAt.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+            const txId = `TX-CASH-BUYOUT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+            const allocId = `ALLOC-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+            
+            await tx.insert(bankTransactions).values({
+              id: txId,
+              date: soldAt.toISOString().slice(0, 10),
+              amount: salePrice,
+              counterAccount: 'POKLADNA',
+              counterAccountName: `Hotovost (PPD)`,
+              vs: vs || '',
+              message: `Odkup zařízení`,
+              status: 'paired',
+              paymentType: 'cash',
+              receiptNumber,
+              cashierName: 'Uživatel',
+            });
+            
+            await tx.insert(paymentAllocations).values({
+              id: allocId,
+              bankTransactionId: txId,
+              paymentScheduleId: newScheduleId,
+              customerId: soldToCustomerId,
+              rentalId: targetRentalId,
+              amount: salePrice,
+              allocatedAt: soldAt,
+              paymentType: 'cash',
+              receiptNumber,
+              note: `PPD ${receiptNumber} při odkupu zařízení`,
+            });
+          }
+        }
 
         return updated[0];
       });

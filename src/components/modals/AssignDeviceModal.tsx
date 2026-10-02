@@ -1,20 +1,23 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   UserCheck,
   HardDrive,
   CheckCircle2,
-  FileUp,
   Search,
   Check,
   RefreshCw,
   MapPin,
-  Paperclip,
   User,
+  Calculator,
+  Info,
 } from 'lucide-react';
-import { Device, Customer, HandoverProtocol } from '../../types';
+import { Device, Customer, HandoverProtocol, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
+import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AssignDeviceModalProps {
   device: Device;
@@ -31,8 +34,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 }) => {
   const { customers, devices, assignDeviceToCustomer } = useApp();
 
+  const modalRef = useRef<HTMLDivElement>(null);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [customerId, setCustomerId] = useState('');
   const [customerSearchInput, setCustomerSearchInput] = useState('');
@@ -40,28 +43,68 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [endDate, setEndDate] = useState('');
-  const [monthlyRent, setMonthlyRent] = useState<number | string>(device.monthlyRent || 5000);
+  const [monthlyRent, setMonthlyRent] = useState<number | string>('');
   const [dueDay, setDueDay] = useState<number | string>(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
   const [vs, setVs] = useState('');
   const [isExistingVs, setIsExistingVs] = useState(false);
   const [useCustomerVs, setUseCustomerVs] = useState(true);
   const [location, setLocation] = useState('');
+  const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
 
-  // Handover protocol state
-  const [protocolFile, setProtocolFile] = useState<HandoverProtocol | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  const isProratedNeeded = useMemo(() => {
+    if (!startDate) return false;
+    const parts = startDate.split('-').map(Number);
+    return parts[2] > 1;
+  }, [startDate]);
+
+  const previewFirstInvoice = useMemo(() => {
+    if (!isProratedNeeded) return null;
+    const [sy, sm, sd] = startDate.split('-').map(Number);
+    const totalDays = new Date(sy, sm, 0).getDate();
+    const remainingDays = totalDays - sd + 1;
+    const rent = parseFloat(String(monthlyRent)) || 0;
+    const dDay = Number(dueDay) || 15;
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    if (firstMonthMode === 'free') {
+      const nextMonth = sm === 12 ? 1 : sm + 1;
+      const nextYear = sm === 12 ? sy + 1 : sy;
+      const calcDueDay = Math.min(dDay, new Date(nextYear, nextMonth, 0).getDate());
+      return {
+        amount: rent,
+        dueDate: `${pad(calcDueDay)}. ${pad(nextMonth)}. ${nextYear}`,
+        isFree: true,
+        isProrated: false,
+      };
+    } else if (firstMonthMode === 'full') {
+      const calcDueDay = Math.max(sd, Math.min(dDay, totalDays));
+      return {
+        amount: rent,
+        dueDate: `${pad(calcDueDay)}. ${pad(sm)}. ${sy}`,
+        isFree: false,
+        isProrated: false,
+      };
+    } else {
+      const proratedAmount = Math.round(rent * (remainingDays / totalDays) * 100) / 100;
+      const calcDueDay = Math.max(sd, Math.min(dDay, totalDays));
+      return {
+        amount: proratedAmount,
+        dueDate: `${pad(calcDueDay)}. ${pad(sm)}. ${sy}`,
+        isFree: false,
+        isProrated: true,
+      };
+    }
+  }, [startDate, isProratedNeeded, firstMonthMode, monthlyRent, dueDay]);
+
+  // Attached documents state (multi-upload)
+  const [docCategory, setDocCategory] = useState<DocumentType>('handover_protocol');
+  const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Close customer dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (customerDropdownRef.current && !customerDropdownRef.current.contains(e.target as Node)) {
-        setIsCustomerDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
+  useOnEscape(onClose, isOpen && !isCustomerDropdownOpen);
 
   // Sync / reset form when modal opens or target device changes
   useEffect(() => {
@@ -71,15 +114,15 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
       setIsCustomerDropdownOpen(false);
       setStartDate(new Date().toISOString().slice(0, 10));
       setEndDate('');
-      setMonthlyRent(device.monthlyRent || 5000);
+      setMonthlyRent('');
       setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
       setVs('');
       setIsExistingVs(false);
       setUseCustomerVs(true);
       setLocation(device.location || '');
-      setProtocolFile(null);
+      setAttachedDocs([]);
       setUploadError(null);
-      setIsDragging(false);
+      setDocCategory('handover_protocol');
     }
   }, [isOpen, device]);
 
@@ -253,38 +296,53 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const handleProcessFile = (file: File) => {
+  const handleAddFile = (file: File, category: DocumentType) => {
     setUploadError(null);
     if (file.size > 10 * 1024 * 1024) {
       setUploadError('Soubor je příliš velký (max. 10 MB)');
       return;
     }
 
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    let fileType: 'pdf' | 'docx' | 'image' | 'other' = 'other';
-    if (ext === 'pdf') fileType = 'pdf';
-    else if (ext === 'docx' || ext === 'doc') fileType = 'docx';
-    else if (['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(ext)) fileType = 'image';
-
-    const docNum = `PP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
     const reader = new FileReader();
     reader.onload = () => {
-      setProtocolFile({
-        fileName: file.name,
-        fileSize: formatFileSize(file.size),
-        uploadedAt: new Date().toISOString().slice(0, 10),
-        docNumber: docNum,
-        fileType,
-        fileDataUrl: typeof reader.result === 'string' ? reader.result : undefined,
-      });
+      setAttachedDocs((prev) => [
+        ...prev,
+        {
+          id: `DOC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          size: formatFileSize(file.size),
+          category,
+          file,
+          fileDataUrl: typeof reader.result === 'string' ? reader.result : undefined,
+        },
+      ]);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleRemoveDoc = (index: number) => {
+    setAttachedDocs((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleUpdateDocCategory = (index: number, category: DocumentType) => {
+    setAttachedDocs((prev) =>
+      prev.map((doc, idx) => (idx === index ? { ...doc, category } : doc))
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerId) return;
+
+    const protocols: HandoverProtocol[] = attachedDocs.map((doc) => ({
+      id: doc.id,
+      fileName: doc.name,
+      fileSize: typeof doc.size === 'string' ? doc.size : undefined,
+      uploadedAt: new Date().toISOString().slice(0, 10),
+      fileType: doc.name.endsWith('.pdf') ? 'pdf' : (doc.name.endsWith('.docx') || doc.name.endsWith('.doc')) ? 'docx' : 'image',
+      fileDataUrl: doc.fileDataUrl,
+      category: doc.category,
+    }));
 
     const cleanLocation = location && location.trim() !== '' ? location.trim() : undefined;
     const cleanEndDate = endDate && endDate.trim() !== '' ? endDate.trim() : undefined;
@@ -298,7 +356,9 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
         dueDay: Math.min(28, Math.max(1, Number(dueDay) || 15)),
         vs: vs ? vs.trim() : '',
         location: cleanLocation,
-        protocol: protocolFile || undefined,
+        protocol: protocols[0],
+        protocols,
+        firstMonthMode: isProratedNeeded ? firstMonthMode : 'full',
       });
 
       if (onSuccess) onSuccess();
@@ -310,11 +370,11 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+  return createPortal(
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-blue-50/70">
+        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-blue-50/70">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded bg-blue-100 text-blue-700">
               <UserCheck className="w-5 h-5" />
@@ -331,14 +391,15 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
           {/* Device Summary Card */}
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -597,6 +658,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 <MapPin className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
+                  name="installationAddress"
+                  autoComplete="street-address"
                   placeholder={(() => {
                     const cust = customers.find((c) => c.id === customerId);
                     if (!cust) return "Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno...";
@@ -613,115 +676,181 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             </div>
           </div>
 
-          {/* 4. VYČIŠTĚNÍ PROTOKOLU (Čistá dropzone zóna) */}
+          {/* Způsob účtování prvního (neúplného) měsíce */}
+          {isProratedNeeded && (() => {
+            const [sy, sm, sd] = (startDate || '').split('-').map(Number);
+            const totalDays = new Date(sy, sm, 0).getDate();
+            const remainingDays = totalDays - sd + 1;
+            const parsedRent = Number(monthlyRent);
+
+            return (
+              <div className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Calculator className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span className="font-bold text-slate-900 text-xs">
+                    Účtování prvního měsíce (pronájem začíná {sd}. den v měsíci)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* Poměrná část */}
+                  <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                    firstMonthMode === 'prorated'
+                      ? 'border-blue-500 bg-blue-50/70 shadow-2xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}>
+                    <div>
+                      <input
+                        type="radio"
+                        name="firstMonthMode"
+                        value="prorated"
+                        checked={firstMonthMode === 'prorated'}
+                        onChange={() => setFirstMonthMode('prorated')}
+                        className="sr-only"
+                      />
+                      <span className="block font-bold text-slate-900 leading-tight">
+                        Poměrná část
+                      </span>
+                      <span className="block text-[10px] text-slate-600 mt-1">
+                        {remainingDays} z {totalDays} dní
+                        {parsedRent > 0 && (
+                          <span className="block font-bold font-mono text-slate-800 mt-0.5">
+                            {(Math.round(parsedRent * (remainingDays / totalDays) * 100) / 100).toLocaleString('cs-CZ')} Kč
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </label>
+
+                  {/* Celý první měsíc */}
+                  <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                    firstMonthMode === 'full'
+                      ? 'border-blue-500 bg-blue-50/70 shadow-2xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}>
+                    <div>
+                      <input
+                        type="radio"
+                        name="firstMonthMode"
+                        value="full"
+                        checked={firstMonthMode === 'full'}
+                        onChange={() => setFirstMonthMode('full')}
+                        className="sr-only"
+                      />
+                      <span className="block font-bold text-slate-900 leading-tight">
+                        Celý první měsíc
+                      </span>
+                      <span className="block text-[10px] text-slate-600 mt-1">
+                        Plná měsíční částka
+                        {parsedRent > 0 && (
+                          <span className="block font-bold font-mono text-slate-800 mt-0.5">
+                            {parsedRent.toLocaleString('cs-CZ')} Kč
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </label>
+
+                  {/* První měsíc zdarma */}
+                  <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                    firstMonthMode === 'free'
+                      ? 'border-blue-500 bg-blue-50/70 shadow-2xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}>
+                    <div>
+                      <input
+                        type="radio"
+                        name="firstMonthMode"
+                        value="free"
+                        checked={firstMonthMode === 'free'}
+                        onChange={() => setFirstMonthMode('free')}
+                        className="sr-only"
+                      />
+                      <span className="block font-bold text-slate-900 leading-tight">
+                        První měsíc zdarma
+                      </span>
+                      <span className="block text-[10px] text-slate-600 mt-1">
+                        Fakturace začíná až 1. dnem následujícího měsíce
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                {/* Náhled prvního předpisu */}
+                {previewFirstInvoice && (
+                  <div className={`mt-2.5 p-2.5 rounded-md border text-[11px] flex items-start gap-2 ${
+                    previewFirstInvoice.isFree
+                      ? 'bg-slate-100 border-slate-200 text-slate-600'
+                      : 'bg-blue-50 border-blue-200 text-blue-800'
+                  }`}>
+                    <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <div>
+                      {previewFirstInvoice.isFree ? (
+                        <span>
+                          <strong>Žádný předpis</strong> pro {sm}/{sy}. První předpis (plný:{' '}
+                          {parsedRent > 0 && <><strong>{parsedRent.toLocaleString('cs-CZ')} Kč</strong>, </>}
+                          splatnost: <strong>{previewFirstInvoice.dueDate}</strong>) bude vystaven na {
+                            sm === 12 ? 1 : sm + 1}/{sm === 12 ? sy + 1 : sy}.
+                        </span>
+                      ) : (
+                        <span>
+                          První předpis:{' '}
+                          {parsedRent > 0 && <><strong>{previewFirstInvoice.amount.toLocaleString('cs-CZ')} Kč</strong>, </>}
+                          splatnost: <strong>{previewFirstInvoice.dueDate}</strong>
+                          {previewFirstInvoice.isProrated && (
+                            <> ({remainingDays} z {totalDays} dní = {Math.round((remainingDays / totalDays) * 100)} %)</>
+                          )}.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* 4. NAHRÁVÁNÍ DOKUMENTŮ A PROTOKOLŮ */}
           <div>
             <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
               <span>
-                Předávací protokol / Smlouva (PDF, foto)
+                Předávací protokol / Dokumenty (PDF, DOCX, foto)
               </span>
-              {protocolFile && (
+              {attachedDocs.length > 0 && (
                 <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-1">
-                  <Check className="w-3 h-3" /> Připraveno k uložení
+                  <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
                 </span>
               )}
             </label>
 
-            {protocolFile ? (
-              <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-lg flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="p-2 bg-emerald-100 text-emerald-700 rounded-md shrink-0">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 text-xs truncate flex items-center gap-1.5" title={protocolFile.fileName}>
-                      <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="truncate">{protocolFile.fileName}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                      Velikost: {protocolFile.fileSize} • Typ: {(protocolFile.fileType || 'PDF').toUpperCase()}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-blue-700 hover:bg-emerald-100/60 rounded transition-colors"
-                  >
-                    Vyměnit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProtocolFile(null);
-                      setUploadError(null);
-                    }}
-                    className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                    title="Smazat soubor"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  const file = e.dataTransfer.files?.[0];
-                  if (file) handleProcessFile(file);
-                }}
-                onClick={() => fileInputRef.current?.click()}
-                className={`border border-dashed rounded-lg p-3.5 text-center cursor-pointer transition-colors flex items-center justify-center gap-2 ${
-                  isDragging
-                    ? 'border-blue-500 bg-blue-50/80 text-blue-700'
-                    : 'border-slate-300 bg-slate-50/70 hover:bg-blue-50/40 hover:border-blue-400 text-slate-600'
-                }`}
-              >
-                <FileUp className="w-4 h-4 text-blue-600 shrink-0" />
-                <span className="text-xs font-medium">
-                  Klikněte pro nahrání nebo přetáhněte podepsaný protokol (max. 10 MB)
-                </span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.doc,.docx,image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleProcessFile(file);
-                  }}
-                  className="hidden"
-                />
-              </div>
-            )}
-
-            {uploadError && (
-              <p className="text-[11px] text-rose-600 mt-1 font-medium">{uploadError}</p>
-            )}
+            <FileDropzone
+              files={attachedDocs}
+              onAddFile={handleAddFile}
+              onRemoveFile={handleRemoveDoc}
+              onUpdateCategory={handleUpdateDocCategory}
+              category={docCategory}
+              onCategoryChange={(cat) => setDocCategory(cat)}
+              error={uploadError}
+              accept=".pdf,.doc,.docx,image/*"
+              maxSizeMb={10}
+              label="Nahrát podepsaný soubor (PDF, DOCX)"
+              formatHint="PDF, DOCX, obrázky (max. 10 MB)"
+            />
+          </div>
           </div>
 
           {/* 5. TLAČÍTKO V PATIČCE */}
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
+          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit"
               disabled={!customerId}
-              className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5"
+              className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Uložit a aktivovat pronájem</span>
@@ -729,6 +858,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

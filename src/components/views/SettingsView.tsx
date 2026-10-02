@@ -1,5 +1,5 @@
 import { SecurityTab } from "./SecurityTab";
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { 
   Building, 
   Calendar, 
@@ -14,6 +14,7 @@ import {
 import { Users, Key, Shield, UserCog, UserCheck, UserX, Edit, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { AppUser } from '../../types';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 
 const UserManagementTab: React.FC = () => {
@@ -33,6 +34,13 @@ const UserManagementTab: React.FC = () => {
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [requirePwdChange, setRequirePwdChange] = useState(true);
+  const editDialogRef = useRef<HTMLDivElement>(null);
+  const resetPasswordDialogRef = useRef<HTMLDivElement>(null);
+
+  useOnClickOutside(editDialogRef, () => setEditingUser(null), Boolean(editingUser));
+  useOnClickOutside(resetPasswordDialogRef, () => setResetPwdUser(null), Boolean(resetPwdUser));
+  useOnEscape(() => setEditingUser(null), Boolean(editingUser) && !resetPwdUser);
+  useOnEscape(() => setResetPwdUser(null), Boolean(resetPwdUser));
 
   const handleAddUser = (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,7 +193,7 @@ const UserManagementTab: React.FC = () => {
       {/* Edit User Modal */}
       {editingUser && (
         <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div ref={editDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-800">Úprava uživatele</h3>
               <button onClick={() => setEditingUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>
@@ -211,7 +219,7 @@ const UserManagementTab: React.FC = () => {
       {/* Reset Password Modal */}
       {resetPwdUser && (
         <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div ref={resetPasswordDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-800 text-sm">Nastavit nové heslo pro: {resetPwdUser.fullName}</h3>
               <button onClick={() => setResetPwdUser(null)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X className="w-4 h-4" /></button>

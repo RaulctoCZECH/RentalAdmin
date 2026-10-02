@@ -1,6 +1,45 @@
 import type { PaymentSchedule, ScheduleStatus } from '../types';
 
+export const getScheduleAccountingPeriod = (schedule: PaymentSchedule): string =>
+  schedule.period === 'ODKUP' ? schedule.dueDate.slice(0, 7) : schedule.period;
+
+const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export const getCurrentBillingPeriod = (): string => new Date().toLocaleDateString('en-CA').slice(0, 7);
+
+/** Nejzazší období, na které se smí předepisovat a přijímat platba (aktuální měsíc + 1). */
+export const getMaxBillingPeriod = (): string => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1)).toISOString().slice(0, 7);
+};
+
+export const isBeyondBillingHorizon = (schedule: Pick<PaymentSchedule, 'period'>): boolean =>
+  PERIOD_PATTERN.test(schedule.period) && schedule.period > getMaxBillingPeriod();
+
+/** Do dluhu patří jen neuhrazené předpisy po splatnosti nebo z aktuálního (či dřívějšího) měsíce, nikdy budoucí období. */
+export const isCurrentDebtSchedule = (s: PaymentSchedule): boolean =>
+  s.status !== 'paid' && s.status !== 'cancelled' && s.remainingAmount > 0 &&
+  (s.dueDate < new Date().toLocaleDateString('en-CA') || getScheduleAccountingPeriod(s) <= getCurrentBillingPeriod());
+
+export const formatScheduleLabel = (schedule: PaymentSchedule, formatPeriod: (period: string) => string): string => {
+  const period = formatPeriod(schedule.period);
+  if (schedule.period === 'ODKUP') return period;
+  if (schedule.note?.includes('poměrná část') || schedule.note?.includes('Poměrná část k')) {
+    return `${period} (Poměrná část nájmu)`;
+  }
+  if (schedule.note?.includes('Závěrečné vyúčtování')) {
+    return `${period} (Závěrečné vyúčtování)`;
+  }
+  return period;
+};
+
 export const getScheduleEffectiveStatus = (s: PaymentSchedule): ScheduleStatus => {
+  if (s.period === 'ODKUP') {
+    if (s.status === 'cancelled') return 'cancelled';
+    if (s.remainingAmount <= 0) return 'paid';
+    if (s.paidAmount > 0) return 'partially_paid';
+    return s.dueDate < new Date().toLocaleDateString('en-CA') ? 'overdue' : 'unpaid';
+  }
   if (s.remainingAmount <= 0 || s.paidAmount >= s.scheduledAmount) {
     return s.isPrepaid || s.status === 'prepaid' ? 'prepaid' : 'paid';
   }
@@ -17,8 +56,11 @@ export const getScheduleEffectiveStatus = (s: PaymentSchedule): ScheduleStatus =
 export const calculateCustomerDebt = (
   customerId: string,
   schedules: PaymentSchedule[],
-  selectedPeriod: string
+  requestedPeriod: string
 ) => {
+  // Budoucí období se nikdy nezapočítává do dluhu.
+  const currentPeriod = getCurrentBillingPeriod();
+  const selectedPeriod = requestedPeriod > currentPeriod ? currentPeriod : requestedPeriod;
   const customerSchedules = schedules.filter((s) => s.customerId === customerId);
   const today = new Date().toLocaleDateString('en-CA');
   
@@ -34,21 +76,22 @@ export const calculateCustomerDebt = (
 
   customerSchedules.forEach((s) => {
     const effStatus = getScheduleEffectiveStatus(s);
-    const isCurrent = s.period === selectedPeriod;
-    const isPastOverdue = s.period < selectedPeriod && (effStatus === 'overdue' || s.remainingAmount > 0);
+    const accountingPeriod = getScheduleAccountingPeriod(s);
+    const isCurrent = accountingPeriod === selectedPeriod;
+    const isPastOverdue = accountingPeriod < selectedPeriod && (effStatus === 'overdue' || s.remainingAmount > 0);
     
     if (isCurrent || isPastOverdue) {
-      if (s.period === selectedPeriod) {
+      if (accountingPeriod === selectedPeriod) {
         if (s.remainingAmount > 0) {
           currentDebtAmount += s.remainingAmount;
           currentUnpaid.push(s);
         }
-      } else if (s.period < selectedPeriod) {
+      } else if (accountingPeriod < selectedPeriod) {
         if (s.remainingAmount > 0) {
           pastDebtAmount += s.remainingAmount;
           pastOverdueCount += 1;
-          if (!earliestPastDebtPeriod || s.period < earliestPastDebtPeriod) {
-            earliestPastDebtPeriod = s.period;
+          if (!earliestPastDebtPeriod || accountingPeriod < earliestPastDebtPeriod) {
+            earliestPastDebtPeriod = accountingPeriod;
           }
         }
       }

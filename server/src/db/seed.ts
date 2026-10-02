@@ -487,7 +487,7 @@ async function seed(): Promise<void> {
     },
   ];
 
-  await db.insert(equipment).values(equipmentData);
+  await db.insert(equipment).values(equipmentData.map(e => ({ ...e, status: e.status === 'rented' ? 'available' : e.status })));
 
   // Mapa pro snadné odkazování na zařízení
   const eqMap = new Map(equipmentData.map(e => [e.internalCode, e]));
@@ -672,6 +672,9 @@ async function seed(): Promise<void> {
   ];
 
   await db.insert(rentals).values(rentalsData);
+
+  // Obnoveni statusu u zarizeni v pronajmu po vytvoreni rentals
+  await db.execute(sql`UPDATE equipment SET status = 'rented' FROM rentals WHERE rentals.equipment_id = equipment.id AND rentals.status = 'active'`);
 
   // 7. Platební předpisy (Payment Schedules), Bankovní transakce a Alokace za období 2026-04 až 2026-09
 

@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -63,7 +64,6 @@ const ToastContainer: React.FC = () => {
 
 const MainLayout: React.FC = () => {
   const {
-    currentView,
     globalReceiptData,
     pairingTransaction,
     selectedScheduleId,
@@ -80,12 +80,19 @@ const MainLayout: React.FC = () => {
 
         <main className="flex-1 overflow-y-auto bg-transparent">
           <Suspense fallback={<ViewFallback />}>
-            {currentView === 'dashboard' && <DashboardView />}
-            {currentView === 'devices' && <DevicesView />}
-            {currentView === 'customers' && <CustomersView />}
-            {currentView === 'payments' && <PaymentsView />}
-            {currentView === 'bank_import' && <BankImportView />}
-            {currentView === 'settings' && <SettingsView />}
+            <Routes>
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<DashboardView />} />
+              <Route path="/devices" element={<DevicesView />} />
+              {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
+              <Route path="/customers" element={<CustomersView />} />
+              <Route path="/customers/:customerId" element={<CustomersView />} />
+              <Route path="/payments" element={<PaymentsView />} />
+              <Route path="/import" element={<BankImportView />} />
+              <Route path="/settings" element={<SettingsView />} />
+              {/* Fallback: redirect unknown paths to dashboard */}
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
           </Suspense>
         </main>
       </div>
@@ -130,3 +137,5 @@ export default function App() {
     </AuthProvider>
   );
 }
+
+

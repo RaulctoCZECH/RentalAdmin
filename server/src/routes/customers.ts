@@ -15,6 +15,24 @@ interface BankAccountBody {
   payerName?: string;
 }
 
+// Účet se ukládá jako "číslo/kód banky" (stejný formát používá párovací motor a seed).
+type ParsedAccount = { account: string; note: string } | { error: string };
+
+function parseBankAccountInput(body: { account?: string; bankCode?: string; note?: string } | undefined): ParsedAccount {
+  const rawAccount = String(body?.account || '').replace(/\s+/g, '');
+  const [numberPart, codeFromAccount] = rawAccount.split('/');
+  const bankCode = String(body?.bankCode ?? codeFromAccount ?? '').replace(/\s+/g, '');
+  const owner = String(body?.note || '').trim();
+
+  if (!numberPart) return { error: 'Číslo účtu je povinné.' };
+  if (!/^(\d{1,6}-)?\d{2,10}$/.test(numberPart)) return { error: 'Číslo účtu má neplatný formát (např. 123456789 nebo 19-123456789).' };
+  if (!bankCode) return { error: 'Kód banky je povinný.' };
+  if (!/^\d{4}$/.test(bankCode)) return { error: 'Kód banky musí mít 4 číslice.' };
+  if (!owner) return { error: 'Majitel účtu je povinný.' };
+
+  return { account: `${numberPart}/${bankCode}`, note: owner };
+}
+
 interface CustomerWriteBody {
   id?: string;
   name?: string;
@@ -88,30 +106,34 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
     try {
       const { id } = request.params;
 
+      // Case-insensitive lookup: CUST-010 and cust-010 resolve to the same record.
       const customerResults = await db
         .select()
         .from(customers)
-        .where(eq(customers.id, id))
+        .where(sql`LOWER(${customers.id}) = LOWER(${id})`)
         .limit(1);
 
       if (customerResults.length === 0) {
-        return reply.status(404).send({ error: 'Customer not found' });
+        return reply.status(404).send({ error: 'Customer not found', notFound: true });
       }
+
+      // Use the canonical (DB) ID for all subsequent queries.
+      const canonicalId = customerResults[0].id;
 
       const bankAccounts = await db
         .select()
         .from(customerBankAccounts)
-        .where(eq(customerBankAccounts.customerId, id));
+        .where(eq(customerBankAccounts.customerId, canonicalId));
 
       const customerRentals = await db
         .select()
         .from(rentals)
-        .where(eq(rentals.customerId, id));
+        .where(eq(rentals.customerId, canonicalId));
 
       const customerDocuments = await db
         .select()
         .from(documents)
-        .where(eq(documents.customerId, id));
+        .where(eq(documents.customerId, canonicalId));
 
       return {
         ...customerResults[0],
@@ -127,26 +149,52 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
   // Bankovní účty používané párovacím motorem. Smazání ruší pouze asociaci,
   // nikdy nemaže historické bankovní transakce.
-  fastify.post<{ Params: { id: string }; Body: { account?: string; note?: string } }>(
+  fastify.post<{ Params: { id: string }; Body: { account?: string; bankCode?: string; note?: string } }>(
     '/:id/accounts',
     async (request, reply) => {
-      const account = String(request.body?.account || '').replace(/\s+/g, '').trim();
-      if (!account) return reply.status(400).send({ error: 'Číslo účtu je povinné.' });
+      const parsed = parseBankAccountInput(request.body);
+      if ('error' in parsed) return reply.status(400).send({ error: parsed.error });
 
       const customer = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, request.params.id)).limit(1);
       if (!customer.length) return reply.status(404).send({ error: 'Customer not found' });
 
       const duplicate = await db.select({ id: customerBankAccounts.id }).from(customerBankAccounts)
-        .where(and(eq(customerBankAccounts.customerId, request.params.id), eq(customerBankAccounts.account, account))).limit(1);
+        .where(and(eq(customerBankAccounts.customerId, request.params.id), eq(customerBankAccounts.account, parsed.account))).limit(1);
       if (duplicate.length) return reply.status(409).send({ error: 'Tento účet je již u zákazníka evidován.' });
 
       const [created] = await db.insert(customerBankAccounts).values({
         customerId: request.params.id,
-        account,
-        note: request.body?.note?.trim() || null,
+        account: parsed.account,
+        note: parsed.note,
         verificationSource: 'manual',
       }).returning();
       return reply.status(201).send(created);
+    },
+  );
+
+  fastify.patch<{ Params: { id: string; accId: string }; Body: { account?: string; bankCode?: string; note?: string } }>(
+    '/:id/accounts/:accId',
+    async (request, reply) => {
+      const parsed = parseBankAccountInput(request.body);
+      if ('error' in parsed) return reply.status(400).send({ error: parsed.error });
+
+      const existing = await db.select().from(customerBankAccounts).where(and(
+        eq(customerBankAccounts.id, request.params.accId),
+        eq(customerBankAccounts.customerId, request.params.id),
+      )).limit(1);
+      if (!existing.length) return reply.status(404).send({ error: 'Bankovní účet nebyl nalezen.' });
+
+      const sameAccounts = await db.select({ id: customerBankAccounts.id }).from(customerBankAccounts)
+        .where(and(eq(customerBankAccounts.customerId, request.params.id), eq(customerBankAccounts.account, parsed.account)));
+      if (sameAccounts.some((row) => row.id !== request.params.accId)) {
+        return reply.status(409).send({ error: 'Tento účet je již u zákazníka evidován.' });
+      }
+
+      const [updated] = await db.update(customerBankAccounts)
+        .set({ account: parsed.account, note: parsed.note })
+        .where(eq(customerBankAccounts.id, request.params.accId))
+        .returning();
+      return updated;
     },
   );
 
@@ -168,20 +216,26 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       .orderBy(desc(customerCreditLedger.createdAt), desc(customerCreditLedger.id));
   });
 
-  fastify.post<{ Params: { id: string }; Body: { amount?: number; accountId?: string } }>(
+  fastify.post<{ Params: { id: string }; Body: { amount?: number; accountId?: string; paymentMethod?: 'cash' | 'bank'; receiptNumber?: string; note?: string } }>(
     '/:id/credit/refund',
     async (request, reply) => {
       const amount = Number(request.body?.amount);
       if (!Number.isFinite(amount) || amount <= 0) return reply.status(400).send({ error: 'Částka musí být vyšší než nula.' });
-      if (!request.body?.accountId) return reply.status(400).send({ error: 'Vyberte cílový účet.' });
+      
+      const isBank = request.body?.paymentMethod === 'bank';
+      if (isBank && !request.body?.accountId) return reply.status(400).send({ error: 'Vyberte cílový účet.' });
 
       try {
         const result = await db.transaction(async (tx) => {
-          const account = await tx.select().from(customerBankAccounts).where(and(
-            eq(customerBankAccounts.id, request.body.accountId!),
-            eq(customerBankAccounts.customerId, request.params.id),
-          )).limit(1);
-          if (!account.length) throw new Error('ACCOUNT_NOT_FOUND');
+          let accountStr = '';
+          if (isBank) {
+            const account = await tx.select().from(customerBankAccounts).where(and(
+              eq(customerBankAccounts.id, request.body.accountId!),
+              eq(customerBankAccounts.customerId, request.params.id),
+            )).limit(1);
+            if (!account.length) throw new Error('ACCOUNT_NOT_FOUND');
+            accountStr = `Vráceno na účet ${account[0].account}`;
+          }
 
           const updated = await tx.update(customers)
             .set({ creditBalance: sql`${customers.creditBalance} - ${amount}`, updatedAt: new Date() })
@@ -189,11 +243,13 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             .returning({ creditBalance: customers.creditBalance });
           if (!updated.length) throw new Error('INSUFFICIENT_CREDIT');
 
+          const noteText = request.body?.note || (isBank ? accountStr : `Vráceno hotově (${request.body?.receiptNumber || 'VPD'})`);
+
           const [ledgerEntry] = await tx.insert(customerCreditLedger).values({
             customerId: request.params.id,
             amount: String(-amount),
             entryType: 'refund',
-            note: `Vráceno na účet ${account[0].account}`,
+            note: noteText,
           }).returning();
           return { creditBalance: updated[0].creditBalance, ledgerEntry };
         });

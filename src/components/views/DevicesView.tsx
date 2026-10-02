@@ -5,7 +5,7 @@ import {
   HardDrive,
   User,
   ArrowLeft,
-  Link,
+  Unlink,
   CheckCircle2,
   AlertTriangle,
   RotateCcw,
@@ -21,7 +21,8 @@ import {
   Printer,
   Warehouse,
   X,
-  ChevronDown
+  ChevronDown,
+  ShoppingBag
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
@@ -31,12 +32,21 @@ import { TerminateLeaseModal } from '../modals/TerminateLeaseModal';
 import { AssignDeviceModal } from '../modals/AssignDeviceModal';
 import { EditDeviceModal } from '../modals/EditDeviceModal';
 import { ArchiveDeviceModal } from '../modals/ArchiveDeviceModal';
+import { PurchaseDeviceModal } from '../modals/PurchaseDeviceModal';
 import { DeleteDeviceModal } from '../modals/DeleteDeviceModal';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
+import { RentalDocumentsModal } from '../modals/RentalDocumentsModal';
 import { Device, PaymentAllocation, RentalHistoryEntry } from '../../types';
 import { apiClient } from '../../api/client';
 
 import { Skeleton } from '../ui/Skeleton';
+import { Badge } from '../ui/Badge';
+import { getPaymentDisplayNote } from '../../utils/paymentUtils';
+import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/financeUtils';
+import { SortableHeader, SortDirection } from '../common/SortableHeader';
+import { useTableSort, sortRows } from '../../hooks/useTableSort';
+import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '../../utils/historyFilters';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 export const DevicesView: React.FC = () => {
   const {
@@ -53,7 +63,8 @@ export const DevicesView: React.FC = () => {
     setSelectedDeviceId,
     setSelectedScheduleId,
     navigateToCustomer,
-    stornoPaymentAllocation,
+    cancelCashPayment,
+    unpairBankPayment,
     currentUser,
     formatCurrency,
     formatDate,
@@ -68,18 +79,28 @@ export const DevicesView: React.FC = () => {
   const [assigningDevice, setAssigningDevice] = useState<Device | null>(null);
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [archivingDevice, setArchivingDevice] = useState<Device | null>(null);
+  const [purchasingDevice, setPurchasingDevice] = useState<Device | null>(null);
   const [deletingDevice, setDeletingDevice] = useState<Device | null>(null);
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [cashModalInitialScheduleId, setCashModalInitialScheduleId] = useState<string | null>(null);
   const [stornoAlloc, setStornoAlloc] = useState<PaymentAllocation | null>(null);
+  const stornoDialogRef = useRef<HTMLDivElement>(null);
+  const stornoTransaction = stornoAlloc
+    ? transactions.find((transaction) => transaction.id === stornoAlloc.bankTransactionId)
+    : undefined;
+  const isCashStorno = stornoTransaction?.paymentType === 'cash' || stornoAlloc?.paymentType === 'cash';
+  useOnClickOutside(stornoDialogRef, () => setStornoAlloc(null), Boolean(stornoAlloc));
+  useOnEscape(() => setStornoAlloc(null), Boolean(stornoAlloc));
   const [financeTab, setFinanceTab] = useState<'schedules' | 'payments' | 'rentals'>('schedules');
   const [expandedScheduleId, setExpandedScheduleId] = useState<string | null>(null);
   const [rentalHistory, setRentalHistory] = useState<RentalHistoryEntry[]>([]);
   const [isRentalHistoryLoading, setIsRentalHistoryLoading] = useState(false);
+  const [activeRentalForDocs, setActiveRentalForDocs] = useState<{ id: string; customerId: string; customerName: string } | null>(null);
 
   useEffect(() => {
     setFinanceTab('schedules');
     setExpandedScheduleId(null);
+    setDeviceHistoryMethodFilter('all');
   }, [selectedDeviceId]);
 
   useEffect(() => {
@@ -109,21 +130,12 @@ export const DevicesView: React.FC = () => {
   const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
   const typeDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdowns when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target as Node)) {
-        setIsCustomerDropdownOpen(false);
-      }
-      if (typeDropdownRef.current && !typeDropdownRef.current.contains(event.target as Node)) {
-        setIsTypeDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
+  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
+  useOnClickOutside(typeDropdownRef, () => setIsTypeDropdownOpen(false), isTypeDropdownOpen);
+  useOnEscape(() => {
+    setIsCustomerDropdownOpen(false);
+    setIsTypeDropdownOpen(false);
+  }, isCustomerDropdownOpen || isTypeDropdownOpen);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -241,15 +253,37 @@ export const DevicesView: React.FC = () => {
     });
   }, [devices, settings, customers, stockTab, searchTerm, filterCustomer, filterType]);
 
+  const { sort: deviceSort, toggle: toggleDeviceSort } = useTableSort<'name' | 'type' | 'customer' | 'rent'>();
+
+  const sortedDevices = useMemo(() => sortRows(filteredDevices, deviceSort, {
+    name: (d) => d.name,
+    type: (d) => d.type,
+    customer: (d) => customers.find((c) => c.id === d.customerId)?.name,
+    rent: (d) => d.monthlyRent,
+  }), [filteredDevices, deviceSort, customers]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [deviceSort]);
+
   const paginatedDevices = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
-    return filteredDevices.slice(start, start + pageSize);
-  }, [filteredDevices, currentPage, pageSize]);
+    return sortedDevices.slice(start, start + pageSize);
+  }, [sortedDevices, currentPage, pageSize]);
 
   // Selected device for Detail View
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
   const [showFutureDeviceSchedules, setShowFutureDeviceSchedules] = useState(false);
+  const [deviceHistoryMethodFilter, setDeviceHistoryMethodFilter] = useState<PaymentMethodFilter>('all');
+  const [deviceScheduleSort, setDeviceScheduleSort] = useState<{ key: 'date' | 'amount'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
+  const [devicePaymentSort, setDevicePaymentSort] = useState<{ key: 'date' | 'amount'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
+  const toggleDeviceScheduleSort = (key: 'date' | 'amount') => setDeviceScheduleSort((current) => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc' }));
+  const toggleDevicePaymentSort = (key: 'date' | 'amount') => setDevicePaymentSort((current) => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc' }));
   const selectedDeviceCustomer = selectedDevice ? customers.find((c) => c.id === selectedDevice.customerId) : null;
+  // For sold devices: find the customer who bought it
+  const buyerCustomer = selectedDevice?.soldToCustomerId
+    ? customers.find((c) => c.id === selectedDevice.soldToCustomerId)
+    : null;
   const selectedDeviceSchedules = selectedDevice
     ? schedules
         .filter((s) => s.deviceId === selectedDevice.id)
@@ -318,7 +352,7 @@ export const DevicesView: React.FC = () => {
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
       payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
-      purpose: alloc.note || tx?.message || `Úhrada nájemného (${sch ? formatPeriod(sch.period) : ''}) - ${dev?.name || 'Zařízení'}`,
+      purpose: alloc.note || tx?.message || `Úhrada nájemného (${sch ? formatScheduleLabel(sch, formatPeriod) : ''}) - ${dev?.name || 'Zařízení'}`,
       paymentType: paymentType as 'cash' | 'bank',
       bankTransactionId: alloc.bankTransactionId,
       items: [
@@ -348,30 +382,57 @@ export const DevicesView: React.FC = () => {
 
     // Budoucí předpisy bez alokované platby
     const futureUnpaidCount = selectedDeviceSchedules.filter(
-      (s) => s.period > currentMonthStr && s.paidAmount === 0 && !s.isPrepaid
+      (s) => s.period !== 'ODKUP' && s.period > currentMonthStr && s.paidAmount === 0 && !s.isPrepaid
     ).length;
 
     // Standardně zobrazujeme předpisy do aktuálního měsíce + budoucí s platbou (nebo všechny při zapnutém zobrazení)
     const visibleDeviceSchedules = selectedDeviceSchedules.filter((s) => {
-      if (s.period <= currentMonthStr) return true;
+      if (!matchesScheduleMethod(s, deviceHistoryMethodFilter, selectedDeviceAllocations, transactions)) return false;
+      if (s.period === 'ODKUP' || s.period <= currentMonthStr) return true;
       return s.paidAmount > 0 || s.isPrepaid || s.status === 'prepaid' || showFutureDeviceSchedules;
+    }).sort((a, b) => {
+      const sign = deviceScheduleSort.direction === 'asc' ? 1 : -1;
+      return deviceScheduleSort.key === 'amount'
+        ? sign * (a.scheduledAmount - b.scheduledAmount || a.dueDate.localeCompare(b.dueDate))
+        : sign * (a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
     });
+    const visibleDeviceAllocations = selectedDeviceAllocations.filter((allocation) => {
+      const cash = isCashAllocation(allocation, transactions);
+      return deviceHistoryMethodFilter === 'all' || (deviceHistoryMethodFilter === 'cash' ? cash : !cash);
+    }).sort((a, b) => {
+      const sign = devicePaymentSort.direction === 'asc' ? 1 : -1;
+      return devicePaymentSort.key === 'amount'
+        ? sign * (a.amount - b.amount || a.allocatedAt.localeCompare(b.allocatedAt))
+        : sign * (a.allocatedAt.localeCompare(b.allocatedAt) || a.id.localeCompare(b.id));
+    });
+    const methodFilter = (
+      <select aria-label="Filtrovat podle způsobu úhrady" value={deviceHistoryMethodFilter} onChange={(event) => setDeviceHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-white border border-slate-300 rounded-sm text-[11px] text-slate-700">
+        <option value="all">Všechny způsoby úhrady</option>
+        <option value="cash">Hotovost / PPD</option>
+        <option value="bank">Bankovní převod / čeká</option>
+      </select>
+    );
 
-    const isStockDevice = selectedDevice.status === 'in_stock' || selectedDevice.status === 'Skladem' || !selectedDevice.customerId;
+    const isSold = selectedDevice.status === 'sold';
+    const buyoutSchedule = selectedDeviceSchedules.find((schedule) => schedule.period === 'ODKUP');
     const isArchived = isArchivedStatus(selectedDevice);
-    const isInRental = !isStockDevice && !isArchived && (selectedDevice.status === 'rented' || selectedDevice.status === 'in_rental' || selectedDevice.status === 'Aktivní' || selectedDevice.status === 'V pronájmu');
+    const isStockDevice = !isSold && !isArchived && (selectedDevice.status === 'in_stock' || selectedDevice.status === 'Skladem' || selectedDevice.status === 'available' || (!selectedDevice.customerId && selectedDevice.status !== 'rented' && selectedDevice.status !== 'in_rental'));
+    const isInRental = !isStockDevice && !isArchived && !isSold && (selectedDevice.status === 'rented' || selectedDevice.status === 'in_rental' || selectedDevice.status === 'Aktivní' || selectedDevice.status === 'V pronájmu');
     const deviceLocationText =
       selectedDevice.installationAddress ||
       (selectedDevice.location && !selectedDevice.location.toLowerCase().includes('sklad') ? selectedDevice.location : null) ||
       selectedDeviceCustomer?.address ||
       'Provozovna zákazníka';
 
+    const hasLocationDetails = isInRental || Boolean(selectedDevice.note);
+
     return (
       <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
         {/* Top Breadcrumbs, Back & Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <button
-            onClick={() => setSelectedDeviceId(null)}
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setSelectedDeviceId(null); }}
             className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 px-2.5 py-1 rounded-sm transition-colors shadow-2xs w-fit"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -393,14 +454,16 @@ export const DevicesView: React.FC = () => {
             {isArchived ? (
               <>
                 <button
-                  onClick={() => restoreDevice(selectedDevice.id)}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); restoreDevice(selectedDevice.id); }}
                   className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Warehouse className="w-3.5 h-3.5" />
                   <span>Obnovit ze skladu</span>
                 </button>
                 <button
-                  onClick={() => setDeletingDevice(selectedDevice)}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setDeletingDevice(selectedDevice); }}
                   className="flex items-center gap-1 px-2 py-1 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Trash2 className="w-3 h-3" />
@@ -410,21 +473,32 @@ export const DevicesView: React.FC = () => {
             ) : isStockDevice ? (
               <>
                 <button
-                  onClick={() => setAssigningDevice(selectedDevice)}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setAssigningDevice(selectedDevice); }}
                   className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <UserCheck className="w-3.5 h-3.5" />
                   <span>Přiřadit zákazníkovi</span>
                 </button>
                 <button
-                  onClick={() => setEditingDevice(selectedDevice)}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setPurchasingDevice(selectedDevice); }}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Odkup</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setEditingDevice(selectedDevice); }}
                   className="flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Edit className="w-3 h-3" />
                   <span>Upravit</span>
                 </button>
                 <button
-                  onClick={() => setArchivingDevice(selectedDevice)}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setArchivingDevice(selectedDevice); }}
                   className="flex items-center gap-1 px-2 py-1 bg-white border border-amber-200 hover:bg-amber-50 text-amber-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Archive className="w-3 h-3" />
@@ -434,14 +508,16 @@ export const DevicesView: React.FC = () => {
             ) : (
               <>
                 <button
-                  onClick={() => setTerminatingDevice(selectedDevice)}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setTerminatingDevice(selectedDevice); }}
                   className="flex items-center gap-1 px-2.5 py-1 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Archive className="w-3.5 h-3.5 text-amber-700" />
                   <span>Ukončit pronájem (na sklad)</span>
                 </button>
                 <button
-                  onClick={() => setEditingDevice(selectedDevice)}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setEditingDevice(selectedDevice); }}
                   className="flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Edit className="w-3 h-3" />
@@ -453,7 +529,23 @@ export const DevicesView: React.FC = () => {
         </div>
 
         {/* Device Header Card */}
-        <div className="bg-white p-4 rounded-sm border border-slate-200 space-y-4">
+        <div className={`p-4 rounded-sm border space-y-4 ${isSold ? 'bg-emerald-50/40 border-emerald-200' : 'bg-white border-slate-200'}`}>
+          {/* Sold banner */}
+          {isSold && (
+            <div className="flex items-center gap-2 px-3 py-2 bg-emerald-100 border border-emerald-300 rounded-sm text-xs">
+              <ShoppingBag className="w-4 h-4 text-emerald-700 shrink-0" />
+              <div>
+                <span className="font-bold text-emerald-900">Zařízení bylo odkoupeno zákazníkem</span>
+                {buyerCustomer && (
+                  <span className="text-emerald-700 ml-1">
+                    — <button onClick={() => navigateToCustomer(buyerCustomer.id)} className="underline hover:no-underline font-semibold cursor-pointer">{buyerCustomer.name}</button>
+                    {selectedDevice.soldAt && <span className="ml-1 font-normal">dne {formatDate(selectedDevice.soldAt)}</span>}
+                    {selectedDevice.soldPrice != null && <span className="ml-1 font-normal">za {formatCurrency(selectedDevice.soldPrice)}</span>}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 uppercase tracking-wider">
@@ -469,19 +561,29 @@ export const DevicesView: React.FC = () => {
             {/* Financial Quick KPIs for this device */}
             <div className="flex items-center gap-3 bg-slate-50 px-3 py-2 rounded-sm border border-slate-200 text-xs">
               <div>
-                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Měsíční nájem</span>
-                <span className="text-sm font-bold text-slate-900 font-mono tabular-nums">
-                  {isStockDevice ? (
+                <span className="text-slate-500 block text-[10px] uppercase font-semibold">
+                  {isSold ? 'Kupní cena' : 'Měsíční nájem'}
+                </span>
+                <span className="text-sm font-bold font-mono tabular-nums">
+                  {isSold ? (
+                    <span className="text-emerald-700 font-bold">
+                      {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
+                    </span>
+                  ) : isStockDevice ? (
                     <span className="text-slate-600 font-sans font-normal">—</span>
                   ) : (
-                    formatCurrency(selectedDevice.monthlyRent)
+                    <span className="text-slate-900 font-bold">{formatCurrency(selectedDevice.monthlyRent)}</span>
                   )}
                 </span>
               </div>
               <div className="border-l border-slate-200 pl-3">
-                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Stav ({formatPeriod(selectedPeriod)})</span>
+                <span className="text-slate-500 block text-[10px] uppercase font-semibold">
+                  {isSold ? 'Stav zařízení' : `Stav (${formatPeriod(selectedPeriod)})`}
+                </span>
                 <div className="mt-0.5">
-                  {isStockDevice ? (
+                  {isSold ? (
+                    <StatusBadge type="device" status="sold" />
+                  ) : isStockDevice ? (
                     <StatusBadge type="device" status="in_stock" />
                   ) : currentSchedule ? (
                     <StatusBadge
@@ -497,12 +599,16 @@ export const DevicesView: React.FC = () => {
                 </div>
               </div>
               <div className="border-l border-slate-200 pl-3">
-                <span className="text-slate-500 block text-[10px] uppercase font-semibold">Celkový dluh</span>
-                <span className={`text-sm font-bold font-mono tabular-nums ${totalDebtOnDevice > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
-                  {isStockDevice ? (
+                <span className="text-slate-500 block text-[10px] uppercase font-semibold">
+                  {isSold ? 'Za odkup uhrazeno' : 'Celkový dluh'}
+                </span>
+                <span className={`text-sm font-bold font-mono tabular-nums ${!isSold && totalDebtOnDevice > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                  {isSold ? (
+                    buyoutSchedule ? formatCurrency(buyoutSchedule.paidAmount) : '—'
+                  ) : isStockDevice ? (
                     <span className="text-slate-600 font-sans font-normal">—</span>
                   ) : (
-                    formatCurrency(totalDebtOnDevice)
+                    formatCurrency(totalDebtOnDevice === 0 ? totalPaidOnDevice : totalDebtOnDevice)
                   )}
                 </span>
               </div>
@@ -510,12 +616,20 @@ export const DevicesView: React.FC = () => {
           </div>
 
           {/* Key Information 3-Column Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
-            {/* Customer Box */}
+          <div className={`grid grid-cols-1 ${hasLocationDetails ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-3.5 text-xs`}>
+            {/* Customer / Sold Info Box */}
             <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
               <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                <span>{selectedDeviceCustomer ? 'Aktuální nájemce' : 'Aktuální stav'}</span>
-                {selectedDeviceCustomer && (
+                <span>{isSold ? 'Odkoupeno zákazníkem' : selectedDeviceCustomer ? 'Aktuální nájemce' : 'Aktuální stav'}</span>
+                {isSold && buyerCustomer && (
+                  <button
+                    onClick={() => navigateToCustomer(buyerCustomer.id)}
+                    className="text-emerald-600 hover:text-emerald-800 font-semibold flex items-center gap-0.5 text-[11px]"
+                  >
+                    Detail <ChevronRight className="w-3 h-3" />
+                  </button>
+                )}
+                {!isSold && selectedDeviceCustomer && (
                   <button
                     onClick={() => navigateToCustomer(selectedDeviceCustomer.id)}
                     className="text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5 text-[11px]"
@@ -524,12 +638,45 @@ export const DevicesView: React.FC = () => {
                   </button>
                 )}
               </div>
-              {selectedDeviceCustomer ? (
+              {isSold ? (
+                /* ── Odkoupeno ── */
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <ShoppingBag className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="font-bold text-slate-900 text-xs">
+                      {buyerCustomer?.name || selectedDevice.soldToCustomerId || 'Neznámý zákazník'}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold uppercase tracking-wider">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" /> Odkoupeno
+                  </span>
+                  <div className="text-slate-600 font-mono tabular-nums space-y-0.5 text-[11px]">
+                    <div>
+                      Kupní cena:{' '}
+                      <span className="font-bold text-emerald-700">
+                        {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
+                      </span>
+                    </div>
+                    <div>
+                      Datum odkupu:{' '}
+                      <span className="font-semibold text-slate-800">
+                        {selectedDevice.soldAt ? formatDate(selectedDevice.soldAt) : '—'}
+                      </span>
+                    </div>
+                    {buyerCustomer && (
+                      <>
+                        <div>E-mail: {buyerCustomer.email || '—'}</div>
+                        <div>Tel: {buyerCustomer.phone || '—'}</div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : selectedDeviceCustomer ? (
                 <>
                   <div className="font-bold text-slate-900 text-xs">
                     {selectedDeviceCustomer.name}
                   </div>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold uppercase tracking-wider">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold uppercase tracking-wider">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" /> Aktivní pronájem
                   </span>
                   <div className="text-slate-600 font-mono tabular-nums space-y-0.5 text-[11px]">
@@ -550,7 +697,7 @@ export const DevicesView: React.FC = () => {
                   </p>
                   <button
                     onClick={() => setAssigningDevice(selectedDevice)}
-                    className="w-full px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+                    className="w-full px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-sm text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <UserCheck className="w-3 h-3" />
                     <span>+ Pronajmout novému zákazníkovi</span>
@@ -562,9 +709,43 @@ export const DevicesView: React.FC = () => {
             {/* Contract & Payment Specs */}
             <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
               <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                Smluvní & Platební údaje
+                {isSold ? 'Prodejní údaje' : 'Smluvní & Platební údaje'}
               </div>
-              {isStockDevice ? (
+              {isSold ? (
+                <div className="grid grid-cols-2 gap-2 text-slate-700 font-mono tabular-nums text-[11px]">
+                  <div>
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Kupní cena</span>
+                    <span className="font-bold text-emerald-700 text-xs">
+                      {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Datum prodeje</span>
+                    <span className="font-bold text-slate-900">
+                      {selectedDevice.soldAt ? formatDate(selectedDevice.soldAt) : '—'}
+                    </span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Kupující</span>
+                    <span className="font-bold text-slate-900">
+                      {buyerCustomer?.name || selectedDevice.soldToCustomerId || 'Neznámý'}
+                    </span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Stav platby</span>
+                    {buyoutSchedule ? (
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        <StatusBadge type="schedule" status={getScheduleEffectiveStatus(buyoutSchedule)} period={buyoutSchedule.period} dueDate={buyoutSchedule.dueDate} />
+                        {buyoutSchedule.remainingAmount > 0 && (
+                          <span className="text-[10px] text-slate-600">Zbývá {formatCurrency(buyoutSchedule.remainingAmount)}</span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[10px] text-slate-600">Předpis za odkup není k dispozici</span>
+                    )}
+                  </div>
+                </div>
+              ) : isStockDevice ? (
                 <div className="py-2 text-slate-600 text-xs">
                   <p className="text-slate-500 mb-2">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
                   <div className="space-y-1 text-slate-600 font-mono text-[11px]">
@@ -600,9 +781,9 @@ export const DevicesView: React.FC = () => {
             </div>
 
             {/* Location, Maintenance & Protocol */}
-            <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
+            {hasLocationDetails && <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
               <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                Umístění & Předávací protokol
+                Umístění & Detaily
               </div>
               <div className="space-y-2 text-slate-700">
                 {/* 1. Podmíněné zobrazení lokality: VÝHRADNĚ tehdy, pokud je zařízení v aktivním pronájmu */}
@@ -613,47 +794,19 @@ export const DevicesView: React.FC = () => {
                   </div>
                 )}
 
-                {/* Handover Protocol card */}
-                {selectedDevice.handoverProtocol ? (
-                  <div className="mt-1 p-2 bg-emerald-50/80 border border-emerald-200 rounded-sm text-xs space-y-0.5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-emerald-900 flex items-center gap-1 text-[11px]">
-                        <FileText className="w-3 h-3 text-emerald-600" />
-                        Předávací protokol
-                      </span>
-                      <span className="font-mono text-[9px] bg-emerald-200/60 text-emerald-800 px-1 py-0.2 rounded-sm font-bold uppercase">
-                        {selectedDevice.handoverProtocol.fileType || 'PDF'}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[10px] text-slate-800 truncate" title={selectedDevice.handoverProtocol.fileName}>
-                      {selectedDevice.handoverProtocol.fileName}
-                    </div>
-                    <div className="text-[9px] text-slate-500 flex items-center justify-between pt-0.5 font-mono">
-                      <span>Číslo: {selectedDevice.handoverProtocol.docNumber || 'PP-2026'}</span>
-                      <span>Nahráno: {formatDate(selectedDevice.handoverProtocol.uploadedAt)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-1 p-2 bg-slate-50 border border-slate-200 rounded-sm text-xs text-slate-500 flex items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-500">
-                      Předávací protokol zatím nebyl nahrán. (Lze nahrát v detailu zákazníka)
-                    </span>
-                  </div>
-                )}
-
                 {selectedDevice.note && (
                   <p className="text-[10px] text-slate-500 italic mt-1 border-t border-slate-200 pt-1">
                     "{selectedDevice.note}"
                   </p>
                 )}
               </div>
-            </div>
+            </div>}
           </div>
         </div>
 
         <div className="bg-white rounded-sm border border-slate-200 p-1.5 flex flex-wrap gap-1" role="tablist" aria-label="Finance zařízení">
           <button type="button" role="tab" aria-selected={financeTab === 'schedules'} onClick={() => setFinanceTab('schedules')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'schedules' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-            Předpisy nájemného <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'schedules' ? 'bg-white/15' : 'bg-slate-100'}`}>{selectedDeviceSchedules.length}</span>
+            Předpisy a odkup <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'schedules' ? 'bg-white/15' : 'bg-slate-100'}`}>{selectedDeviceSchedules.length}</span>
           </button>
           <button type="button" role="tab" aria-selected={financeTab === 'payments'} onClick={() => setFinanceTab('payments')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'payments' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
             Historie plateb a úhrad <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'payments' ? 'bg-white/15' : 'bg-slate-100'}`}>{selectedDeviceAllocations.length}</span>
@@ -669,7 +822,7 @@ export const DevicesView: React.FC = () => {
           <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
             <div>
               <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Historie měsíčních předpisů nájemného
+                Historie předpisů a odkupu
               </h3>
             </div>
             <div className="flex items-center gap-3">
@@ -690,13 +843,14 @@ export const DevicesView: React.FC = () => {
             </div>
           </div>
 
+          <div className="px-3 py-2 border-b border-slate-200 bg-slate-50">{methodFilter}</div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
                 <tr>
-                  <th className="py-2 px-3">Období</th>
+                  <SortableHeader label="Období" active={deviceScheduleSort.key === 'date'} direction={deviceScheduleSort.direction} onClick={() => toggleDeviceScheduleSort('date')} />
                   <th className="py-2 px-3 font-mono">Faktura / VS</th>
-                  <th className="py-2 px-3 text-right">Předepsáno</th>
+                  <SortableHeader label="Předepsáno" active={deviceScheduleSort.key === 'amount'} direction={deviceScheduleSort.direction} onClick={() => toggleDeviceScheduleSort('amount')} align="right" />
                   <th className="py-2 px-3 text-right">Uhrazeno</th>
                   <th className="py-2 px-3 text-right">Zbývá doplatit</th>
                   <th className="py-2 px-3">Splatnost</th>
@@ -712,7 +866,7 @@ export const DevicesView: React.FC = () => {
                   </tr>
                 ) : (
                   visibleDeviceSchedules.map((sch) => {
-                    const isFuture = sch.period > currentMonthStr;
+                    const isFuture = sch.period !== 'ODKUP' && sch.period > currentMonthStr;
                     const isOverdue = sch.dueDate < today && sch.status !== 'paid' && sch.remainingAmount > 0;
                     const isUnpaid = sch.status !== 'paid' && sch.remainingAmount > 0;
                     const isPaid = sch.status === 'paid' || sch.remainingAmount === 0;
@@ -730,7 +884,7 @@ export const DevicesView: React.FC = () => {
                         <td className="py-1.5 px-3 font-sans font-semibold text-slate-900">
                           <div className="flex items-center gap-1.5">
                             {isPaid && (expandedScheduleId === sch.id ? <ChevronDown className="w-3 h-3 text-slate-500" /> : <ChevronRight className="w-3 h-3 text-slate-500" />)}
-                            <span>{formatPeriod(sch.period)}</span>
+                            <span>{formatScheduleLabel(sch, formatPeriod)}</span>
                             {isFuture && (
                               <span className="text-[9px] bg-slate-200/80 text-slate-600 px-1.5 py-0.2 rounded-sm font-sans font-normal">
                                 Budoucí období
@@ -744,12 +898,12 @@ export const DevicesView: React.FC = () => {
                           )}
                         </td>
                         <td className="py-1.5 px-3 text-slate-600">{sch.invoiceNumber || sch.vs}</td>
-                        <td className="py-1.5 px-3 text-right font-medium text-slate-900">{formatCurrency(sch.scheduledAmount)}</td>
-                        <td className="py-1.5 px-3 text-right text-emerald-700 font-bold">
+                        <td className="py-1.5 px-3 text-right font-mono font-bold text-slate-900">{formatCurrency(sch.scheduledAmount)}</td>
+                        <td className="py-1.5 px-3 text-right font-mono font-bold text-emerald-700">
                           {sch.paidAmount > 0 ? formatCurrency(sch.paidAmount) : '—'}
                         </td>
-                        <td className={`py-1.5 px-3 text-right ${
-                          isOverdue ? 'text-rose-600 font-bold' : isFuture ? 'text-slate-500 font-normal' : isUnpaid ? 'font-medium text-slate-800' : 'text-slate-600'
+                        <td className={`py-1.5 px-3 text-right font-mono font-bold ${
+                          isOverdue ? 'text-rose-600' : isFuture ? 'text-slate-500' : isUnpaid ? 'text-slate-800' : 'text-slate-600'
                         }`}>
                           {formatCurrency(sch.remainingAmount)}
                         </td>
@@ -805,28 +959,29 @@ export const DevicesView: React.FC = () => {
             </span>
           </div>
 
+          <div className="px-3 py-2 border-b border-slate-200 bg-slate-50">{methodFilter}</div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
                 <tr>
-                  <th className="py-2 px-3">Datum úhrady</th>
+                  <SortableHeader label="Datum úhrady" active={devicePaymentSort.key === 'date'} direction={devicePaymentSort.direction} onClick={() => toggleDevicePaymentSort('date')} />
                   <th className="py-2 px-3">Způsob</th>
                   <th className="py-2 px-3">Kód transakce</th>
                   <th className="py-2 px-3">Období</th>
-                  <th className="py-2 px-3 text-right">Částka</th>
+                  <SortableHeader label="Částka" active={devicePaymentSort.key === 'amount'} direction={devicePaymentSort.direction} onClick={() => toggleDevicePaymentSort('amount')} align="right" />
                   <th className="py-2 px-3">Zpráva pro příjemce</th>
                   <th className="py-2 px-3 text-center w-44">Akce</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-800 font-mono tabular-nums">
-                {selectedDeviceAllocations.length === 0 ? (
+                {visibleDeviceAllocations.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-6 text-center text-slate-500 font-sans">
                       Zatím nebyly zaevidovány žádné platby pro toto zařízení.
                     </td>
                   </tr>
                 ) : (
-                  selectedDeviceAllocations.map((alloc) => {
+                  visibleDeviceAllocations.map((alloc) => {
                     const tx = transactions.find((t) => t.id === alloc.bankTransactionId);
                     const schedule = schedules.find((item) => item.id === alloc.paymentScheduleId);
                     const isCash = alloc.paymentType === 'cash' || tx?.paymentType === 'cash';
@@ -837,9 +992,9 @@ export const DevicesView: React.FC = () => {
                         <td className="py-2 px-3">{formatDate(alloc.allocatedAt)}</td>
                         <td className="py-2 px-3 font-sans">
                           {isCash ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">
                               <Banknote className="w-3 h-3 text-emerald-600" />
-                              <span>Hotovost (PPD)</span>
+                              <span>PPD (Hotovost)</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-sm">
@@ -863,11 +1018,11 @@ export const DevicesView: React.FC = () => {
                           </button>
                         </td>
                         <td className="py-2 px-3 font-sans text-slate-700">{schedule ? formatPeriod(schedule.period) : '—'}</td>
-                        <td className="py-2 px-3 text-right text-emerald-700 font-bold">
+                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
                           {formatCurrency(alloc.amount)}
                         </td>
                         <td className="py-2 px-3 font-sans text-slate-600 text-[11px]">
-                          {alloc.note || tx?.message || '—'}
+                          {getPaymentDisplayNote(tx, alloc.note)}
                         </td>
                         <td className="py-2 px-3 text-center">
                           <div className="flex items-center justify-center gap-1.5">
@@ -882,11 +1037,11 @@ export const DevicesView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setStornoAlloc(alloc)}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-sm transition-colors cursor-pointer text-[10px] font-bold font-sans"
-                              title="Uvolnit vazbu platby na tento předpis"
+                              className={`inline-flex items-center gap-1 px-2 py-1 border rounded-sm transition-colors cursor-pointer text-[10px] font-bold font-sans ${isCash ? 'text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100' : 'text-amber-800 bg-amber-50 border-amber-200 hover:bg-amber-100'}`}
+                              title={isCash ? 'Účetně stornovat PPD' : 'Vrátit bankovní transakci k dořešení'}
                             >
-                              <Link className="w-3 h-3" />
-                              <span>Odpárovat platbu</span>
+                              {isCash ? <Trash2 className="w-3 h-3" /> : <Unlink className="w-3 h-3" />}
+                              <span>{isCash ? 'Stornovat' : 'Odpárovat'}</span>
                             </button>
                           </div>
                         </td>
@@ -909,24 +1064,36 @@ export const DevicesView: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-100 border-b border-slate-200 text-slate-700">
-                  <tr><th className="py-2 px-3">Období</th><th className="py-2 px-3">Nájemce</th><th className="py-2 px-3 text-right">Sjednaný nájem</th><th className="py-2 px-3">Předávací protokol</th><th className="py-2 px-3">Stav</th></tr>
+                  <tr><th className="py-2 px-3">Období</th><th className="py-2 px-3">Nájemce</th><th className="py-2 px-3 text-right">Sjednaný nájem</th><th className="py-2 px-3 text-center">Dokumenty (Smlouvy, Protokoly)</th><th className="py-2 px-3">Stav</th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {isRentalHistoryLoading ? (
                     <tr><td colSpan={5} className="p-6"><Skeleton className="h-8 w-full" /></td></tr>
                   ) : rentalHistory.length === 0 ? (
                     <tr><td colSpan={5} className="p-8 text-center text-slate-500">Zařízení zatím nemá evidovanou historii pronájmů.</td></tr>
-                  ) : rentalHistory.map((rental) => (
+                  ) : rentalHistory.map((rental) => {
+                    const isOngoing = rental.status === 'active';
+                    return (
                     <tr key={rental.id} className="hover:bg-slate-50">
                       <td className="py-2.5 px-3 font-mono text-slate-700">
-                        <div className="flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${rental.status === 'active' ? 'bg-emerald-500 ring-2 ring-emerald-100' : 'bg-slate-400'}`} /><span>{formatDate(rental.start_date)} — {rental.end_date ? formatDate(rental.end_date) : 'dosud'}</span></div>
+                        <div className="flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${isOngoing ? 'bg-emerald-500 ring-2 ring-emerald-100' : 'bg-slate-400'}`} /><span>{formatDate(rental.start_date)} — {rental.end_date ? formatDate(rental.end_date) : 'dosud'}</span></div>
                       </td>
                       <td className="py-2.5 px-3"><button type="button" onClick={() => navigateToCustomer(rental.customer_id)} className="font-bold text-blue-700 hover:underline">{rental.customer_name}</button></td>
                       <td className="py-2.5 px-3 text-right font-mono"><strong>{formatCurrency(rental.monthly_fee)}</strong><div className="text-[9px] text-slate-500">Uhrazeno celkem {formatCurrency(rental.total_paid)}</div></td>
-                      <td className="py-2.5 px-3">{rental.handover_protocol ? <a href={rental.handover_protocol.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline"><FileText className="w-3 h-3" />{rental.handover_protocol.file_name}</a> : <span className="text-slate-400">—</span>}</td>
-                      <td className="py-2.5 px-3">{rental.status === 'active' ? <span className="inline-flex rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Aktivní</span> : <span className="inline-flex rounded bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">Ukončeno</span>}</td>
+                      <td className="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setActiveRentalForDocs({ id: rental.id, customerId: rental.customer_id, customerName: rental.customer_name })}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 hover:text-blue-800 transition-colors"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          Správa dokumentů
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-3">{isOngoing ? <Badge variant="success">Probíhající</Badge> : <Badge variant="neutral">Ukončeno</Badge>}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -939,7 +1106,11 @@ export const DevicesView: React.FC = () => {
             device={terminatingDevice}
             isOpen={!!terminatingDevice}
             onClose={() => setTerminatingDevice(null)}
-            onSuccess={() => apiClient.devices.getDetail(terminatingDevice.id).then((detail) => setRentalHistory(detail.rental_history || []))}
+            onSuccess={(isBuyout) => {
+              if (isBuyout) setStockTab('archived');
+              else setStockTab('stock');
+              apiClient.devices.getDetail(terminatingDevice.id).then((detail) => setRentalHistory(detail.rental_history || []));
+            }}
           />
         )}
         {assigningDevice && (
@@ -967,6 +1138,21 @@ export const DevicesView: React.FC = () => {
             }}
           />
         )}
+        {archivingDevice && (
+          <ArchiveDeviceModal
+            device={archivingDevice}
+            isOpen={!!archivingDevice}
+            onClose={() => setArchivingDevice(null)}
+          />
+        )}
+        {purchasingDevice && (
+          <PurchaseDeviceModal
+            device={purchasingDevice}
+            isOpen={!!purchasingDevice}
+            onClose={() => setPurchasingDevice(null)}
+            onSuccess={() => setStockTab('archived')}
+          />
+        )}
 
         {/* Cash Payment Modal */}
         {isCashModalOpen && (
@@ -979,13 +1165,22 @@ export const DevicesView: React.FC = () => {
             }}
           />
         )}
-
+        {/* Modals */}
+        {activeRentalForDocs && (
+          <RentalDocumentsModal
+            isOpen={!!activeRentalForDocs}
+            onClose={() => setActiveRentalForDocs(null)}
+            rentalId={activeRentalForDocs.id}
+            customerId={activeRentalForDocs.customerId}
+            customerName={activeRentalForDocs.customerName}
+          />
+        )}
 
 
         {/* Bezpečné odpárování účetní vazby */}
         {stornoAlloc && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
               <div className="p-5 space-y-4">
                 <div className="flex items-start gap-3.5">
                   <div className="p-2.5 rounded-full bg-amber-100 text-amber-700 shrink-0">
@@ -993,10 +1188,14 @@ export const DevicesView: React.FC = () => {
                   </div>
                   <div className="space-y-1">
                     <h3 className="text-base font-bold text-slate-900">
-                      Odpárovat platbu?
+                      {isCashStorno ? 'Stornovat PPD (Hotovost)?' : 'Odpárovat bankovní platbu?'}
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Uvolní se pouze vazba platby ve výši <strong className="text-amber-800 font-bold">{formatCurrency(stornoAlloc.amount)}</strong> na tento předpis. Bankovní transakce zůstane zachována a vrátí se do stavu <strong>K vyřešení</strong>; předpis přejde na <strong>Čeká na úhradu</strong>.
+                      {isCashStorno ? (
+                        <>Účetně se stornuje PPD ve výši <strong className="text-rose-700 font-bold">{formatCurrency(stornoAlloc.amount)}</strong>. Doklad zůstane v auditní stopě jako stornovaný.</>
+                      ) : (
+                        <>Bankovní transakce ve výši <strong className="text-amber-800 font-bold">{formatCurrency(stornoAlloc.amount)}</strong> zůstane zachována a vrátí se do stavu <strong>K vyřešení</strong>.</>
+                      )} Předpis se přepočítá podle zbývajících úhrad.
                     </p>
                   </div>
                 </div>
@@ -1034,13 +1233,15 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={async () => {
-                    const success = await stornoPaymentAllocation(stornoAlloc.id);
+                    const success = isCashStorno
+                      ? await cancelCashPayment(stornoAlloc.bankTransactionId)
+                      : await unpairBankPayment(stornoAlloc.bankTransactionId);
                     if (success) setStornoAlloc(null);
                   }}
                   className="px-4 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Link className="w-3.5 h-3.5" />
-                  <span>Potvrdit odpárování</span>
+                  {isCashStorno ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
+                  <span>{isCashStorno ? 'Potvrdit storno' : 'Potvrdit odpárování'}</span>
                 </button>
               </div>
             </div>
@@ -1207,7 +1408,7 @@ export const DevicesView: React.FC = () => {
 
             {/* Floating Dropdown */}
             {isCustomerDropdownOpen && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white shadow-lg ring-1 ring-black/5 rounded-md z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
                 <div className="py-1">
                   <button
                     type="button"
@@ -1331,7 +1532,7 @@ export const DevicesView: React.FC = () => {
 
             {/* Floating Dropdown */}
             {isTypeDropdownOpen && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white shadow-lg ring-1 ring-black/5 rounded-md z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
                 <div className="py-1">
                   <button
                     type="button"
@@ -1408,10 +1609,10 @@ export const DevicesView: React.FC = () => {
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50/60 border-b border-slate-200">
               <tr>
-                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Zařízení</th>
-                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Typ</th>
-                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Zákazník</th>
-                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 text-right">Měsíční nájem</th>
+                <SortableHeader label="Zařízení" active={deviceSort?.key === 'name'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('name')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
+                <SortableHeader label="Typ" active={deviceSort?.key === 'type'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('type')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
+                <SortableHeader label="Zákazník" active={deviceSort?.key === 'customer'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('customer')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
+                <SortableHeader label="Měsíční nájem" active={deviceSort?.key === 'rent'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('rent')} align="right" paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
                 <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Splatnost</th>
                 <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Stav</th>
               </tr>
@@ -1525,13 +1726,7 @@ export const DevicesView: React.FC = () => {
                               d.status === 'Aktivní' ? 'V pronájmu' : d.status
                             }
                           />
-                          {isStock && !isArchived ? (
-                            <button type="button" onClick={(event) => { event.stopPropagation(); setAssigningDevice(d); }} className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 text-[10px] font-bold">
-                              <Plus className="w-3 h-3" /> Pronajmout
-                            </button>
-                          ) : (
-                            <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all ml-auto" />
-                          )}
+                          <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all ml-auto" />
                         </div>
                       </td>
                     </tr>
@@ -1561,6 +1756,10 @@ export const DevicesView: React.FC = () => {
           device={terminatingDevice}
           isOpen={!!terminatingDevice}
           onClose={() => setTerminatingDevice(null)}
+          onSuccess={(isBuyout) => {
+            if (isBuyout) setStockTab('archived');
+            else setStockTab('stock');
+          }}
         />
       )}
 
@@ -1593,6 +1792,15 @@ export const DevicesView: React.FC = () => {
           device={archivingDevice}
           isOpen={!!archivingDevice}
           onClose={() => setArchivingDevice(null)}
+        />
+      )}
+
+      {purchasingDevice && (
+        <PurchaseDeviceModal
+          device={purchasingDevice}
+          isOpen={!!purchasingDevice}
+          onClose={() => setPurchasingDevice(null)}
+          onSuccess={() => setStockTab('archived')}
         />
       )}
 

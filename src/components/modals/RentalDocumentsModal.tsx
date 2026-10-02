@@ -1,0 +1,243 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { X, FileText, Upload, Trash2, Download, AlertTriangle } from 'lucide-react';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { apiClient } from '../../api/client';
+import { useApp } from '../../context/AppContext';
+import { FileDropzone } from '../common/FileDropzone';
+
+import { DocumentType } from '../../types';
+
+export interface RentalDocumentsModalProps {
+  rentalId: string;
+  customerId: string;
+  customerName: string;
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  contract: 'Smlouva',
+  handover_protocol: 'Předávací protokol',
+  return_protocol: 'Vratkový protokol',
+  purchase_agreement: 'Kupní smlouva',
+  other: 'Ostatní',
+};
+
+const formatDocumentType = (type?: string): string => {
+  if (!type) return 'Dokument';
+  const key = type.toLowerCase();
+  return DOCUMENT_TYPE_LABELS[key] || type;
+};
+
+export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
+  rentalId,
+  customerId,
+  customerName,
+  isOpen,
+  onClose
+}) => {
+  const { addToast } = useApp();
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [uploadDocType, setUploadDocType] = useState<DocumentType>('contract');
+  const [isUploading, setIsUploading] = useState(false);
+
+  const modalRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(onClose, isOpen);
+
+  const loadDocuments = async () => {
+    setIsLoading(true);
+    try {
+      const docs = await apiClient.documents.getByRental(rentalId);
+      setDocuments(docs || []);
+    } catch (e) {
+      addToast('Nepodařilo se načíst dokumenty', 'error');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && rentalId) {
+      loadDocuments();
+    }
+  }, [isOpen, rentalId]);
+
+  const handleAddFile = async (file: File, category: DocumentType) => {
+    setIsUploading(true);
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const base64 = event.target?.result as string;
+        await apiClient.documents.create({
+          customerId,
+          rentalId,
+          fileName: file.name,
+          mimeType: file.type,
+          fileSizeBytes: file.size,
+          fileUrl: base64,
+          documentType: category,
+        });
+        addToast(`Dokument "${file.name}" byl úspěšně nahrán`, 'success');
+        loadDocuments();
+      } catch {
+        addToast('Chyba při nahrávání dokumentu', 'error');
+      } finally {
+        setIsUploading(false);
+      }
+    };
+    reader.onerror = () => {
+      addToast('Nepodařilo se přečíst soubor', 'error');
+      setIsUploading(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const confirmDelete = async (id: string) => {
+    setIsDeleting(true);
+    try {
+      await apiClient.documents.delete(id);
+      addToast('Dokument byl smazán', 'success');
+      setDocuments(docs => docs.filter(d => d.id !== id));
+      setDeletingDocId(null);
+    } catch (err) {
+      addToast('Nepodařilo se smazat dokument', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between px-6 py-4.5 border-b border-slate-200 bg-slate-50 shrink-0">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-blue-600" />
+              Dokumenty pronájmu
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">Nájemce: <strong className="text-slate-700">{customerName}</strong></p>
+          </div>
+          <button onClick={onClose} className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 rounded transition-colors cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 flex-1 overflow-y-auto space-y-5 min-h-0 text-xs">
+          {/* Vždy viditelná plná nahrávací zóna s povinným výběrem kategorie */}
+          <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold text-slate-800 text-xs flex items-center gap-1.5">
+                <Upload className="w-4 h-4 text-blue-600" />
+                Nahrát nový dokument k pronájmu
+              </h3>
+              <span className="text-[11px] text-slate-500">PDF, DOCX, obrázky</span>
+            </div>
+
+            <FileDropzone
+              onAddFile={handleAddFile}
+              category={uploadDocType}
+              onCategoryChange={(cat) => setUploadDocType(cat)}
+              label="Nahrát soubor (PDF, DOCX, obrázky)"
+              formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
+              disabled={isUploading}
+            />
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-slate-800 text-xs mb-2">
+              Přiložené dokumenty ({documents.length})
+            </h3>
+            {isLoading ? (
+              <div className="text-center p-8 text-slate-500 text-sm">Načítám dokumenty...</div>
+            ) : documents.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded p-8 flex flex-col items-center justify-center text-slate-500 bg-slate-50/50">
+                <FileText className="w-8 h-8 mb-2 opacity-30 text-slate-400" />
+                <p className="text-xs font-medium text-slate-600">K tomuto pronájmu nejsou připojeny žádné dokumenty.</p>
+                <p className="text-[10px] mt-1 text-slate-400">Nahrajte nájemní smlouvu nebo předávací protokol pomocí zóny výše.</p>
+              </div>
+            ) : (
+            <ul className="divide-y divide-slate-100 border-t border-slate-100 mt-2">
+              {documents.map((doc) => (
+                <li key={doc.id} className="flex items-center justify-between py-3 px-2 hover:bg-slate-50/70 transition-colors group relative">
+                  {deletingDocId === doc.id ? (
+                    <div className="w-full flex items-center justify-between bg-rose-50/80 p-2 rounded border border-rose-200 animate-in fade-in zoom-in-95">
+                      <div className="flex items-center gap-2 text-rose-800 text-sm font-semibold pl-1">
+                        <AlertTriangle className="w-4 h-4 text-rose-600" />
+                        Opravdu smazat?
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setDeletingDocId(null)}
+                          disabled={isDeleting}
+                          className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+                        >
+                          Zrušit
+                        </button>
+                        <button
+                          onClick={() => confirmDelete(doc.id)}
+                          disabled={isDeleting}
+                          className="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 border border-transparent rounded hover:bg-rose-700 transition-colors"
+                        >
+                          {isDeleting ? 'Mažu...' : 'Ano, smazat'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3 overflow-hidden">
+                        <div className="text-slate-400 shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 text-sm truncate" title={doc.fileName}>{doc.fileName}</p>
+                          <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5">
+                            <span className="font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">{formatDocumentType(doc.documentType)}</span>
+                            <span>•</span>
+                            <span>{(doc.fileSize / 1024 / 1024).toFixed(2)} MB</span>
+                            <span>•</span>
+                            <span>{new Date(doc.createdAt).toLocaleDateString('cs-CZ')}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0 ml-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <a
+                          href={doc.fileUrl || doc.fileDataUrl}
+                          download={doc.fileName}
+                          className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                          title="Stáhnout dokument"
+                        >
+                          <Download className="w-4 h-4" />
+                        </a>
+                        <button
+                          onClick={() => setDeletingDocId(doc.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                          title="Smazat dokument"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        </div>
+        
+        <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+          <button onClick={onClose} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded hover:bg-slate-50 transition-colors cursor-pointer">
+            Zavřít
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

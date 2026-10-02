@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Archive, AlertTriangle } from 'lucide-react';
 import { Device } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface ArchiveDeviceModalProps {
   device: Device;
@@ -20,6 +22,10 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
   const [reason, setReason] = useState<string>('other');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const modalRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(onClose, isOpen);
+
   if (!isOpen) return null;
 
   const handleArchive = async () => {
@@ -35,11 +41,11 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-amber-50/70">
+        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-amber-50/70 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded bg-amber-100 text-amber-700">
               <Archive className="w-5 h-5" />
@@ -55,7 +61,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -80,7 +86,6 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
               onChange={(e) => setReason(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             >
-              <option value="sold_to_customer">Prodáno zákazníkovi</option>
               <option value="scrapped_damage">Sešrotováno - poškozeno</option>
               <option value="lost">Ztráta</option>
               <option value="other">Jiný důvod</option>
@@ -96,11 +101,11 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
           >
             Zrušit
           </button>
@@ -108,13 +113,14 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
             type="button"
             disabled={isSubmitting}
             onClick={handleArchive}
-            className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+            className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Archive className="w-4 h-4" />
             <span>Potvrdit archivaci</span>
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

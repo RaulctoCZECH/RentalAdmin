@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   X,
   CreditCard,
@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 
 export const TransactionDetailModal: React.FC = () => {
   const {
@@ -28,6 +30,10 @@ export const TransactionDetailModal: React.FC = () => {
     navigateToDevice,
     navigateToSchedule,
   } = useApp();
+
+  const modalRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(modalRef, () => setSelectedTransactionId(null), Boolean(selectedTransactionId));
+  useOnEscape(() => setSelectedTransactionId(null), Boolean(selectedTransactionId));
 
   if (!selectedTransactionId) return null;
 
@@ -69,7 +75,7 @@ export const TransactionDetailModal: React.FC = () => {
     payerName: primaryCustomer?.name || transaction.counterAccountName || 'Plátce',
     payerIc: primaryCustomer?.ic,
     payerAddress: primaryCustomer?.street ? `${primaryCustomer.street}, ${primaryCustomer.city}` : undefined,
-    purpose: transaction.message || (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet'),
+    purpose: getPaymentDisplayNote(transaction) || (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet'),
     paymentType: (isCash ? 'cash' : 'bank') as 'cash' | 'bank',
     bankTransactionId: transaction.id,
     items: receiptItems,
@@ -78,10 +84,10 @@ export const TransactionDetailModal: React.FC = () => {
 
   return (
     <>
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
             <div className="flex items-center gap-2.5">
               <div className={`p-2 rounded-lg ${isCash ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
                 {isCash ? (
@@ -103,14 +109,14 @@ export const TransactionDetailModal: React.FC = () => {
             </div>
             <button
               onClick={() => setSelectedTransactionId(null)}
-              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+              className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
             {/* Status & Financial Summary Banner */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -160,7 +166,7 @@ export const TransactionDetailModal: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-700 font-mono">
                   <div>
                     <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Číslo dokladu (PPD)</span>
-                    <span className="font-bold text-emerald-800">{transaction.receiptNumber || `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-HOTOVOST`}</span>
+                    <span className="font-bold font-mono text-emerald-700">{transaction.receiptNumber || `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-HOTOVOST`}</span>
                   </div>
                   <div>
                     <span className="text-slate-600 block text-[10px] uppercase font-sans font-semibold">Plátce (Zákazník)</span>
@@ -260,7 +266,7 @@ export const TransactionDetailModal: React.FC = () => {
                             </button>
                           </div>
                           <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                            Alokováno: {formatDate(alloc.allocatedAt)} • {alloc.note || (isCash ? 'Hotovostní úhrada' : 'Bankovní párování')}
+                            Alokováno: {formatDate(alloc.allocatedAt)} • {getPaymentDisplayNote(transaction, alloc.note)}
                           </div>
                         </div>
 
@@ -278,10 +284,10 @@ export const TransactionDetailModal: React.FC = () => {
           </div>
 
           {/* Footer */}
-          <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               onClick={() => setSelectedTransactionId(null)}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zavřít
             </button>
@@ -290,7 +296,7 @@ export const TransactionDetailModal: React.FC = () => {
                 onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
                 className={`px-4 py-2 text-xs font-semibold rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer ${
                   isCash
-                    ? 'text-emerald-800 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300'
+                    ? 'text-emerald-700 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300'
                     : 'text-blue-800 bg-blue-100 hover:bg-blue-200 border border-blue-300'
                 }`}
               >
@@ -300,7 +306,7 @@ export const TransactionDetailModal: React.FC = () => {
               {remainingToAllocate > 0 && (
                 <button
                   onClick={handleOpenPairing}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded hover:bg-blue-700 transition-colors shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded hover:bg-blue-700 transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Link className="w-4 h-4" />
                   <span>Přiřadit ke klientovi / předpisu</span>

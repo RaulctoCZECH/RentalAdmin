@@ -1,5 +1,8 @@
 import 'dotenv/config';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import staticFiles from '@fastify/static';
 import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
@@ -77,7 +80,7 @@ async function bootstrap(): Promise<void> {
   }
 
   await app.register(cors, {
-    origin: process.env.CORS_ORIGIN || true,
+    origin: true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
@@ -171,6 +174,30 @@ async function bootstrap(): Promise<void> {
   app.register(authRoutes, { prefix: '/api/auth' });
   app.register(billingRoutes, { prefix: '/api/billing' });
   app.register(bankRoutes, { prefix: '/api/bank' });
+
+  // ─── SPA Static File Serving (production only) ─────────────────────────────
+  // In production the Vite build output is placed at <project root>/dist.
+  // All non-API requests that don't match a static asset fall through to
+  // index.html so React Router can handle client-side navigation (F5, deep links).
+  if (IS_PRODUCTION) {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    // The dist/ directory is copied into the Docker image alongside the server.
+    const distPath = path.resolve(__dirname, '../../dist');
+
+    await app.register(staticFiles, {
+      root: distPath,
+      prefix: '/',
+      // Don't throw a 404 for unknown paths – fall through to the SPA catch-all below.
+      wildcard: false,
+    });
+
+    // SPA catch-all: any request that didn't match /api/* or a static asset gets index.html.
+    app.setNotFoundHandler((_request, reply) => {
+      return reply.sendFile('index.html');
+    });
+
+    app.log.info({ distPath }, 'Serving SPA static files with history-API fallback');
+  }
 
   try {
     await app.listen({ port: PORT, host: HOST });

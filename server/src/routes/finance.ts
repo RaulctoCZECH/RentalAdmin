@@ -5,12 +5,13 @@ import { eq, sql, and, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getErrorMessage } from '../utils/errors.js';
+import { isPeriodBeyondHorizon, maxBillingPeriod } from '../utils/billingHorizon.js';
 
-const SCHEDULE_STATUSES = ['paid', 'partially_paid', 'unpaid', 'overdue', 'prepaid'] as const;
+const SCHEDULE_STATUSES = ['paid', 'partially_paid', 'unpaid', 'overdue', 'prepaid', 'cancelled'] as const;
 type ScheduleStatus = typeof SCHEDULE_STATUSES[number];
 const PAYMENT_TYPES = ['bank', 'cash'] as const;
 type PaymentType = typeof PAYMENT_TYPES[number];
-const BANK_TRANSACTION_STATUSES = ['paired', 'partially_allocated', 'requires_confirmation', 'unassigned'] as const;
+const BANK_TRANSACTION_STATUSES = ['paired', 'partially_allocated', 'requires_confirmation', 'unassigned', 'cancelled'] as const;
 type BankTransactionStatus = typeof BANK_TRANSACTION_STATUSES[number];
 
 const pairPaymentSchema = z.object({
@@ -18,7 +19,7 @@ const pairPaymentSchema = z.object({
   allocations: z.array(z.object({
     scheduleId: z.string().min(1),
     amount: z.coerce.number().positive(),
-  })).min(1),
+  })).default([]),
   note: z.string().max(1000).optional(),
   rememberAccount: z.object({
     customerId: z.string().min(1),
@@ -52,6 +53,8 @@ interface TransactionWriteBody {
   counterAccountName?: string | null;
   vs?: string | null;
   message?: string | null;
+  clientNote?: string | null;
+  systemNote?: string | null;
   status?: string;
   paymentType?: string;
   receiptNumber?: string | null;
@@ -99,6 +102,75 @@ interface AllocationWriteBody {
   vs?: string;
 }
 
+type FinanceDbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function detachPaymentAllocations(
+  tx: FinanceDbTransaction,
+  transactionId: string,
+): Promise<void> {
+  const allocationsToRemove = await tx
+    .select()
+    .from(paymentAllocations)
+    .where(eq(paymentAllocations.bankTransactionId, transactionId));
+
+  const removedBySchedule = new Map<string, number>();
+  for (const allocation of allocationsToRemove) {
+    removedBySchedule.set(
+      allocation.paymentScheduleId,
+      (removedBySchedule.get(allocation.paymentScheduleId) ?? 0) + Number(allocation.amount || 0),
+    );
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const currentMonth = today.slice(0, 7);
+  for (const [scheduleId, removedAmount] of removedBySchedule) {
+    const [schedule] = await tx
+      .select()
+      .from(paymentSchedules)
+      .where(eq(paymentSchedules.id, scheduleId))
+      .limit(1);
+    if (!schedule) continue;
+
+    const paidAmount = Math.max(0, Number(schedule.paidAmount || 0) - removedAmount);
+    const remainingAmount = Math.max(0, Number(schedule.scheduledAmount || 0) - paidAmount);
+    const isOverdue = schedule.dueDate < today || schedule.period < currentMonth;
+    const status: ScheduleStatus = remainingAmount <= 0
+      ? (schedule.isPrepaid || schedule.period > currentMonth ? 'prepaid' : 'paid')
+      : paidAmount > 0
+        ? 'partially_paid'
+        : isOverdue ? 'overdue' : 'unpaid';
+
+    await tx.update(paymentSchedules).set({
+      paidAmount: paidAmount.toFixed(2),
+      remainingAmount: remainingAmount.toFixed(2),
+      status,
+      updatedAt: new Date(),
+    }).where(eq(paymentSchedules.id, scheduleId));
+  }
+
+  const ledgerRows = await tx
+    .select()
+    .from(customerCreditLedger)
+    .where(eq(customerCreditLedger.paymentId, transactionId));
+  const creditByCustomer = new Map<string, number>();
+  for (const entry of ledgerRows) {
+    creditByCustomer.set(
+      entry.customerId,
+      (creditByCustomer.get(entry.customerId) ?? 0) + Number(entry.amount || 0),
+    );
+  }
+  for (const [customerId, creditDelta] of creditByCustomer) {
+    if (creditDelta <= 0) continue;
+    await tx.update(customers).set({
+      creditBalance: sql`GREATEST(0, ${customers.creditBalance} - ${creditDelta})`,
+      updatedAt: new Date(),
+    }).where(eq(customers.id, customerId));
+  }
+
+  await tx.delete(customerCreditLedger).where(eq(customerCreditLedger.paymentId, transactionId));
+  await tx.delete(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, transactionId));
+}
+
 export default async function financeRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post<{ Params: { id: string }, Body: PairPaymentBody }>('/payments/:id/pair', async (request, reply) => {
     try {
@@ -114,6 +186,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         const txRecords = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id));
         if (txRecords.length === 0) throw new Error('Transaction not found');
         const bankTx = txRecords[0];
+        if (bankTx.status === 'cancelled') throw new Error('Cancelled cash payment cannot be paired');
 
         const existingAllocations = await tx
           .select({ amount: paymentAllocations.amount })
@@ -181,7 +254,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
               paymentId: bankTx.id,
               amount: String(delta),
               entryType: 'overpayment',
-              note: `Přeplatek z platby ${bankTx.id}`,
+              note: note || `Přeplatek z platby ${bankTx.id}`,
             });
           }
         }
@@ -217,9 +290,69 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         'Allocated amount exceeds transaction amount',
         'Allocated amount exceeds schedule balance',
         'Schedule does not belong to selected customer',
+        'Cancelled cash payment cannot be paired',
       ];
       if (validationErrors.includes(message)) return reply.status(409).send({ error: message });
       return reply.status(500).send({ error: 'Failed to pair payment' });
+    }
+  });
+
+  // Bankovní pohyb se nemaže; pouze se odstraní účetní vazby a vrátí se do poolu.
+  fastify.post<{ Params: { id: string } }>('/payments/:id/unpair', async (request, reply) => {
+    try {
+      const { id } = request.params;
+      const result = await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT id FROM bank_transactions WHERE id = ${id} FOR UPDATE`);
+        const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).limit(1);
+        if (!payment) return null;
+        if (payment.paymentType !== 'bank') throw new Error('Only bank payments can be unpaired');
+
+        await detachPaymentAllocations(tx, id);
+        const [updated] = await tx.update(bankTransactions).set({
+          status: 'unassigned',
+          pairingReason: 'Odpárováno uživatelem; transakce čeká na nové přiřazení',
+          pairingPriority: null,
+          updatedAt: new Date(),
+        }).where(eq(bankTransactions.id, id)).returning();
+        return { ...updated, clientNote: updated.message, systemNote: updated.pairingReason, allocations: [] };
+      });
+      if (!result) return reply.status(404).send({ error: 'Transaction not found' });
+      return reply.status(200).send(result);
+    } catch (error: unknown) {
+      const message = getErrorMessage(error);
+      if (message === 'Only bank payments can be unpaired') return reply.status(409).send({ error: message });
+      request.log.error(error);
+      return reply.status(500).send({ error: 'Failed to unpair bank payment' });
+    }
+  });
+
+  // Hotovostní PPD zůstává v auditní stopě, ale jeho alokace jsou reverzovány.
+  fastify.post<{ Params: { id: string }; Body: { cancelledBy?: string } }>('/payments/:id/cancel', async (request, reply) => {
+    try {
+      const { id } = request.params;
+      const result = await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT id FROM bank_transactions WHERE id = ${id} FOR UPDATE`);
+        const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).limit(1);
+        if (!payment) return null;
+        if (payment.paymentType !== 'cash') throw new Error('Only cash payments can be cancelled');
+        if (payment.status === 'cancelled') return { ...payment, clientNote: payment.message, systemNote: payment.pairingReason, allocations: [] };
+
+        await detachPaymentAllocations(tx, id);
+        const actor = request.body?.cancelledBy?.trim() || 'neznámý uživatel';
+        const [updated] = await tx.update(bankTransactions).set({
+          status: 'cancelled',
+          pairingReason: `PPD stornováno uživatelem ${actor}`,
+          updatedAt: new Date(),
+        }).where(eq(bankTransactions.id, id)).returning();
+        return { ...updated, clientNote: updated.message, systemNote: updated.pairingReason, allocations: [] };
+      });
+      if (!result) return reply.status(404).send({ error: 'Transaction not found' });
+      return reply.status(200).send(result);
+    } catch (error: unknown) {
+      const message = getErrorMessage(error);
+      if (message === 'Only cash payments can be cancelled') return reply.status(409).send({ error: message });
+      request.log.error(error);
+      return reply.status(500).send({ error: 'Failed to cancel cash payment' });
     }
   });
 
@@ -402,6 +535,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         
         return {
           ...tx,
+          clientNote: tx.message,
+          systemNote: tx.pairingReason,
           allocations: txAllocs,
           matchSuggestion
         };
@@ -440,14 +575,14 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         counterAccount: body.counterAccount ?? null,
         counterAccountName: body.counterAccountName ?? null,
         vs: body.vs ?? null,
-        message: body.message ?? null,
+        message: body.clientNote ?? body.message ?? null,
         status,
         paymentType,
         receiptNumber: body.receiptNumber ?? null,
         cashierName: body.cashierName ?? null,
         isSuspiciousDuplicate: body.isSuspiciousDuplicate ?? false,
         rawCsvRow: body.rawCsvRow ?? null,
-        pairingReason: body.pairingReason ?? null,
+        pairingReason: body.systemNote ?? body.pairingReason ?? null,
         pairingPriority: body.pairingPriority ?? null,
       };
 
@@ -476,7 +611,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       if (body.counterAccount !== undefined) updates.counterAccount = body.counterAccount;
       if (body.counterAccountName !== undefined) updates.counterAccountName = body.counterAccountName;
       if (body.vs !== undefined) updates.vs = body.vs;
-      if (body.message !== undefined) updates.message = body.message;
+      if (body.clientNote !== undefined) updates.message = body.clientNote;
+      else if (body.message !== undefined) updates.message = body.message;
       if (body.status !== undefined) {
         if (!BANK_TRANSACTION_STATUSES.includes(body.status as BankTransactionStatus)) {
           return reply.status(400).send({ error: 'Invalid transaction status' });
@@ -493,7 +629,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       if (body.cashierName !== undefined) updates.cashierName = body.cashierName;
       if (body.isSuspiciousDuplicate !== undefined) updates.isSuspiciousDuplicate = body.isSuspiciousDuplicate;
       if (body.rawCsvRow !== undefined) updates.rawCsvRow = body.rawCsvRow;
-      if (body.pairingReason !== undefined) updates.pairingReason = body.pairingReason;
+      if (body.systemNote !== undefined) updates.pairingReason = body.systemNote;
+      else if (body.pairingReason !== undefined) updates.pairingReason = body.pairingReason;
       if (body.pairingPriority !== undefined) updates.pairingPriority = body.pairingPriority;
 
       const result = await db
@@ -710,13 +847,20 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           isPrepaid: paymentSchedules.isPrepaid,
           lastPaymentDate: paymentSchedules.lastPaymentDate,
           invoiceNumber: paymentSchedules.invoiceNumber,
+          note: paymentSchedules.note,
+          cancelledBy: paymentSchedules.cancelledBy,
+          cancelledAt: paymentSchedules.cancelledAt,
           createdAt: paymentSchedules.createdAt,
           updatedAt: paymentSchedules.updatedAt,
           deviceId: rentals.equipmentId,
         })
         .from(paymentSchedules)
         .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id));
-      return allSchedules;
+      // Nedotčené předpisy za vzdálená období (starší data) se do plateb ani dluhů netáhnou.
+      return allSchedules.filter((schedule) =>
+        !(isPeriodBeyondHorizon(schedule.period)
+          && (schedule.status === 'unpaid' || schedule.status === 'overdue')
+          && Number(schedule.paidAmount) === 0));
     } catch (error: unknown) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to fetch schedules' });
@@ -738,6 +882,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         for (const item of items) {
           if (!item.period || !/^\d{4}-\d{2}$/.test(item.period)) {
             throw new Error('Schedule period must use YYYY-MM format');
+          }
+          if (isPeriodBeyondHorizon(item.period)) {
+            throw new Error(`Schedule period must not be later than ${maxBillingPeriod()}`);
           }
           const scheduledAmount = Number(item.scheduledAmount);
           if (!Number.isFinite(scheduledAmount) || scheduledAmount < 0) {
@@ -819,6 +966,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       if (body.isPrepaid !== undefined) updates.isPrepaid = body.isPrepaid;
       if (body.lastPaymentDate !== undefined) updates.lastPaymentDate = body.lastPaymentDate;
       if (body.invoiceNumber !== undefined) updates.invoiceNumber = body.invoiceNumber;
+      if (body.note !== undefined) updates.note = body.note;
+      if (body.cancelledBy !== undefined) updates.cancelledBy = body.cancelledBy;
+      if (body.cancelledAt !== undefined) updates.cancelledAt = body.cancelledAt ? new Date(body.cancelledAt) : null;
 
       const result = await db
         .update(paymentSchedules)
@@ -917,6 +1067,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
             let period = String(item.period || '');
             if (!period) {
               period = new Date().toISOString().slice(0, 7);
+            }
+            if (isPeriodBeyondHorizon(period)) {
+              throw new Error(`Platbu nelze přiřadit na období později než ${maxBillingPeriod()}.`);
             }
 
             const periodParts = period.split('-');
@@ -1047,6 +1200,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       return reply.status(201).send(result);
     } catch (error: unknown) {
       request.log.error(error);
+      const message = getErrorMessage(error);
+      if (message.startsWith('Platbu nelze přiřadit')) return reply.status(400).send({ error: message });
       return reply.status(500).send({ error: 'Failed to create allocations' });
     }
   });

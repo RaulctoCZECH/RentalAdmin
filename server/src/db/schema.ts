@@ -57,6 +57,7 @@ export const scheduleStatusEnum = pgEnum('schedule_status', [
   'unpaid',
   'overdue',
   'prepaid',
+  'cancelled',
 ]);
 
 export const bankTransactionStatusEnum = pgEnum('bank_transaction_status', [
@@ -64,6 +65,7 @@ export const bankTransactionStatusEnum = pgEnum('bank_transaction_status', [
   'partially_allocated',
   'requires_confirmation',
   'unassigned',
+  'cancelled',
 ]);
 
 export const paymentTypeEnum = pgEnum('payment_type', ['bank', 'cash']);
@@ -289,6 +291,9 @@ export const paymentSchedules = pgTable(
     isPrepaid: boolean('is_prepaid').default(false),
     lastPaymentDate: date('last_payment_date'),
     invoiceNumber: varchar('invoice_number', { length: 50 }),
+    note: text('note'),
+    cancelledBy: varchar('cancelled_by', { length: 255 }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

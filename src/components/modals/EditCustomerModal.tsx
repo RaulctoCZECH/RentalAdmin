@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Edit,
@@ -15,6 +15,7 @@ import { Customer, CustomerStatus, AssociatedBankAccount } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AccountEntry {
   id: string;
@@ -141,6 +142,10 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     setIsPayerNameManuallyEdited(false);
     setErrorMsg(null);
   }, [customer, isOpen]);
+
+  const modalRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(onClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -316,33 +321,39 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[95vh]">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+      >
         {/* Header */}
-        <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className={`p-1.5 rounded ${isNew ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'}`}>
               {isNew ? <UserPlus className="w-4 h-4" /> : <Edit className="w-4 h-4" />}
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 leading-tight">
+              <h3 className="text-base font-bold text-slate-900 leading-tight">
                 {isNew ? 'Přidat nového zákazníka' : 'Úprava údajů zákazníka'}
               </h3>
-              <p className="text-[11px] text-slate-500 leading-tight">
+              <p className="text-xs text-slate-500 leading-tight">
                 {isNew ? 'Zadejte základní údaje a kontakty klienta' : customer.name}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Compact Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
           {errorMsg && (
             <div className="p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -586,19 +597,21 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             />
           </div>
 
-          {/* Footer */}
-          <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
+          </div>
+
+          {/* Pinned Footer */}
+          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <Button
               type="button"
               variant="secondary"
               onClick={onClose}
-              className="text-xs"
+              className="text-xs cursor-pointer"
             >
               Zrušit
             </Button>
             <Button
               type="submit"
-              className="text-xs flex items-center gap-1.5"
+              className="text-xs flex items-center gap-1.5 cursor-pointer"
               isLoading={isSubmitting}
               loadingText="Ukládání..."
             >

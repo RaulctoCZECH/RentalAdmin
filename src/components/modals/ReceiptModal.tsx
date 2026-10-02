@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { X, Printer, Banknote, Building2, RefreshCw } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { ReceiptData } from '../../types';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface ReceiptModalProps {
   receiptData: ReceiptData;
@@ -18,6 +19,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 }) => {
   const { settings, currentUser,
     formatCurrency, formatDate, formatPeriod } = useApp();
+
+  const modalRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(onClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -91,17 +96,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 print:bg-transparent print:p-0 print:block print:inset-0">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:w-full print:static print:bg-white print:block print:z-9999">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:w-full print:static print:bg-white print:block print:z-9999">
         {/* Header - Non-printable controls */}
         <div
-          className={`px-6 py-4 border-b border-slate-200 flex items-center justify-between print:hidden ${
+          className={`px-6 py-4.5 border-b border-slate-200 flex items-center justify-between print:hidden shrink-0 ${
             isBankTransfer ? 'bg-blue-50/80' : 'bg-emerald-50/70'
           }`}
         >
           <div className="flex items-center gap-2.5">
             <div
               className={`p-2 rounded ${
-                isBankTransfer ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                isBankTransfer ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-700'
               }`}
             >
               {isBankTransfer ? (
@@ -320,7 +325,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         </div>
 
         {/* Footer - Non-printable */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between print:hidden">
+        <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between print:hidden shrink-0">
           <button
             onClick={onClose}
             className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"

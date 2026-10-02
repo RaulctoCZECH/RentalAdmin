@@ -32,7 +32,7 @@ const getMonthNameUpper = (period: string) => {
   return months[m - 1] || 'AKTUÁLNĚ';
 };
 
-import { calculateCustomerDebt, getScheduleEffectiveStatus } from '../../utils/financeUtils';
+import { calculateCustomerDebt, getScheduleAccountingPeriod, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -91,15 +91,16 @@ export const DashboardView: React.FC = () => {
   }, [selectedPeriod, schedules]);
 
   const periodCustomerCount = useMemo(() => new Set(
-    schedules.filter((schedule) => schedule.period === selectedPeriod).map((schedule) => schedule.customerId)
+    schedules.filter((schedule) => getScheduleAccountingPeriod(schedule) === selectedPeriod).map((schedule) => schedule.customerId)
   ).size, [schedules, selectedPeriod]);
 
   // All schedules relevant for selectedPeriod + overdue carry-overs from past
   const allPeriodSchedules = useMemo(() => {
     return schedules.filter((s) => {
       const effStatus = getScheduleEffectiveStatus(s);
-      const isCurrent = s.period === selectedPeriod;
-      const isPastOverdue = s.period < selectedPeriod && (effStatus === 'overdue' || s.remainingAmount > 0);
+      const accountingPeriod = getScheduleAccountingPeriod(s);
+      const isCurrent = accountingPeriod === selectedPeriod;
+      const isPastOverdue = accountingPeriod < selectedPeriod && (effStatus === 'overdue' || s.remainingAmount > 0);
       return isCurrent || isPastOverdue;
     });
   }, [schedules, selectedPeriod]);
@@ -137,9 +138,9 @@ export const DashboardView: React.FC = () => {
       const dev = devices.find((d) => d.id === s.deviceId);
       if (dev) row.deviceNames.add(dev.name);
 
-      if (s.period === selectedPeriod) {
+      if (getScheduleAccountingPeriod(s) === selectedPeriod) {
         row.currentSchedules.push(s);
-      } else if (s.period < selectedPeriod) {
+      } else if (getScheduleAccountingPeriod(s) < selectedPeriod) {
         row.pastSchedules.push(s);
       }
     });
@@ -263,7 +264,7 @@ export const DashboardView: React.FC = () => {
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-lg font-bold tracking-tight text-slate-900 tabular-nums truncate">
+              <div className="text-lg font-mono font-bold tracking-tight text-slate-900 tabular-nums truncate">
                 {formatCurrency(summary.scheduledAmount)}
               </div>
             )}
@@ -271,13 +272,13 @@ export const DashboardView: React.FC = () => {
 
           {/* Zaplaceno */}
           <div className="p-3.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 mb-0.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 mb-0.5">
               Zaplaceno
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-lg font-bold tracking-tight text-slate-900 tabular-nums truncate">
+              <div className="text-lg font-mono font-bold tracking-tight text-emerald-700 tabular-nums truncate">
                 {formatCurrency(summary.paidAmount)}
               </div>
             )}
@@ -291,7 +292,7 @@ export const DashboardView: React.FC = () => {
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-lg font-bold tracking-tight text-slate-900 tabular-nums truncate">
+              <div className="text-lg font-mono font-bold tracking-tight text-slate-900 tabular-nums truncate">
                 {formatCurrency(summary.unpaidAmount)}
               </div>
             )}
@@ -305,7 +306,7 @@ export const DashboardView: React.FC = () => {
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-lg font-bold tracking-tight text-slate-900 tabular-nums truncate">
+              <div className={`text-lg font-mono font-bold tracking-tight tabular-nums truncate ${summary.overdueAmount > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
                 {formatCurrency(summary.overdueAmount)}
               </div>
             )}
@@ -444,22 +445,22 @@ export const DashboardView: React.FC = () => {
                       {/* Předpis (Current Scheduled) */}
                       <td className="py-2 px-3 text-right align-middle">
                         {row.currentScheduledAmount > 0 ? (
-                          <span className="font-semibold text-slate-800 tabular-nums text-xs">
+                          <span className="font-mono font-bold text-slate-900 tabular-nums text-xs">
                             {formatCurrency(row.currentScheduledAmount)}
                           </span>
                         ) : (
-                          <span className="text-slate-400 font-normal tabular-nums text-xs">0 Kč</span>
+                          <span className="font-mono text-slate-400 font-normal tabular-nums text-xs">0 Kč</span>
                         )}
                       </td>
 
                       {/* Dlužno celkem */}
                       <td className="py-2 px-3 text-right align-middle">
                         {row.totalDebtAmount > 0 ? (
-                          <span className="font-semibold text-slate-900 tabular-nums text-xs">
+                          <span className="font-mono font-bold text-rose-700 tabular-nums text-xs">
                             {formatCurrency(row.totalDebtAmount)}
                           </span>
                         ) : (
-                          <span className="text-slate-400 font-normal tabular-nums text-xs">0 Kč</span>
+                          <span className="font-mono text-slate-400 font-normal tabular-nums text-xs">0 Kč</span>
                         )}
                       </td>
 

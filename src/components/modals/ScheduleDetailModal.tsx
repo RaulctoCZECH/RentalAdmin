@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   X,
   CalendarDays,
@@ -9,12 +9,16 @@ import {
   ArrowRight,
   Banknote,
   Printer,
-  Trash2
+  Trash2,
+  Unlink
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { CashPaymentModal } from './CashPaymentModal';
 import { PaymentAllocation } from '../../types';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { getPaymentDisplayNote } from '../../utils/paymentUtils';
+import { formatScheduleLabel } from '../../utils/financeUtils';
 
 export const ScheduleDetailModal: React.FC = () => {
   const {
@@ -26,18 +30,24 @@ export const ScheduleDetailModal: React.FC = () => {
     devices,
     allocations,
     transactions,
-    stornoPaymentAllocation,
+    cancelCashPayment,
+    unpairBankPayment,
     currentUser,
     formatCurrency,
     formatDate,
     formatPeriod,
     navigateToCustomer,
     navigateToDevice,
-    manualMarkSchedulePaid
+    writeOffSchedule
   } = useApp();
 
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [stornoAlloc, setStornoAlloc] = useState<PaymentAllocation | null>(null);
+  const [isWriteOffModalOpen, setIsWriteOffModalOpen] = useState(false);
+  const [writeOffReason, setWriteOffReason] = useState('');
+  const modalRef = useRef<HTMLDivElement>(null);
+  const writeOffDialogRef = useRef<HTMLDivElement>(null);
+  const stornoDialogRef = useRef<HTMLDivElement>(null);
 
   const schedule = schedules.find((s) => s.id === selectedScheduleId);
   const customer = schedule ? customers.find((c) => c.id === schedule.customerId) : null;
@@ -51,14 +61,23 @@ export const ScheduleDetailModal: React.FC = () => {
 
 
 
+  const stornoTransaction = stornoAlloc
+    ? transactions.find((transaction) => transaction.id === stornoAlloc.bankTransactionId)
+    : undefined;
+  const isCashStorno = stornoTransaction?.paymentType === 'cash' || stornoAlloc?.paymentType === 'cash';
+  const hasNestedModal = isCashModalOpen || Boolean(stornoAlloc) || isWriteOffModalOpen;
+  useOnClickOutside(modalRef, () => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
+  useOnEscape(() => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
+  useOnClickOutside(stornoDialogRef, () => setStornoAlloc(null), Boolean(stornoAlloc));
+  useOnClickOutside(writeOffDialogRef, () => setIsWriteOffModalOpen(false), isWriteOffModalOpen);
+  useOnEscape(() => setStornoAlloc(null), Boolean(stornoAlloc));
+  useOnEscape(() => setIsWriteOffModalOpen(false), isWriteOffModalOpen && !stornoAlloc);
+
   if (!selectedScheduleId || !schedule) return null;
 
   const today = new Date().toLocaleDateString('en-CA');
   const isOverdue = schedule.dueDate < today && schedule.status !== 'paid' && schedule.remainingAmount > 0;
 
-  const handleMarkAsPaid = () => {
-    manualMarkSchedulePaid(schedule.id);
-  };
 
   const generateReceiptData = (alloc: PaymentAllocation) => {
     if (!schedule) return null;
@@ -84,7 +103,7 @@ export const ScheduleDetailModal: React.FC = () => {
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
       payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
-      purpose: alloc.note || tx?.message || `Úhrada nájemného (${formatPeriod(schedule.period)}) - ${dev?.name || 'Zařízení'}`,
+      purpose: alloc.note || tx?.message || `Úhrada nájemného (${formatScheduleLabel(schedule, formatPeriod)}) - ${dev?.name || 'Zařízení'}`,
       paymentType: paymentType as 'cash' | 'bank',
       bankTransactionId: alloc.bankTransactionId,
       items: [
@@ -103,31 +122,51 @@ export const ScheduleDetailModal: React.FC = () => {
   return (
     <>
       {!isCashModalOpen && !stornoAlloc && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
             <div className="flex items-center gap-2.5">
               <CalendarDays className="w-5 h-5 text-blue-600" />
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Detail předpisu platby • {formatPeriod(schedule.period)}
+                  Detail předpisu platby • {formatScheduleLabel(schedule, formatPeriod)}
                 </h3>
                 <p className="text-xs text-slate-500 font-mono">
-                  {schedule.invoiceNumber || schedule.id} • VS: {schedule.vs}
+                  {schedule.invoiceNumber || `FV-${schedule.period.replace('-', '')}-${device?.vs ? device.vs.slice(-4) : '0000'}`} • VS: {schedule.vs}
                 </p>
               </div>
             </div>
             <button
               onClick={() => setSelectedScheduleId(null)}
-              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+              className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
+            {schedule.status === 'cancelled' && (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-full bg-rose-100 text-rose-700">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-rose-900">Pohledávka byla odepsána / stornována</h4>
+                    <p className="text-xs text-rose-700 mt-0.5">
+                      <span className="font-semibold">Důvod:</span> {schedule.note || 'Nespecifikováno'}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right text-xs text-rose-800">
+                  <div className="font-semibold">Odepsal: <span className="font-mono">{schedule.cancelledBy || 'Neznámý uživatel'}</span></div>
+                  <div>Dne: <span className="font-mono">{schedule.cancelledAt ? new Date(schedule.cancelledAt).toLocaleString('cs-CZ') : '—'}</span></div>
+                </div>
+              </div>
+            )}
+
             {/* Status & Financial Summary Banner */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -258,9 +297,10 @@ export const ScheduleDetailModal: React.FC = () => {
                   <table className="w-full text-left">
                     <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
                       <tr>
-                        <th className="p-2.5">Datum úhrady</th>
-                        <th className="p-2.5">Způsob / Doklad</th>
-                        <th className="p-2.5 text-right">Částka</th>
+                        <th className="p-2.5 w-24">Datum úhrady</th>
+                        <th className="p-2.5 w-40">Způsob / Doklad</th>
+                        <th className="p-2.5 text-right w-24">Částka</th>
+                        <th className="p-2.5 w-32">Autor / Zadal</th>
                         <th className="p-2.5">Poznámka</th>
                         <th className="p-2.5 text-center w-20">Akce</th>
                       </tr>
@@ -276,8 +316,8 @@ export const ScheduleDetailModal: React.FC = () => {
 
                         return (
                           <tr key={alloc.id} className="hover:bg-slate-50 transition-colors">
-                            <td className="p-2.5">{formatDate(alloc.allocatedAt)}</td>
-                            <td className="p-2.5 font-sans">
+                            <td className="p-2.5 align-middle">{formatDate(alloc.allocatedAt)}</td>
+                            <td className="p-2.5 font-sans align-middle">
                               {isManual ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 bg-blue-100/90 border border-blue-200 px-2 py-0.5 rounded">
                                   <Check className="w-3 h-3 text-blue-700" />
@@ -294,23 +334,42 @@ export const ScheduleDetailModal: React.FC = () => {
                                   <span>{alloc.receiptNumber || 'PPD'}</span>
                                   <Printer className="w-2.5 h-2.5 text-emerald-600 ml-0.5 opacity-70" />
                                 </button>
-                              ) : (
-                                <div>
-                                  <button
-                                    type="button"
-                                    onClick={() => { const data = generateReceiptData(alloc); if(data) { setGlobalReceiptData(data); setSelectedScheduleId(null); } }}
-                                    className="font-semibold text-blue-700 hover:text-blue-900 hover:underline font-mono text-left inline-flex items-center gap-1 cursor-pointer"
-                                    title="Zobrazit Potvrzení o bezhotovostní úhradě"
-                                  >
-                                    <span>{alloc.bankTransactionId}</span>
-                                    <Printer className="w-2.5 h-2.5 text-blue-500 opacity-70" />
-                                  </button>
+                              ) : (() => {
+                                const rawDocNumber = alloc.bankTransactionId || '—';
+                                const isLongHash = rawDocNumber.length > 20 && !rawDocNumber.includes(' ');
+                                const shortDocNumber = isLongHash ? `${rawDocNumber.substring(0, 12)}…` : rawDocNumber;
+
+                                return (
+                                <div className="flex flex-col gap-0.5 group/copy relative">
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => { const data = generateReceiptData(alloc); if(data) { setGlobalReceiptData(data); setSelectedScheduleId(null); } }}
+                                      className="font-semibold text-blue-700 hover:text-blue-900 hover:underline font-mono text-left inline-flex items-center gap-1 cursor-pointer"
+                                      title={rawDocNumber}
+                                    >
+                                      <span>{shortDocNumber}</span>
+                                      <Printer className="w-2.5 h-2.5 text-blue-500 opacity-70" />
+                                    </button>
+                                  </div>
                                   {tx && <div className="text-[10px] text-slate-500 font-mono">{tx.counterAccount}</div>}
                                 </div>
+                                );
+                              })()}
+                            </td>
+                            <td className="p-2.5 text-right font-bold text-emerald-700 align-middle">{formatCurrency(alloc.amount)}</td>
+                            <td className="p-2.5 font-sans align-middle">
+                              {isCash ? (
+                                <span className="text-[10px] text-slate-600 truncate max-w-[120px] block" title={tx?.cashierName || 'Neznámý uživatel'}>
+                                  {tx?.cashierName || 'Neznámý'}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-sm">
+                                  Bankovní import (GPC)
+                                </span>
                               )}
                             </td>
-                            <td className="p-2.5 text-right font-bold text-emerald-700">{formatCurrency(alloc.amount)}</td>
-                            <td className="p-2.5 text-slate-600 font-sans text-[11px]">{alloc.note || '—'}</td>
+                            <td className="p-2.5 text-slate-600 font-sans text-[11px] align-middle">{getPaymentDisplayNote(tx, alloc.note)}</td>
                             <td className="p-2.5 text-center">
                               <div className="flex items-center justify-center gap-1">
                                 {!isManual && (
@@ -330,10 +389,11 @@ export const ScheduleDetailModal: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setStornoAlloc(alloc)}
-                                  className="p-1 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
-                                  title="Stornovat tuto platbu"
+                                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold transition-colors ${isCash ? 'text-rose-700 hover:bg-rose-50' : 'text-amber-800 hover:bg-amber-50'}`}
+                                  title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  {isCash ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
+                                  <span>{isCash ? 'Stornovat' : 'Odpárovat'}</span>
                                 </button>
                               </div>
                             </td>
@@ -348,7 +408,7 @@ export const ScheduleDetailModal: React.FC = () => {
           </div>
 
           {/* Footer */}
-          <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               onClick={() => setSelectedScheduleId(null)}
               className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
@@ -365,13 +425,13 @@ export const ScheduleDetailModal: React.FC = () => {
                   <span>Zadat platbu v hotovosti</span>
                 </button>
               )}
-              {schedule.status !== 'paid' && schedule.remainingAmount > 0 && (
+              {schedule.status !== 'paid' && schedule.status !== 'cancelled' && schedule.remainingAmount > 0 && (
                 <button
-                  onClick={handleMarkAsPaid}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded hover:bg-blue-700 transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => setIsWriteOffModalOpen(true)}
+                  className="px-4 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-300 rounded hover:bg-rose-50 transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Check className="w-4 h-4" />
-                  <span>Ručně označit jako uhrazeno</span>
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>Odpis / Storno pohledávky</span>
                 </button>
               )}
             </div>
@@ -390,9 +450,72 @@ export const ScheduleDetailModal: React.FC = () => {
 
 
 
+
+      {isWriteOffModalOpen && (
+        <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div ref={writeOffDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-5 space-y-4">
+              <div className="flex items-start gap-3.5">
+                <div className="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div className="space-y-1 w-full">
+                  <h3 className="text-base font-bold text-slate-900">
+                    Odpis / Storno pohledávky
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Opravdu chcete odepsat tuto pohledávku ve výši <strong className="text-rose-700 font-bold">{formatCurrency(schedule.remainingAmount)}</strong>?
+                  </p>
+                  <div className="mt-4">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Důvod odpisu (povinné)</label>
+                    <input
+                      type="text"
+                      required
+                      value={writeOffReason}
+                      onChange={(e) => setWriteOffReason(e.target.value)}
+                      placeholder="např. Neoprávněný předpis, Prominutí nájmu..."
+                      className="w-full px-3 py-2 border border-slate-300 rounded font-sans text-xs focus:border-rose-500 focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsWriteOffModalOpen(false);
+                  setWriteOffReason('');
+                }}
+                className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+              >
+                Zrušit
+              </button>
+              <button
+                type="button"
+                disabled={!writeOffReason.trim()}
+                onClick={async () => {
+                  const success = await writeOffSchedule(schedule.id, writeOffReason.trim());
+                  if (success) {
+                    setIsWriteOffModalOpen(false);
+                    setWriteOffReason('');
+                    setSelectedScheduleId(null);
+                  }
+                }}
+                className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Potvrdit odpis</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {stornoAlloc && (
         <div className="fixed inset-0 z-60 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 space-y-4">
               <div className="flex items-start gap-3.5">
                 <div className="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
@@ -400,10 +523,10 @@ export const ScheduleDetailModal: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-base font-bold text-slate-900">
-                    Stornovat zaevidovanou platbu?
+                    {isCashStorno ? 'Stornovat PPD (Hotovost)?' : 'Odpárovat bankovní platbu?'}
                   </h3>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Opravdu chcete stornovat tuto platbu ve výši <strong className="text-rose-700 font-bold">{formatCurrency(stornoAlloc.amount)}</strong>? Předpis bude vrácen do stavu Nezaplaceno.
+                    {isCashStorno ? 'Opravdu chcete stornovat hotovostní doklad ve výši' : 'Opravdu chcete odpárovat bankovní transakci ve výši'} <strong className="text-rose-700 font-bold">{formatCurrency(stornoAlloc.amount)}</strong>? Předpis bude vrácen do stavu Nezaplaceno.
                   </p>
                 </div>
               </div>
@@ -443,13 +566,15 @@ export const ScheduleDetailModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  stornoPaymentAllocation(stornoAlloc.id);
+                  const transactionId = stornoAlloc.bankTransactionId;
                   setStornoAlloc(null);
+                  if (isCashStorno) void cancelCashPayment(transactionId);
+                  else void unpairBankPayment(transactionId);
                 }}
                 className="px-4 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Stornovat platbu</span>
+                {isCashStorno ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
+                <span>{isCashStorno ? 'Stornovat' : 'Odpárovat'}</span>
               </button>
             </div>
           </div>

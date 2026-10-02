@@ -29,13 +29,14 @@ export type DocumentType =
   | 'purchase_agreement' // Kupní smlouva / Odkup
   | 'other';             // Ostatní
 
-export type ScheduleStatus = 'paid' | 'partially_paid' | 'unpaid' | 'overdue' | 'prepaid';
+export type ScheduleStatus = 'paid' | 'partially_paid' | 'unpaid' | 'overdue' | 'prepaid' | 'cancelled';
 
 export type BankTransactionStatus =
   | 'paired' // 🟢 Zaplaceno / Spárováno
   | 'partially_allocated' // 🟠 Částečně zaplaceno
   | 'requires_confirmation' // ⚠️ Vyžaduje potvrzení
-  | 'unassigned'; // ⚪ Nepřiřazeno
+  | 'unassigned' // ⚪ Nepřiřazeno
+  | 'cancelled'; // Účetně stornovaný hotovostní doklad
 
 export type PaymentType = 'bank' | 'cash';
 
@@ -47,7 +48,10 @@ export interface HandoverProtocol {
   docNumber?: string; // e.g. PROTOKOL-2026-089
   fileType?: 'pdf' | 'docx' | 'image' | 'other';
   note?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
   fileDataUrl?: string;
+  category?: DocumentType;
 }
 
 export interface DeviceProtocolFile {
@@ -71,12 +75,16 @@ export interface AssociatedBankAccount {
   relationship?: string; // e.g. "dcera", "syn", "manžel", "účetní", "hlavní účet"
   addedAt: string; // YYYY-MM-DD
   note?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
 }
 
 export interface CustomerBankAccountItem {
   id: string;
   account: string;
   note?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
   verificationSource?: 'automatic' | 'manual';
   createdAt?: string;
 }
@@ -145,6 +153,7 @@ export interface Customer {
   contactPerson?: string;
   createdAt?: string;
   isArchived?: boolean;
+  archivedAt?: string | null;
   creditBalance?: number | string;
   activeDevicesCount?: number;
   devices?: Device[];
@@ -172,6 +181,8 @@ export interface Device {
   archivedAt?: string | null;
   archiveReason?: ArchiveReason | null;
   soldPrice?: number | null;
+  soldAt?: string | null;        // ISO date of sale (YYYY-MM-DD)
+  soldToCustomerId?: string | null;
 
   // Zpětná kompatibilita pro stávající views
   monthlyRent: number;
@@ -184,6 +195,8 @@ export interface Device {
   rentalId?: string | null;
   previousCustomerId?: string;
   note?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
 }
 
 export interface RentalHistoryEntry {
@@ -244,6 +257,9 @@ export interface PaymentSchedule {
   isPrepaid?: boolean;
   lastPaymentDate?: string;
   invoiceNumber?: string;
+  note?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
 }
 
 export interface PaymentAllocation {
@@ -257,6 +273,8 @@ export interface PaymentAllocation {
   paymentType?: PaymentType;
   receiptNumber?: string; // e.g. PPD-2026-0012
   note?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
 }
 
 export interface MatchCandidateSchedule {
@@ -342,6 +360,10 @@ export interface BankTransaction {
   matchSuggestion?: TransactionMatchSuggestion;
   vs: string;
   message: string | null;
+  /** Zpráva zadaná klientem / převzatá přímo z banky. */
+  clientNote?: string | null;
+  /** Interní systémová poznámka; zobrazuje se jen bez clientNote. */
+  systemNote?: string | null;
   status: BankTransactionStatus;
   paymentType?: PaymentType; // 'bank' | 'cash'
   receiptNumber?: string; // For cash payments (Příjmový pokladní doklad)

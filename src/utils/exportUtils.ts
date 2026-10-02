@@ -27,6 +27,7 @@ export function formatCzechDate(dateStr?: string): string {
  */
 export function formatPeriodName(periodStr: string): string {
   if (!periodStr) return '';
+  if (periodStr === 'ODKUP') return 'Odkup (jednorázově)';
   const [year, month] = periodStr.split('-');
   const monthNames: { [key: string]: string } = {
     '01': 'Leden',

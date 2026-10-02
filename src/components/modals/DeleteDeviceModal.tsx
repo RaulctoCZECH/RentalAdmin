@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Trash2, AlertTriangle } from 'lucide-react';
 import { Device } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface DeleteDeviceModalProps {
   device: Device;
@@ -18,6 +20,10 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
 }) => {
   const { deleteDevice } = useApp();
 
+  const modalRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(onClose, isOpen);
+
   if (!isOpen) return null;
 
   const handleDelete = () => {
@@ -26,11 +32,11 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-rose-50/70">
+        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-rose-50/70 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded bg-rose-100 text-rose-700">
               <Trash2 className="w-5 h-5" />
@@ -46,7 +52,7 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -73,24 +79,25 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
           >
             Zrušit
           </button>
           <button
             type="button"
             onClick={handleDelete}
-            className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-xs flex items-center gap-1.5"
+            className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
             <span>Potvrdit vyřazení</span>
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -7,7 +7,8 @@
  *
  * Klíčové vlastnosti:
  *  - Správné ošetření přechodu měsíců a roků
- *  - Poměrná část prvního měsíce (pro-rata), pokud pronájem nezačal 1. dne
+ *  - Volitelný režim prvního měsíce: poměrná část (pro-rata), plný měsíc nebo zdarma
+ *  - Datum splatnosti (dueDate) prvního předpisu NIKDY nesmí předcházet startDate
  *  - Automatické přiřazení statusu 'overdue' nebo 'unpaid' podle dueDate vs. NOW()
  *  - Čistý výstup kompatibilní s Drizzle ORM insert interface (paymentSchedules.$inferInsert)
  */
@@ -15,6 +16,15 @@
 // ---------------------------------------------------------------------------
 // Typy
 // ---------------------------------------------------------------------------
+
+/**
+ * Způsob účtování prvního (neúplného) měsíce.
+ *
+ *  'prorated' – poměrná část (dny od startDate do konce měsíce / celkový počet dní)
+ *  'full'     – plná měsíční částka bez ohledu na den zahájení
+ *  'free'     – první měsíc se nepředepíše; fakturace začíná až prvním celým měsícem
+ */
+export type FirstMonthMode = 'prorated' | 'full' | 'free';
 
 export interface BillingScheduleParams {
   rentalId: string;
@@ -24,6 +34,11 @@ export interface BillingScheduleParams {
   billingDayInMonth: number;  // 1–28 – den splatnosti v rámci každého měsíce
   variableSymbol?: string;
   endDate?: string;           // 'YYYY-MM-DD' – pokud je nastaven, generujeme jen do tohoto data
+  /**
+   * Způsob účtování prvního (neúplného) měsíce.
+   * Výchozí hodnota: 'prorated' (zachování původního chování).
+   */
+  firstMonthMode?: FirstMonthMode;
 }
 
 export interface BillingPeriodRow {
@@ -35,7 +50,7 @@ export interface BillingPeriodRow {
   variableSymbol: string | null;
   periodStartDate: string;   // 'YYYY-MM-DD'
   periodEndDate: string;     // 'YYYY-MM-DD' (vždy poslední den daného měsíce nebo endDate)
-  dueDate: string;           // 'YYYY-MM-DD'
+  dueDate: string;           // 'YYYY-MM-DD' – VŽDY >= startDate pro první předpis
   scheduledAmount: string;   // desetinné číslo jako string
   paidAmount: string;        // vždy '0.00' při generování
   remainingAmount: string;   // == scheduledAmount
@@ -141,6 +156,7 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
     billingDayInMonth,
     variableSymbol,
     endDate,
+    firstMonthMode = 'prorated',
   } = params;
 
   const fullMonthAmount = parseFloat(monthlyPrice);
@@ -193,20 +209,54 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
     }
     const periodEndDateStr = toIsoDate(curYear, curMonth, periodEndDay);
 
-    // Datum splatnosti: billingDayInMonth oříznutý na max dní v měsíci
+    // ---------------------------------------------------------------------------
+    // Datum splatnosti
+    // ---------------------------------------------------------------------------
+    // Standardní splatnost: billingDayInMonth oříznutý na max dní v měsíci.
     const effectiveDueDay = Math.min(effectiveBillingDay, totalDaysInMonth);
-    const dueDateStr = toIsoDate(curYear, curMonth, effectiveDueDay);
+    let dueDateStr = toIsoDate(curYear, curMonth, effectiveDueDay);
+
+    // OPRAVA: Pro první předpis dueDate NESMÍ předcházet startDate.
+    // Pokud by splatnost připadla dřív, než pronájem začal, posuneme ji
+    // na startDate (zákazník nemůže platit za něco, co ještě nedostal).
+    if (isFirstPeriod && compareDateStr(dueDateStr, startDate) < 0) {
+      dueDateStr = startDate;
+    }
 
     // Status: pokud dueDate < today → overdue, jinak unpaid
     const status: 'overdue' | 'unpaid' = compareDateStr(dueDateStr, todayStr) < 0
       ? 'overdue'
       : 'unpaid';
 
-    // Výpočet částky – pro-rata pouze pro první měsíc a pouze tehdy, pokud startDay > 1
+    // ---------------------------------------------------------------------------
+    // Výpočet částky pro první měsíc podle firstMonthMode
+    // ---------------------------------------------------------------------------
     let amount: number;
+
     if (isFirstPeriod && startDay > 1) {
-      amount = prorataAmount(startDay, totalDaysInMonth, fullMonthAmount);
+      // Pronájem nezačíná 1. dnem – aplikujeme zvolený režim
+      switch (firstMonthMode) {
+        case 'full':
+          // Plná měsíční částka
+          amount = fullMonthAmount;
+          break;
+        case 'free':
+          // První (neúplný) měsíc zdarma – přeskočíme celou periodu
+          // a pokračujeme od 1. dne následujícího měsíce
+          curMonth += 1;
+          if (curMonth > 12) {
+            curMonth = 1;
+            curYear += 1;
+          }
+          continue;
+        case 'prorated':
+        default:
+          // Poměrná část
+          amount = prorataAmount(startDay, totalDaysInMonth, fullMonthAmount);
+          break;
+      }
     } else {
+      // Pronájem začíná 1. dnem nebo jde o následující měsíc – vždy plná částka
       amount = fullMonthAmount;
     }
 

@@ -11,12 +11,17 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 type AddToast = (message: string, type: 'success' | 'error' | 'info') => void;
 
 const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addToast: AddToast }> = ({ isOpen, onClose, addToast }) => {
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
+
+  const modalRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(onClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -39,7 +44,7 @@ const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addT
 
   return (
     <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
           <h3 className="font-semibold text-slate-800">Změna hesla</h3>
           <button onClick={onClose} className="text-slate-600 hover:text-slate-600"><X className="w-4 h-4" /></button>
@@ -92,21 +97,19 @@ export const Header: React.FC = () => {
   const { addToast } = useApp();
   
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const periodMenuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
   
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
-        setIsProfileMenuOpen(false);
-      }
-    };
-    if (isProfileMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isProfileMenuOpen]);
+  useOnClickOutside(profileMenuRef, () => setIsProfileMenuOpen(false), isProfileMenuOpen);
+  useOnClickOutside(periodMenuRef, () => setIsPeriodMenuOpen(false), isPeriodMenuOpen);
+
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  useOnClickOutside(searchRef, () => setIsSearchOpen(false), isSearchOpen);
+  useOnEscape(() => {
+    setIsProfileMenuOpen(false);
+    setIsPeriodMenuOpen(false);
+    setIsSearchOpen(false);
+  }, isProfileMenuOpen || isPeriodMenuOpen || isSearchOpen);
 
   const getSectionTitle = () => {
     switch (currentView) {
@@ -185,7 +188,7 @@ export const Header: React.FC = () => {
       {/* Center / Right controls */}
       <div className="flex items-center gap-3">
         {/* Global Search with Live Dropdown */}
-        <div className="relative">
+        <div ref={searchRef} className="relative">
           <div className="relative flex items-center">
             <Search className="w-3.5 h-3.5 text-slate-600 absolute left-2.5 pointer-events-none" />
             <input
@@ -323,7 +326,7 @@ export const Header: React.FC = () => {
         </div>
 
         {/* Global Period Selector */}
-        <div className="relative">
+        <div ref={periodMenuRef} className="relative">
           <button
             id="period-selector-btn"
             onClick={() => setIsPeriodMenuOpen(!isPeriodMenuOpen)}

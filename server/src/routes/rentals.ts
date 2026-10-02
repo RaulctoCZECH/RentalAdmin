@@ -1,9 +1,12 @@
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { rentals, equipment, customers, customerCreditLedger, paymentSchedules } from '../db/schema.js';
-import { eq, and, gt, inArray, sql } from 'drizzle-orm';
+import { rentals, equipment, customers, customerCreditLedger, paymentSchedules, bankTransactions, paymentAllocations } from '../db/schema.js';
+import { eq, and, sql } from 'drizzle-orm';
 import { generateBillingSchedule } from '../services/billing.service.js';
+import { calculateTerminationRent } from '../services/terminationSettlement.service.js';
 import { getErrorMessage } from '../utils/errors.js';
+import { currentBillingPeriod } from '../utils/billingHorizon.js';
+import { removeUntouchedSchedulesAfter, repriceUntouchedSchedules } from '../services/scheduleReconcile.service.js';
 
 const RENTAL_STATUSES = ['active', 'terminated', 'ended', 'cancelled', 'archived'] as const;
 type RentalStatus = typeof RENTAL_STATUSES[number];
@@ -23,6 +26,8 @@ interface CreateRentalBody {
   startDate: string;
   endDate?: string;
   note?: string;
+  /** Způsob účtování prvního (neúplného) měsíce. Výchozí: 'prorated'. */
+  firstMonthMode?: 'prorated' | 'full' | 'free';
 }
 
 // ---------------------------------------------------------------------------
@@ -115,11 +120,22 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
         }
 
         const rows = await db
-          .select()
+          .select({
+            rental: rentals,
+            equipmentName: equipment.name,
+            equipmentType: equipment.type,
+            equipmentInternalCode: equipment.internalCode,
+          })
           .from(rentals)
+          .leftJoin(equipment, eq(rentals.equipmentId, equipment.id))
           .where(and(...conditions));
 
-        return rows;
+        return rows.map((row) => ({
+          ...row.rental,
+          equipmentName: row.equipmentName ?? null,
+          equipmentType: row.equipmentType ?? null,
+          equipmentInternalCode: row.equipmentInternalCode ?? null,
+        }));
       } catch (error) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to fetch rentals by customer' });
@@ -159,6 +175,10 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
         28,
         Math.max(1, Math.floor(Number(raw.billingDayInMonth ?? 15))),
       );
+      const firstMonthMode: 'prorated' | 'full' | 'free' =
+        raw.firstMonthMode === 'full' || raw.firstMonthMode === 'free'
+          ? raw.firstMonthMode
+          : 'prorated';
       const equipmentId =
         raw.equipmentId && String(raw.equipmentId).trim() !== ''
           ? String(raw.equipmentId).trim()
@@ -252,6 +272,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
           billingDayInMonth,
           variableSymbol: variableSymbol ?? undefined,
           endDate: endDate ?? undefined,
+          firstMonthMode,
         });
 
         let insertedSchedules: typeof paymentSchedules.$inferSelect[] = [];
@@ -280,12 +301,12 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
             .returning();
         }
 
-        return { 
-          rental, 
+        return {
+          rental,
           schedules: insertedSchedules.map(s => ({
             ...s,
             deviceId: equipmentId || rental.id
-          })) 
+          }))
         };
       });
 
@@ -304,7 +325,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
   // ---------------------------------------------------------------------------
   // PATCH /api/rentals/:id/return – ukončení pronájmu (vrácení)
   // ---------------------------------------------------------------------------
-  fastify.patch<{ Params: { id: string }; Body: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated'; note?: string } }>(
+  fastify.patch<{ Params: { id: string }; Body: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated' | 'none'; paymentMethod?: 'cash' | 'bank'; note?: string; isBuyout?: boolean; buyoutPrice?: number; buyoutPaymentMethod?: 'cash' | 'bank'; soldToCustomerId?: string } }>(
     '/:id/return',
     async (request, reply) => {
       try {
@@ -313,47 +334,116 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
           request.body?.returnedAt && String(request.body.returnedAt).trim() !== ''
             ? String(request.body.returnedAt).trim()
             : new Date().toISOString().slice(0, 10);
-        const settlementMode = request.body?.settlementMode === 'prorated' ? 'prorated' : 'end_of_month';
+        const rawSettlement = request.body?.settlementMode;
+        const settlementMode = rawSettlement === 'prorated'
+          ? 'prorated'
+          : rawSettlement === 'none'
+          ? 'none'
+          : 'end_of_month';
+        const paymentMethod = request.body?.paymentMethod === 'cash' ? 'cash' : 'bank';
         const returnedDate = new Date(`${returnedAt}T00:00:00Z`);
-        if (Number.isNaN(returnedDate.getTime())) return reply.status(400).send({ error: 'Invalid return date' });
+        if (Number.isNaN(returnedDate.getTime()) || returnedDate.toISOString().slice(0, 10) !== returnedAt) return reply.status(400).send({ error: 'Invalid return date' });
+        const isBuyout = request.body?.isBuyout === true;
+        const buyoutPrice = request.body?.buyoutPrice;
+        if (isBuyout && (typeof buyoutPrice !== 'number' || !Number.isFinite(buyoutPrice) || buyoutPrice <= 0 || Math.abs(Math.round(buyoutPrice * 100) - buyoutPrice * 100) > 0.000001 || buyoutPrice > 9999999999.99)) {
+          return reply.status(400).send({ error: 'Kupní cena musí být kladná částka v Kč s nejvýše dvěma desetinnými místy.' });
+        }
         const monthEnd = new Date(Date.UTC(returnedDate.getUTCFullYear(), returnedDate.getUTCMonth() + 1, 0));
 
         const result = await db.transaction(async (tx) => {
-          const rentalRows = await tx
+          let rentalRows = await tx
             .select()
             .from(rentals)
             .where(eq(rentals.id, id))
+            .for('update')
             .limit(1);
+
+          if (rentalRows.length === 0) {
+            rentalRows = await tx
+              .select()
+              .from(rentals)
+              .where(and(eq(rentals.equipmentId, id), eq(rentals.status, 'active')))
+              .for('update')
+              .limit(1);
+          }
 
           if (rentalRows.length === 0) {
             return null;
           }
 
           const rental = rentalRows[0];
-          if (rental.status !== 'active') throw new Error('RENTAL_NOT_ACTIVE');
+          const rentalId = rental.id;
+          if (rental.status !== 'active') {
+            if (rental.status === 'terminated' && rental.returnedAt === returnedAt && rental.equipmentId) {
+              const [equipmentRows, buyoutSchedules] = await Promise.all([
+                tx.select().from(equipment).where(eq(equipment.id, rental.equipmentId)).limit(1),
+                tx.select().from(paymentSchedules).where(and(
+                  eq(paymentSchedules.rentalId, rental.id),
+                  eq(paymentSchedules.period, 'ODKUP'),
+                )).limit(1),
+              ]);
+              const currentEquipment = equipmentRows[0];
+              const existingBuyout = buyoutSchedules[0];
+              const buyoutPayments = existingBuyout ? await tx.select().from(paymentAllocations).where(and(
+                eq(paymentAllocations.paymentScheduleId, existingBuyout.id),
+                eq(paymentAllocations.paymentType, 'cash'),
+              )) : [];
+              const wasCashBuyout = buyoutPayments.some((payment) =>
+                payment.amount === existingBuyout?.scheduledAmount && payment.note?.endsWith('při odkupu zařízení'),
+              );
+              if (isBuyout && currentEquipment?.status === 'sold' && currentEquipment.isArchived &&
+                  (!request.body?.soldToCustomerId || request.body.soldToCustomerId === rental.customerId) &&
+                  (request.body?.buyoutPaymentMethod === 'cash') === wasCashBuyout &&
+                  currentEquipment.soldToCustomerId === rental.customerId &&
+                  currentEquipment.soldAt?.toISOString().slice(0, 10) === returnedAt &&
+                  currentEquipment.salePrice === buyoutPrice!.toFixed(2) &&
+                  existingBuyout?.customerId === rental.customerId &&
+                  existingBuyout.scheduledAmount === buyoutPrice!.toFixed(2)) {
+                return rental;
+              }
+              if (!isBuyout && currentEquipment?.status === 'available' && !existingBuyout) {
+                return rental;
+              }
+            }
+            throw new Error('RENTAL_NOT_ACTIVE');
+          }
+          if (isBuyout && (!rental.equipmentId || (request.body?.soldToCustomerId && request.body.soldToCustomerId !== rental.customerId))) {
+            throw new Error('INVALID_BUYOUT');
+          }
+
+          const period = returnedAt.slice(0, 7);
+          let targetScheduleId: string | null = null;
+          let targetScheduledAmount = 0;
+          let targetRemainingAmount = 0;
 
           if (settlementMode === 'prorated') {
-            const period = returnedAt.slice(0, 7);
             const scheduleRows = await tx.select().from(paymentSchedules).where(and(
-              eq(paymentSchedules.rentalId, id),
+              eq(paymentSchedules.rentalId, rentalId),
               eq(paymentSchedules.period, period),
             )).limit(1);
+            const proratedAmount = calculateTerminationRent(Number(rental.monthlyPrice), rental.quantity, 'prorated', returnedDate);
+
             if (scheduleRows.length) {
               const schedule = scheduleRows[0];
-              const fullAmount = Number(rental.monthlyPrice) * rental.quantity;
-              const proratedAmount = Math.round((fullAmount * returnedDate.getUTCDate() / monthEnd.getUTCDate()) * 100) / 100;
+              targetScheduleId = schedule.id;
               const paidAmount = Number(schedule.paidAmount);
               const creditedAmount = Math.max(0, paidAmount - proratedAmount);
               const effectivePaid = Math.min(paidAmount, proratedAmount);
               const remaining = Math.max(0, proratedAmount - effectivePaid);
+              targetScheduledAmount = proratedAmount;
+              targetRemainingAmount = remaining;
+
               await tx.update(paymentSchedules).set({
                 scheduledAmount: String(proratedAmount),
                 paidAmount: String(effectivePaid),
                 remainingAmount: String(remaining),
                 periodEndDate: returnedAt,
                 status: remaining === 0 ? 'paid' : effectivePaid > 0 ? 'partially_paid' : 'unpaid',
+                isPrepaid: false,
+                note: schedule.note ? `${schedule.note} | Závěrečné vyúčtování – poměrná část` : 'Závěrečné vyúčtování – poměrná část',
                 updatedAt: new Date(),
               }).where(eq(paymentSchedules.id, schedule.id));
+
               if (creditedAmount > 0) {
                 await tx.update(customers).set({
                   creditBalance: sql`${customers.creditBalance} + ${creditedAmount}`,
@@ -367,19 +457,274 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                   note: `Kredit z poměrného vyúčtování pronájmu ${rental.id}`,
                 });
               }
+            } else {
+              targetScheduledAmount = proratedAmount;
+              targetRemainingAmount = proratedAmount;
+              const inserted = await tx.insert(paymentSchedules).values({
+                rentalId: rental.id,
+                customerId: rental.customerId,
+                period,
+                periodMonth: returnedDate.getUTCMonth() + 1,
+                periodYear: returnedDate.getUTCFullYear(),
+                variableSymbol: rental.variableSymbol || '',
+                periodStartDate: `${period}-01`,
+                periodEndDate: returnedAt,
+                dueDate: returnedAt,
+                scheduledAmount: String(proratedAmount),
+                paidAmount: '0',
+                remainingAmount: String(proratedAmount),
+                status: proratedAmount === 0 ? 'paid' : 'unpaid',
+                isPrepaid: false,
+                note: `Závěrečné vyúčtování – poměrná část k ${returnedAt}`,
+              }).returning();
+              if (inserted.length) targetScheduleId = inserted[0].id;
             }
+          } else if (settlementMode === 'none') {
+            const scheduleRows = await tx.select().from(paymentSchedules).where(and(
+              eq(paymentSchedules.rentalId, rentalId),
+              eq(paymentSchedules.period, period),
+            )).limit(1);
+            if (scheduleRows.length) {
+              const schedule = scheduleRows[0];
+              targetScheduleId = schedule.id;
+              const paidAmount = Number(schedule.paidAmount);
+              await tx.update(paymentSchedules).set({
+                scheduledAmount: '0',
+                paidAmount: '0',
+                remainingAmount: '0',
+                periodEndDate: returnedAt,
+                status: 'paid',
+                note: schedule.note ? `${schedule.note} | Poslední měsíc neúčtován` : 'Poslední měsíc neúčtován / odpuštěn',
+                updatedAt: new Date(),
+              }).where(eq(paymentSchedules.id, schedule.id));
+
+              if (paidAmount > 0) {
+                await tx.update(customers).set({
+                  creditBalance: sql`${customers.creditBalance} + ${paidAmount}`,
+                  updatedAt: new Date(),
+                }).where(eq(customers.id, rental.customerId));
+                await tx.insert(customerCreditLedger).values({
+                  customerId: rental.customerId,
+                  scheduleId: schedule.id,
+                  amount: String(paidAmount),
+                  entryType: 'overpayment',
+                  note: `Kredit z odpuštěného vyúčtování pronájmu ${rental.id}`,
+                });
+              }
+            } else {
+              const inserted = await tx.insert(paymentSchedules).values({
+                rentalId: rental.id,
+                customerId: rental.customerId,
+                period,
+                periodMonth: returnedDate.getUTCMonth() + 1,
+                periodYear: returnedDate.getUTCFullYear(),
+                variableSymbol: rental.variableSymbol || '',
+                periodStartDate: `${period}-01`,
+                periodEndDate: returnedAt,
+                dueDate: returnedAt,
+                scheduledAmount: '0',
+                paidAmount: '0',
+                remainingAmount: '0',
+                status: 'paid',
+                note: 'Poslední měsíc neúčtován / odpuštěn',
+              }).onConflictDoNothing().returning();
+              if (inserted.length) targetScheduleId = inserted[0].id;
+            }
+          } else {
+            // 'end_of_month'
+            const scheduleRows = await tx.select().from(paymentSchedules).where(and(
+              eq(paymentSchedules.rentalId, rentalId),
+              eq(paymentSchedules.period, period),
+            )).limit(1);
+            const fullAmount = calculateTerminationRent(Number(rental.monthlyPrice), rental.quantity, 'end_of_month', returnedDate);
+            if (scheduleRows.length) {
+              const schedule = scheduleRows[0];
+              targetScheduleId = schedule.id;
+              const paidAmount = Number(schedule.paidAmount);
+              const creditedAmount = Math.max(0, paidAmount - fullAmount);
+              const effectivePaid = Math.min(paidAmount, fullAmount);
+              targetScheduledAmount = fullAmount;
+              targetRemainingAmount = Math.max(0, fullAmount - effectivePaid);
+              await tx.update(paymentSchedules).set({
+                scheduledAmount: String(fullAmount),
+                paidAmount: String(effectivePaid),
+                remainingAmount: String(targetRemainingAmount),
+                status: targetRemainingAmount === 0 ? 'paid' : effectivePaid > 0 ? 'partially_paid' : 'unpaid',
+                isPrepaid: false,
+                note: schedule.note ? `${schedule.note} | Závěrečné vyúčtování – celý měsíc` : 'Závěrečné vyúčtování – celý měsíc',
+                updatedAt: new Date(),
+              }).where(eq(paymentSchedules.id, schedule.id));
+              if (creditedAmount > 0) {
+                await tx.update(customers).set({
+                  creditBalance: sql`${customers.creditBalance} + ${creditedAmount}`,
+                  updatedAt: new Date(),
+                }).where(eq(customers.id, rental.customerId));
+                await tx.insert(customerCreditLedger).values({
+                  customerId: rental.customerId,
+                  scheduleId: schedule.id,
+                  amount: String(creditedAmount),
+                  entryType: 'overpayment',
+                  note: `Kredit z upraveného závěrečného vyúčtování pronájmu ${rental.id}`,
+                });
+              }
+            } else {
+              targetScheduledAmount = fullAmount;
+              targetRemainingAmount = fullAmount;
+              const inserted = await tx.insert(paymentSchedules).values({
+                rentalId: rental.id,
+                customerId: rental.customerId,
+                period,
+                periodMonth: returnedDate.getUTCMonth() + 1,
+                periodYear: returnedDate.getUTCFullYear(),
+                variableSymbol: rental.variableSymbol || '',
+                periodStartDate: `${period}-01`,
+                periodEndDate: `${period}-${monthEnd.getUTCDate().toString().padStart(2, '0')}`,
+                dueDate: returnedAt,
+                scheduledAmount: String(fullAmount),
+                paidAmount: '0',
+                remainingAmount: String(fullAmount),
+                status: fullAmount === 0 ? 'paid' : 'unpaid',
+                isPrepaid: false,
+                note: 'Závěrečné vyúčtování – celý měsíc',
+              }).onConflictDoNothing().returning();
+              if (inserted.length) targetScheduleId = inserted[0].id;
+            }
+          }
+
+          // Pokud je zvolena okamžitá úhrada v hotovosti (PPD) a zbývá částka k úhradě:
+          if (paymentMethod === 'cash' && targetScheduleId && targetRemainingAmount > 0) {
+            const receiptNumber = `PPD-${returnedDate.getUTCFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+            const txId = `TX-CASH-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+            await tx.update(paymentSchedules).set({
+              paidAmount: String(targetScheduledAmount),
+              remainingAmount: '0',
+              status: 'paid',
+              lastPaymentDate: returnedAt,
+              updatedAt: new Date(),
+            }).where(eq(paymentSchedules.id, targetScheduleId));
+
+            await tx.insert(bankTransactions).values({
+              id: txId,
+              date: returnedAt,
+              amount: String(targetRemainingAmount),
+              counterAccount: 'POKLADNA',
+              counterAccountName: `Hotovost (PPD)`,
+              vs: rental.variableSymbol || '',
+              message: `Úhrada vyúčtování nájmu v hotovosti při ukončení`,
+              status: 'paired',
+              paymentType: 'cash',
+              receiptNumber,
+              cashierName: 'Uživatel',
+            });
+
+            const allocId = `ALLOC-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+            await tx.insert(paymentAllocations).values({
+              id: allocId,
+              bankTransactionId: txId,
+              paymentScheduleId: targetScheduleId,
+              customerId: rental.customerId,
+              rentalId: rental.id,
+              amount: String(targetRemainingAmount),
+              allocatedAt: returnedDate,
+              paymentType: 'cash',
+              receiptNumber,
+              note: `PPD ${receiptNumber} při ukončení pronájmu`,
+            });
           }
 
           // Neuhrazené budoucí předpisy po vrácení již nemají účetní titul.
           // Uhrazené či částečně uhrazené řádky zůstávají kvůli auditu zachované.
-          await tx.delete(paymentSchedules).where(and(
-            eq(paymentSchedules.rentalId, id),
-            gt(paymentSchedules.period, returnedAt.slice(0, 7)),
-            inArray(paymentSchedules.status, ['unpaid', 'overdue']),
-            eq(paymentSchedules.paidAmount, '0'),
-          ));
+          await removeUntouchedSchedulesAfter(tx, rental.id, period);
 
-          // Ukončení pronájmu
+          // Prodej musí předcházet ukončení smlouvy: trigger při ukončení
+          // převádí dosud pronajaté zařízení automaticky na sklad.
+          if (rental.equipmentId) {
+            if (isBuyout) {
+              const salePrice = buyoutPrice!.toFixed(2);
+              const soldToCustomerId = rental.customerId;
+              const soldAt = returnedDate;
+              const isCash = request.body.buyoutPaymentMethod === 'cash';
+
+              const soldEquipment = await tx
+                .update(equipment)
+                .set({
+                  status: 'sold',
+                  isArchived: true,
+                  archivedAt: soldAt,
+                  soldAt,
+                  salePrice,
+                  soldToCustomerId,
+                  updatedAt: new Date(),
+                })
+                .where(and(eq(equipment.id, rental.equipmentId), eq(equipment.isArchived, false), sql`${equipment.status} NOT IN ('sold', 'archived')`))
+                .returning({ id: equipment.id });
+              if (soldEquipment.length !== 1) throw new Error('EQUIPMENT_NOT_AVAILABLE_FOR_BUYOUT');
+
+              if (soldToCustomerId && parseFloat(salePrice) > 0) {
+                const vs = rental.variableSymbol;
+
+                const scheduleResult = await tx.insert(paymentSchedules).values({
+                  rentalId: rental.id,
+                  customerId: soldToCustomerId,
+                  period: 'ODKUP',
+                  periodMonth: 99,
+                  periodYear: soldAt.getFullYear(),
+                  variableSymbol: vs,
+                  periodStartDate: soldAt.toISOString().slice(0, 10),
+                  periodEndDate: soldAt.toISOString().slice(0, 10),
+                  dueDate: soldAt.toISOString().slice(0, 10),
+                  scheduledAmount: salePrice,
+                  paidAmount: isCash ? salePrice : '0',
+                  remainingAmount: isCash ? '0' : salePrice,
+                  status: isCash ? 'paid' : 'unpaid',
+                  lastPaymentDate: isCash ? soldAt.toISOString().slice(0, 10) : null,
+                  note: 'Odkup zařízení',
+                }).returning();
+
+                if (isCash) {
+                  const newScheduleId = scheduleResult[0].id;
+                  const receiptNumber = `PPD-${soldAt.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+                  const txId = `TX-CASH-BUYOUT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+                  const allocId = `ALLOC-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+                  await tx.insert(bankTransactions).values({
+                    id: txId,
+                    date: soldAt.toISOString().slice(0, 10),
+                    amount: salePrice,
+                    counterAccount: 'POKLADNA',
+                    counterAccountName: `Hotovost (PPD)`,
+                    vs: vs || '',
+                    message: `Odkup zařízení`,
+                    status: 'paired',
+                    paymentType: 'cash',
+                    receiptNumber,
+                    cashierName: 'Uživatel',
+                  });
+
+                  await tx.insert(paymentAllocations).values({
+                    id: allocId,
+                    bankTransactionId: txId,
+                    paymentScheduleId: newScheduleId,
+                    customerId: soldToCustomerId,
+                    rentalId: rental.id,
+                    amount: salePrice,
+                    allocatedAt: soldAt,
+                    paymentType: 'cash',
+                    receiptNumber,
+                    note: `PPD ${receiptNumber} při odkupu zařízení`,
+                  });
+                }
+              }
+            } else {
+              await tx
+                .update(equipment)
+                .set({ status: 'available', updatedAt: new Date() })
+                .where(eq(equipment.id, rental.equipmentId));
+            }
+          }
+
           const updatedRentals = await tx
             .update(rentals)
             .set({
@@ -389,16 +734,8 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               note: request.body?.note?.trim() || rental.note,
               updatedAt: new Date(),
             })
-            .where(eq(rentals.id, id))
+            .where(eq(rentals.id, rental.id))
             .returning();
-
-          // Uvolnění zařízení zpět na 'available' (pokud bylo připojeno)
-          if (rental.equipmentId) {
-            await tx
-              .update(equipment)
-              .set({ status: 'available', updatedAt: new Date() })
-              .where(eq(equipment.id, rental.equipmentId));
-          }
 
           return updatedRentals[0];
         });
@@ -411,7 +748,13 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
       } catch (error) {
         request.log.error(error);
         if (error instanceof Error && error.message === 'RENTAL_NOT_ACTIVE') {
-          return reply.status(409).send({ error: 'Rental is not active' });
+          return reply.status(409).send({ error: 'Tento pronájem již byl ukončen.' });
+        }
+        if (error instanceof Error && error.message === 'INVALID_BUYOUT') {
+          return reply.status(400).send({ error: 'Odkup musí být navázán na zařízení a jeho současného nájemce.' });
+        }
+        if (error instanceof Error && error.message === 'EQUIPMENT_NOT_AVAILABLE_FOR_BUYOUT') {
+          return reply.status(409).send({ error: 'Zařízení již bylo prodáno nebo archivováno.' });
         }
         return reply.status(500).send({ error: 'Failed to return rental' });
       }
@@ -429,6 +772,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
       endDate: string;
       variableSymbol: string;
       status: string;
+      monthlyPrice: string | number;
     }>;
   }>('/:id', async (request, reply) => {
     try {
@@ -464,19 +808,46 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
       ) {
         updates.status = raw.status as RentalStatus;
       }
+      let priceChanged = false;
+      if (raw.monthlyPrice !== undefined) {
+        const parsed = parseFloat(String(raw.monthlyPrice));
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          return reply.status(400).send({ error: 'monthlyPrice must be a non-negative number' });
+        }
+        updates.monthlyPrice = parsed.toFixed(2);
+        priceChanged = true;
+      }
       updates.updatedAt = new Date();
 
-      const result = await db
-        .update(rentals)
-        .set(updates)
-        .where(eq(rentals.id, id))
-        .returning();
+      const updated = await db.transaction(async (tx) => {
+        const result = await tx
+          .update(rentals)
+          .set(updates)
+          .where(eq(rentals.id, id))
+          .returning();
+        if (result.length === 0) return null;
 
-      if (result.length === 0) {
+        const rental = result[0];
+        const thisPeriod = currentBillingPeriod();
+
+        // Budoucí předpisy musí odpovídat reálnému stavu smlouvy.
+        if (rental.status !== 'active') {
+          const lastBilled = (rental.returnedAt || rental.endDate)?.slice(0, 7) ?? thisPeriod;
+          await removeUntouchedSchedulesAfter(tx, rental.id, lastBilled < thisPeriod ? lastBilled : thisPeriod);
+        } else if (rental.endDate) {
+          await removeUntouchedSchedulesAfter(tx, rental.id, rental.endDate.slice(0, 7));
+        }
+        if (priceChanged) {
+          await repriceUntouchedSchedules(tx, rental.id, thisPeriod, Number(rental.monthlyPrice) * rental.quantity);
+        }
+        return rental;
+      });
+
+      if (!updated) {
         return reply.status(404).send({ error: 'Rental not found' });
       }
 
-      return result[0];
+      return updated;
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to update rental' });
@@ -519,6 +890,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
           isPrepaid: paymentSchedules.isPrepaid,
           lastPaymentDate: paymentSchedules.lastPaymentDate,
           invoiceNumber: paymentSchedules.invoiceNumber,
+          note: paymentSchedules.note,
+          cancelledBy: paymentSchedules.cancelledBy,
+          cancelledAt: paymentSchedules.cancelledAt,
           createdAt: paymentSchedules.createdAt,
           updatedAt: paymentSchedules.updatedAt,
           deviceId: rentals.equipmentId,

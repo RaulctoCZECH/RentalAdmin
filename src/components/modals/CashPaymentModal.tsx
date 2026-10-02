@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Banknote,
@@ -11,6 +12,8 @@ import {
 import { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { isBeyondBillingHorizon } from '../../utils/financeUtils';
 
 interface CashPaymentModalProps {
   initialScheduleId?: string | null;
@@ -27,6 +30,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const modalRef = useRef<HTMLDivElement>(null);
+  const comboboxRef = useRef<HTMLDivElement>(null);
   const {
     schedules,
     customers,
@@ -39,17 +44,22 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     formatPeriod,
   } = useApp();
 
-  // LOCKED CUSTOMER CONTEXT (if opened from Customer Card)
+  // Globální scope vždy začíná bez klienta; karta klienta jej naopak explicitně uzamkne.
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  useEffect(() => {
+    setSelectedCustomerId(isOpen && initialCustomerId ? initialCustomerId : null);
+  }, [initialCustomerId, isOpen]);
+
   const lockedCustomer = useMemo(() => {
-    if (!initialCustomerId) return null;
-    return customers.find((c) => c.id === initialCustomerId) || null;
-  }, [initialCustomerId, customers]);
+    if (!selectedCustomerId) return null;
+    return customers.find((customer) => customer.id === selectedCustomerId) || null;
+  }, [selectedCustomerId, customers]);
 
   // FILTER ONLY UNPAID / PARTIALLY PAID SCHEDULES (Remaining amount > 0)
   // Ordered chronologically ASCENDING (Oldest due date / overdue first on top)
   const unpaidSchedules = useMemo(() => {
     return schedules
-      .filter((s) => s.status !== 'paid' && s.remainingAmount > 0)
+      .filter((s) => s.status !== 'paid' && s.remainingAmount > 0 && !isBeyondBillingHorizon(s))
       .sort((a, b) => {
         const dueA = a.dueDate || a.period || '';
         const dueB = b.dueDate || b.period || '';
@@ -70,7 +80,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   // Selected schedule IDs for payment (Multi-select support)
   const [selectedScheduleIds, setSelectedScheduleIds] = useState<string[]>([]);
-  
+
   // Custom amount per schedule ID (defaults to full remaining amount)
   const [itemAmounts, setItemAmounts] = useState<Record<string, number>>({});
 
@@ -81,6 +91,13 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   );
   const [note, setNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isDirectCredit, setIsDirectCredit] = useState<boolean>(false);
+  const [directCreditAmount, setDirectCreditAmount] = useState<string>('');
+
+  useOnClickOutside(comboboxRef, () => setIsComboboxOpen(false), isComboboxOpen);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(() => setIsComboboxOpen(false), isComboboxOpen);
+  useOnEscape(onClose, isOpen && !isComboboxOpen);
 
   // Initialize selection when opened or when initialScheduleId/initialCustomerId changes
   useEffect(() => {
@@ -89,12 +106,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       setSelectedScheduleIds([]);
       setItemAmounts({});
       setNote('');
+      setIsDirectCredit(false);
+      setDirectCreditAmount('');
       setComboboxSearch('');
       setReceiptNumber(`PD${new Date().getFullYear()}${Math.floor(1000 + Math.random() * 9000)}-HOTOVOST`);
       setPaymentDate(new Date().toISOString().slice(0, 10));
       return;
     }
-    
+
     // Refresh receipt number on open just in case
     setReceiptNumber(`PD${new Date().getFullYear()}${Math.floor(1000 + Math.random() * 9000)}-HOTOVOST`);
 
@@ -123,10 +142,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
         setSelectedScheduleIds([sch.id]);
         setItemAmounts({ [sch.id]: sch.remainingAmount });
       }
-    } else if (unpaidSchedules.length > 0) {
-      const first = unpaidSchedules[0];
-      setSelectedScheduleIds([first.id]);
-      setItemAmounts({ [first.id]: first.remainingAmount });
+    } else {
+      // Globální otevření nesmí implicitně zvolit klienta ani jeho první předpis.
+      setSelectedScheduleIds([]);
+      setItemAmounts({});
     }
   }, [isOpen, lockedCustomer, initialScheduleId, schedules, unpaidSchedules]);
 
@@ -246,7 +265,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
       if (success) {
         if (onSuccess) onSuccess();
-        
+
         addToast(`Platba ${formatCurrency(totalAmountToPay)} byla úspěšně zaevidována (PPD ${receiptNumber.trim()})`, 'success');
         onClose();
       }
@@ -255,14 +274,18 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     }
   };
 
-  return (
-    <>
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[94vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+  return createPortal(
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div
+          ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        >
           {/* Header */}
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-emerald-50/70">
+          <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-emerald-50/70 shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded bg-emerald-100 text-emerald-800">
+              <div className="p-2 rounded bg-emerald-100 text-emerald-700">
                 <Banknote className="w-5 h-5" />
               </div>
               <div>
@@ -278,14 +301,15 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+              className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Form body */}
-          <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-xs subtle-scrollbar">
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
             {/* 1. LOCKED CUSTOMER BANNER OR GENERAL SEARCH */}
             {isCustomerLocked ? (
               <div className="space-y-3">
@@ -337,24 +361,106 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 </div>
 
                 {/* 2. CASE A: ZERO DEBT EMPTY STATE */}
-                {isCustomerFullySettled ? (
-                  <div className="p-8 text-center bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-3 my-2">
-                    <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto shadow-xs">
-                      <CheckCircle2 className="w-6 h-6" />
-                    </div>
-                    <div className="space-y-1 max-w-md mx-auto">
-                      <h4 className="text-sm font-bold text-emerald-950">
-                        Všechny předpisy nájemného jsou vyrovnány
-                      </h4>
-                      <p className="text-xs text-emerald-800 leading-relaxed">
-                        U tohoto zákazníka není nic k úhradě. Všechny předpisy nájemného jsou řádně vyrovnány.
-                      </p>
-                    </div>
-                    <div className="pt-2">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white border border-emerald-300 text-emerald-800 rounded-full text-xs font-semibold font-mono shadow-2xs">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        Aktuální dlužná částka: 0 Kč
-                      </span>
+                {isCustomerFullySettled || isDirectCredit ? (
+                  <div className="space-y-4">
+                    {isCustomerFullySettled && !isDirectCredit && (
+                      <div className="p-4 text-center bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-3 mb-4">
+                        <div className="w-10 h-10 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto shadow-xs">
+                          <CheckCircle2 className="w-5 h-5" />
+                        </div>
+                        <div className="space-y-1 max-w-md mx-auto">
+                          <h4 className="text-sm font-bold text-slate-900">
+                            Zákazník nemá žádný nedoplatek
+                          </h4>
+                          <p className="text-xs text-emerald-700 leading-relaxed">
+                            Můžete však vložit hotovost jako mimořádnou zálohu na kredit.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-4 border-b border-slate-200 pb-2">
+                        <h3 className="text-sm font-bold text-slate-800">
+                          Zadat mimořádnou zálohu / vklad na kredit klienta
+                        </h3>
+                        {!isCustomerFullySettled && (
+                          <button
+                            type="button"
+                            onClick={() => setIsDirectCredit(false)}
+                            className="text-xs font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1.5 rounded-md transition-colors"
+                          >
+                            Zpět na úhradu předpisů
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                            Částka k vložení (Kč) <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            required
+                            value={directCreditAmount}
+                            onChange={(e) => setDirectCreditAmount(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors shadow-xs font-mono font-bold text-slate-800"
+                            placeholder="Např. 5000"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                              Datum platby
+                            </label>
+                            <input
+                              type="date"
+                              required
+                              value={paymentDate}
+                              onChange={(e) => setPaymentDate(e.target.value)}
+                              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors shadow-xs"
+                            />
+                          </div>
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label className="text-xs font-semibold text-slate-600">
+                                Číslo dokladu (PPD)
+                              </label>
+                              <button
+                                type="button"
+                                onClick={generateNewReceiptNumber}
+                                className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5 cursor-pointer"
+                              >
+                                <Hash className="w-3 h-3" /> Přečíslovat
+                              </button>
+                            </div>
+                            <input
+                              type="text"
+                              required
+                              value={receiptNumber}
+                              onChange={(e) => setReceiptNumber(e.target.value)}
+                              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors shadow-xs font-mono"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                            Účel platby / Poznámka
+                          </label>
+                          <input
+                            type="text"
+                            value={note}
+                            onChange={(e) => setNote(e.target.value)}
+                            placeholder="Např. Kauce, Předplatné na další období..."
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors shadow-xs"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -459,7 +565,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       value={currentAmount === 0 ? '' : currentAmount}
                                       onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
                                       placeholder="0"
-                                      className="w-24 px-2 py-1 bg-white border border-slate-300 rounded text-right font-mono font-bold text-emerald-800 text-xs focus:border-blue-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-600"
+                                      className="w-24 px-2 py-1 bg-white border border-slate-300 rounded text-right font-mono font-bold text-emerald-700 text-xs focus:border-blue-500 focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-600"
                                     />
                                     <span className="text-slate-500 text-xs">Kč</span>
                                   </div>
@@ -496,7 +602,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 </div>
 
                 {/* Searchable Input with dropdown */}
-                <div className="relative">
+                <div ref={comboboxRef} className="relative">
                   <div className="relative flex items-center">
                     <Search className="w-4 h-4 text-slate-600 absolute left-3 pointer-events-none" />
                     <input
@@ -593,7 +699,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                     <span>Položky vybrané k úhradě ({selectedScheduleIds.length})</span>
-                    <span className="font-mono text-emerald-800 text-xs">
+                    <span className="font-mono font-bold text-emerald-700 text-xs">
                       Celkem: {formatCurrency(totalAmountToPay)}
                     </span>
                   </div>
@@ -646,7 +752,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       value={currentAmount === 0 ? '' : currentAmount}
                                       onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
                                       placeholder="0"
-                                      className="w-24 px-2 py-1 bg-slate-50 border border-slate-300 rounded text-right font-mono font-bold text-emerald-800 text-xs focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                                      className="w-24 px-2 py-1 bg-slate-50 border border-slate-300 rounded text-right font-mono font-bold text-emerald-700 text-xs focus:bg-white focus:border-blue-500 focus:outline-hidden"
                                     />
                                     <span className="text-slate-500 text-xs">Kč</span>
                                   </div>
@@ -671,7 +777,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             )}
 
             {/* FORM FIELDS - ONLY SHOWN IF NOT FULLY SETTLED */}
-            {!isCustomerFullySettled && (
+            {!isCustomerFullySettled && !isDirectCredit && (
               <>
                 {/* 2. READ-ONLY CASHIER & DATE */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -723,7 +829,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                       required
                       value={receiptNumber}
                       onChange={(e) => setReceiptNumber(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-bold text-emerald-800"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-bold text-emerald-700"
                     />
                   </div>
 
@@ -742,14 +848,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 </div>
 
                 {/* Financial Grand Total Confirmation Card */}
-                <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-lg text-emerald-950 flex items-center justify-between">
+                <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-lg text-slate-900 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                     <div>
                       <div className="font-bold text-xs">
                         Celková přijatá hotovost: {formatCurrency(totalAmountToPay)}
                       </div>
-                      <div className="text-[11px] text-emerald-800">
+                      <div className="text-[11px] text-emerald-700">
                         Bude vystaven doklad <strong>{receiptNumber}</strong> pro {selectedScheduleIds.length} položek.
                       </div>
                     </div>
@@ -757,44 +863,41 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 </div>
               </>
             )}
+            </div>
 
-            {/* Footer */}
-            <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
-              {isCustomerFullySettled ? (
-                <div className="w-full flex justify-end">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    Zavřít
-                  </button>
-                </div>
+            {/* Pinned Footer */}
+            <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                {isCustomerFullySettled && !isDirectCredit ? 'Zavřít' : 'Zrušit'}
+              </button>
+
+              {(isDirectCredit || isCustomerFullySettled) ? (
+                <button
+                  type="submit"
+                  disabled={isSubmitting || !directCreditAmount || parseFloat(directCreditAmount) <= 0}
+                  className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Banknote className="w-4 h-4" />
+                  <span>{isSubmitting ? 'Zapisuji...' : 'Zaevidovat vklad a vystavit PPD'}</span>
+                </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    Zrušit
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting || selectedScheduleIds.length === 0 || totalAmountToPay <= 0}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Banknote className="w-4 h-4" />
-                    <span>Zaevidovat platbu & vystavit PPD</span>
-                  </button>
-                </>
+                <button
+                  type="submit"
+                  disabled={isSubmitting || selectedScheduleIds.length === 0 || totalAmountToPay <= 0}
+                  className="px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Banknote className="w-4 h-4" />
+                  <span>{isSubmitting ? 'Zapisuji...' : 'Zaevidovat platbu & vystavit PPD'}</span>
+                </button>
               )}
             </div>
           </form>
         </div>
-      </div>
-
-
-    </>
+      </div>,
+      document.body
   );
 };

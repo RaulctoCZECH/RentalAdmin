@@ -7,6 +7,7 @@ import {
   MatchCandidateSchedule,
   BankTransactionStatus
 } from '../types';
+import { isBeyondBillingHorizon } from './financeUtils';
 
 /**
  * Normalizes a bank account number for comparison (removes whitespace, normalizes prefixes)
@@ -117,7 +118,7 @@ export function evaluateTransactionPairing(
   topCandidate?: MatchCandidate;
   candidates: MatchCandidate[];
 } {
-  const unpaidSchedules = schedules.filter((s) => s.status !== 'paid' && s.remainingAmount > 0);
+  const unpaidSchedules = schedules.filter((s) => s.status !== 'paid' && s.remainingAmount > 0 && !isBeyondBillingHorizon(s));
   const candidates: MatchCandidate[] = [];
 
   const normTxVs = tx.vs ? tx.vs.trim() : '';

@@ -14,6 +14,15 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
   const sizeClasses = size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2.5 py-0.5 text-xs';
 
   if (type === 'schedule') {
+    if (period === 'ODKUP') {
+      const label = status === 'paid' ? 'Zaplaceno' : status === 'partially_paid' ? 'Částečně uhrazeno' : status === 'cancelled' ? 'Stornováno' : status === 'overdue' ? 'Po splatnosti' : 'Čeká na platbu';
+      return (
+        <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-purple-200 bg-purple-50 text-purple-700 ${sizeClasses}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" />
+          <span>{label}</span>
+        </span>
+      );
+    }
     const today = new Date().toLocaleDateString('en-CA');
     const currentMonth = today.slice(0, 7);
     const isFuturePeriod = isPrepaid || (period && period > currentMonth) || status === 'prepaid';
@@ -23,6 +32,13 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
           <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 ${sizeClasses}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
             <span>Předplaceno</span>
+          </span>
+        );
+      case 'cancelled':
+        return (
+          <span className={`inline-flex items-center gap-1.5 font-semibold rounded-full border border-slate-300 bg-white text-slate-600 ${sizeClasses}`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0"></span>
+            <span>Odpis / Storno</span>
           </span>
         );
       case 'paid':
@@ -147,6 +163,13 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
           <span className={`inline-flex items-center gap-1.5 font-semibold rounded-full border border-amber-200 bg-amber-50 text-amber-700 ${sizeClasses}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
             <span>K potvrzení</span>
+          </span>
+        );
+      case 'cancelled':
+        return (
+          <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-slate-300 bg-slate-100 text-slate-600 ${sizeClasses}`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"></span>
+            <span>Stornováno</span>
           </span>
         );
       case 'unassigned':

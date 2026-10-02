@@ -10,9 +10,12 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { SortableHeader } from '../common/SortableHeader';
+import { useTableSort, sortRows } from '../../hooks/useTableSort';
 import { TablePagination } from '../common/TablePagination';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Skeleton } from '../ui/Skeleton';
+import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 
 type PaymentsTab = 'all' | 'pending' | 'paired' | 'partial';
 type PeriodScope = 'selected' | 'all';
@@ -92,7 +95,8 @@ export const PaymentsView: React.FC = () => {
         const matchesAccount = t.counterAccount.toLowerCase().includes(q);
         const matchesName = t.counterAccountName && t.counterAccountName.toLowerCase().includes(q);
         const matchesVs = t.vs && t.vs.includes(q);
-        const matchesMsg = t.message && t.message.toLowerCase().includes(q);
+        const matchesMsg = [t.clientNote, t.message, t.systemNote, t.pairingReason]
+          .some((note) => note?.toLowerCase().includes(q));
         const matchesReceipt = t.receiptNumber && t.receiptNumber.toLowerCase().includes(q);
         if (!matchesAccount && !matchesName && !matchesVs && !matchesMsg && !matchesReceipt) return false;
       }
@@ -101,10 +105,22 @@ export const PaymentsView: React.FC = () => {
     }).sort((a, b) => b.date.localeCompare(a.date));
   }, [transactions, periodTransactions, filterMethod, activeTab, searchTerm]);
 
+  const { sort: paymentSort, toggle: togglePaymentSort } = useTableSort<'date' | 'amount' | 'payer'>();
+
+  const sortedTransactions = useMemo(() => sortRows(filteredTransactions, paymentSort, {
+    date: (t) => t.date,
+    amount: (t) => t.amount,
+    payer: (t) => t.counterAccountName || t.counterAccount,
+  }), [filteredTransactions, paymentSort]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [paymentSort]);
+
   const paginatedTransactions = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
-    return filteredTransactions.slice(start, start + pageSize);
-  }, [filteredTransactions, currentPage, pageSize]);
+    return sortedTransactions.slice(start, start + pageSize);
+  }, [sortedTransactions, currentPage, pageSize]);
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
@@ -277,12 +293,12 @@ export const PaymentsView: React.FC = () => {
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50/70 border-b border-slate-200">
               <tr>
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Datum</th>
+                <SortableHeader label="Datum" active={paymentSort?.key === 'date'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('date')} paddingClassName="px-3 py-2" className="text-[11px] font-semibold uppercase tracking-wider text-slate-500" />
                 <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Typ</th>
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-right">Částka</th>
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Plátce / Protiúčet</th>
+                <SortableHeader label="Částka" active={paymentSort?.key === 'amount'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('amount')} align="right" paddingClassName="px-3 py-2" className="text-[11px] font-semibold uppercase tracking-wider text-slate-500" />
+                <SortableHeader label="Plátce / Protiúčet" active={paymentSort?.key === 'payer'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('payer')} paddingClassName="px-3 py-2" className="text-[11px] font-semibold uppercase tracking-wider text-slate-500" />
                 <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">VS</th>
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Zpráva</th>
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Poznámka / Zpráva</th>
                 <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Přiřazeno k</th>
                 <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-right">Stav & Akce</th>
               </tr>
@@ -310,6 +326,7 @@ export const PaymentsView: React.FC = () => {
               ) : (
                 paginatedTransactions.map((tx) => {
                   const isCash = tx.paymentType === 'cash';
+                  const displayNote = getPaymentDisplayNote(tx);
                   return (
                     <tr
                       key={tx.id}
@@ -323,14 +340,14 @@ export const PaymentsView: React.FC = () => {
                       className="group cursor-pointer hover:bg-slate-50/80 transition-colors border-b border-slate-100"
                     >
                       {/* Datum */}
-                      <td className="py-2.5 px-3 align-middle text-xs text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-3 align-middle text-xs text-gray-600 whitespace-nowrap">
                         {new Date(tx.date).toLocaleDateString('cs-CZ')}
                       </td>
                       {/* Typ úhrady */}
                       <td className="py-2.5 px-3 align-middle text-xs">
                         {isCash ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-[10px] uppercase font-semibold text-slate-500">
-                            HOTOVOST
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-[10px] font-semibold text-slate-500">
+                            PPD (Hotovost)
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-[10px] uppercase font-semibold text-slate-500">
@@ -339,13 +356,13 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* Částka */}
-                      <td className="py-2.5 px-3 align-middle text-right font-bold text-slate-900 text-xs tabular-nums whitespace-nowrap">
+                      <td className={`py-2.5 px-3 align-middle text-right text-xs tabular-nums whitespace-nowrap ${tx.amount >= 0 ? 'font-mono font-bold text-emerald-700' : 'font-mono font-bold text-rose-700'}`}>
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
                       <td className="py-2.5 px-3 align-middle text-xs">
-                        <div className="font-mono font-medium text-slate-800 text-xs truncate max-w-[180px]">
-                          {!isCash && tx.counterAccount ? tx.counterAccount : 'Hotovostní transakce'}
+                        <div className="font-mono font-medium text-gray-600 text-xs truncate max-w-[180px]">
+                          {!isCash && tx.counterAccount ? tx.counterAccount : 'PPD (Hotovost)'}
                         </div>
                         {tx.counterAccountName && (
                           <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[180px]" title={tx.counterAccountName}>
@@ -354,12 +371,12 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* VS */}
-                      <td className="py-2.5 px-3 align-middle font-mono font-medium text-slate-800 text-xs">
+                      <td className="py-2.5 px-3 align-middle font-mono font-medium text-gray-600 text-xs">
                         {tx.vs || <span className="text-slate-400 font-normal font-sans">—</span>}
                       </td>
                       {/* Zpráva */}
-                      <td className="py-2.5 px-3 align-middle text-slate-500 text-xs truncate max-w-[220px]" title={isCash && (tx.allocations || [])[0]?.note ? (tx.allocations || [])[0].note : (tx.message || '')}>
-                        {isCash && (tx.allocations || [])[0]?.note ? (tx.allocations || [])[0].note : (tx.message || '—')}
+                      <td className="py-2.5 px-3 align-middle text-gray-600 text-xs truncate max-w-[220px]" title={displayNote}>
+                        {displayNote}
                       </td>
                       {/* Přiřazeno k */}
                       <td className="py-2.5 px-3 align-middle">
@@ -397,6 +414,11 @@ export const PaymentsView: React.FC = () => {
                       {/* Stav & Akce */}
                       <td className="py-2.5 px-3 align-middle whitespace-nowrap text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {tx.status === 'cancelled' && (
+                            <span className="bg-slate-100 text-slate-600 border border-slate-300 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                              Stornováno
+                            </span>
+                          )}
                           {tx.status === 'paired' && (
                             <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
                               Spárováno

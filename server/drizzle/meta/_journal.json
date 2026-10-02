@@ -85,6 +85,48 @@
       "when": 1799444000000,
       "tag": "0011_remove_gpc_message_fallback",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789054919259,
+      "tag": "0012_low_madame_web",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1789056362264,
+      "tag": "0013_wooden_ultimates",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1789057802941,
+      "tag": "0014_whole_captain_britain",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1789057907758,
+      "tag": "0015_funny_spot",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1789752740664,
+      "tag": "0016_payment_cancellation",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1799752740664,
+      "tag": "0017_restore_schedule_columns",
+      "breakpoints": true
     }
   ]
 }

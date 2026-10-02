@@ -1,0 +1,591 @@
+import React, { useRef, useState } from 'react';
+import { FileUp, Paperclip, CheckCircle2, Trash2, Download, AlertCircle, Tag, Plus, X } from 'lucide-react';
+import { DocumentType } from '../../types';
+
+export type DocumentCategory = DocumentType;
+
+export const DOCUMENT_CATEGORY_OPTIONS: { value: DocumentCategory; label: string }[] = [
+  { value: 'return_protocol', label: 'Vrátkový protokol' },
+  { value: 'purchase_agreement', label: 'Kupní smlouva / Odkup' },
+  { value: 'handover_protocol', label: 'Předávací protokol' },
+  { value: 'contract', label: 'Smlouva' },
+  { value: 'other', label: 'Ostatní' },
+];
+
+export const getDocumentCategoryLabel = (category?: string): string => {
+  const match = DOCUMENT_CATEGORY_OPTIONS.find((opt) => opt.value === category);
+  return match ? match.label : 'Dokument';
+};
+
+export interface AttachedDocument {
+  id?: string;
+  name: string;
+  fileName?: string;
+  size?: string | number;
+  fileSize?: string;
+  category: DocumentCategory;
+  file?: File;
+  fileDataUrl?: string;
+  uploadedAt?: string;
+}
+
+export interface SelectedFileInfo {
+  fileName?: string;
+  name?: string;
+  fileSize?: string;
+  size?: string | number;
+  fileType?: string;
+  type?: string;
+  fileDataUrl?: string;
+  uploadedAt?: string;
+  category?: DocumentCategory | string;
+}
+
+export interface FileDropzoneProps {
+  /** Multi-file mode: currently attached documents */
+  files?: AttachedDocument[];
+  /** Multi-file mode: callback when a file is added */
+  onAddFile?: (file: File, category: DocumentCategory) => void;
+  /** Multi-file mode: callback when a file is removed by index */
+  onRemoveFile?: (index: number, doc?: AttachedDocument) => void;
+  /** Multi-file mode: callback when a file's category is updated */
+  onUpdateCategory?: (index: number, category: DocumentCategory) => void;
+  /** Multi-file mode: optional callback to download or view a file */
+  onDownloadFile?: (doc: AttachedDocument) => void;
+
+  /** Single-file mode: callback fired when a valid file is dropped or selected */
+  onFileSelect?: (file: File) => void;
+  /** Single-file mode: currently selected file or file metadata object */
+  selectedFile?: SelectedFileInfo | File | null;
+  /** Single-file mode: callback fired when the user removes the selected file */
+  onClear?: () => void;
+  /** Single-file mode: optional callback for previewing or downloading the file */
+  onDownload?: () => void;
+
+  /** Currently selected document category (e.g. 'handover_protocol') */
+  category?: DocumentCategory;
+  /** Callback when user changes document category */
+  onCategoryChange?: (category: DocumentCategory) => void;
+  /** Whether to show the required category select (defaults to true) */
+  showCategorySelect?: boolean;
+  /** Custom label for the category select */
+  categoryLabel?: string;
+
+  /** Allowed file extensions / MIME types for the native file input */
+  accept?: string;
+  /** Maximum file size in Megabytes. Defaults to 10 MB */
+  maxSizeMb?: number;
+  /** Main call-to-action text. Defaults to 'Nahrát soubor (PDF, DOCX, obrázky)' */
+  label?: string;
+  /** Format and size constraints hint. Defaults to 'PDF, DOCX, obrázky (max. 10 MB)' */
+  formatHint?: string;
+  /** Optional secondary action button displayed adjacent to or inside the dropzone (e.g. '+ Vložit vzorový protokol') */
+  actionButton?: React.ReactNode;
+  /** External error message string to display */
+  error?: string | null;
+  /** Whether the dropzone is disabled */
+  disabled?: boolean;
+  /** Visual layout variant: 'default' | 'vertical' | 'compact' */
+  variant?: 'default' | 'vertical' | 'compact';
+  /** Legacy shortcut for variant="compact" */
+  compact?: boolean;
+  /** Additional container styling */
+  className?: string;
+  /** HTML input id */
+  id?: string;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Standard secondary action button with unified border, rounded corners, and hover states.
+ * Used for actions like "+ Vložit vzorový protokol" or quick file generation.
+ */
+export interface DropzoneSecondaryButtonProps
+  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  children: React.ReactNode;
+  icon?: React.ReactNode;
+}
+
+export const DropzoneSecondaryButton: React.FC<DropzoneSecondaryButtonProps> = ({
+  children,
+  icon,
+  className = '',
+  ...props
+}) => (
+  <button
+    type="button"
+    className={`px-3.5 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 text-slate-700 text-xs font-semibold rounded-lg transition-colors shrink-0 cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs ${className}`}
+    {...props}
+  >
+    {icon}
+    <span>{children}</span>
+  </button>
+);
+
+export const FileDropzone: React.FC<FileDropzoneProps> = ({
+  files,
+  onAddFile,
+  onRemoveFile,
+  onUpdateCategory,
+  onDownloadFile,
+  onFileSelect,
+  selectedFile,
+  onClear,
+  onDownload,
+  category,
+  onCategoryChange,
+  showCategorySelect = true,
+  categoryLabel = 'Typ dokumentu (kategorie)',
+  accept = '.pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,image/*',
+  maxSizeMb = 10,
+  label = 'Nahrát soubor (PDF, DOCX, obrázky)',
+  formatHint = 'PDF, DOCX, obrázky (max. 10 MB)',
+  actionButton,
+  error,
+  disabled = false,
+  className = '',
+  id,
+}) => {
+  const [isDragging, setIsDragging] = useState(false);
+  const [internalError, setInternalError] = useState<string | null>(null);
+  const [localCategory, setLocalCategory] = useState<DocumentCategory>(category || 'handover_protocol');
+  const [isAddingMore, setIsAddingMore] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const displayError = error || internalError;
+  const activeCategory = category || localCategory;
+
+  const handleCategorySelect = (newCat: DocumentCategory) => {
+    setLocalCategory(newCat);
+    onCategoryChange?.(newCat);
+  };
+
+  const handleUpdateFileCategory = (index: number, newCat: DocumentCategory) => {
+    if (onUpdateCategory) {
+      onUpdateCategory(index, newCat);
+    } else if (files && files[index]) {
+      files[index].category = newCat;
+    }
+  };
+
+  const validateFile = (file: File): boolean => {
+    // Validate maximum file size
+    if (file.size > maxSizeMb * 1024 * 1024) {
+      setInternalError(`Soubor "${file.name}" je příliš velký (max. ${maxSizeMb} MB)`);
+      return false;
+    }
+
+    // Validate accept patterns if specified
+    if (accept) {
+      const allowedPatterns = accept
+        .split(',')
+        .map((p) => p.trim().toLowerCase())
+        .filter(Boolean);
+
+      const ext = '.' + (file.name.split('.').pop()?.toLowerCase() || '');
+      const mime = file.type.toLowerCase();
+
+      const isAllowed = allowedPatterns.some((pattern) => {
+        if (pattern.startsWith('.')) {
+          return ext === pattern;
+        }
+        if (pattern.endsWith('/*')) {
+          const group = pattern.slice(0, -2);
+          return mime.startsWith(group);
+        }
+        return mime === pattern;
+      });
+
+      if (!isAllowed) {
+        setInternalError(`Nepodporovaný formát souboru u "${file.name}" (povolené: ${formatHint || accept})`);
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+  const processIncomingFiles = (fileList: FileList | File[]) => {
+    setInternalError(null);
+    const validFiles: File[] = [];
+
+    for (let i = 0; i < fileList.length; i++) {
+      const f = fileList[i];
+      if (validateFile(f)) {
+        validFiles.push(f);
+      }
+    }
+
+    if (validFiles.length === 0) return;
+
+    if (onAddFile) {
+      // Multi-file mode
+      validFiles.forEach((f) => onAddFile(f, activeCategory));
+      setIsAddingMore(false);
+    } else if (onFileSelect) {
+      // Single-file fallback
+      onFileSelect(validFiles[0]);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!disabled) {
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (disabled) return;
+
+    const dropped = e.dataTransfer.files;
+    if (dropped && dropped.length > 0) {
+      processIncomingFiles(dropped);
+    }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const inputFiles = e.target.files;
+    if (inputFiles && inputFiles.length > 0) {
+      processIncomingFiles(inputFiles);
+    }
+    // Reset input value so selecting same file again triggers onChange
+    e.target.value = '';
+  };
+
+  // Helper for single file info normalization
+  const singleFileInfo = (() => {
+    if (!selectedFile) return null;
+    if (selectedFile instanceof File) {
+      const ext = selectedFile.name.split('.').pop()?.toLowerCase() || 'DOKUMENT';
+      return {
+        name: selectedFile.name,
+        size: formatFileSize(selectedFile.size),
+        type: ext.toUpperCase(),
+        category: category,
+        fileDataUrl: undefined,
+      };
+    }
+    const name = selectedFile.fileName || selectedFile.name || 'Soubor';
+    let sizeStr = '';
+    if (typeof selectedFile.size === 'number') {
+      sizeStr = formatFileSize(selectedFile.size);
+    } else if (selectedFile.fileSize) {
+      sizeStr = selectedFile.fileSize;
+    } else if (typeof selectedFile.size === 'string') {
+      sizeStr = selectedFile.size;
+    }
+    return {
+      name,
+      size: sizeStr,
+      type: selectedFile.fileType || selectedFile.type || 'DOKUMENT',
+      category: selectedFile.category || category,
+      fileDataUrl: selectedFile.fileDataUrl,
+    };
+  })();
+
+  const isMultiMode = files !== undefined;
+  const hasFiles = isMultiMode ? files.length > 0 : Boolean(singleFileInfo);
+
+  return (
+    <div className={`w-full space-y-3 ${className}`}>
+      {/* Hidden native file input */}
+      <input
+        ref={fileInputRef}
+        id={id}
+        type="file"
+        multiple={isMultiMode}
+        accept={accept}
+        disabled={disabled}
+        onChange={handleInputChange}
+        className="hidden"
+      />
+
+      {/* 1. SEZNAM NAHRANÝCH SOUBORŮ (MULTI-UPLOAD REŽIM) */}
+      {isMultiMode && hasFiles && (
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            {files.map((doc, idx) => {
+              const docName = doc.name || doc.fileName || 'Dokument';
+              const docSize = typeof doc.size === 'number' ? formatFileSize(doc.size) : (doc.size || doc.fileSize || '');
+
+              return (
+                <div
+                  key={doc.id || `${docName}-${idx}`}
+                  className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-lg flex items-center justify-between gap-3 animate-in fade-in duration-150"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-md shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 text-xs truncate flex items-center gap-1.5" title={docName}>
+                        <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span className="truncate">{docName}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 font-mono mt-1 flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1">
+                          <Tag className="w-3 h-3 text-slate-400 shrink-0" />
+                          <select
+                            value={doc.category}
+                            onChange={(e) => handleUpdateFileCategory(idx, e.target.value as DocumentCategory)}
+                            disabled={disabled}
+                            aria-label="Kategorie dokumentu"
+                            className="px-2 py-0.5 bg-white border border-slate-300 hover:border-blue-400 rounded text-slate-800 text-[11px] font-medium focus:border-blue-500 focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+                          >
+                            {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {docSize && (
+                          <span className="text-slate-500 font-mono">• {docSize}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {(onDownloadFile || doc.fileDataUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onDownloadFile) {
+                            onDownloadFile(doc);
+                          } else if (doc.fileDataUrl) {
+                            const a = document.createElement('a');
+                            a.href = doc.fileDataUrl;
+                            a.download = docName;
+                            a.click();
+                          }
+                        }}
+                        className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-emerald-100/60 rounded transition-colors cursor-pointer"
+                        title="Stáhnout / Náhled"
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
+                    )}
+                    {onRemoveFile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInternalError(null);
+                          onRemoveFile(idx, doc);
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                        title="Smazat soubor"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Aktivní tlačítko „+ Přidat další dokument“ pod seznamem */}
+          {!isAddingMore && (
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsAddingMore(true)}
+                className="flex-1 py-2 px-3 bg-white border border-dashed border-blue-400 hover:bg-blue-50/70 hover:border-blue-500 text-blue-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Přidat další dokument</span>
+              </button>
+              {actionButton}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 2. JEDINÝ SOUBOR (ZACHOVÁNÍ ZPĚTNÉ KOMPATIBILITY) */}
+      {!isMultiMode && singleFileInfo && (
+        <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-lg flex items-center justify-between gap-3 animate-in fade-in duration-150">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 bg-emerald-100 text-emerald-700 rounded-lg shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div
+                className="font-semibold text-slate-900 text-xs truncate flex items-center gap-1.5"
+                title={singleFileInfo.name}
+              >
+                <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span className="truncate">{singleFileInfo.name}</span>
+              </div>
+              <div className="text-[11px] text-slate-600 font-mono mt-1 flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-1">
+                  <Tag className="w-3 h-3 text-slate-400 shrink-0" />
+                  <select
+                    value={activeCategory}
+                    onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
+                    disabled={disabled}
+                    aria-label="Kategorie dokumentu"
+                    className="px-2 py-0.5 bg-white border border-slate-300 hover:border-blue-400 rounded text-slate-800 text-[11px] font-medium focus:border-blue-500 focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+                  >
+                    {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {singleFileInfo.size && (
+                  <span className="text-slate-500 font-mono">• {singleFileInfo.size}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onDownload && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDownload();
+                }}
+                className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-emerald-100/60 rounded transition-colors cursor-pointer"
+                title="Stáhnout / Náhled"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            )}
+            {onClear && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setInternalError(null);
+                  onClear();
+                }}
+                className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                title="Smazat soubor"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3. FORMULÁŘ PRO NAHRÁVÁNÍ (ZOBRAZEN KDYŽ NENÍ ŽÁDNÝ SOUBOR NEBO PŘI PŘIDÁVÁNÍ DALŠÍHO) */}
+      {(!hasFiles || (isMultiMode && isAddingMore)) && (
+        <div className={`space-y-3 ${isMultiMode && isAddingMore ? 'p-3.5 bg-slate-50 border border-slate-200 rounded-lg' : ''}`}>
+          {/* Záhlaví formuláře při přidávání dalšího dokumentu */}
+          {isMultiMode && isAddingMore && (
+            <div className="flex items-center justify-between pb-1">
+              <span className="font-semibold text-slate-800 text-xs flex items-center gap-1.5">
+                <Plus className="w-3.5 h-3.5 text-blue-600" /> Přidat další dokument
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsAddingMore(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded transition-colors cursor-pointer"
+                title="Zrušit přidávání"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Povinná kategorizace dokumentu */}
+          {showCategorySelect && (
+            <div className="space-y-1">
+              <label className="block text-slate-700 text-xs font-semibold flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{categoryLabel}</span>
+                  <span className="text-rose-500">*</span>
+                </span>
+                <span className="text-[10px] text-slate-500 font-normal uppercase tracking-wider">
+                  Povinná kategorie
+                </span>
+              </label>
+              <select
+                value={activeCategory}
+                onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
+                disabled={disabled}
+                className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-slate-800 text-xs focus:border-blue-500 focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+              >
+                {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Obdélníková Dropzone */}
+          <div className="space-y-2">
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => !disabled && fileInputRef.current?.click()}
+              role="button"
+              tabIndex={disabled ? -1 : 0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`w-full border-2 border-dashed rounded-lg p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-1.5 ${
+                disabled
+                  ? 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed pointer-events-none'
+                  : isDragging
+                  ? 'border-blue-500 bg-blue-50/80 text-blue-700 ring-2 ring-blue-500/20 shadow-xs'
+                  : 'border-slate-300 bg-slate-50/60 hover:bg-blue-50/40 hover:border-blue-400 text-slate-600 shadow-2xs'
+              }`}
+            >
+              <div className="p-2.5 bg-blue-50 text-blue-600 rounded-full shrink-0 mb-0.5 shadow-2xs">
+                <FileUp className="w-5 h-5" />
+              </div>
+              <div className="text-xs font-semibold text-slate-800">
+                {label}
+              </div>
+              <div className="text-[11px] text-slate-500 font-normal">
+                {formatHint}
+              </div>
+            </div>
+
+            {actionButton && !hasFiles && (
+              <div className="w-full flex justify-end">
+                {actionButton}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Zobrazení chybového stavu */}
+      {displayError && (
+        <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-md flex items-center gap-1.5 text-xs text-rose-700 font-medium animate-in fade-in duration-150">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{displayError}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default FileDropzone;

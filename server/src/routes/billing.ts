@@ -2,6 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { customerCreditLedger, customers, paymentSchedules, rentals } from '../db/schema.js';
+import { currentBillingPeriod, maxBillingPeriod } from '../utils/billingHorizon.js';
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -17,12 +18,6 @@ function periodBounds(period: string) {
   };
 }
 
-function addUtcMonths(date: Date, count: number) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + count, 1))
-    .toISOString()
-    .slice(0, 7);
-}
-
 function money(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -35,11 +30,10 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
         .from(paymentSchedules)
         .orderBy(asc(paymentSchedules.period));
 
-      const periods = new Set(stored.map((row) => row.period));
-      const now = new Date();
-      for (let offset = 0; offset <= 3; offset += 1) {
-        periods.add(addUtcMonths(now, offset));
-      }
+      const horizon = maxBillingPeriod();
+      const periods = new Set(stored.map((row) => row.period).filter((period) => period <= horizon));
+      periods.add(currentBillingPeriod());
+      periods.add(horizon);
 
       return { periods: Array.from(periods).sort().reverse() };
     } catch (error) {
@@ -52,6 +46,10 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
     const period = String(request.body?.period ?? '').trim();
     if (!PERIOD_PATTERN.test(period)) {
       return reply.status(400).send({ error: 'Period must use YYYY-MM format' });
+    }
+
+    if (period > maxBillingPeriod()) {
+      return reply.status(400).send({ error: `Předpisy lze generovat nejvýše do období ${maxBillingPeriod()}.` });
     }
 
     const bounds = periodBounds(period);

@@ -38,6 +38,8 @@ interface EquipmentDto extends Omit<Partial<Device>, 'monthlyPrice' | 'monthlyRe
   monthlyPrice: NumericValue;
   monthlyRent?: NumericValue;
   salePrice?: NumericValue;
+  soldAt?: string | null;
+  soldToCustomerId?: string | null;
 }
 
 interface RentalDto extends Omit<Partial<Rental>, 'monthlyPrice'> {
@@ -98,6 +100,7 @@ interface CustomerDto {
   status?: Customer['status'];
   contactPerson?: string | null;
   isArchived?: boolean;
+  archivedAt?: string | null;
   activeDevicesCount?: number;
   creditBalance?: NumericValue;
 }
@@ -248,6 +251,8 @@ const parseEquipment = (equipment: EquipmentDto): EquipmentDto & { monthlyPrice:
     monthlyPrice: toNumber(equipment.monthlyPrice),
     monthlyRent: toNumber(equipment.monthlyRent ?? equipment.monthlyPrice),
     ...(salePrice == null ? {} : { salePrice: toNumber(salePrice) }),
+    soldAt: equipment.soldAt ?? null,
+    soldToCustomerId: equipment.soldToCustomerId ?? null,
   };
 };
 
@@ -296,6 +301,8 @@ const parseAllocation = (allocation: PaymentAllocationDto): PaymentAllocation =>
 
 const parseTransaction = (transaction: BankTransactionDto): BankTransaction => ({
   ...transaction,
+  clientNote: transaction.clientNote ?? transaction.message ?? null,
+  systemNote: transaction.systemNote ?? transaction.pairingReason ?? null,
   counterAccount: transaction.counterAccount ?? '',
   vs: transaction.vs ?? '',
   amount: toNumber(transaction.amount),
@@ -324,6 +331,7 @@ const parseCustomer = (customer: CustomerDto): Customer => ({
   zip: customer.zip ?? undefined,
   bankAccount: customer.bankAccount ?? undefined,
   contactPerson: customer.contactPerson ?? undefined,
+  archivedAt: customer.archivedAt ?? null,
 });
 
 const parseRentalHistory = (rental: RentalHistoryEntryDto): RentalHistoryEntry => ({
@@ -366,7 +374,7 @@ export const apiClient = {
       fetchApi<EquipmentDto>('/equipment', { method: 'POST', body: JSON.stringify(data) }).then(parseEquipment),
     update: (id: string, data: Partial<Device>) =>
       fetchApi<EquipmentDto>(`/equipment/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseEquipment),
-    sell: (id: string, data: { salePrice: NumericValue; soldToCustomerId?: string; soldAt?: string }) =>
+    sell: (id: string, data: { salePrice: NumericValue; soldToCustomerId?: string; soldAt?: string; paymentMethod?: 'cash' | 'bank'; rentalId?: string }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}/sell`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseEquipment),
     archive: (id: string, data?: { reason?: string }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}/archive`, { method: 'PATCH', body: data ? JSON.stringify(data) : undefined }).then(parseEquipment),
@@ -389,13 +397,15 @@ export const apiClient = {
       fetchApi<CustomerDto>(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseCustomer),
     archive: (id: string) => fetchApi<ApiResult>(`/customers/${id}/archive`, { method: 'PATCH' }),
     restore: (id: string) => fetchApi<ApiResult>(`/customers/${id}/restore`, { method: 'PATCH' }),
-    addAccount: (id: string, data: { account: string; note?: string }) =>
+    addAccount: (id: string, data: { account: string; bankCode: string; note: string }) =>
       fetchApi<CustomerBankAccountItem>(`/customers/${id}/accounts`, { method: 'POST', body: JSON.stringify(data) }),
+    updateAccount: (id: string, accountId: string, data: { account: string; bankCode: string; note: string }) =>
+      fetchApi<CustomerBankAccountItem>(`/customers/${id}/accounts/${accountId}`, { method: 'PATCH', body: JSON.stringify(data) }),
     deleteAccount: (id: string, accountId: string) =>
       fetchApi<ApiResult>(`/customers/${id}/accounts/${accountId}`, { method: 'DELETE' }),
     getCreditLedger: (id: string) =>
       fetchApi<CreditLedgerEntryDto[]>(`/customers/${id}/credit-ledger`).then((rows) => rows.map((row) => ({ ...row, amount: toNumber(row.amount) }))),
-    refundCredit: (id: string, data: { amount: number; accountId: string }) =>
+    refundCredit: (id: string, data: { amount: number; accountId?: string; paymentMethod?: 'cash' | 'bank'; receiptNumber?: string; note?: string }) =>
       fetchApi<CreditRefundDto>(`/customers/${id}/credit/refund`, { method: 'POST', body: JSON.stringify(data) }).then((result) => ({
         ...result,
         creditBalance: toNumber(result.creditBalance),
@@ -422,6 +432,8 @@ export const apiClient = {
       startDate: string;
       endDate?: string;
       note?: string;
+      /** Způsob účtování prvního (neúplného) měsíce. Výchozí: 'prorated'. */
+      firstMonthMode?: 'prorated' | 'full' | 'free';
     }) => fetchApi<{ rental: RentalDto; schedules: PaymentScheduleDto[] }>('/rentals', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -431,7 +443,7 @@ export const apiClient = {
     })),
     update: (id: string, data: Partial<Rental>) =>
       fetchApi<RentalDto>(`/rentals/${id}`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseRental),
-    returnRental: (id: string, data?: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated'; note?: string }) =>
+    returnRental: (id: string, data?: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated' | 'none'; paymentMethod?: 'cash' | 'bank'; note?: string; isBuyout?: boolean; buyoutPrice?: number; buyoutPaymentMethod?: 'cash' | 'bank'; soldToCustomerId?: string }) =>
       fetchApi<RentalDto>(`/rentals/${id}/return`, { method: 'PATCH', body: JSON.stringify(data ?? {}) }).then(parseRental),
     getSchedules: (rentalId: string) =>
       fetchApi<PaymentScheduleDto[]>(`/rentals/${rentalId}/schedules`).then((rows) => rows.map(parseSchedule)),
@@ -452,6 +464,13 @@ export const apiClient = {
       fetchApi<PaymentScheduleDto>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
     pairPayment: (id: string, payload: PairPaymentPayload) =>
       fetchApi<{ success: true }>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(payload) }),
+    unpairBankPayment: (id: string) =>
+      fetchApi<BankTransactionDto>(`/finance/payments/${id}/unpair`, { method: 'POST' }).then(parseTransaction),
+    cancelCashPayment: (id: string, cancelledBy?: string) =>
+      fetchApi<BankTransactionDto>(`/finance/payments/${id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ cancelledBy }),
+      }).then(parseTransaction),
     createAllocations: (allocations: CreateAllocationInput[]) =>
       fetchApi<PaymentAllocationDto[]>('/finance/allocations', { method: 'POST', body: JSON.stringify(allocations) }).then((rows) => rows.map(parseAllocation)),
     deleteAllocation: (id: string) => fetchApi<ApiResult>(`/finance/allocations/${id}`, { method: 'DELETE' }),

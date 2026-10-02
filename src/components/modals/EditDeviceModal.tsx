@@ -1,23 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Edit,
   Save,
   HardDrive,
   MapPin,
-  FileUp,
-  FileText,
-  Download,
   Check,
   Plus,
   ChevronDown,
-  Paperclip,
-  Trash2,
   AlertCircle
 } from 'lucide-react';
-import { Device, DeviceType, HandoverProtocol } from '../../types';
+import { Device, DeviceType, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
+import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface EditDeviceModalProps {
   device: Device;
@@ -57,15 +55,27 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   const [endDate, setEndDate] = useState(device.endDate || '');
   const [location, setLocation] = useState(device.location || '');
 
-  // Handover protocol state
-  const [protocolFile, setProtocolFile] = useState<HandoverProtocol | null>(
-    device.handoverProtocol || null
-  );
-  const [isDragging, setIsDragging] = useState(false);
+  // Attached documents state (multi-upload)
+  const [docCategory, setDocCategory] = useState<DocumentType>('handover_protocol');
+  const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>(() => {
+    if (device.handoverProtocol) {
+      return [
+        {
+          id: device.handoverProtocol.id || 'initial-protocol',
+          name: device.handoverProtocol.fileName,
+          size: device.handoverProtocol.fileSize || '150 kB',
+          category: device.handoverProtocol.category || 'handover_protocol',
+          fileDataUrl: device.handoverProtocol.fileDataUrl,
+          uploadedAt: device.handoverProtocol.uploadedAt,
+        },
+      ];
+    }
+    return [];
+  });
   const [uploadError, setUploadError] = useState<string | null>(null);
 
+  const modalRef = useRef<HTMLDivElement>(null);
   const typeDropdownRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync state when device prop changes
   useEffect(() => {
@@ -80,26 +90,30 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       setStartDate(device.startDate || new Date().toISOString().slice(0, 10));
       setEndDate(device.endDate || '');
       setLocation(device.location || '');
-      setProtocolFile(device.handoverProtocol || null);
+      if (device.handoverProtocol) {
+        setAttachedDocs([
+          {
+            id: device.handoverProtocol.id || 'initial-protocol',
+            name: device.handoverProtocol.fileName,
+            size: device.handoverProtocol.fileSize || '150 kB',
+            category: device.handoverProtocol.category || 'handover_protocol',
+            fileDataUrl: device.handoverProtocol.fileDataUrl,
+            uploadedAt: device.handoverProtocol.uploadedAt,
+          },
+        ]);
+      } else {
+        setAttachedDocs([]);
+      }
       setUploadError(null);
+      setDocCategory('handover_protocol');
       setIsTypeDropdownOpen(false);
     }
   }, [device, isOpen]);
 
-  // Click outside listener for type dropdown
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (typeDropdownRef.current && !typeDropdownRef.current.contains(event.target as Node)) {
-        setIsTypeDropdownOpen(false);
-      }
-    };
-    if (isTypeDropdownOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isTypeDropdownOpen]);
+  useOnClickOutside(typeDropdownRef, () => setIsTypeDropdownOpen(false), isTypeDropdownOpen);
+  useOnClickOutside(modalRef, onClose, isOpen);
+  useOnEscape(() => setIsTypeDropdownOpen(false), isTypeDropdownOpen);
+  useOnEscape(onClose, isOpen && !isTypeDropdownOpen);
 
   // Creatable combobox types calculation
   const filteredTypes = useMemo(() => {
@@ -192,61 +206,40 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  // Process protocol file
-  const handleProcessFile = (file: File) => {
+  // Process protocol file (multi-upload)
+  const handleAddFile = (file: File, category: DocumentType) => {
     setUploadError(null);
     if (file.size > 10 * 1024 * 1024) {
       setUploadError('Soubor je příliš velký (max. 10 MB)');
       return;
     }
 
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    let fileType: 'pdf' | 'docx' | 'image' | 'other' = 'other';
-    if (ext === 'pdf') fileType = 'pdf';
-    else if (ext === 'docx' || ext === 'doc') fileType = 'docx';
-    else if (['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(ext)) fileType = 'image';
-
-    const docNum = protocolFile?.docNumber || `PP-${new Date().getFullYear()}-${device.id.slice(-4)}`;
-
     const reader = new FileReader();
     reader.onload = () => {
-      setProtocolFile({
-        id: protocolFile?.id || `DOC-${device.id}-${Date.now()}`,
-        fileName: file.name,
-        fileSize: formatFileSize(file.size),
-        uploadedAt: new Date().toISOString().slice(0, 10),
-        docNumber: docNum,
-        fileType,
-        fileDataUrl: typeof reader.result === 'string' ? reader.result : undefined,
-      });
+      setAttachedDocs((prev) => [
+        ...prev,
+        {
+          id: `DOC-${device.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          size: formatFileSize(file.size),
+          category,
+          file,
+          fileDataUrl: typeof reader.result === 'string' ? reader.result : undefined,
+          uploadedAt: new Date().toISOString().slice(0, 10),
+        },
+      ]);
     };
     reader.readAsDataURL(file);
   };
 
-  // Download protocol file
-  const handleDownloadProtocol = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!protocolFile) return;
-    if (protocolFile.fileDataUrl) {
-      const a = document.createElement('a');
-      a.href = protocolFile.fileDataUrl;
-      a.download = protocolFile.fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } else {
-      const content = `Předávací protokol k zařízení: ${device.name}\nSoubor: ${protocolFile.fileName}\nČíslo: ${protocolFile.docNumber || 'PP-2026'}\nDatum: ${protocolFile.uploadedAt}`;
-      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = protocolFile.fileName.endsWith('.pdf') ? protocolFile.fileName.replace('.pdf', '.txt') : protocolFile.fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }
+  const handleRemoveDoc = (index: number) => {
+    setAttachedDocs((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleUpdateDocCategory = (index: number, category: DocumentType) => {
+    setAttachedDocs((prev) =>
+      prev.map((doc, idx) => (idx === index ? { ...doc, category } : doc))
+    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -256,6 +249,18 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
     if (isCustomType && typeInput.trim()) {
       addDeviceType(typeInput.trim());
     }
+
+    const firstProtocol = attachedDocs[0]
+      ? {
+          id: attachedDocs[0].id,
+          fileName: attachedDocs[0].name,
+          fileSize: typeof attachedDocs[0].size === 'string' ? attachedDocs[0].size : undefined,
+          uploadedAt: attachedDocs[0].uploadedAt || new Date().toISOString().slice(0, 10),
+          fileType: attachedDocs[0].name.endsWith('.pdf') ? 'pdf' as const : (attachedDocs[0].name.endsWith('.docx') || attachedDocs[0].name.endsWith('.doc')) ? 'docx' as const : 'image' as const,
+          fileDataUrl: attachedDocs[0].fileDataUrl,
+          category: attachedDocs[0].category,
+        }
+      : undefined;
 
     const updated: Device = {
       ...device,
@@ -268,7 +273,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       startDate: isAssigned && startDate ? startDate : device.startDate,
       endDate: isAssigned ? (endDate ? endDate : undefined) : device.endDate,
       location: location.trim() || undefined,
-      handoverProtocol: protocolFile || undefined,
+      handoverProtocol: isAssigned ? firstProtocol : undefined,
     };
 
     updateDevice(updated);
@@ -278,11 +283,16 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-xl my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+      >
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="px-6 py-4.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 rounded bg-blue-100 text-blue-700 shrink-0">
               <Edit className="w-5 h-5" />
@@ -301,14 +311,15 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+            className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs min-h-0">
           {/* 1. Název zařízení * (full-width) */}
           <div>
             <label className="block text-slate-700 font-semibold mb-1">
@@ -356,7 +367,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
               {/* Dropdown menu */}
               {isTypeDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl z-50 overflow-hidden">
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white shadow-lg ring-1 ring-black/5 rounded-md z-50 overflow-hidden">
                   <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 scrollbar-thin scrollbar-thumb-slate-300 hover:scrollbar-thumb-slate-400">
                     {filteredTypes.map((t) => {
                       const isSelected = t.toLowerCase() === typeInput.toLowerCase();
@@ -535,6 +546,8 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <MapPin className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
+                    name="installationAddress"
+                    autoComplete="street-address"
                     placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
@@ -543,121 +556,30 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 </div>
               </div>
 
-              {/* Řádek Předávací protokol */}
+              {/* Řádek Předávací protokol / Dokumenty */}
               <div>
                 <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
-                  <span>Předávací protokol</span>
-                  {protocolFile && (
+                  <span>Předávací protokol / Dokumenty</span>
+                  {attachedDocs.length > 0 && (
                     <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-1">
-                      <Check className="w-3 h-3" /> Uloženo na kartě zákazníka
+                      <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
                     </span>
                   )}
                 </label>
 
-                {/* Skrytý input pro výběr souboru */}
-                <input
-                  ref={fileInputRef}
-                  type="file"
+                <FileDropzone
+                  files={attachedDocs}
+                  onAddFile={handleAddFile}
+                  onRemoveFile={handleRemoveDoc}
+                  onUpdateCategory={handleUpdateDocCategory}
+                  category={docCategory}
+                  onCategoryChange={(cat) => setDocCategory(cat)}
+                  error={uploadError}
                   accept=".pdf,.docx,.doc,image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleProcessFile(file);
-                    e.target.value = '';
-                  }}
+                  maxSizeMb={10}
+                  label="Nahrát podepsaný soubor (PDF, DOCX)"
+                  formatHint="PDF, DOCX, obrázky (max. 10 MB)"
                 />
-
-                {protocolFile ? (
-                  /* Kompaktní box s nahranným protokolem */
-                  <div className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-lg shadow-2xs gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="p-2 bg-blue-50 text-blue-600 rounded-md shrink-0">
-                        <FileText className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div
-                          className="font-semibold text-slate-900 text-xs truncate flex items-center gap-1.5"
-                          title={protocolFile.fileName}
-                        >
-                          <Paperclip className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          <span className="truncate">{protocolFile.fileName}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                          {protocolFile.fileSize || '150 kB'} • {protocolFile.docNumber || 'PP-2026'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleDownloadProtocol}
-                        className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded transition-colors"
-                        title="Stáhnout / Náhled"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="px-2.5 py-1 text-xs font-semibold text-slate-700 hover:text-blue-700 hover:bg-blue-50 border border-slate-200 rounded transition-colors"
-                      >
-                        Vyměnit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProtocolFile(null);
-                          setUploadError(null);
-                        }}
-                        className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
-                        title="Odebrat protokol"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  /* Dropzone nebo tlačítko pro nahrání protokolu */
-                  <div>
-                    <div
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setIsDragging(true);
-                      }}
-                      onDragLeave={(e) => {
-                        e.preventDefault();
-                        setIsDragging(false);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setIsDragging(false);
-                        const file = e.dataTransfer.files?.[0];
-                        if (file) handleProcessFile(file);
-                      }}
-                      onClick={() => fileInputRef.current?.click()}
-                      className={`border border-dashed rounded-lg p-3 text-center cursor-pointer transition-colors flex items-center justify-center gap-2 ${
-                        isDragging
-                          ? 'border-blue-500 bg-blue-50/80 text-blue-700'
-                          : 'border-slate-300 bg-white hover:bg-blue-50/40 hover:border-blue-400 text-slate-600'
-                      }`}
-                    >
-                      <FileUp className="w-4 h-4 text-blue-600 shrink-0" />
-                      <span className="font-semibold text-xs text-blue-700 hover:text-blue-800">
-                        + Nahrát předávací protokol (automaticky se uloží na kartu zákazníka)
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-600 mt-1 text-center">
-                      Podporované formáty: PDF, DOCX, obrázky (max. 10 MB)
-                    </p>
-                  </div>
-                )}
-
-                {uploadError && (
-                  <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {uploadError}
-                  </p>
-                )}
               </div>
             </div>
           ) : (
@@ -671,19 +593,20 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               </div>
             </div>
           )}
+          </div>
 
-          {/* Footer */}
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
+          {/* Pinned Footer */}
+          <div className="px-6 py-4.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors"
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors shadow-xs flex items-center gap-1.5"
+              className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Uložit změny</span>
@@ -691,6 +614,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
