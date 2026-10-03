@@ -1,3 +1,4 @@
+import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
 import { formatFileSize, formatPhone } from '../../utils/formatters';
@@ -42,6 +43,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
+  const customerMenuRef = useRef<HTMLDivElement>(null);
 
   const [customerId, setCustomerId] = useState('');
   const [customerSearchInput, setCustomerSearchInput] = useState('');
@@ -107,8 +109,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
+  useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
 
@@ -183,6 +185,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   };
 
   const handleSelectCustomer = (cust: Customer) => {
+    confirmClose.markDirty();
     setCustomerId(cust.id);
     setCustomerSearchInput(cust.name);
     setIsCustomerDropdownOpen(false);
@@ -241,7 +244,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     if (!amountCheck.success) { addToast(amountCheck.error.issues[0].message, 'error'); return; }
         handleSelectCustomer(filteredCustomers[0]);
       }
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isCustomerDropdownOpen) {
+      e.stopPropagation();
       setIsCustomerDropdownOpen(false);
     }
   };
@@ -427,6 +431,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 value={customerSearchInput ?? ''}
                 onChange={(e) => handleCustomerInputChange(e.target.value)}
                 onFocus={() => setIsCustomerDropdownOpen(true)}
+                onClick={() => setIsCustomerDropdownOpen(true)}
                 onKeyDown={handleCustomerKeyDown}
                 placeholder="Začněte psát jméno nebo telefon zákazníka..."
                 className={`w-full py-2 pl-9 pr-9 bg-white border rounded focus:ring-1 focus:ring-blue-500 font-medium text-xs transition-colors ${
@@ -447,8 +452,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               )}
 
               {isCustomerDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
-                  <div className="max-h-[220px] overflow-y-auto divide-y divide-slate-100">
+                <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-white border border-slate-200 rounded-lg shadow-xl">
+                  <div className="divide-y divide-slate-100">
                     {filteredCustomers.map((c) => {
                       const isSelected = c.id === customerId;
                       const formattedPhone = formatPhone(c.phone);
@@ -488,7 +493,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                       </div>
                     )}
                   </div>
-                </div>
+                </FloatingDropdown>
               )}
             </div>
 

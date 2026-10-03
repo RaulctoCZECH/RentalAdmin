@@ -8,10 +8,10 @@ export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => 
   const closing = useRef(false);
   const dirty = useRef(false);
   const id = useRef(Symbol('form'));
+  const markDirty = useCallback(() => { dirty.current = true; setFormDirty(id.current, true); }, []);
   useEffect(() => {
     if (!enabled) { dirty.current = false; return; }
     const element = ref.current;
-    const markDirty = () => { dirty.current = true; setFormDirty(id.current, true); };
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirty.current) return;
       event.preventDefault();
@@ -27,7 +27,7 @@ export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => 
       dirty.current = false;
       setFormDirty(id.current, false);
     };
-  }, [enabled, ref]);
+  }, [enabled, ref, markDirty]);
   const close = useCallback(async () => {
     if (closing.current) return;
     closing.current = true;
@@ -39,5 +39,5 @@ export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => 
       }
     } finally { closing.current = false; }
   }, [onClose, confirm]);
-  return Object.assign(close, { markClean: () => { dirty.current = false; setFormDirty(id.current, false); } });
+  return Object.assign(close, { markDirty, markClean: () => { dirty.current = false; setFormDirty(id.current, false); } });
 }

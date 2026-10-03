@@ -1,3 +1,4 @@
+import { FloatingDropdown } from '../common/FloatingDropdown';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
@@ -29,6 +30,7 @@ export const ManualPairingModal: React.FC = () => {
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState<boolean>(false);
   const modalRef = useRef<HTMLDivElement>(null);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
+  const customerMenuRef = useRef<HTMLDivElement>(null);
 
   // Multi-schedule allocation selections: map of scheduleId -> amount
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
@@ -70,8 +72,8 @@ export const ManualPairingModal: React.FC = () => {
     return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }, [schedules, selectedCustomerId]);
 
-  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnClickOutside(modalRef, () => setPairingTransaction(null), Boolean(pairingTransaction));
+  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
+  useOnClickOutside(modalRef, () => setPairingTransaction(null), Boolean(pairingTransaction), [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(() => setPairingTransaction(null), Boolean(pairingTransaction) && !isCustomerDropdownOpen);
 
@@ -182,7 +184,7 @@ export const ManualPairingModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
@@ -199,19 +201,17 @@ export const ManualPairingModal: React.FC = () => {
 
         {/* Transakční lišta */}
         <div className="px-4 pt-3 shrink-0">
-          <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
+            <div className="contents">
               <div>
                 <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Datum</div>
                 <div className="text-slate-900 font-medium text-sm">{formatDate(pairingTransaction.date)}</div>
               </div>
-              <div className="w-px h-8 bg-slate-200"></div>
               <div>
                 <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Částka</div>
                 <div className="font-bold text-slate-900 text-base tabular-nums font-mono">{formatCurrency(pairingTransaction.amount)}</div>
               </div>
-              <div className="w-px h-8 bg-slate-200"></div>
-              <div>
+              <div className="col-span-full sm:col-span-2 min-w-0 break-words">
                 <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Protiúčet</div>
                 <div className="text-slate-900 font-medium text-sm">
                   {pairingTransaction.counterAccountName || 'Neznámý'} <span className="text-slate-500 text-xs font-mono ml-1">({pairingTransaction.counterAccount || 'Bez čísla'})</span>
@@ -219,10 +219,10 @@ export const ManualPairingModal: React.FC = () => {
               </div>
             </div>
             
-            <div className="flex-1 max-w-sm text-right overflow-hidden">
+            <div className="col-span-full min-w-0">
               <div className="text-slate-500 text-xs uppercase tracking-wider font-bold mb-0.5">Zpráva pro příjemce</div>
               {pairingTransaction.message ? (
-                <div className="bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg text-xs text-slate-700 font-mono inline-block max-w-full truncate">
+                <div className="text-xs text-slate-700 font-mono break-words">
                   {(() => {
                     const msg = pairingTransaction.message;
                     if (topCandidate?.matchType === 'TEXT_SUBSTRING' && topCandidate?.matchDetails?.field === 'message' && topCandidate?.matchDetails?.matchedValue) {
@@ -310,7 +310,7 @@ export const ManualPairingModal: React.FC = () => {
               })() : (
                 <div ref={customerDropdownRef} className="block relative">
                   <div className="relative">
-                    <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                    <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       placeholder="Vyhledat zákazníka (napište jméno, firmu, telefon, e-mail nebo VS)..."
@@ -321,12 +321,12 @@ export const ManualPairingModal: React.FC = () => {
                         setIsCustomerDropdownOpen(true);
                       }}
                       onFocus={() => setIsCustomerDropdownOpen(true)}
-                      onBlur={() => setTimeout(() => setIsCustomerDropdownOpen(false), 200)}
+                      onClick={() => setIsCustomerDropdownOpen(true)}
                       className="w-full text-xs py-1.5 pl-10 pr-4 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500 font-medium transition-shadow"
                     />
                   </div>
                   {isCustomerDropdownOpen && (
-                    <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-lg shadow-xl max-h-52 overflow-y-auto divide-y divide-slate-100">
+                    <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-white border border-slate-200 rounded-lg shadow-xl divide-y divide-slate-100">
                       {(() => {
                          let filtered = customers.filter(c => c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) || (c.vs && c.vs.includes(customerSearchQuery)));
                          const candidateCustomer = topCandidate && !customerSearchQuery
@@ -386,7 +386,7 @@ export const ManualPairingModal: React.FC = () => {
                             </div>
                           );
                         })})()}
-                    </div>
+                    </FloatingDropdown>
                   )}
                 </div>
               )}
@@ -429,7 +429,7 @@ export const ManualPairingModal: React.FC = () => {
                       return (
                         <label
                           key={sch.id}
-                          className={`grid grid-cols-[1rem_6.5rem_minmax(0,1fr)_6.5rem_6.5rem_8.5rem] items-center gap-x-4 min-h-11 px-3 py-1.5 text-xs transition-colors cursor-pointer ${
+                          className={`grid grid-cols-[1rem_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[1rem_repeat(3,minmax(0,1fr))] items-center gap-x-3 gap-y-2 px-3 py-2 text-xs transition-colors cursor-pointer ${
                             isAllocated ? 'bg-emerald-50/50' : 'hover:bg-slate-50/80'
                           }`}
                         >
@@ -443,21 +443,22 @@ export const ManualPairingModal: React.FC = () => {
                             <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Období</div>
                             <div className="font-medium text-slate-900 truncate">{formatPeriod(sch.period)}</div>
                           </div>
-                          <div className="min-w-0 whitespace-nowrap">
+                          <div className="min-w-0 sm:col-span-2">
                             <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Zařízení</div>
                             <div className="text-slate-800 font-medium truncate" title={dev?.name}>{dev?.name || dev?.code || 'Neznámé'}</div>
                           </div>
-                          <div className="text-right whitespace-nowrap">
+                          <div className="col-start-2 min-w-0">
                             <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Předepsáno</div>
                             <div className="font-mono font-bold tabular-nums text-slate-700">{formatCurrency(sch.scheduledAmount)}</div>
                           </div>
-                          <div className="text-right whitespace-nowrap">
+                          <div className="min-w-0">
                             <div className="text-xs uppercase font-bold text-slate-400 leading-tight">Zbývá doplatit</div>
                             <div className={`font-mono font-bold tabular-nums ${isAllocated ? 'text-emerald-700' : 'text-slate-900'}`}>{formatCurrency(sch.remainingAmount)}</div>
                           </div>
-                          <div className="flex flex-col items-end gap-0.5 min-w-0">
+                          <div className="col-start-2 col-span-2 sm:col-span-1 sm:col-start-auto flex flex-col items-end gap-0.5 min-w-0">
                             {isAllocated && sch.remainingAmount > 0 && (
                               <>
+                                <span className="text-xs font-semibold text-slate-500">Uhradit (Kč)</span>
                                 <input
                                   type="number"
                                   min="1"
@@ -470,7 +471,7 @@ export const ManualPairingModal: React.FC = () => {
                                   onClick={(e) => e.stopPropagation()}
                                 />
                                 {allocatedAmt < sch.remainingAmount && (
-                                  <div className="text-amber-700 text-xs font-medium whitespace-nowrap">
+                                  <div className="text-amber-700 text-xs font-medium">
                                     zbývá <span className="font-mono font-bold tabular-nums">{formatCurrency(sch.remainingAmount - allocatedAmt)}</span>
                                   </div>
                                 )}
@@ -528,7 +529,7 @@ export const ManualPairingModal: React.FC = () => {
             {selectedCustomerId && (() => {
               const rawZ = unallocatedRemainder;
               return (
-                <div className="px-4 pt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs font-mono font-bold tabular-nums">
+                <div className="px-3 pt-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs font-mono font-bold tabular-nums">
                   <span className="text-slate-500">Platba <span className="text-slate-900 ml-1">{formatCurrency(pairingTransaction.amount)}</span></span>
                   <span className="text-slate-500">Použito <span className="text-emerald-700 ml-1">{formatCurrency(totalAllocated)}</span></span>
                   {isOverAllocated ? (

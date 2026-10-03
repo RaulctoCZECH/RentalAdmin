@@ -1,3 +1,4 @@
+import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
 import { formatFileSize, formatPhone } from '../../utils/formatters';
@@ -41,12 +42,14 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const [typeInput, setTypeInput] = useState<string>(deviceTypes[0] || 'Multifunkční tiskárna');
   const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
   const typeDropdownRef = useRef<HTMLDivElement>(null);
+  const typeMenuRef = useRef<HTMLDivElement>(null);
 
   const [serialNumber, setSerialNumber] = useState('');
   const [customerId, setCustomerId] = useState(''); // Default: Skladem / unassigned
   const [customerSearchInput, setCustomerSearchInput] = useState('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
+  const customerMenuRef = useRef<HTMLDivElement>(null);
 
   const [monthlyRent, setMonthlyRent] = useState<number | string>(7500);
   const [dueDay, setDueDay] = useState<number | string>(15);
@@ -94,9 +97,9 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     }
   };
 
-  useOnClickOutside(typeDropdownRef, () => setIsTypeDropdownOpen(false), isTypeDropdownOpen);
-  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnClickOutside(typeDropdownRef, () => setIsTypeDropdownOpen(false), isTypeDropdownOpen, [typeMenuRef]);
+  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
+  useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef, typeMenuRef]);
   useOnEscape(() => {
     setIsTypeDropdownOpen(false);
     setIsCustomerDropdownOpen(false);
@@ -166,7 +169,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       } else if (typeInput.trim()) {
         handleCreateCustomType(typeInput.trim());
       }
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isTypeDropdownOpen) {
+      e.stopPropagation();
       setIsTypeDropdownOpen(false);
     }
   };
@@ -200,6 +204,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   };
 
   const handleSelectCustomer = (cust: Customer) => {
+    confirmClose.markDirty();
     setCustomerId(cust.id);
     setCustomerSearchInput(cust.name);
     setIsCustomerDropdownOpen(false);
@@ -259,7 +264,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         e.preventDefault();
         handleSelectCustomer(filteredCustomers[0]);
       }
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isCustomerDropdownOpen) {
+      e.stopPropagation();
       setIsCustomerDropdownOpen(false);
     }
   };
@@ -457,6 +463,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     if (!isTypeDropdownOpen) setIsTypeDropdownOpen(true);
                   }}
                   onFocus={() => setIsTypeDropdownOpen(true)}
+                  onClick={() => setIsTypeDropdownOpen(true)}
                   onKeyDown={handleTypeKeyDown}
                   className="w-full py-1.5 pl-3 pr-8 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 font-medium text-slate-900"
                 />
@@ -472,8 +479,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
               {/* Rozbalovací menu */}
               {isTypeDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white shadow-lg ring-1 ring-black/5 rounded-md z-50 overflow-hidden">
-                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 scrollbar-thin scrollbar-thumb-slate-300 hover:scrollbar-thumb-slate-400">
+                <FloatingDropdown anchorRef={typeDropdownRef} menuRef={typeMenuRef} className="bg-white shadow-lg ring-1 ring-black/5 rounded-md">
+                  <div className="divide-y divide-slate-100 scrollbar-thin scrollbar-thumb-slate-300 hover:scrollbar-thumb-slate-400">
                     {filteredTypes.map((t) => {
                       const isSelected = t.toLowerCase() === type.toLowerCase();
                       const isUsed = devices.some(d => d.type?.toLowerCase() === t.toLowerCase());
@@ -553,7 +560,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       <span>Vytvořit novou kategorii...</span>
                     </button>
                   )}
-                </div>
+                </FloatingDropdown>
               )}
             </div>
 
@@ -582,6 +589,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   value={customerSearchInput}
                   onChange={(e) => handleCustomerInputChange(e.target.value)}
                   onFocus={() => setIsCustomerDropdownOpen(true)}
+                  onClick={() => setIsCustomerDropdownOpen(true)}
                   onKeyDown={handleCustomerKeyDown}
                   placeholder="Začněte psát jméno nebo telefon zákazníka..."
                   className={`w-full py-2 pl-9 pr-9 bg-white border rounded focus:ring-1 focus:ring-blue-500 font-medium text-xs transition-colors ${
@@ -601,10 +609,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </button>
                 )}
 
-                {/* Striktně plovoucí nabídka našeptávače (position: absolute; left: 0; right: 0; top: 100%; z-index: 50; margin-top: 4px) */}
+                {/* Našeptávač ve vrstvě nad scrollovatelným tělem i patičkou modálu */}
                 {isCustomerDropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
-                    <div className="max-h-[220px] overflow-y-auto divide-y divide-slate-100">
+                  <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-white border border-slate-200 rounded-lg shadow-xl">
+                    <div className="divide-y divide-slate-100">
                       {/* Možnost naskladnění do skladu */}
                       <button
                         type="button"
@@ -659,7 +667,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                         </div>
                       )}
                     </div>
-                  </div>
+                  </FloatingDropdown>
                 )}
               </div>
 
