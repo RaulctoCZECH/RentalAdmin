@@ -395,7 +395,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
@@ -560,7 +560,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
 
             {/* 5. Zákazník (chytrý vyhledávač / autocomplete) */}
-            <div className="sm:col-span-2">
+            <div className="col-span-full">
               <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
                 <span>Přiřazení zákazníkovi <span className="text-slate-600 font-normal">(nepovinné)</span></span>
                 {!customerId ? (
@@ -682,7 +682,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             {customerId && (
               <>
                 {/* Variabilní symbol pro platby - zobrazen VÝHRADNĚ při přiřazení zákazníkovi */}
-                <div className="sm:col-span-2 p-3 bg-blue-50/70 border border-blue-200 rounded-lg space-y-2">
+                <div className="col-span-full p-3 bg-blue-50/70 border border-blue-200 rounded-lg space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="block font-semibold text-slate-800 text-xs">
                       Variabilní symbol smlouvy (VS) *
@@ -795,7 +795,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 </div>
 
                 {/* 1. Místo instalace / umístění zařízení */}
-                <div className="sm:col-span-2">
+                <div className="col-span-full">
                   <label className="block font-semibold text-slate-700 mb-1">
                     Místo instalace / umístění zařízení <span className="text-slate-600 font-normal">(nepovinné)</span>
                   </label>
@@ -814,7 +814,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 </div>
 
                 {/* 2. Nahrání předávacího protokolu */}
-                <div className="sm:col-span-2">
+                <div className="col-span-full">
                   <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
                     <span>
                       Předávací protokol / Dokumenty (PDF, DOCX, foto)

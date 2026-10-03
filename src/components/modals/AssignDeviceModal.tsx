@@ -364,7 +364,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-blue-50/70">
           <div className="flex items-center gap-2">
@@ -571,7 +571,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           )}
 
           {/* Cena, splatnost a období pronájmu */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* 1. řádek: Měsíční nájem bez DPH (Kč) * */}
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
@@ -643,7 +643,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             </div>
 
             {/* 3. řádek: Místo instalace / umístění zařízení (nepovinné) */}
-            <div className="sm:col-span-2">
+            <div className="col-span-full">
               <label className="block font-semibold text-slate-700 mb-1">
                 Místo instalace / umístění zařízení <span className="text-slate-600 font-normal">(nepovinné)</span>
               </label>

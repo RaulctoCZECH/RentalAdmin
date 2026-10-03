@@ -179,7 +179,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className={`px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 transition-colors ${
           isBuyout ? 'bg-emerald-50/80' : 'bg-amber-50/70'
@@ -241,7 +241,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </div>
 
             {/* Odkup zařízení (Buyout toggle) */}
-            <div className={`md:col-span-2 p-3 border rounded-lg transition-colors space-y-2.5 ${isBuyout ? 'bg-emerald-50/40 border-emerald-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'}`}>
+            <div className={`col-span-full p-3 border rounded-lg transition-colors space-y-2.5 ${isBuyout ? 'bg-emerald-50/40 border-emerald-300 shadow-xs' : 'bg-white border-slate-200 shadow-xs'}`}>
               <label className="flex items-center gap-2 cursor-pointer group select-none">
                 <input
                   type="checkbox"
@@ -333,7 +333,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </div>
             )}
 
-            <fieldset className="md:col-span-2 space-y-2">
+            <fieldset className="col-span-full space-y-2">
               <legend className="block text-slate-700 font-semibold mb-1.5">Způsob závěrečného vyúčtování nájmu</legend>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'end_of_month' ? 'border-blue-500 bg-blue-50/70 shadow-2xs' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
@@ -426,7 +426,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </fieldset>
 
             {/* Reason / Note */}
-            <div className="space-y-1.5">
+            <div className="col-span-full space-y-1.5">
               <label className="block text-slate-700 font-semibold">
                 {isBuyout ? 'Poznámka k odkupu (nepovinné)' : 'Důvod vrácení / Poznámka (nepovinné)'}
               </label>
@@ -440,7 +440,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </div>
 
             {/* Připojení dokladu / protokolu k ukončení (vždy viditelná zóna) */}
-            <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
+            <div className="col-span-full border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-primary" />

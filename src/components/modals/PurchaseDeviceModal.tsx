@@ -217,7 +217,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-emerald-50/80">
           <div className="flex items-center gap-2">
@@ -244,9 +244,9 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
         {/* Form body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start text-xs min-h-0">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 text-xs min-h-0">
             {/* Device Summary Card */}
-            <div className="lg:col-span-2 p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <HardDrive className="w-4 h-4 text-slate-500" />
                 <div>
@@ -491,7 +491,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             </div>
 
             {/* Připojení dokladu / protokolu k ukončení */}
-            <div className="lg:col-span-2 border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
+            <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   Připojit doklady

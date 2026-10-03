@@ -55,7 +55,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white w-full max-w-3xl rounded-lg border border-slate-200 shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] my-auto overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white w-full max-w-2xl rounded-lg border border-slate-200 shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] my-auto overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <div className="flex items-center gap-2 text-indigo-700">
             <Banknote className="w-3.5 h-3.5" />
@@ -70,8 +70,8 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-hidden">
-          <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3 items-start text-xs overflow-y-auto min-h-0">
-            <div className="md:col-span-2 bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 flex items-center justify-between">
+          <div className="p-3 sm:p-4 space-y-3 text-xs overflow-y-auto min-h-0">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 flex items-center justify-between">
               <div>
                 <span className="block text-xs font-semibold text-emerald-800 uppercase tracking-wider mb-0.5">Dostupný kredit k vrácení</span>
                 <strong className="text-base font-mono font-bold text-emerald-700">{formatCurrency(maxAmount)}</strong>

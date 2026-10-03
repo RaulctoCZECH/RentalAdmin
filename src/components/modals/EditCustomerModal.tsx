@@ -330,7 +330,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
@@ -357,9 +357,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
         {/* Form Body */}
         <form onChangeCapture={() => setErrorMsg(null)} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start text-xs min-h-0">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 text-xs min-h-0">
           {errorMsg && (
-            <div className="lg:col-span-2 p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -465,7 +465,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
           {/* 2. BANKOVNÍ ÚČTY PRO AUTOMATICKÉ PÁROVÁNÍ (Jednotný seznam na celou šířku) */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-1">
               <div className="flex items-center gap-1.5 text-slate-900 font-bold">
                 <CreditCard className="w-3.5 h-3.5 text-primary" />
                 <span>Bankovní účty pro automatické párování <span className="text-slate-600 font-normal text-xs">(volitelné)</span></span>
@@ -558,16 +558,16 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 {accounts.map((acc) => (
                   <div
                     key={acc.id}
-                    className="w-full flex items-center justify-between px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm mb-1.5"
+                    className="w-full grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm mb-1.5"
                   >
                     {/* Vlevo: Ikona 💳 a číslo účtu s kódem banky font-mono font-semibold */}
-                    <div className="flex items-center gap-2 font-mono font-semibold text-slate-900 shrink-0">
+                    <div className="flex min-w-0 items-center gap-2 font-mono font-semibold text-slate-900">
                       <CreditCard className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span>{acc.accountNumber}</span>
+                      <span className="break-all">{acc.accountNumber}</span>
                     </div>
 
                     {/* Uprostřed: Celé jméno majitele / plátce (bez usekávání textu) */}
-                    <div className="text-slate-700 font-medium px-3 text-xs sm:text-sm flex-1 text-left">
+                    <div className="col-start-1 row-start-2 min-w-0 break-words text-slate-700 font-medium text-xs sm:text-sm text-left sm:col-start-2 sm:row-start-1">
                       {acc.payerName}
                     </div>
 
@@ -575,7 +575,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveAccount(acc.id)}
-                      className="p-1 text-slate-600 hover:text-rose-600 rounded transition-colors shrink-0"
+                      className="col-start-2 row-start-1 row-span-2 justify-self-end p-1 text-slate-600 hover:text-rose-600 rounded transition-colors sm:col-start-3 sm:row-span-1"
                       title="Odebrat účet"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -587,7 +587,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           </div>
 
           {/* Interní poznámka */}
-          <div className="lg:col-span-2 space-y-1">
+          <div className="space-y-1">
             <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
               <FileText className="w-3.5 h-3.5 text-primary" />
               <span>Interní poznámka <span className="text-slate-600 font-normal text-xs">(volitelné)</span></span>
