@@ -402,9 +402,9 @@ export const CustomersView: React.FC = () => {
         variableSymbol: device.vs || null,
         installationAddress: device.location || null,
         status: 'terminated',
-        startDate: '',
-        endDate: device.returnedAt || null,
-        returnedAt: device.returnedAt || null,
+        startDate: device.startDate || '',
+        endDate: device.endDate || device.archivedAt || null,
+        returnedAt: device.endDate || device.archivedAt || null,
         note: null,
       };
       return { rental, device };

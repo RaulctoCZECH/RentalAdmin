@@ -65,11 +65,11 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
   useEffect(() => {
     if (customer) {
+      const rawName = (customer.name || customer.firstName ? [customer.firstName, customer.lastName].filter(Boolean).join(' ') : '').trim() || (customer.name || '').trim();
       if (customer.firstName || customer.lastName) {
         setFirstName(customer.firstName || '');
         setLastName(customer.lastName || '');
       } else {
-        const rawName = (customer.name || '').trim();
         const parts = rawName.split(/\s+/);
         if (parts.length <= 1) {
           setFirstName(rawName);
@@ -310,7 +310,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           note: note.trim() || '',
           createdDate: relationshipStartDate || now,
           variableSymbol: generatedVs,
-          bankAccount: primaryAccountStr,
+          bankAccount: primaryAccountStr ?? undefined,
           bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
           documents: [],
           associatedAccounts: associatedAccountsList.length > 0 ? associatedAccountsList : undefined,
@@ -337,7 +337,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           createdDate: relationshipStartDate || customer.createdDate || customer.createdAt || now,
           importedAt: customer.importedAt,
           variableSymbol: customer.variableSymbol || generatedVs,
-          bankAccount: primaryAccountStr,
+          bankAccount: primaryAccountStr ?? undefined,
           bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
           documents: customer.documents || [],
           associatedAccounts: associatedAccountsList,

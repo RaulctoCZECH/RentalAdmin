@@ -1,9 +1,10 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   X,
   CreditCard,
   AlertCircle,
   Link,
+  Unlink,
   Banknote,
   Printer
 } from 'lucide-react';

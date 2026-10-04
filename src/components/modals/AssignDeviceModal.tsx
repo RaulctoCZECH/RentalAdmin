@@ -57,6 +57,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const [isExistingVs, setIsExistingVs] = useState(false);
   const [useCustomerVs, setUseCustomerVs] = useState(true);
   const [location, setLocation] = useState('');
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
 
   const isProratedNeeded = useMemo(() => {
@@ -869,7 +870,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           </div>
 
           {/* 5. TLAČÍTKO V PATIČCE */}
-          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0 gap-2">
             <button
               type="button"
               onClick={confirmClose}
@@ -877,6 +878,9 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             >
               Zrušit
             </button>
+            {submitError && (
+              <span className="flex-1 text-xs text-rose-600 font-medium">{submitError}</span>
+            )}
             <button
               type="submit"
               disabled={!customerId}
