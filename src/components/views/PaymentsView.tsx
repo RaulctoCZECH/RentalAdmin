@@ -515,6 +515,11 @@ export const PaymentsView: React.FC = () => {
                               Nepřiřazeno
                             </span>
                           )}
+                          {tx.status === 'cancelled' && (
+                            <span className="bg-slate-100 text-slate-500 border border-slate-300 px-2 py-0.5 rounded-full text-xs font-medium uppercase tracking-wider">
+                              Stornováno
+                            </span>
+                          )}
 
                           {tx.status === 'requires_confirmation' && (
                             <button

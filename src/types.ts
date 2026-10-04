@@ -128,6 +128,8 @@ export interface Document {
 
 export interface Customer {
   id: string;
+  firstName?: string;
+  lastName?: string;
   name: string;
   ico: string;
   dic: string;

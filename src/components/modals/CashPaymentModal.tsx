@@ -253,6 +253,15 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
     setIsSubmitting(true);
     try {
+      for (const id of selectedScheduleIds) {
+        const sch = schedules.find((s) => s.id === id);
+        if (sch && (itemAmounts[id] || 0) > sch.remainingAmount) {
+          addToast(`Částka pro VS ${sch.vs} přesahuje zbývající dluh (${formatCurrency(sch.remainingAmount)}).`, 'error');
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
       const itemsToRecord = selectedScheduleIds
         .map((id) => ({
           scheduleId: id,
@@ -527,6 +536,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             >
                               <div className="flex items-start gap-2 flex-1 min-w-0">
                                 <input
+                                  id={`chk-${sch.id}`}
+                                  name={`chk-${sch.id}`}
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={() => {}} // Handled by parent container
@@ -670,6 +681,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             >
                               <div className="flex items-center gap-2">
                                 <input
+                                  id={`chk-${s.id}`}
+                                  name={`chk-${s.id}`}
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={() => {}}

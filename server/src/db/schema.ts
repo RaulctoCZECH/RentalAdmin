@@ -101,6 +101,8 @@ export const users = pgTable('users', {
 
 export const customers = pgTable('customers', {
   id: text('id').primaryKey(),
+  firstName: text('first_name'),
+  lastName: text('last_name'),
   name: text('name').notNull(),
   ico: varchar('ico', { length: 20 }).notNull().unique(),
   dic: varchar('dic', { length: 20 }),
@@ -345,6 +347,7 @@ export const bankTransactions = pgTable('bank_transactions', {
   cashierName: text('cashier_name'),
   isSuspiciousDuplicate: boolean('is_suspicious_duplicate').default(false),
   rawCsvRow: text('raw_csv_row'),
+  customerId: text('customer_id').references(() => customers.id, { onDelete: 'set null' }),
   pairingReason: text('pairing_reason'),
   pairingPriority: integer('pairing_priority'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

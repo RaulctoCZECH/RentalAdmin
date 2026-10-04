@@ -1,3 +1,4 @@
+import { getDeviceStatusLabel } from "../../utils/formatters";
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -70,7 +71,7 @@ export const DeleteDeviceModal: React.FC<DeleteDeviceModalProps> = ({
               Typ: {device.type}
             </div>
             <div className="text-slate-500 text-xs">
-              Stav: <span className="font-semibold text-slate-800">{device.status}</span>
+              Stav: <span className="font-semibold text-slate-800">{getDeviceStatusLabel(device.status)}</span>
             </div>
           </div>
 

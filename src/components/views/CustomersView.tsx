@@ -374,17 +374,44 @@ export const CustomersView: React.FC = () => {
     );
   }, [selectedCustomer, devices]);
 
-  const terminatedCustomerDevices = useMemo(() => {
+  const terminatedCustomerRentals = useMemo(() => {
     if (!selectedCustomer) return [];
-    return devices.filter((d) => {
-      // Either explicitly marked Ukončené with this customer, or has return date / previous rental history
+    
+    // Explicit non-active rentals
+    const explicit = customerRentals.filter((r) => r.status !== 'active').map((rental) => {
+      const device = devices.find((d) => d.id === rental.equipmentId);
+      return { rental, device };
+    });
+    
+    // Legacy mapping for devices lacking formal rentals
+    const legacy = devices.filter((d) => {
+      if (explicit.some((er) => er.device?.id === d.id)) return false;
       const isExplicitTerminated = d.customerId === selectedCustomer.id && d.status === 'Ukončené';
       const hasHistoryForCust = schedules.some((s) => s.customerId === selectedCustomer.id && s.deviceId === d.id);
       const isReturnedWithHistory = hasHistoryForCust && (d.status === 'in_stock' || d.status === 'Skladem' || !d.customerId);
       const isPreviousCust = d.previousCustomerId === selectedCustomer.id && (d.status === 'in_stock' || d.status === 'Skladem' || !d.customerId);
       return isExplicitTerminated || (isReturnedWithHistory && d.customerId !== selectedCustomer.id) || isPreviousCust;
+    }).map((device) => {
+      const rental: Rental = {
+        id: `legacy-${device.id}`,
+        customerId: selectedCustomer.id,
+        equipmentId: device.id,
+        quantity: 1,
+        monthlyPrice: device.monthlyRent || 0,
+        billingDayInMonth: device.dueDay || 15,
+        variableSymbol: device.vs || null,
+        installationAddress: device.location || null,
+        status: 'terminated',
+        startDate: '',
+        endDate: device.returnedAt || null,
+        returnedAt: device.returnedAt || null,
+        note: null,
+      };
+      return { rental, device };
     });
-  }, [selectedCustomer, devices, schedules]);
+    
+    return [...explicit, ...legacy].sort((a, b) => (b.rental.returnedAt || b.rental.endDate || '').localeCompare(a.rental.returnedAt || a.rental.endDate || ''));
+  }, [selectedCustomer, customerRentals, devices, schedules]);
 
   // Schedules for customer
   const customerSchedules = useMemo(() => {
@@ -440,6 +467,23 @@ export const CustomersView: React.FC = () => {
             });
           }
         });
+      }
+      
+      if (tx.customerId === selectedCustomer.id && tx.status === 'cancelled') {
+        if (!allKnownAllocations.some((a) => a.id === `cancelled-${tx.id}`)) {
+          allKnownAllocations.push({
+            id: `cancelled-${tx.id}`,
+            bankTransactionId: tx.id,
+            paymentScheduleId: 'cancelled',
+            customerId: tx.customerId,
+            deviceId: '',
+            amount: tx.amount,
+            allocatedAt: tx.date,
+            paymentType: tx.paymentType || 'bank',
+            receiptNumber: tx.receiptNumber,
+            note: tx.pairingReason || tx.message || 'Stornováno',
+          });
+        }
       }
     });
 
@@ -554,7 +598,7 @@ export const CustomersView: React.FC = () => {
       cashierName: tx?.cashierName || currentUser?.fullName || 'Uživatel',
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
-      payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
+      payerAddress: [cust?.street, cust?.city, cust?.zip].filter(Boolean).join(', '),
       purpose: alloc.note || tx?.message || `Úhrada nájemného (${sch ? formatScheduleLabel(sch, formatPeriod) : ''}) - ${dev?.name || 'Zařízení'}`,
       paymentType: paymentType as 'cash' | 'bank',
       bankTransactionId: alloc.bankTransactionId,
@@ -728,7 +772,7 @@ export const CustomersView: React.FC = () => {
 
     // K úhradě (předpisy na aktuální měsíc, které dosud nejsou po splatnosti)
     const unpaidCount = customerSchedules.filter(
-      (s) => s.status !== 'paid' && s.remainingAmount > 0 && s.dueDate < today
+      (s) => s.status !== 'paid' && s.remainingAmount > 0
     ).length;
 
     const paidCount = customerSchedules.filter(
@@ -1206,7 +1250,7 @@ export const CustomersView: React.FC = () => {
                       deviceTab === 'terminated' ? 'bg-slate-800 text-white' : 'bg-slate-300 text-slate-700'
                     }`}
                   >
-                    {terminatedCustomerDevices.length}
+                    {terminatedCustomerRentals.length}
                   </span>
                 </button>
               </div>
@@ -1218,7 +1262,7 @@ export const CustomersView: React.FC = () => {
               </span>
             ) : (
               <span className="text-xs text-slate-500 shrink-0">
-                Ukončeno: <strong className="font-mono tabular-nums text-slate-800">{terminatedCustomerDevices.length} ks</strong>
+                Ukončeno: <strong className="font-mono tabular-nums text-slate-800">{terminatedCustomerRentals.length} ks</strong>
               </span>
             )}
           </div>
@@ -1322,7 +1366,7 @@ export const CustomersView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
-                  {terminatedCustomerDevices.length === 0 ? (
+                  {terminatedCustomerRentals.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="p-6 text-center text-slate-500">
                         <Archive className="w-6 h-6 text-slate-700 mx-auto mb-1.5" />
@@ -1330,36 +1374,29 @@ export const CustomersView: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    terminatedCustomerDevices.map((d) => {
-                      const custSchedulesForDev = schedules.filter(
-                        (s) => s.customerId === selectedCustomer.id && s.deviceId === d.id
-                      );
-                      const latestCustSched = custSchedulesForDev[0];
-                      const lastRental = customerRentals
-                        .filter((rental) => rental.equipmentId === d.id && rental.status !== 'active')
-                        .sort((a, b) => (b.returnedAt || b.endDate || '').localeCompare(a.returnedAt || a.endDate || ''))[0];
-                      const vsDisplay = d.vs || latestCustSched?.vs || selectedCustomer.variableSymbol || '—';
-                      const rentDisplay = lastRental?.monthlyPrice ?? d.monthlyRent;
-                      const endDate = lastRental?.returnedAt || lastRental?.endDate;
-                      const dateDisplay = lastRental?.startDate && endDate
-                        ? `${formatPeriod(lastRental.startDate.slice(0, 7))} — ${formatPeriod(endDate.slice(0, 7))}`
+                    terminatedCustomerRentals.map(({ rental, device: d }) => {
+                      const vsDisplay = rental.variableSymbol || d?.vs || selectedCustomer.variableSymbol || '—';
+                      const rentDisplay = rental.monthlyPrice ?? d?.monthlyRent;
+                      const endDate = rental.returnedAt || rental.endDate;
+                      const dateDisplay = rental.startDate && endDate
+                        ? `${formatPeriod(rental.startDate.slice(0, 7))} — ${formatPeriod(endDate.slice(0, 7))}`
                         : '—';
-                      const isBuyout = d.status === 'sold' && d.soldToCustomerId === selectedCustomer.id;
+                      const isBuyout = d?.status === 'sold' && d.soldToCustomerId === selectedCustomer.id;
 
                       return (
                         <tr
-                          key={d.id}
-                          onClick={() => navigateToDevice(d.id)}
+                          key={rental.id}
+                          onClick={() => { if (d) navigateToDevice(d.id); }}
                           className="hover:bg-slate-50 cursor-pointer transition-colors group bg-slate-50/30"
                         >
                           <td className="py-1.5 px-3 font-semibold text-slate-800 group-hover:text-blue-700">
-                            {d.name}
+                            {d?.name || rental.equipmentName || 'Neznámé zařízení'}
                             <div className="text-xs text-slate-600 font-mono font-normal">
                               VS: {vsDisplay}
                             </div>
                           </td>
                           <td className="py-1.5 px-3 text-slate-600">
-                            {d.type}
+                            {d?.type || rental.equipmentType || '—'}
                           </td>
                           <td className="py-1.5 px-3 font-mono tabular-nums text-slate-700">
                             <div className="font-semibold text-xs">{dateDisplay}</div>
@@ -1371,14 +1408,14 @@ export const CustomersView: React.FC = () => {
                             <span className={`inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-sm border ${isBuyout ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-100 text-slate-700 border-slate-300'}`}>
                               {isBuyout ? 'Odkoupeno' : 'Vráceno na sklad'}
                             </span>
-                            {d.location && (
+                            {(rental.installationAddress || d?.location) && (
                               <div className="text-xs text-slate-500 truncate max-w-xs">
-                                {d.location}
+                                {rental.installationAddress || d?.location}
                               </div>
                             )}
                           </td>
                           <td className="py-1.5 px-3">
-                            {d.handoverProtocol ? (
+                            {d?.handoverProtocol ? (
                               <div className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-blue-50 border border-blue-200 rounded-sm text-xs text-blue-700 font-medium">
                                 <FileText className="w-3 h-3 text-primary shrink-0" />
                                 <span className="font-mono tabular-nums font-bold">{d.handoverProtocol.docNumber}</span>
@@ -1601,6 +1638,7 @@ export const CustomersView: React.FC = () => {
                             dueDate={sch.dueDate}
                             period={sch.period}
                             isPrepaid={sch.isPrepaid}
+                            scheduledAmount={sch.scheduledAmount}
                           />
                         </td>
                       </tr>
@@ -1762,31 +1800,39 @@ export const CustomersView: React.FC = () => {
                         </td>
                         <td className="py-2 px-3 text-center">
                           <div className="flex items-center justify-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const data = generateReceiptData(alloc);
-                                if (data) setGlobalReceiptData(data);
-                              }}
-                              className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-sm transition-colors cursor-pointer"
-                              title="Náhled dokladu / Tisk a stažení PDF"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setStornoAlloc(alloc)}
-                              className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-bold transition-colors ${
-                                isCash
-                                  ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-                              }`}
+                            {alloc.paymentScheduleId === 'cancelled' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-rose-100 text-rose-800 text-[10px] font-bold uppercase tracking-wider">
+                                Stornováno
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const data = generateReceiptData(alloc);
+                                    if (data) setGlobalReceiptData(data);
+                                  }}
+                                  className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-sm transition-colors cursor-pointer"
+                                  title="Náhled dokladu / Tisk a stažení PDF"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setStornoAlloc(alloc)}
+                                  className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-bold transition-colors ${
+                                    isCash
+                                      ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                                      : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                  }`}
                               title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}
                             >
                               {isCash ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
                               <span>{isCash ? 'Stornovat' : 'Odpárovat'}</span>
                             </button>
-                          </div>
+                          </>
+                          )}
+                        </div>
                         </td>
                       </tr>
                     );

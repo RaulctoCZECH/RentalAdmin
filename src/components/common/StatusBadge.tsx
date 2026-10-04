@@ -8,12 +8,22 @@ interface StatusBadgeProps {
   period?: string;
   dueDate?: string;
   isPrepaid?: boolean;
+  scheduledAmount?: number;
 }
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = 'sm', period, dueDate, isPrepaid }) => {
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = 'sm', period, dueDate, isPrepaid, scheduledAmount }) => {
   const sizeClasses = size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2.5 py-0.5 text-xs';
 
   if (type === 'schedule') {
+    if (scheduledAmount === 0 && (status === 'paid' || status === 'unpaid' || status === 'pending' || status === 'partially_paid' || status === 'prepaid' || status === 'overdue')) {
+      return (
+        <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border border-slate-300 bg-slate-100 text-slate-700 ${sizeClasses}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"></span>
+          <span>Odpuštěno / Neúčtováno</span>
+        </span>
+      );
+    }
+    
     const today = new Date().toLocaleDateString('en-CA');
     if (!['paid', 'prepaid', 'cancelled'].includes(status) && dueDate) {
       if (dueDate.slice(0, 10) < today) status = 'overdue';

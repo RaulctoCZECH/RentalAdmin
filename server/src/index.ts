@@ -121,7 +121,19 @@ export async function buildApp() {
 
   app.setErrorHandler((error, request, reply) => {
     request.log.error({ err: error }, 'Unhandled request error');
-    if (error instanceof ZodError) return reply.code(400).send({ error: error.issues[0]?.message || 'Zkontrolujte zadané údaje.' });
+    if (error instanceof ZodError) {
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of error.issues) {
+        if (issue.path.length > 0) {
+          const path = issue.path.join('.');
+          if (!fieldErrors[path]) fieldErrors[path] = issue.message;
+        }
+      }
+      return reply.code(400).send({ 
+        error: error.issues[0]?.message || 'Zkontrolujte zadané údaje.',
+        fieldErrors 
+      });
+    }
     const rawStatus = typeof error === 'object' && error !== null && 'statusCode' in error
       ? Number(error.statusCode)
       : 500;

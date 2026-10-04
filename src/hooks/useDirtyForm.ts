@@ -73,21 +73,24 @@ export function useDirtyForm(
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-no-dirty]')) return;
 
-    if (customIsDirty) {
-      const isDirty = customIsDirty();
-      dirty.current = isDirty;
-      setFormDirty(id.current, isDirty);
-      return;
-    }
+    // Defer the check to allow React state updates to flush to the DOM
+    setTimeout(() => {
+      if (customIsDirty) {
+        const isDirty = customIsDirty();
+        dirty.current = isDirty;
+        setFormDirty(id.current, isDirty);
+        return;
+      }
 
-    if (ref.current && initialSnapshot.current.size > 0) {
-      const isDirty = isFormStateDirty(ref.current, initialSnapshot.current);
-      dirty.current = isDirty;
-      setFormDirty(id.current, isDirty);
-    } else {
-      dirty.current = true;
-      setFormDirty(id.current, true);
-    }
+      if (ref.current && initialSnapshot.current.size > 0) {
+        const isDirty = isFormStateDirty(ref.current, initialSnapshot.current);
+        dirty.current = isDirty;
+        setFormDirty(id.current, isDirty);
+      } else {
+        dirty.current = true;
+        setFormDirty(id.current, true);
+      }
+    }, 0);
   }, [customIsDirty, ref]);
 
   useEffect(() => {
@@ -99,12 +102,12 @@ export function useDirtyForm(
 
     const element = ref.current;
 
-    // Take initial snapshot right after component paints its initial values
-    const timer = requestAnimationFrame(() => {
+    // Take initial snapshot after a short delay to allow React to populate data
+    const timer = setTimeout(() => {
       if (ref.current) {
         initialSnapshot.current = captureFormState(ref.current);
       }
-    });
+    }, 150);
 
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirty.current) return;
@@ -117,7 +120,7 @@ export function useDirtyForm(
     window.addEventListener('beforeunload', beforeUnload);
 
     return () => {
-      cancelAnimationFrame(timer);
+      clearTimeout(timer);
       element?.removeEventListener('input', markDirtyFromEvent);
       element?.removeEventListener('change', markDirtyFromEvent);
       window.removeEventListener('beforeunload', beforeUnload);

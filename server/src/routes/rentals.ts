@@ -124,7 +124,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
   fastify.post<{ Body: CreateRentalBody }>('/', async (request, reply) => {
     try {
       const parsed = createRentalSchema.safeParse(request.body);
-      if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0].message });
+      if (!parsed.success) throw parsed.error;
       const result = await createRental(parsed.data);
 
       return reply.status(201).send(result);

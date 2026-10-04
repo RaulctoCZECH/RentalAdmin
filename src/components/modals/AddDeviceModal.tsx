@@ -182,9 +182,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
     for (let i = 0; i < 50; i++) {
       let candidate = '';
-      if (selectedCust && selectedCust.ic && selectedCust.ic.length >= 6) {
+      const cleanIc = selectedCust?.ic?.replace(/\D/g, '');
+      if (cleanIc && cleanIc.length >= 6) {
         const prefix = Math.floor(10 + Math.random() * 90);
-        candidate = `${prefix}${selectedCust.ic.slice(0, 6)}`;
+        candidate = `${prefix}${cleanIc.slice(0, 6)}`;
       } else {
         candidate = `2026${Math.floor(1000 + Math.random() * 9000)}`;
       }
@@ -847,7 +848,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,image/*"
                     maxSizeMb={10}
                     label="Nahrát podepsaný soubor (PDF, DOCX)"
-                    formatHint="PDF, DOCX, obrázky (max. 10 MB)"
+                    formatHint="PDF, obrázky (max. 10 MB)"
                   />
                 </div>
                 </>

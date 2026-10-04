@@ -37,7 +37,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   useOnEscape(confirmClose, isOpen);
 
   // Stock devices available for assignment
-  const stockDevices = devices.filter((d) => d.status === 'Skladem' || !d.customerId);
+  const stockDevices = devices.filter((d) => d.status === 'available' || d.status === 'Skladem' || d.status === 'in_stock');
 
   // Check if customer already has an existing device with an assigned VS
   const existingCustDevice = devices.find((d) => d.customerId === customer.id && d.vs);
@@ -47,9 +47,10 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     const existingVsSet = new Set(devices.map((d) => d.vs).filter(Boolean));
     for (let i = 0; i < 50; i++) {
       let candidate = '';
-      if (customer && customer.ic && customer.ic.length >= 6) {
+      const cleanIc = customer?.ic?.replace(/\D/g, '');
+      if (cleanIc && cleanIc.length >= 6) {
         const prefix = Math.floor(10 + Math.random() * 90);
-        candidate = `${prefix}${customer.ic.slice(0, 6)}`;
+        candidate = `${prefix}${cleanIc.slice(0, 6)}`;
       } else {
         candidate = `2026${Math.floor(1000 + Math.random() * 9000)}`;
       }
@@ -619,7 +620,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     accept=".pdf,.doc,.docx,image/*"
                     maxSizeMb={10}
                     label="Nahrát podepsaný soubor (PDF, DOCX)"
-                    formatHint="PDF, DOCX, obrázky (max. 10 MB)"
+                    formatHint="PDF, obrázky (max. 10 MB)"
                     actionButton={
                       <DropzoneSecondaryButton onClick={handleGenerateSampleProtocol}>
                         + Vložit vzorový protokol

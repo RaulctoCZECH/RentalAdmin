@@ -65,16 +65,21 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
   useEffect(() => {
     if (customer) {
-      const rawName = (customer.name || '').trim();
-      const parts = rawName.split(/\s+/);
-      if (parts.length <= 1) {
-        setFirstName(rawName);
-        setLastName('');
+      if (customer.firstName || customer.lastName) {
+        setFirstName(customer.firstName || '');
+        setLastName(customer.lastName || '');
       } else {
-        const lName = parts.pop() || '';
-        const fName = parts.join(' ');
-        setFirstName(fName);
-        setLastName(lName);
+        const rawName = (customer.name || '').trim();
+        const parts = rawName.split(/\s+/);
+        if (parts.length <= 1) {
+          setFirstName(rawName);
+          setLastName('');
+        } else {
+          const lName = parts.pop() || '';
+          const fName = parts.join(' ');
+          setFirstName(fName);
+          setLastName(lName);
+        }
       }
 
       setStatus(customer.status === 'paused' ? 'paused' : 'active');
@@ -199,6 +204,18 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       setErrorMsg('Zadejte číslo bankovního účtu.');
       return;
     }
+    if (!/^(\d{1,6}-)?\d{2,10}$/.test(rawAccNum)) {
+      setErrorMsg('Číslo účtu má neplatný formát (např. 123456789 nebo 19-123456789).');
+      return;
+    }
+    if (!rawBankCode) {
+      setErrorMsg('Kód banky je povinný.');
+      return;
+    }
+    if (!/^\d{4}$/.test(rawBankCode)) {
+      setErrorMsg('Kód banky musí mít 4 číslice.');
+      return;
+    }
 
     const fullAccountNumber = rawBankCode ? `${rawAccNum}/${rawBankCode}` : rawAccNum;
 
@@ -251,9 +268,14 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       setErrorMsg('Vyplňte kontaktní telefon zákazníka.');
       return;
     }
+    const phoneDigits = trimmedPhone.replace(/\D/g, '');
+    if (phoneDigits.length < 9) {
+      setErrorMsg('Telefon musí obsahovat alespoň 9 číslic.');
+      return;
+    }
 
     // Build bank accounts for persistence
-    const primaryAccountStr = accounts.length > 0 ? accounts[0].accountNumber.trim() : undefined;
+    const primaryAccountStr = accounts.length > 0 ? accounts[0].accountNumber.trim() : null;
     const allAccountNumbers = accounts.map((a) => a.accountNumber.trim());
     const bankAccountObjects = accounts.map((a, index) => ({
       id: a.id || `acc-${Date.now()}-${index}`,
@@ -275,6 +297,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     try {
       if (isNew) {
         const newCustData: Omit<Customer, 'id' | 'createdAt'> = {
+          firstName: trimmedFirstName,
+          lastName: trimmedLastName,
           name: fullName,
           status,
           phone: trimmedPhone,
@@ -299,6 +323,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       } else {
         const updatedCust: Customer = {
           ...customer,
+          firstName: trimmedFirstName,
+          lastName: trimmedLastName,
           name: fullName,
           status,
           phone: trimmedPhone,
@@ -335,6 +361,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="modal-title"
         className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
@@ -344,7 +371,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               {isNew ? <UserPlus className="w-3.5 h-3.5" /> : <Edit className="w-3.5 h-3.5" />}
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 leading-tight">
+              <h3 id="modal-title" className="text-sm font-semibold text-slate-900 leading-tight">
                 {isNew ? 'Přidat nového zákazníka' : 'Úprava údajů zákazníka'}
               </h3>
               <p className="text-xs text-slate-500 leading-tight">
@@ -381,7 +408,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 1: Jméno * | Příjmení * | Stav klienta */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
                   Jméno <span className="text-rose-500 font-bold">*</span>
                 </label>
                 <input
@@ -395,7 +422,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
                   Příjmení <span className="text-rose-500 font-bold">*</span>
                 </label>
                 <input
@@ -409,7 +436,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
                   Stav klienta
                 </label>
                 <select
@@ -427,7 +454,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 2: Telefon * | E-mail (2 sloupce) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
                   Telefon <span className="text-rose-500 font-bold">*</span>
                 </label>
                 <input
@@ -441,7 +468,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
                   E-mail <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
                 </label>
                 <input
@@ -457,7 +484,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 3: Adresa | Zákazníkem od (spolupráce) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="sm:col-span-2">
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
                   Adresa (bydliště / instalace) <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
                 </label>
                 <input
@@ -470,7 +497,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
                   Zákazníkem od <span className="text-slate-600 font-normal text-xs">(spolupráce)</span>
                 </label>
                 <CzechDateInput

@@ -16,7 +16,7 @@ interface TerminateLeaseModalProps {
   onSuccess?: (isBuyout: boolean) => void;
 }
 
-const calculateProratedAmount = (monthlyRent: number, returnDateStr: string) => {
+const calculateProratedAmount = (monthlyRent: number, returnDateStr: string, rentStartDateStr: string | null) => {
   if (!returnDateStr || !monthlyRent) return { amount: 0, days: 0, totalDays: 30, formattedDate: '' };
   const d = new Date(`${returnDateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return { amount: 0, days: 0, totalDays: 30, formattedDate: '' };
@@ -26,10 +26,16 @@ const calculateProratedAmount = (monthlyRent: number, returnDateStr: string) => 
   const month = d.getUTCMonth();
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 
-  const amount = Math.round((monthlyRent * day) / daysInMonth);
+  let startDay = 1;
+  if (rentStartDateStr && rentStartDateStr.slice(0, 7) === returnDateStr.slice(0, 7)) {
+    startDay = Number(rentStartDateStr.slice(8, 10));
+  }
+  const numerator = Math.max(0, day - startDay + 1);
+
+  const amount = Math.round((monthlyRent * numerator) / daysInMonth);
   const formattedDate = `${day}. ${month + 1}. ${year}`;
 
-  return { amount, days: day, totalDays: daysInMonth, formattedDate };
+  return { amount, days: numerator, totalDays: daysInMonth, formattedDate };
 };
 
 export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
@@ -60,7 +66,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
     setUploadDocType(isBuyout ? 'purchase_agreement' : 'return_protocol');
   }, [isBuyout]);
 
-  const proratedInfo = calculateProratedAmount(device.monthlyRent, returnDate);
+  const proratedInfo = calculateProratedAmount(device.monthlyRent || 0, returnDate, device.rentStartDate || device.startDate);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
@@ -70,8 +76,12 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   if (!isOpen) return null;
 
   const customer = customers.find((c) => c.id === device.customerId);
+  const returnPeriod = returnDate.slice(0, 7);
   const unpaidSchedules = schedules.filter((schedule) =>
-    schedule.deviceId === device.id && schedule.remainingAmount > 0 && schedule.status !== 'paid'
+    schedule.deviceId === device.id &&
+    schedule.remainingAmount > 0 &&
+    schedule.status !== 'paid' &&
+    schedule.period !== returnPeriod
   );
   const unpaidTotal = unpaidSchedules.reduce((sum, schedule) => sum + schedule.remainingAmount, 0);
 
@@ -476,7 +486,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                     category={uploadDocType}
                     onCategoryChange={(cat) => setUploadDocType(cat)}
                     label="Nahrát podepsaný soubor (PDF, DOCX)"
-                    formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
+                    formatHint="PDF, obrázky (max. 10 MB)"
                   />
                 </div>
               )}

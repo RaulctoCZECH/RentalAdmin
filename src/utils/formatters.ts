@@ -24,3 +24,24 @@ export function formatPhone(phone?: string) {
   const value = phone.trim();
   return value.startsWith('+') ? value : value.startsWith('420') ? `+${value}` : `+420 ${value}`;
 }
+
+export const getDeviceStatusLabel = (status: string) => {
+  switch (status) {
+    case 'rented':
+    case 'in_rental':
+    case 'Aktivní':
+    case 'V pronájmu':
+      return 'V pronájmu';
+    case 'available':
+    case 'in_stock':
+    case 'Skladem':
+      return 'Skladem';
+    case 'archived':
+    case 'Ukončené':
+      return 'Vyřazeno';
+    case 'sold':
+      return 'Prodáno';
+    default:
+      return status;
+  }
+};

@@ -22,7 +22,9 @@ export const formatDocumentType = (type?: string): string =>
 export const describeRental = (rental: Rental): string => {
   const device = rental.equipmentName || `Pronájem ${rental.id.slice(0, 8)}`;
   const code = rental.equipmentInternalCode ? ` (${rental.equipmentInternalCode})` : '';
-  return `${device}${code}${rental.status === 'active' ? '' : ' – ukončený pronájem'}`;
+  const formatDate = (d: string | null) => d ? new Date(d).toLocaleDateString('cs-CZ') : 'dosud';
+  const range = ` [${formatDate(rental.startDate)} – ${formatDate(rental.endDate || rental.returnedAt)}]`;
+  return `${device}${code}${range}${rental.status === 'active' ? '' : ' – ukončený pronájem'}`;
 };
 
 interface CustomerDocumentsModalProps {
@@ -144,6 +146,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
     }
     setAttachedDocs(failed);
     if (uploaded > 0) {
+      confirmClose.markClean();
       addToast(uploaded === 1 ? 'Dokument byl nahrán.' : `Nahráno dokumentů: ${uploaded}.`, 'success');
       onChanged?.();
       await loadDocuments();
@@ -231,7 +234,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
               accept=".pdf,.doc,.docx,image/*"
               maxSizeMb={10}
               label="Nahrát soubor (PDF, DOCX, obrázky)"
-              formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
+              formatHint="PDF, obrázky (max. 10 MB)"
               disabled={isUploading}
             />
 
@@ -311,8 +314,8 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 mt-0.5">
                                 <span className="font-medium text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">{formatDocumentType(doc.documentType)}</span>
                                 {rental ? (
-                                  <span className="font-medium text-blue-800 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded truncate max-w-72" title={describeRental(rental)}>
-                                    {rental.equipmentName || 'Pronájem'}{rental.equipmentInternalCode ? ` (${rental.equipmentInternalCode})` : ''}
+                                  <span className="font-medium text-blue-800 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded truncate max-w-[28rem]" title={describeRental(rental)}>
+                                    {describeRental(rental)}
                                   </span>
                                 ) : doc.rentalId ? (
                                   <span className="font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">Archivovaný pronájem</span>

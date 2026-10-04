@@ -105,7 +105,7 @@ export const ScheduleDetailModal: React.FC = () => {
       cashierName: tx?.cashierName || currentUser?.fullName || 'Uživatel',
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
-      payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
+      payerAddress: [cust?.street, cust?.city, cust?.zip].filter(Boolean).join(', '),
       purpose: alloc.note || tx?.message || `Úhrada nájemného (${formatScheduleLabel(schedule, formatPeriod)}) - ${dev?.name || 'Zařízení'}`,
       paymentType: paymentType as 'cash' | 'bank',
       bankTransactionId: alloc.bankTransactionId,
@@ -182,6 +182,7 @@ export const ScheduleDetailModal: React.FC = () => {
                     dueDate={schedule.dueDate}
                     period={schedule.period}
                     isPrepaid={schedule.isPrepaid}
+                    scheduledAmount={schedule.scheduledAmount}
                     size="md"
                   />
                 </div>

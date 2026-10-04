@@ -45,7 +45,14 @@ export async function pairPayment(id: string, input: z.infer<typeof pairPaymentS
       if (input.rememberAccount.customerId !== input.customerId) throw new PaymentError('Bankovní účet patří jinému zákazníkovi.');
       await tx.execute(sql`INSERT INTO customer_bank_accounts (customer_id, account, note, verification_source) SELECT ${input.customerId}, ${payment.counterAccount}, ${input.rememberAccount.note ?? null}, 'automatic' WHERE NOT EXISTS (SELECT 1 FROM ${customerBankAccounts} WHERE customer_id = ${input.customerId} AND account = ${payment.counterAccount})`);
     }
-    await tx.update(bankTransactions).set({ status: available === 0n ? 'paired' : (existing.length + created.length > 0 ? 'partially_allocated' : 'unassigned'), updatedAt: new Date() }).where(eq(bankTransactions.id, id));
+    
+    const finalCustomerId = input.customerId || (created.length > 0 ? created[0].customerId : null);
+    
+    await tx.update(bankTransactions).set({ 
+      status: available === 0n ? 'paired' : (existing.length + created.length > 0 ? 'partially_allocated' : 'unassigned'), 
+      customerId: finalCustomerId,
+      updatedAt: new Date() 
+    }).where(eq(bankTransactions.id, id));
     return created;
   });
 }

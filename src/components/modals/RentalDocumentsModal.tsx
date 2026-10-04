@@ -86,6 +86,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
           documentType: category,
         });
         addToast(`Dokument "${file.name}" byl úspěšně nahrán`, 'success');
+        confirmClose.markClean();
         loadDocuments();
       } catch {
         addToast('Chyba při nahrávání dokumentu', 'error');
@@ -157,7 +158,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               category={uploadDocType}
               onCategoryChange={(cat) => setUploadDocType(cat)}
               label="Nahrát soubor (PDF, DOCX, obrázky)"
-              formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
+              formatHint="PDF, obrázky (max. 10 MB)"
               disabled={isUploading}
             />
           </div>

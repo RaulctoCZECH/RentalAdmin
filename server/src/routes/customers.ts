@@ -37,6 +37,8 @@ function parseBankAccountInput(body: { account?: string; bankCode?: string; note
 
 interface CustomerWriteBody {
   id?: string;
+  firstName?: string;
+  lastName?: string;
   name?: string;
   ico?: string;
   ic?: string;
@@ -274,6 +276,11 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
   fastify.post<{ Body: CustomerWriteBody }>('/', async (request, reply) => {
     try {
       const raw = request.body || {};
+      
+      const phoneDigits = String(raw.phone || '').replace(/\D/g, '');
+      if (raw.phone && phoneDigits.length < 9) {
+        return reply.status(400).send({ error: 'Telefon musí obsahovat alespoň 9 číslic.' });
+      }
 
       // 1. Safe ID generation (CUST-XXX format)
       let id = raw.id ? String(raw.id).trim() : '';
@@ -358,6 +365,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
       const customerRecord = {
         id,
+        firstName: raw.firstName ? String(raw.firstName).trim() : null,
+        lastName: raw.lastName ? String(raw.lastName).trim() : null,
         name,
         ico: safeIco,
         dic:
@@ -409,6 +418,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
               ? item.trim()
               : (item.account || item.accountNumber || '').trim();
             if (account) {
+              const [numberPart, bankCode] = account.split('/');
+              if (!numberPart || !/^(\d{1,6}-)?\d{2,10}$/.test(numberPart) || !bankCode || !/^\d{4}$/.test(bankCode)) {
+                throw new Error('INVALID_BANK_ACCOUNT');
+              }
               await tx.insert(customerBankAccounts).values({
                 customerId: id,
                 account,
@@ -432,6 +445,9 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         documents: [],
       });
     } catch (error: unknown) {
+      if (error instanceof Error && error.message === 'INVALID_BANK_ACCOUNT') {
+        return reply.status(400).send({ error: 'Jeden nebo více bankovních účtů má neplatný formát.' });
+      }
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to create customer' });
     }
@@ -449,8 +465,15 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         const { id } = request.params;
         const raw = request.body || {};
 
+        const phoneDigits = String(raw.phone || '').replace(/\D/g, '');
+        if (raw.phone && phoneDigits.length < 9) {
+          return reply.status(400).send({ error: 'Telefon musí obsahovat alespoň 9 číslic.' });
+        }
+
         const updates: Partial<typeof customers.$inferInsert> = {};
         if (raw.name !== undefined) updates.name = String(raw.name).trim();
+        if (raw.firstName !== undefined) updates.firstName = raw.firstName ? String(raw.firstName).trim() : null;
+        if (raw.lastName !== undefined) updates.lastName = raw.lastName ? String(raw.lastName).trim() : null;
         if (raw.dic !== undefined) {
           updates.dic =
             raw.dic && String(raw.dic).trim() !== ''
@@ -560,6 +583,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
                 ? item.trim()
                 : (item.account || item.accountNumber || '').trim();
               if (account) {
+                const [numberPart, bankCode] = account.split('/');
+                if (!numberPart || !/^(\d{1,6}-)?\d{2,10}$/.test(numberPart) || !bankCode || !/^\d{4}$/.test(bankCode)) {
+                  throw new Error('INVALID_BANK_ACCOUNT');
+                }
                 await tx.insert(customerBankAccounts).values({
                   customerId: id,
                   account,
@@ -588,6 +615,9 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         }
         return updatedCustomer;
       } catch (error: unknown) {
+        if (error instanceof Error && error.message === 'INVALID_BANK_ACCOUNT') {
+          return reply.status(400).send({ error: 'Jeden nebo více bankovních účtů má neplatný formát.' });
+        }
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to update customer' });
       }

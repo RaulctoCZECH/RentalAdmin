@@ -28,6 +28,7 @@ type ApiResult = { success?: boolean; deleted?: boolean; message?: string };
 
 interface ApiErrorBody {
   error?: string | { code: string; message: string };
+  fieldErrors?: Record<string, string>;
   success?: boolean;
   data?: unknown;
 }
@@ -202,7 +203,7 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly fieldErrors?: Record<string, string>) { super(message); }
 }
 
 const pendingKeys = new Map<string, string>();
@@ -230,7 +231,8 @@ async function performRequest<T>(endpoint: string, options: RequestInit, identit
   if (!response.ok) {
     if (response.status < 500) { pendingKeys.delete(identity); try { sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ } }
     const detail = isApiErrorBody(body) ? body.error : null;
-    throw new ApiError(typeof detail === 'string' ? detail : detail?.message ?? `Požadavek se nepodařilo dokončit (${response.status}).`, response.status);
+    const fieldErrors = isApiErrorBody(body) ? body.fieldErrors : undefined;
+    throw new ApiError(typeof detail === 'string' ? detail : detail?.message ?? `Požadavek se nepodařilo dokončit (${response.status}).`, response.status, fieldErrors);
   }
   pendingKeys.delete(identity);
   try { if (persistedKey) sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ }

@@ -509,7 +509,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 category={docCategory}
                 onCategoryChange={setDocCategory}
                 label="Nahrát dokument (PDF, DOCX)"
-                formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
+                formatHint="PDF, obrázky (max. 10 MB)"
               />
             </div>
           </div>

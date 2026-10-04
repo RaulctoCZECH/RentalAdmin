@@ -357,7 +357,7 @@ export const DevicesView: React.FC = () => {
       cashierName: tx?.cashierName || currentUser?.fullName || 'Uživatel',
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
-      payerAddress: cust?.street ? `${cust.street}, ${cust.city}` : (cust?.city ? cust.city : undefined),
+      payerAddress: [cust?.street, cust?.city, cust?.zip].filter(Boolean).join(', '),
       purpose: alloc.note || tx?.message || `Úhrada nájemného (${sch ? formatScheduleLabel(sch, formatPeriod) : ''}) - ${dev?.name || 'Zařízení'}`,
       paymentType: paymentType as 'cash' | 'bank',
       bankTransactionId: alloc.bankTransactionId,
@@ -467,7 +467,7 @@ export const DevicesView: React.FC = () => {
                   className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Warehouse className="w-3.5 h-3.5" />
-                  <span>Obnovit ze skladu</span>
+                  <span>Obnovit na sklad</span>
                 </button>
                 <button
                   type="button"
@@ -694,6 +694,16 @@ export const DevicesView: React.FC = () => {
                     <div>Tel: {selectedDeviceCustomer.phone}</div>
                   </div>
                 </>
+              ) : isArchived ? (
+                <div className="py-1.5 space-y-1.5">
+                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 bg-slate-200 px-2 py-0.5 rounded-sm text-xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                    Vyřazeno z provozu
+                  </span>
+                  <p className="text-xs text-slate-500">
+                    Toto zařízení je archivováno a nelze jej dále pronajímat.
+                  </p>
+                </div>
               ) : (
                 <div className="py-1.5 space-y-1.5">
                   <span className="inline-flex items-center gap-1 font-medium text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-sm text-xs">
@@ -743,7 +753,7 @@ export const DevicesView: React.FC = () => {
                     <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Stav platby</span>
                     {buyoutSchedule ? (
                       <div className="flex flex-wrap items-center gap-2 mt-1">
-                        <StatusBadge type="schedule" status={getScheduleEffectiveStatus(buyoutSchedule)} period={buyoutSchedule.period} dueDate={buyoutSchedule.dueDate} />
+                        <StatusBadge type="schedule" status={getScheduleEffectiveStatus(buyoutSchedule)} period={buyoutSchedule.period} dueDate={buyoutSchedule.dueDate} scheduledAmount={buyoutSchedule.scheduledAmount} />
                         {buyoutSchedule.remainingAmount > 0 && (
                           <span className="text-xs text-slate-600">Zbývá {formatCurrency(buyoutSchedule.remainingAmount)}</span>
                         )}
@@ -923,6 +933,7 @@ export const DevicesView: React.FC = () => {
                             dueDate={sch.dueDate}
                             period={sch.period}
                             isPrepaid={sch.isPrepaid}
+                            scheduledAmount={sch.scheduledAmount}
                           />
                         </td>
                       </tr>

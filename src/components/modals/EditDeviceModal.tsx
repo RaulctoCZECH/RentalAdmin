@@ -1,6 +1,6 @@
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
-import { formatFileSize } from '../../utils/formatters';
+import { formatFileSize, getDeviceStatusLabel } from '../../utils/formatters';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -310,7 +310,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 Úprava údajů zařízení
               </h3>
               <p className="text-xs text-slate-500 font-mono truncate">
-                {device.status}
+                {getDeviceStatusLabel(device.status)}
                 {isAssigned && assignedCustomer && (
                   <span className="text-slate-700 font-sans font-medium"> • {assignedCustomer.name}</span>
                 )}
@@ -589,7 +589,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   accept=".pdf,.docx,.doc,image/*"
                   maxSizeMb={10}
                   label="Nahrát podepsaný soubor (PDF, DOCX)"
-                  formatHint="PDF, DOCX, obrázky (max. 10 MB)"
+                  formatHint="PDF, obrázky (max. 10 MB)"
                 />
               </div>
             </div>

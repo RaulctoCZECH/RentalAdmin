@@ -29,11 +29,22 @@ export const TransactionDetailModal: React.FC = () => {
     navigateToCustomer,
     navigateToDevice,
     navigateToSchedule,
+    unpairBankPayment,
+    addToast,
   } = useApp();
 
+  const [isConfirmingUnpair, setIsConfirmingUnpair] = useState(false);
+  const [isUnpairing, setIsUnpairing] = useState(false);
+
   const modalRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(modalRef, () => setSelectedTransactionId(null), Boolean(selectedTransactionId));
-  useOnEscape(() => setSelectedTransactionId(null), Boolean(selectedTransactionId));
+  useOnClickOutside(modalRef, () => {
+    setSelectedTransactionId(null);
+    setIsConfirmingUnpair(false);
+  }, Boolean(selectedTransactionId));
+  useOnEscape(() => {
+    setSelectedTransactionId(null);
+    setIsConfirmingUnpair(false);
+  }, Boolean(selectedTransactionId));
   useFocusTrap(modalRef, Boolean(selectedTransactionId));
 
   if (!selectedTransactionId) return null;
@@ -75,7 +86,7 @@ export const TransactionDetailModal: React.FC = () => {
     cashierName: transaction.cashierName || currentUser?.fullName || 'Uživatel',
     payerName: primaryCustomer?.name || transaction.counterAccountName || 'Plátce',
     payerIc: primaryCustomer?.ic,
-    payerAddress: primaryCustomer?.street ? `${primaryCustomer.street}, ${primaryCustomer.city}` : undefined,
+    payerAddress: [primaryCustomer?.street, primaryCustomer?.city, primaryCustomer?.zip].filter(Boolean).join(', '),
     purpose: getPaymentDisplayNote(transaction) || (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet'),
     paymentType: (isCash ? 'cash' : 'bank') as 'cash' | 'bank',
     bankTransactionId: transaction.id,
@@ -305,6 +316,46 @@ export const TransactionDetailModal: React.FC = () => {
                 <Printer className="w-4 h-4" />
                 <span>{isCash ? 'Stáhnout / Tisknout PPD' : 'Doklad o úhradě převodem'}</span>
               </button>
+              {!isCash && (transaction.status === 'paired' || transaction.status === 'partially_allocated') && (
+                isConfirmingUnpair ? (
+                  <div className="flex items-center gap-1 bg-amber-50 border border-amber-200 rounded px-1 py-1">
+                    <span className="text-xs font-bold text-amber-800 px-2">Opravdu odpárovat?</span>
+                    <button
+                      disabled={isUnpairing}
+                      onClick={async () => {
+                        setIsUnpairing(true);
+                        try {
+                          await unpairBankPayment(transaction.id);
+                          setSelectedTransactionId(null);
+                        } catch (err: any) {
+                          addToast(err.message || 'Chyba při odpárování', 'error');
+                        } finally {
+                          setIsUnpairing(false);
+                          setIsConfirmingUnpair(false);
+                        }
+                      }}
+                      className="px-2 py-0.5 text-xs font-bold text-white bg-amber-600 rounded hover:bg-amber-700 transition-colors"
+                    >
+                      {isUnpairing ? '...' : 'Ano'}
+                    </button>
+                    <button
+                      disabled={isUnpairing}
+                      onClick={() => setIsConfirmingUnpair(false)}
+                      className="px-2 py-0.5 text-xs font-semibold text-slate-600 hover:bg-amber-100 rounded transition-colors"
+                    >
+                      Ne
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setIsConfirmingUnpair(true)}
+                    className="px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Unlink className="w-4 h-4" />
+                    <span>Odpárovat</span>
+                  </button>
+                )
+              )}
               {remainingToAllocate > 0 && (
                 <button
                   onClick={handleOpenPairing}

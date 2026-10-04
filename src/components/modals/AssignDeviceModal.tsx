@@ -108,6 +108,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const [docCategory, setDocCategory] = useState<DocumentType>('handover_protocol');
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
   useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef]);
@@ -162,9 +163,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
     for (let i = 0; i < 50; i++) {
       let candidate = '';
-      if (selectedCust && selectedCust.ic && selectedCust.ic.length >= 6) {
+      const cleanIc = selectedCust?.ic?.replace(/\D/g, '');
+      if (cleanIc && cleanIc.length >= 6) {
         const prefix = Math.floor(10 + Math.random() * 90);
-        candidate = `${prefix}${selectedCust.ic.slice(0, 6)}`;
+        candidate = `${prefix}${cleanIc.slice(0, 6)}`;
       } else {
         candidate = `2026${Math.floor(1000 + Math.random() * 9000)}`;
       }
@@ -327,7 +329,20 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerId) return;
+    setSubmitError(null);
+    setFieldErrors({});
+    
+    const errors: Record<string, string> = {};
+    if (!customerId) errors.customerId = 'Vyberte zákazníka ze seznamu.';
+    if (!startDate) errors.startDate = 'Datum začátku je povinné.';
+    if (endDate && startDate && new Date(endDate) < new Date(startDate)) {
+      errors.endDate = 'Konec pronájmu musí být po začátku.';
+    }
+    
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
 
     const protocols: HandoverProtocol[] = attachedDocs.map((doc) => ({
       id: doc.id,
@@ -359,8 +374,15 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
       if (onSuccess) onSuccess();
       confirmClose.markClean();
     onClose();
-    } catch {
-      // Notifikaci chyby zajišťuje aplikační vrstva.
+    } catch (error: any) {
+      if (error && error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {
+        setFieldErrors(error.fieldErrors);
+        setSubmitError(error.message);
+      } else if (error instanceof Error) {
+        setSubmitError(error.message);
+      } else {
+        setSubmitError('Nepodařilo se pronajmout zařízení. Zkontrolujte zadání.');
+      }
     }
   };
 
@@ -591,11 +613,11 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   step="1"
                   value={monthlyRent ?? ''}
                   onChange={handleMonthlyRentChange}
-
-                  className="w-full py-1.5 pl-3 pr-8 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 font-mono font-bold text-slate-900 text-xs"
+                  className={`w-full py-1.5 pl-3 pr-8 bg-white border ${fieldErrors.monthlyPrice ? 'border-rose-500' : 'border-slate-300'} rounded focus:ring-1 focus:ring-blue-500 font-mono font-bold text-slate-900 text-xs`}
                 />
                 <span className="absolute right-3 top-1.5 text-slate-600 font-medium select-none text-xs">Kč</span>
               </div>
+              {fieldErrors.monthlyPrice && <div className="text-rose-500 text-xs mt-1">{fieldErrors.monthlyPrice}</div>}
             </div>
 
             {/* 1. řádek: Den splatnosti v měsíci (1–28) * */}
@@ -603,7 +625,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               <label className="block font-semibold text-slate-700 mb-1">
                 Den splatnosti v měsíci (1–28) <span className="text-rose-500">*</span>
               </label>
-              <div className="flex rounded border border-slate-300 bg-white focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 overflow-hidden">
+              <div className={`flex rounded border ${fieldErrors.billingDayInMonth ? 'border-rose-500' : 'border-slate-300'} bg-white focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 overflow-hidden`}>
                 <input
                   type="number"
                   required
@@ -619,6 +641,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   . den
                 </span>
               </div>
+              {fieldErrors.billingDayInMonth && <div className="text-rose-500 text-xs mt-1">{fieldErrors.billingDayInMonth}</div>}
             </div>
 
             {/* 2. řádek: Datum začátku pronájmu * */}
@@ -630,7 +653,9 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 required
                 value={startDate ?? ''}
                 onChange={setStartDate}
+                className={fieldErrors.startDate ? 'border-rose-500 ring-rose-500' : ''}
               />
+              {fieldErrors.startDate && <div className="text-rose-500 text-xs mt-1">{fieldErrors.startDate}</div>}
             </div>
 
             {/* 2. řádek: Konec pronájmu (nepovinné) */}
@@ -642,10 +667,15 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 value={endDate ?? ''}
                 onChange={setEndDate}
                 placeholder="DD. MM. YYYY"
+                className={fieldErrors.endDate ? 'border-rose-500 ring-rose-500' : ''}
               />
-              <p className="text-xs text-slate-500 mt-1">
-                Nevyplněno = na dobu neurčitou
-              </p>
+              {fieldErrors.endDate ? (
+                <div className="text-rose-500 text-xs mt-1">{fieldErrors.endDate}</div>
+              ) : (
+                <p className="text-xs text-slate-500 mt-1">
+                  Nevyplněno = na dobu neurčitou
+                </p>
+              )}
             </div>
 
             {/* 3. řádek: Místo instalace / umístění zařízení (nepovinné) */}
@@ -833,7 +863,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               accept=".pdf,.doc,.docx,image/*"
               maxSizeMb={10}
               label="Nahrát podepsaný soubor (PDF, DOCX)"
-              formatHint="PDF, DOCX, obrázky (max. 10 MB)"
+              formatHint="PDF, obrázky (max. 10 MB)"
             />
           </div>
           </div>
