@@ -52,3 +52,21 @@ export type { ZodType } from 'zod';
 
 export const createEquipmentSchema = equipmentSchema.extend({ initialRental: createRentalSchema.optional() });
 export type CreateRentalInput = z.input<typeof createRentalSchema>;
+
+export const historicalScheduleSchema = z.object({
+  rentalId: z.string().uuid(),
+  customerId: z.string().min(1),
+  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Období musí být ve formátu RRRR-MM.'),
+  periodStartDate: dateOnlySchema,
+  periodEndDate: dateOnlySchema,
+  dueDate: dateOnlySchema,
+  scheduledAmount: moneySchema,
+  paidAmount: moneySchema.default('0.00'),
+  remainingAmount: moneySchema,
+  variableSymbol: z.string().trim().max(20).optional(),
+  status: z.enum(['paid', 'partially_paid', 'unpaid', 'overdue', 'prepaid', 'cancelled']).default('unpaid'),
+  note: z.string().max(1000).optional(),
+  isImported: z.boolean().default(true),
+  importedAt: z.string().optional(),
+});
+export type HistoricalScheduleInput = z.input<typeof historicalScheduleSchema>;

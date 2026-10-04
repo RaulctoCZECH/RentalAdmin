@@ -16,9 +16,9 @@ services:
       timeout: 5s
       retries: 10
 
-  api:
+  app:
     build:
-      context: ./server
+      context: .
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
@@ -27,8 +27,18 @@ services:
     environment:
       DATABASE_URL: postgresql://${DB_USER:-rentadmin}:${DB_PASSWORD:-rentpass123}@postgres:5432/${DB_NAME:-rental_db}
       PORT: ${PORT:-3001}
+      HOST: 0.0.0.0
+      NODE_ENV: production
+      COOKIE_SECRET: ${COOKIE_SECRET:-prod_cookie_secret_change_in_production}
+      JWT_SECRET: ${JWT_SECRET:-prod_jwt_secret_change_in_production}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3001,http://127.0.0.1:3001}
     ports:
       - "${PORT:-3001}:${PORT:-3001}"
+
+  # Alias pro zpětnou kompatibilitu se stávajícími skripty
+  api:
+    extends:
+      service: app
 
 volumes:
   pgdata:

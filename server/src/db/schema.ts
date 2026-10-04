@@ -120,6 +120,8 @@ export const customers = pgTable('customers', {
   creditBalance: numeric('credit_balance', { precision: 12, scale: 2 }).default('0.00').notNull(),
   isArchived: boolean('is_archived').default(false).notNull(),
   archivedAt: timestamp('archived_at', { withTimezone: true }),
+  /** Datum importu / migrace historických dat (odděleno od technického createdAt a vztahového createdDate) */
+  importedAt: timestamp('imported_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => ({
@@ -303,6 +305,10 @@ export const paymentSchedules = pgTable(
     note: text('note'),
     cancelledBy: varchar('cancelled_by', { length: 255 }),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    /** Příznak historicky importovaného předpisu */
+    isImported: boolean('is_imported').default(false).notNull(),
+    /** Datum importu / migrace historických předpisů */
+    importedAt: timestamp('imported_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },

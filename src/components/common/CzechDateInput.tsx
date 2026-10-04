@@ -32,7 +32,7 @@ export function parseDateToIso(input: string): string | null {
     const month = parseInt(czechMatch[2], 10);
     const year = parseInt(czechMatch[3], 10);
 
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1970 && year <= 2100) {
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100) {
       const maxDays = new Date(year, month, 0).getDate();
       const validDay = Math.min(day, maxDays);
       const mm = String(month).padStart(2, '0');
@@ -47,7 +47,7 @@ export function parseDateToIso(input: string): string | null {
     const year = parseInt(isoMatch[1], 10);
     const month = parseInt(isoMatch[2], 10);
     const day = parseInt(isoMatch[3], 10);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1970 && year <= 2100) {
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100) {
       const maxDays = new Date(year, month, 0).getDate();
       const validDay = Math.min(day, maxDays);
       const mm = String(month).padStart(2, '0');

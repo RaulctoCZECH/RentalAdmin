@@ -199,9 +199,9 @@ export const TransactionDetailModal: React.FC = () => {
                     <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Variabilní symbol</span>
                     <span className="font-bold text-blue-700">{transaction.vs || '— (nevyplněn)'}</span>
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Zpráva pro příjemce</span>
-                    <span className="font-sans italic text-slate-800">"{transaction.message || '—'}"</span>
+                    <span className="font-sans italic text-slate-800 break-words whitespace-pre-wrap">"{transaction.message || '—'}"</span>
                   </div>
                 </div>
               )}

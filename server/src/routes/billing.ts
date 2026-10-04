@@ -1,5 +1,7 @@
 import { generateBillingSchedule, type FirstMonthMode } from '../services/billing.service.js';
 import { cents, decimal, multiplyMoney } from '../shared/money.js';
+import { historicalScheduleSchema } from '../shared/contracts.js';
+import { ZodError } from 'zod';
 import { FastifyInstance } from 'fastify';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { db } from '../db/index.js';
@@ -157,6 +159,55 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to ensure billing period' });
+    }
+  });
+
+  fastify.post('/import-schedule', async (request, reply) => {
+    try {
+      const parsed = historicalScheduleSchema.parse(request.body);
+      const [year, month] = parsed.period.split('-').map(Number);
+
+      const [schedule] = await db
+        .insert(paymentSchedules)
+        .values({
+          rentalId: parsed.rentalId,
+          customerId: parsed.customerId,
+          period: parsed.period,
+          periodMonth: month,
+          periodYear: year,
+          periodStartDate: parsed.periodStartDate,
+          periodEndDate: parsed.periodEndDate,
+          dueDate: parsed.dueDate,
+          scheduledAmount: parsed.scheduledAmount,
+          paidAmount: parsed.paidAmount,
+          remainingAmount: parsed.remainingAmount,
+          variableSymbol: parsed.variableSymbol ?? null,
+          status: parsed.status,
+          note: parsed.note ?? null,
+          isImported: true,
+          importedAt: parsed.importedAt ? new Date(parsed.importedAt) : new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [paymentSchedules.rentalId, paymentSchedules.periodMonth, paymentSchedules.periodYear],
+          set: {
+            scheduledAmount: parsed.scheduledAmount,
+            paidAmount: parsed.paidAmount,
+            remainingAmount: parsed.remainingAmount,
+            status: parsed.status,
+            isImported: true,
+            importedAt: parsed.importedAt ? new Date(parsed.importedAt) : new Date(),
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+
+      return reply.status(201).send(schedule);
+    } catch (error) {
+      request.log.error(error);
+      if (error instanceof ZodError) {
+        return reply.status(400).send({ error: error.issues[0]?.message || 'Neplatná data předpisu.' });
+      }
+      return reply.status(500).send({ error: 'Failed to import historical schedule' });
     }
   });
 }

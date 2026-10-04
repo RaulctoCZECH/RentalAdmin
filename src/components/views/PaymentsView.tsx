@@ -7,7 +7,8 @@ import {
   CreditCard,
   Plus,
   X,
-  ChevronDown
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { SortableHeader } from '../common/SortableHeader';
@@ -43,6 +44,8 @@ export const PaymentsView: React.FC = () => {
   } = useApp();
 
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
+  // Tracks which payment row has its full note text expanded inline
+  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -388,10 +391,48 @@ export const PaymentsView: React.FC = () => {
                       <td className="py-2.5 px-3 align-middle font-mono font-medium text-gray-600 text-xs">
                         {tx.vs || <span className="text-slate-400 font-normal font-sans">—</span>}
                       </td>
-                      {/* Zpráva */}
-                      <td className="py-2.5 px-3 align-middle text-gray-600 text-xs truncate max-w-[220px]" title={displayNote}>
-                        {displayNote}
-                      </td>
+                      {/* Zpráva — kliknutím rozbalit celý text */}
+                      {(() => {
+                        const NOTE_THRESHOLD = 50;
+                        const isLong = displayNote.length > NOTE_THRESHOLD && displayNote !== '—';
+                        const isExpanded = expandedNoteId === tx.id;
+                        return (
+                          <td
+                            className="py-2.5 px-3 align-middle text-gray-600 text-xs"
+                            style={{ maxWidth: '220px' }}
+                          >
+                            {isLong ? (
+                              <div className="space-y-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setExpandedNoteId(isExpanded ? null : tx.id);
+                                  }}
+                                  className="flex items-start gap-1 text-left w-full group"
+                                  title={isExpanded ? 'Sbalit' : 'Zobrazit celý text'}
+                                >
+                                  <ChevronRight
+                                    className={`w-3 h-3 mt-0.5 shrink-0 text-slate-400 group-hover:text-slate-600 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
+                                  />
+                                  <span className={isExpanded ? '' : 'truncate'}>
+                                    {isExpanded ? displayNote : `${displayNote.slice(0, NOTE_THRESHOLD)}…`}
+                                  </span>
+                                </button>
+                                {isExpanded && (
+                                  <div className="ml-4 p-1.5 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700 break-words whitespace-pre-wrap font-mono leading-relaxed">
+                                    {displayNote}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="truncate block max-w-[210px]" title={displayNote}>
+                                {displayNote}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })()}
                       {/* Přiřazeno k */}
                       <td className="py-2.5 px-3 align-middle">
                         {(tx.allocations || []).length > 0 ? (

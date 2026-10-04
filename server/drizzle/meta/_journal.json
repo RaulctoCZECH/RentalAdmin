@@ -169,6 +169,13 @@
       "when": 1790945959856,
       "tag": "0023_flippant_white_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1799760000000,
+      "tag": "0024_historical_import_resilience",
+      "breakpoints": true
     }
   ]
 }

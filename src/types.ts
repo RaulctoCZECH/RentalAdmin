@@ -135,6 +135,10 @@ export interface Customer {
   email: string;
   address: string;
   note: string;
+  /**
+   * Datum zahájení vztahu se zákazníkem (může být historické, např. při importu starých dat).
+   * NEZAMĚŇOVAT s `createdAt` (datum vytvoření záznamu v systému) ani `importedAt`.
+   */
   createdDate: string;
   variableSymbol: string; // Jednotný VS zákazníka
   bankAccounts: Array<CustomerBankAccountItem | string>;
@@ -151,6 +155,12 @@ export interface Customer {
   status?: CustomerStatus;
   contactPerson?: string;
   createdAt?: string;
+  /**
+   * Datum importu záznamu do systému (volitelné).
+   * Vyplněno pouze u historicky migrovaných zákazníků.
+   * Odlišuje systémový `createdAt` od skutečného data zahájení vztahu (`createdDate`).
+   */
+  importedAt?: string | null;
   isArchived?: boolean;
   archivedAt?: string | null;
   creditBalance?: number | string;

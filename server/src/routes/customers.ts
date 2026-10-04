@@ -53,6 +53,7 @@ interface CustomerWriteBody {
   vs?: string;
   status?: string;
   createdDate?: string;
+  importedAt?: string;
   bankAccount?: string;
   bankAccounts?: Array<string | BankAccountBody>;
   associatedAccounts?: Array<string | BankAccountBody>;
@@ -345,6 +346,11 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           ? String(raw.createdDate).trim()
           : new Date().toISOString().slice(0, 10);
 
+      const importedAt =
+        raw.importedAt && String(raw.importedAt).trim() !== ''
+          ? new Date(String(raw.importedAt).trim())
+          : null;
+
       const primaryBankAccount =
         raw.bankAccount && String(raw.bankAccount).trim() !== ''
           ? String(raw.bankAccount).trim()
@@ -371,6 +377,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         note:
           raw.note && String(raw.note).trim() !== '' ? String(raw.note).trim() : null,
         createdDate,
+        importedAt,
         variableSymbol: vsVal,
         status,
         contactPerson:
@@ -520,6 +527,18 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           if (iVal && String(iVal).trim() !== '') {
             updates.ico = String(iVal).trim().slice(0, 20);
           }
+        }
+        if (raw.createdDate !== undefined) {
+          updates.createdDate =
+            raw.createdDate && String(raw.createdDate).trim() !== ''
+              ? String(raw.createdDate).trim()
+              : null;
+        }
+        if (raw.importedAt !== undefined) {
+          updates.importedAt =
+            raw.importedAt && String(raw.importedAt).trim() !== ''
+              ? new Date(String(raw.importedAt).trim())
+              : null;
         }
 
         updates.updatedAt = new Date();

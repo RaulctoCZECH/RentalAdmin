@@ -1,0 +1,11 @@
+node_modules
+server/node_modules
+dist
+server/dist
+.git
+.env
+.env.local
+*.log
+server/*.log
+npm-debug.log*
+.DS_Store

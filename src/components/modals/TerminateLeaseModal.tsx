@@ -210,8 +210,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
         </div>
 
         {/* Content Form */}
-        <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
-          <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-start text-xs overflow-y-auto min-h-0">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-start text-xs overflow-y-auto min-h-0 flex-1">
             {/* Device and Customer Summary */}
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
               <div className="flex items-center justify-between">
@@ -461,7 +461,64 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                 formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
               />
             </div>
+
+            {/* ── Souhrnná karta před potvrzením ── */}
+            {(() => {
+              const settlementAmount =
+                settlementMode === 'prorated'
+                  ? proratedInfo.amount
+                  : settlementMode === 'end_of_month'
+                  ? device.monthlyRent
+                  : 0;
+              const buyoutAmt = isBuyout ? (Number(buyoutPrice) || 0) : 0;
+              const totalDue = settlementAmount + buyoutAmt;
+              const methodLabel =
+                settlementMode === 'prorated'
+                  ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
+                  : settlementMode === 'end_of_month'
+                  ? 'Celý aktuální měsíc'
+                  : 'Odpuštěno – žádná úhrada';
+              return (
+                <div className="col-span-full p-3.5 rounded-lg border-2 border-slate-300 bg-slate-50 space-y-2 text-xs shadow-xs">
+                  <div className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <Archive className="w-3.5 h-3.5 text-slate-500" />
+                    Přehled před potvrzením
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    <span className="text-slate-500">Způsob vyúčtování:</span>
+                    <span className="font-semibold text-slate-800">{methodLabel}</span>
+
+                    <span className="text-slate-500">Doplatek nájmu:</span>
+                    <span className={`font-mono font-bold ${settlementAmount > 0 ? 'text-slate-900' : 'text-emerald-700'}`}>
+                      {settlementAmount > 0 ? formatCurrency(settlementAmount) : '0 Kč (odpuštěno)'}
+                    </span>
+
+                    {isBuyout && (
+                      <>
+                        <span className="text-slate-500">Kupní cena odkupu:</span>
+                        <span className="font-mono font-bold text-emerald-800">{formatCurrency(buyoutAmt)}</span>
+                      </>
+                    )}
+
+                    {unpaidSchedules.length > 0 && unpaidTotal > 0 && (
+                      <>
+                        <span className="text-amber-700 font-semibold">Neuhrazené předpisy:</span>
+                        <span className="font-mono font-bold text-amber-800">
+                          {formatCurrency(unpaidTotal)} ({unpaidSchedules.length} {unpaidSchedules.length === 1 ? 'předpis' : unpaidSchedules.length < 5 ? 'předpisy' : 'předpisů'})
+                        </span>
+                      </>
+                    )}
+
+                    <span className="text-slate-700 font-bold border-t border-slate-200 pt-1">Celkem k úhradě dnes:</span>
+                    <span className={`font-mono font-bold text-base border-t border-slate-200 pt-1 ${totalDue > 0 ? 'text-slate-900' : 'text-emerald-700'}`}>
+                      {totalDue > 0 ? formatCurrency(totalDue) : '0 Kč'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
+
 
           {/* Footer */}
           <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">

@@ -979,10 +979,15 @@ export const CustomersView: React.FC = () => {
               </div>
 
               {/* Kompaktní spodní patičkový řádek */}
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-end text-xs text-slate-500">
+              <div className="pt-2 border-t border-slate-200 flex items-center justify-end text-xs text-slate-500 gap-3">
                 <div>
-                  Zákazníkem od: <strong className="font-mono text-slate-700">{formatDate(selectedCustomer.createdAt)}</strong>
+                  Zákazníkem od: <strong className="font-mono text-slate-700">{formatDate(selectedCustomer.createdDate || selectedCustomer.createdAt)}</strong>
                 </div>
+                {selectedCustomer.importedAt && (
+                  <div className="text-[11px] text-slate-400">
+                    Import: <span className="font-mono">{formatDate(selectedCustomer.importedAt)}</span>
+                  </div>
+                )}
               </div>
             </div>
 

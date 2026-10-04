@@ -16,6 +16,7 @@ import { Customer, CustomerStatus, AssociatedBankAccount } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
+import { CzechDateInput } from '../common/CzechDateInput';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AccountEntry {
@@ -47,6 +48,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
+  const [relationshipStartDate, setRelationshipStartDate] = useState('');
 
   // Sekce 2: Bankovní účty
   const [accounts, setAccounts] = useState<AccountEntry[]>([]);
@@ -84,6 +86,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       setAddress(addrParts.join(', '));
 
       setNote(customer.note || '');
+      setRelationshipStartDate(customer.createdDate || customer.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10));
 
       // Parse existing accounts into a unified list
       const loadedAccounts: AccountEntry[] = [];
@@ -133,6 +136,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       setPhone('');
       setEmail('');
       setAddress('');
+      setRelationshipStartDate(new Date().toISOString().slice(0, 10));
       setAccounts([]);
       setNote('');
       setNewPayerName('');
@@ -280,7 +284,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           ico: '',
           dic: '',
           note: note.trim() || '',
-          createdDate: now,
+          createdDate: relationshipStartDate || now,
           variableSymbol: generatedVs,
           bankAccount: primaryAccountStr,
           bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
@@ -304,7 +308,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           ico: customer.ico || customer.ic || '',
           dic: customer.dic || '',
           note: note.trim() || '',
-          createdDate: customer.createdDate || customer.createdAt || now,
+          createdDate: relationshipStartDate || customer.createdDate || customer.createdAt || now,
+          importedAt: customer.importedAt,
           variableSymbol: customer.variableSymbol || generatedVs,
           bankAccount: primaryAccountStr,
           bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
@@ -448,18 +453,31 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
             </div>
 
-            {/* Řádek 3: Adresa (bydliště / instalace) */}
-            <div>
-              <label className="block text-slate-700 font-semibold mb-1">
-                Adresa (bydliště / instalace) <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
-              </label>
-              <input
-                type="text"
-                placeholder="např. Jankovcova 1522/53, Praha 7, 170 00"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs"
-              />
+            {/* Řádek 3: Adresa | Zákazníkem od (spolupráce) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="sm:col-span-2">
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Adresa (bydliště / instalace) <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="např. Jankovcova 1522/53, Praha 7, 170 00"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Zákazníkem od <span className="text-slate-600 font-normal text-xs">(spolupráce)</span>
+                </label>
+                <CzechDateInput
+                  value={relationshipStartDate}
+                  onChange={setRelationshipStartDate}
+                  placeholder="DD. MM. YYYY"
+                />
+              </div>
             </div>
           </div>
 
