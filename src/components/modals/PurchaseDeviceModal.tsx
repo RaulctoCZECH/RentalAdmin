@@ -288,7 +288,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   <label className="block font-semibold text-slate-700 mb-1">
                     Vyhledat zákazníka <span className="text-rose-500">*</span>
                   </label>
-                  <div className="relative" ref={customerDropdownRef}>
+                  <div className="relative" ref={customerDropdownRef} data-no-dirty>
                     <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"

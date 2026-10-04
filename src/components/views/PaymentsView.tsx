@@ -50,6 +50,20 @@ export const PaymentsView: React.FC = () => {
   const [filterMethod, setFilterMethod] = useState<string>('all'); // 'all' | 'bank' | 'cash'
   const [periodScope, setPeriodScope] = useState<PeriodScope>('selected');
 
+  // Auto-switch to 'pending' tab on first load when there are items requiring attention,
+  // and the user hasn't explicitly navigated to a specific tab via sessionStorage.
+  useEffect(() => {
+    if (activeTab !== 'all') return; // respect explicit navigation
+    const pendingCount = transactions.filter(
+      (t) => t.status === 'requires_confirmation' || t.status === 'unassigned'
+    ).length;
+    if (pendingCount > 0) {
+      setActiveTab('pending');
+    }
+  // Run only once after initial data load (transactions stabilises from empty → populated)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transactions.length > 0]);
+
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);

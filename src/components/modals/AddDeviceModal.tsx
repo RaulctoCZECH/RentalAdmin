@@ -582,7 +582,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               </label>
 
               {/* Kontejner pole pro vyhledání zákazníka jako relative s refem pro outside click */}
-              <div className="relative" ref={customerDropdownRef}>
+              <div className="relative" ref={customerDropdownRef} data-no-dirty>
                 <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"

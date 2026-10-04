@@ -37,7 +37,7 @@ export const ManualPairingModal: React.FC = () => {
   const [allocationNote, setAllocationNote] = useState<string>('');
   
   // "Pamatovat si tento bankovní účet" state
-  const [rememberAccount, setRememberAccount] = useState<boolean>(true);
+  const [rememberAccount, setRememberAccount] = useState<boolean>(false);
   const [rememberPayerName, setRememberPayerName] = useState<string>('');
   const [rememberRelationship, setRememberRelationship] = useState<string>('Přidružený plátce');
 
@@ -51,7 +51,7 @@ export const ManualPairingModal: React.FC = () => {
       if (topCandidate) {
         setSelectedCustomerId(topCandidate.customerId);
         setCustomerSearchQuery(topCandidate.customerName);
-        setRememberAccount(true);
+        // rememberAccount intentionally left at its default (false) – user must opt in
 
         setAllocationsMap({});
         setAllocationNote('');
@@ -60,7 +60,6 @@ export const ManualPairingModal: React.FC = () => {
         setCustomerSearchQuery('');
         setAllocationsMap({});
         setAllocationNote('');
-        setRememberAccount(false);
       }
     }
   }, [pairingTransaction]);
@@ -71,6 +70,29 @@ export const ManualPairingModal: React.FC = () => {
     let list = schedules.filter((s) => s.customerId === selectedCustomerId && s.status !== 'paid' && s.remainingAmount > 0 && !isBeyondBillingHorizon(s));
     return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }, [schedules, selectedCustomerId]);
+
+  // Auto-run FIFO when a customer is pre-selected via topCandidate and their schedules load.
+  // A ref tracks whether FIFO has been auto-applied for the current dialog so it only runs once.
+  const fifoAutoApplied = useRef(false);
+  useEffect(() => {
+    if (!pairingTransaction) { fifoAutoApplied.current = false; return; }
+    // Only auto-apply when customer came from topCandidate (pre-selected) and allocations are empty
+    if (!topCandidate || !selectedCustomerId || fifoAutoApplied.current) return;
+    if (availableSchedules.length === 0) return;
+
+    fifoAutoApplied.current = true;
+    // Build FIFO allocation map
+    let remain = pairingTransaction.amount;
+    const next: { [scheduleId: string]: number } = {};
+    for (const sch of availableSchedules) {
+      if (remain <= 0) break;
+      const alloc = Math.min(remain, sch.remainingAmount);
+      next[sch.id] = alloc;
+      remain -= alloc;
+    }
+    setAllocationsMap(next);
+  }, [pairingTransaction, topCandidate, selectedCustomerId, availableSchedules]);
+
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
   useOnClickOutside(modalRef, () => setPairingTransaction(null), Boolean(pairingTransaction), [customerMenuRef]);
