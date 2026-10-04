@@ -15,7 +15,7 @@ import { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
-import { isBeyondBillingHorizon } from '../../utils/financeUtils';
+import { isBeyondBillingHorizon, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 
 interface CashPaymentModalProps {
   initialScheduleId?: string | null;
@@ -307,9 +307,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             </div>
             <button
               onClick={confirmClose}
-              className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+              aria-label="Zavřít dialog"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
@@ -539,8 +540,9 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                     <span className="text-xs bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-mono">
                                       {dev?.name || 'Zařízení'}
                                     </span>
-                                    {sch.status === 'overdue' && (
-                                      <span className="text-xs bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded font-semibold">
+                                    {getScheduleEffectiveStatus(sch) === 'overdue' && (
+                                      <span className="text-xs inline-flex items-center gap-1 bg-rose-50 border border-rose-200 text-rose-700 px-1.5 py-0.5 rounded-full font-semibold">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
                                         Po splatnosti
                                       </span>
                                     )}

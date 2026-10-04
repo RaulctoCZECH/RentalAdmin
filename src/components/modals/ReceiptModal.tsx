@@ -131,9 +131,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={confirmClose}
-              className="p-1 rounded text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+              aria-label="Zavřít dialog"
+              className="p-2 rounded-lg text-slate-600 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>

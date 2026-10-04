@@ -82,15 +82,25 @@ export const PaymentsView: React.FC = () => {
       : transactions.filter((transaction) => transaction.date.slice(0, 7) === selectedPeriod)
   ), [periodScope, selectedPeriod, transactions]);
 
-  const counts = useMemo(() => ({
-    all: periodTransactions.length,
-    pending: transactions.filter((transaction) => (
+  const counts = useMemo(() => {
+    const pendingTotal = transactions.filter((transaction) => (
       transaction.status === 'requires_confirmation' || transaction.status === 'unassigned'
-    )).length,
-    paired: periodTransactions.filter((transaction) => transaction.status === 'paired').length,
-    partial: periodTransactions.filter((transaction) => transaction.status === 'partially_allocated').length,
-    globalPaired: transactions.filter((transaction) => transaction.status === 'paired').length,
-  }), [periodTransactions, transactions]);
+    )).length;
+    const globalPairedTotal = transactions.filter((transaction) => transaction.status === 'paired').length;
+    const periodPairedTotal = periodTransactions.filter((transaction) => transaction.status === 'paired').length;
+    const periodAllTotal = periodTransactions.length;
+
+    return {
+      all: periodScope === 'all' ? transactions.length : periodAllTotal,
+      pending: pendingTotal,
+      paired: periodScope === 'all' ? globalPairedTotal : periodPairedTotal,
+      partial: periodScope === 'all'
+        ? transactions.filter((transaction) => transaction.status === 'partially_allocated').length
+        : periodTransactions.filter((transaction) => transaction.status === 'partially_allocated').length,
+      globalTotal: transactions.length,
+      globalPaired: globalPairedTotal,
+    };
+  }, [periodScope, periodTransactions, transactions]);
 
   const filteredTransactions = useMemo(() => {
     // Otevřené úkoly se vždy zobrazují napříč všemi obdobími. U ostatních
@@ -148,13 +158,15 @@ export const PaymentsView: React.FC = () => {
             <CreditCard className="w-4 h-4 text-primary" />
             <span>Transakce & Pokladna</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Celkem evidováno {transactions.length} plateb • K vyřízení {counts.pending} • Spárováno {counts.globalPaired}
+          <p className="text-xs text-slate-600 mt-0.5">
+            {periodScope === 'selected'
+              ? `V období ${formatPeriod(selectedPeriod)}: ${counts.all} ${counts.all === 1 ? 'platba' : counts.all < 5 ? 'platby' : 'plateb'} (${counts.paired} spárováno) • Celkem k vyřízení: ${counts.pending}`
+              : `Celkem evidováno ${counts.globalTotal} plateb • K vyřízení ${counts.pending} • Spárováno ${counts.globalPaired}`}
           </p>
         </div>
         <button
           onClick={() => setIsCashModalOpen(true)}
-          className="bg-slate-900 hover:bg-slate-800 text-white font-medium px-4 py-2 rounded-xl text-sm shadow-xs transition-colors inline-flex items-center gap-2"
+          className="bg-slate-900 hover:bg-slate-800 text-white font-medium px-4 py-2 rounded-xl text-sm shadow-xs transition-colors inline-flex items-center gap-2 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Příjem hotovosti</span>
@@ -173,7 +185,7 @@ export const PaymentsView: React.FC = () => {
           }`}
         >
           <CreditCard className="w-3.5 h-3.5" />
-          <span>Všechny platby ({counts.all})</span>
+          <span>{periodScope === 'all' ? `Všechny platby (${counts.all})` : `Platby v období (${counts.all})`}</span>
         </button>
         <button
           onClick={() => setActiveTab('pending')}
@@ -271,8 +283,10 @@ export const PaymentsView: React.FC = () => {
           {activeTab === 'pending' && <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />}
           <span>
             {activeTab === 'pending'
-              ? 'Otevřené platby jsou vždy zobrazené napříč všemi obdobími.'
-              : 'Období plateb v tabulce'}
+              ? 'Otevřené platby k vyřízení jsou vždy zobrazené napříč všemi obdobími.'
+              : periodScope === 'selected'
+              ? `Zobrazeno období: ${formatPeriod(selectedPeriod)} (počty a záznamy odpovídají vybranému měsíci)`
+              : 'Zobrazena celá historie plateb (všechna období)'}
           </span>
         </div>
         <div className="inline-flex w-fit items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
@@ -316,8 +330,8 @@ export const PaymentsView: React.FC = () => {
                 <SortableHeader label="Plátce / Protiúčet" active={paymentSort?.key === 'payer'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('payer')} paddingClassName="px-3 py-2" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
                 <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">VS</th>
                 <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Poznámka / Zpráva</th>
-                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Přiřazeno k</th>
-                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500 text-right">Stav & Akce</th>
+                <th className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wider text-slate-600">Přiřazeno k</th>
+                <th className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-600 text-right min-w-[185px]">Stav & Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
@@ -336,8 +350,21 @@ export const PaymentsView: React.FC = () => {
                 ))
               ) : filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500 font-sans">
-                    Nebyly nalezeny žádné platby pro zadaná kritéria.
+                  <td colSpan={8} className="py-10 text-center text-slate-600 font-sans">
+                    <div className="font-medium text-slate-700">
+                      {periodScope === 'selected'
+                        ? `V období ${formatPeriod(selectedPeriod)} nebyly nalezeny žádné platby.`
+                        : 'Nebyly nalezeny žádné platby pro zadaná kritéria.'}
+                    </div>
+                    {periodScope === 'selected' && transactions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPeriodScope('all')}
+                        className="mt-2 text-xs font-semibold text-blue-600 hover:text-blue-800 underline cursor-pointer"
+                      >
+                        Zobrazit všechna období (celkem {transactions.length} plateb)
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -357,49 +384,48 @@ export const PaymentsView: React.FC = () => {
                       className="group cursor-pointer hover:bg-slate-50/80 transition-colors border-b border-slate-100"
                     >
                       {/* Datum */}
-                      <td className="py-2.5 px-3 align-middle text-xs text-gray-600 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 align-middle text-xs text-gray-700 whitespace-nowrap w-[90px]">
                         {new Date(tx.date).toLocaleDateString('cs-CZ')}
                       </td>
                       {/* Typ úhrady */}
-                      <td className="py-2.5 px-3 align-middle text-xs">
+                      <td className="py-2.5 px-2.5 align-middle text-xs whitespace-nowrap w-[80px]">
                         {isCash ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-500">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-600">
                             PPD (Hotovost)
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-xs uppercase font-semibold text-slate-500">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-xs uppercase font-semibold text-slate-600">
                             PŘEVOD
                           </span>
                         )}
                       </td>
                       {/* Částka */}
-                      <td className={`py-2.5 px-3 align-middle text-right text-xs tabular-nums whitespace-nowrap ${tx.amount >= 0 ? 'font-mono font-bold text-emerald-700' : 'font-mono font-bold text-rose-700'}`}>
+                      <td className={`py-2.5 px-2.5 align-middle text-right text-xs tabular-nums whitespace-nowrap w-[100px] ${tx.amount >= 0 ? 'font-mono font-bold text-emerald-700' : 'font-mono font-bold text-rose-700'}`}>
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
-                      <td className="py-2.5 px-3 align-middle text-xs">
-                        <div className="font-mono font-medium text-gray-600 text-xs truncate max-w-[180px]">
+                      <td className="py-2.5 px-2.5 align-middle text-xs max-w-[150px]">
+                        <div className="font-mono font-medium text-gray-700 text-xs truncate">
                           {!isCash && tx.counterAccount ? tx.counterAccount : 'PPD (Hotovost)'}
                         </div>
                         {tx.counterAccountName && (
-                          <div className="text-xs text-slate-500 mt-0.5 truncate max-w-[180px]" title={tx.counterAccountName}>
+                          <div className="text-xs text-slate-500 mt-0.5 truncate" title={tx.counterAccountName}>
                             {tx.counterAccountName}
                           </div>
                         )}
                       </td>
                       {/* VS */}
-                      <td className="py-2.5 px-3 align-middle font-mono font-medium text-gray-600 text-xs">
+                      <td className="py-2.5 px-2.5 align-middle font-mono font-medium text-gray-700 text-xs w-[85px]">
                         {tx.vs || <span className="text-slate-400 font-normal font-sans">—</span>}
                       </td>
-                      {/* Zpráva — kliknutím rozbalit celý text */}
+                      {/* Zpráva — kliknutím rozbalit celý text bez duplikace */}
                       {(() => {
-                        const NOTE_THRESHOLD = 50;
+                        const NOTE_THRESHOLD = 45;
                         const isLong = displayNote.length > NOTE_THRESHOLD && displayNote !== '—';
                         const isExpanded = expandedNoteId === tx.id;
                         return (
                           <td
-                            className="py-2.5 px-3 align-middle text-gray-600 text-xs"
-                            style={{ maxWidth: '220px' }}
+                            className="py-2.5 px-2.5 align-middle text-gray-700 text-xs max-w-[170px]"
                           >
                             {isLong ? (
                               <div className="space-y-1">
@@ -409,24 +435,24 @@ export const PaymentsView: React.FC = () => {
                                     e.stopPropagation();
                                     setExpandedNoteId(isExpanded ? null : tx.id);
                                   }}
-                                  className="flex items-start gap-1 text-left w-full group"
+                                  className="flex items-center gap-1 text-left w-full group cursor-pointer text-slate-700 hover:text-slate-900"
                                   title={isExpanded ? 'Sbalit' : 'Zobrazit celý text'}
                                 >
                                   <ChevronRight
-                                    className={`w-3 h-3 mt-0.5 shrink-0 text-slate-400 group-hover:text-slate-600 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
+                                    className={`w-3 h-3 shrink-0 text-slate-400 group-hover:text-slate-600 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
                                   />
-                                  <span className={isExpanded ? '' : 'truncate'}>
-                                    {isExpanded ? displayNote : `${displayNote.slice(0, NOTE_THRESHOLD)}…`}
+                                  <span className={isExpanded ? 'font-medium text-[11px] text-blue-700' : 'truncate'}>
+                                    {isExpanded ? 'Sbalit text zprávy' : `${displayNote.slice(0, NOTE_THRESHOLD)}…`}
                                   </span>
                                 </button>
                                 {isExpanded && (
-                                  <div className="ml-4 p-1.5 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700 break-words whitespace-pre-wrap font-mono leading-relaxed">
+                                  <div className="p-2 bg-slate-50 border border-slate-200 rounded text-xs text-slate-800 break-words whitespace-pre-wrap font-sans leading-relaxed">
                                     {displayNote}
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <span className="truncate block max-w-[210px]" title={displayNote}>
+                              <span className="truncate block max-w-[160px] text-slate-700" title={displayNote}>
                                 {displayNote}
                               </span>
                             )}
@@ -434,7 +460,7 @@ export const PaymentsView: React.FC = () => {
                         );
                       })()}
                       {/* Přiřazeno k */}
-                      <td className="py-2.5 px-3 align-middle">
+                      <td className="py-2.5 px-2.5 align-middle max-w-[150px]">
                         {(tx.allocations || []).length > 0 ? (
                           <div className="space-y-0.5">
                             {(tx.allocations || []).filter(Boolean).map((alloc) => {
@@ -443,8 +469,8 @@ export const PaymentsView: React.FC = () => {
                               const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
                               return (
                                 <div key={alloc.id} className="flex flex-col">
-                                  <span className="font-medium text-slate-800 text-xs truncate max-w-[160px]">{cust?.name}</span>
-                                  <span className="text-xs text-slate-400">{dev?.code || dev?.name} {sch && `(${formatPeriod(sch.period)})`}</span>
+                                  <span className="font-medium text-slate-800 text-xs truncate">{cust?.name}</span>
+                                  <span className="text-xs text-slate-500">{dev?.code || dev?.name} {sch && `(${formatPeriod(sch.period)})`}</span>
                                 </div>
                               );
                             })}
@@ -457,8 +483,8 @@ export const PaymentsView: React.FC = () => {
                             const targetName = cust?.name || tx.counterAccountName || 'Doporučený klient';
                             return (
                                 <div className="flex flex-col">
-                                  <span className="font-medium text-slate-800 text-xs truncate max-w-[160px]">{targetName}</span>
-                                  <span className="text-xs text-slate-400">Návrh k potvrzení</span>
+                                  <span className="font-medium text-slate-800 text-xs truncate">{targetName}</span>
+                                  <span className="text-xs text-slate-500">Návrh k potvrzení</span>
                                 </div>
                             );
                           })()
@@ -467,7 +493,7 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* Stav & Akce */}
-                      <td className="py-2.5 px-3 align-middle whitespace-nowrap text-right">
+                      <td className="py-2.5 px-3 align-middle whitespace-nowrap text-right min-w-[185px]">
                         <div className="flex items-center justify-end gap-2">
                           {tx.status === 'cancelled' && (
                             <span className="bg-slate-100 text-slate-600 border border-slate-300 px-2 py-0.5 rounded-full text-xs font-medium">

@@ -16,7 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { CashPaymentModal } from './CashPaymentModal';
 import { PaymentAllocation } from '../../types';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 
@@ -72,6 +72,9 @@ export const ScheduleDetailModal: React.FC = () => {
   useOnClickOutside(writeOffDialogRef, () => setIsWriteOffModalOpen(false), isWriteOffModalOpen);
   useOnEscape(() => setStornoAlloc(null), Boolean(stornoAlloc));
   useOnEscape(() => setIsWriteOffModalOpen(false), isWriteOffModalOpen && !stornoAlloc);
+  useFocusTrap(modalRef, Boolean(selectedScheduleId) && !hasNestedModal);
+  useFocusTrap(stornoDialogRef, Boolean(stornoAlloc));
+  useFocusTrap(writeOffDialogRef, isWriteOffModalOpen);
 
   if (!selectedScheduleId || !schedule) return null;
 
@@ -139,9 +142,10 @@ export const ScheduleDetailModal: React.FC = () => {
             </div>
             <button
               onClick={() => setSelectedScheduleId(null)}
-              className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+              aria-label="Zavřít dialog"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 

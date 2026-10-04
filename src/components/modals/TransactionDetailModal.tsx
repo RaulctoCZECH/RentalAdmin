@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 
 export const TransactionDetailModal: React.FC = () => {
@@ -34,6 +34,7 @@ export const TransactionDetailModal: React.FC = () => {
   const modalRef = useRef<HTMLDivElement>(null);
   useOnClickOutside(modalRef, () => setSelectedTransactionId(null), Boolean(selectedTransactionId));
   useOnEscape(() => setSelectedTransactionId(null), Boolean(selectedTransactionId));
+  useFocusTrap(modalRef, Boolean(selectedTransactionId));
 
   if (!selectedTransactionId) return null;
 
@@ -109,9 +110,10 @@ export const TransactionDetailModal: React.FC = () => {
             </div>
             <button
               onClick={() => setSelectedTransactionId(null)}
-              className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+              aria-label="Zavřít dialog"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 

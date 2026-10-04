@@ -1,7 +1,7 @@
-import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, Archive, Calendar, Users, ShoppingBag, FileText } from 'lucide-react';
+import { useDirtyForm } from '../../hooks/useDirtyForm';
+import { X, AlertTriangle, Archive, Calendar, Users, ShoppingBag, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 import { Device, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
@@ -54,6 +54,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const targetRentalId = device.rentalId || device.id;
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadDocType, setUploadDocType] = useState<DocumentType>(isBuyout ? 'purchase_agreement' : 'return_protocol');
+  const [isDocsOpen, setIsDocsOpen] = useState(false);
 
   useEffect(() => {
     setUploadDocType(isBuyout ? 'purchase_agreement' : 'return_protocol');
@@ -203,9 +204,10 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
           <button
             type="button"
             onClick={confirmClose}
-            className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+            aria-label="Zavřít dialog"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -314,7 +316,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
             {/* Kontrola neuhrazených předpisů - pouze pokud existují neuhrazené předpisy */}
             {unpaidSchedules.length > 0 && unpaidTotal > 0 && (
-              <div className="p-3 border rounded-lg bg-amber-50 border-amber-200">
+              <div className="col-span-full p-3 border rounded-lg bg-amber-50 border-amber-200">
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   <div>
@@ -439,86 +441,106 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               />
             </div>
 
-            {/* Připojení dokladu / protokolu k ukončení (vždy viditelná zóna) */}
-            <div className="col-span-full border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-primary" />
-                  Připojit doklad / protokol k ukončení
-                </span>
-                <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
-              </div>
+            {/* Připojení dokladu / protokolu k ukončení (sbalitelná sekce) */}
+            <div className="col-span-full border border-slate-200 rounded-lg bg-slate-50/70 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setIsDocsOpen((prev) => !prev)}
+                className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-slate-100/80 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-primary shrink-0" />
+                  <span className="text-xs font-bold text-slate-900">
+                    Připojit doklad / protokol k ukončení
+                  </span>
+                  {attachedDocs.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-semibold">
+                      {attachedDocs.length} {attachedDocs.length === 1 ? 'soubor' : 'soubory'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <span>PDF, DOCX, obrázky</span>
+                  {isDocsOpen ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+                </div>
+              </button>
 
-              <FileDropzone
-                variant="compact"
-                files={attachedDocs}
-                onAddFile={handleAddFile}
-                onRemoveFile={handleRemoveDoc}
-                onUpdateCategory={handleUpdateDocCategory}
-                category={uploadDocType}
-                onCategoryChange={(cat) => setUploadDocType(cat)}
-                label="Nahrát podepsaný soubor (PDF, DOCX)"
-                formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
-              />
+              {isDocsOpen && (
+                <div className="p-3 pt-1 border-t border-slate-200 space-y-2">
+                  <FileDropzone
+                    variant="compact"
+                    files={attachedDocs}
+                    onAddFile={handleAddFile}
+                    onRemoveFile={handleRemoveDoc}
+                    onUpdateCategory={handleUpdateDocCategory}
+                    category={uploadDocType}
+                    onCategoryChange={(cat) => setUploadDocType(cat)}
+                    label="Nahrát podepsaný soubor (PDF, DOCX)"
+                    formatHint="Klikněte pro výběr nebo přetáhněte soubor sem (max. 10 MB)"
+                  />
+                </div>
+              )}
             </div>
 
-            {/* ── Souhrnná karta před potvrzením ── */}
-            {(() => {
-              const settlementAmount =
-                settlementMode === 'prorated'
-                  ? proratedInfo.amount
-                  : settlementMode === 'end_of_month'
-                  ? device.monthlyRent
-                  : 0;
-              const buyoutAmt = isBuyout ? (Number(buyoutPrice) || 0) : 0;
-              const totalDue = settlementAmount + buyoutAmt;
-              const methodLabel =
-                settlementMode === 'prorated'
-                  ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
-                  : settlementMode === 'end_of_month'
-                  ? 'Celý aktuální měsíc'
-                  : 'Odpuštěno – žádná úhrada';
-              return (
-                <div className="col-span-full p-3.5 rounded-lg border-2 border-slate-300 bg-slate-50 space-y-2 text-xs shadow-xs">
-                  <div className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+          </div>
+
+          {/* ── Souhrnná karta před potvrzením (vždy viditelná nad patičkou) ── */}
+          {(() => {
+            const settlementAmount =
+              settlementMode === 'prorated'
+                ? proratedInfo.amount
+                : settlementMode === 'end_of_month'
+                ? device.monthlyRent
+                : 0;
+            const buyoutAmt = isBuyout ? (Number(buyoutPrice) || 0) : 0;
+            const totalDue = settlementAmount + buyoutAmt;
+            const methodLabel =
+              settlementMode === 'prorated'
+                ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
+                : settlementMode === 'end_of_month'
+                ? 'Celý aktuální měsíc'
+                : 'Odpuštěno – žádná úhrada';
+
+            return (
+              <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50/95 shrink-0 text-xs shadow-xs">
+                <div className="flex items-center justify-between font-bold text-slate-700 uppercase tracking-wider mb-1.5 text-[11px]">
+                  <span className="flex items-center gap-1.5">
                     <Archive className="w-3.5 h-3.5 text-slate-500" />
                     Přehled před potvrzením
+                  </span>
+                  <span className={`font-mono font-bold text-sm ${totalDue > 0 ? 'text-slate-900' : 'text-emerald-700'}`}>
+                    Celkem k úhradě dnes: {totalDue > 0 ? formatCurrency(totalDue) : '0 Kč'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-white p-2 rounded border border-slate-200">
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Způsob vyúčtování</span>
+                    <span className="font-semibold text-slate-800 line-clamp-1" title={methodLabel}>{methodLabel}</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                    <span className="text-slate-500">Způsob vyúčtování:</span>
-                    <span className="font-semibold text-slate-800">{methodLabel}</span>
-
-                    <span className="text-slate-500">Doplatek nájmu:</span>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Doplatek nájmu</span>
                     <span className={`font-mono font-bold ${settlementAmount > 0 ? 'text-slate-900' : 'text-emerald-700'}`}>
                       {settlementAmount > 0 ? formatCurrency(settlementAmount) : '0 Kč (odpuštěno)'}
                     </span>
-
-                    {isBuyout && (
-                      <>
-                        <span className="text-slate-500">Kupní cena odkupu:</span>
-                        <span className="font-mono font-bold text-emerald-800">{formatCurrency(buyoutAmt)}</span>
-                      </>
-                    )}
-
-                    {unpaidSchedules.length > 0 && unpaidTotal > 0 && (
-                      <>
-                        <span className="text-amber-700 font-semibold">Neuhrazené předpisy:</span>
-                        <span className="font-mono font-bold text-amber-800">
-                          {formatCurrency(unpaidTotal)} ({unpaidSchedules.length} {unpaidSchedules.length === 1 ? 'předpis' : unpaidSchedules.length < 5 ? 'předpisy' : 'předpisů'})
-                        </span>
-                      </>
-                    )}
-
-                    <span className="text-slate-700 font-bold border-t border-slate-200 pt-1">Celkem k úhradě dnes:</span>
-                    <span className={`font-mono font-bold text-base border-t border-slate-200 pt-1 ${totalDue > 0 ? 'text-slate-900' : 'text-emerald-700'}`}>
-                      {totalDue > 0 ? formatCurrency(totalDue) : '0 Kč'}
-                    </span>
                   </div>
+                  {isBuyout && (
+                    <div>
+                      <span className="text-slate-500 block text-[11px]">Kupní cena odkupu</span>
+                      <span className="font-mono font-bold text-emerald-800">{formatCurrency(buyoutAmt)}</span>
+                    </div>
+                  )}
+                  {unpaidSchedules.length > 0 && unpaidTotal > 0 && (
+                    <div>
+                      <span className="text-amber-700 block text-[11px]">Neuhrazené předpisy</span>
+                      <span className="font-mono font-bold text-amber-800">
+                        {formatCurrency(unpaidTotal)} ({unpaidSchedules.length})
+                      </span>
+                    </div>
+                  )}
                 </div>
-              );
-            })()}
-          </div>
-
+              </div>
+            );
+          })()}
 
           {/* Footer */}
           <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">

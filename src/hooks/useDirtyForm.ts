@@ -1,41 +1,123 @@
 import { useConfirmation, unsavedChangesConfirmation } from '../components/common/ConfirmDialog';
 import { setFormDirty } from './dirtyRegistry';
+import { useFocusTrap } from './useDismiss';
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
+
+/** Captures values of all form fields inside container */
+function captureFormState(container: HTMLElement | null): Map<string, string | boolean> {
+  const map = new Map<string, string | boolean>();
+  if (!container) return map;
+  const elements = container.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea');
+  elements.forEach((el, index) => {
+    if (el.closest('[data-no-dirty]')) return;
+    const key = el.name || el.id || `${el.tagName}-${index}`;
+    if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
+      map.set(key, el.checked);
+    } else {
+      map.set(key, el.value);
+    }
+  });
+  return map;
+}
+
+/** Returns true only if any field currently differs from its initial value */
+function isFormStateDirty(container: HTMLElement | null, initialMap: Map<string, string | boolean>): boolean {
+  if (!container || initialMap.size === 0) return false;
+  const currentMap = captureFormState(container);
+  if (currentMap.size !== initialMap.size) return true;
+  for (const [key, initialVal] of initialMap.entries()) {
+    if (currentMap.get(key) !== initialVal) return true;
+  }
+  return false;
+}
 
 /** Observe user edits only; server population does not mark a form dirty.
  *  Elements (or their ancestors) with `data-no-dirty` are excluded from
  *  triggering the dirty state – use this on search / autocomplete inputs
  *  that are not actual form data fields.
+ *
+ *  Focus is trapped inside the modal while open, and restored upon close.
  */
-export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => void, enabled = true) {
+export function useDirtyForm(
+  ref: RefObject<HTMLElement | null>,
+  onClose: () => void,
+  enabled = true,
+  customIsDirty?: () => boolean,
+) {
   const confirm = useConfirmation();
   const closing = useRef(false);
   const dirty = useRef(false);
   const id = useRef(Symbol('form'));
+  const initialSnapshot = useRef<Map<string, string | boolean>>(new Map());
+
+  // Focus trap hook integration: locks focus inside modal and returns focus to trigger on close
+  useFocusTrap(ref, enabled);
 
   /** Programmatic dirty-mark (no event needed, e.g. after selecting a customer). */
-  const markDirty = useCallback(() => { dirty.current = true; setFormDirty(id.current, true); }, []);
-
-  /** Event-listener version: skips elements marked `data-no-dirty`. */
-  const markDirtyFromEvent = useCallback((e: Event) => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('[data-no-dirty]')) return;
+  const markDirty = useCallback(() => {
     dirty.current = true;
     setFormDirty(id.current, true);
   }, []);
 
+  /** Programmatic clean-mark (e.g. after saving or resetting). */
+  const markClean = useCallback(() => {
+    dirty.current = false;
+    setFormDirty(id.current, false);
+    if (ref.current) {
+      initialSnapshot.current = captureFormState(ref.current);
+    }
+  }, [ref]);
+
+  /** Event-listener version: compares against initial snapshot so restoring original state clears dirty. */
+  const markDirtyFromEvent = useCallback((e: Event) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-no-dirty]')) return;
+
+    if (customIsDirty) {
+      const isDirty = customIsDirty();
+      dirty.current = isDirty;
+      setFormDirty(id.current, isDirty);
+      return;
+    }
+
+    if (ref.current && initialSnapshot.current.size > 0) {
+      const isDirty = isFormStateDirty(ref.current, initialSnapshot.current);
+      dirty.current = isDirty;
+      setFormDirty(id.current, isDirty);
+    } else {
+      dirty.current = true;
+      setFormDirty(id.current, true);
+    }
+  }, [customIsDirty, ref]);
+
   useEffect(() => {
-    if (!enabled) { dirty.current = false; return; }
+    if (!enabled) {
+      dirty.current = false;
+      initialSnapshot.current = new Map();
+      return;
+    }
+
     const element = ref.current;
+
+    // Take initial snapshot right after component paints its initial values
+    const timer = requestAnimationFrame(() => {
+      if (ref.current) {
+        initialSnapshot.current = captureFormState(ref.current);
+      }
+    });
+
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirty.current) return;
       event.preventDefault();
       event.returnValue = '';
     };
+
     element?.addEventListener('input', markDirtyFromEvent);
     element?.addEventListener('change', markDirtyFromEvent);
     window.addEventListener('beforeunload', beforeUnload);
+
     return () => {
+      cancelAnimationFrame(timer);
       element?.removeEventListener('input', markDirtyFromEvent);
       element?.removeEventListener('change', markDirtyFromEvent);
       window.removeEventListener('beforeunload', beforeUnload);
@@ -43,17 +125,40 @@ export function useDirtyForm(ref: RefObject<HTMLElement | null>, onClose: () => 
       setFormDirty(id.current, false);
     };
   }, [enabled, ref, markDirtyFromEvent]);
+
   const close = useCallback(async () => {
     if (closing.current) return;
     closing.current = true;
     try {
-      if (!dirty.current || await confirm(unsavedChangesConfirmation)) {
+      // Evaluate live dirty status: if user returned fields to their initial values, do not prompt
+      let isCurrentlyDirty = dirty.current;
+      if (customIsDirty) {
+        isCurrentlyDirty = customIsDirty();
+      } else if (ref.current && initialSnapshot.current.size > 0) {
+        isCurrentlyDirty = isFormStateDirty(ref.current, initialSnapshot.current);
+      }
+
+      if (!isCurrentlyDirty || await confirm(unsavedChangesConfirmation)) {
         dirty.current = false;
         setFormDirty(id.current, false);
         onClose();
       }
-    } finally { closing.current = false; }
-  }, [onClose, confirm]);
-  return Object.assign(close, { markDirty, markClean: () => { dirty.current = false; setFormDirty(id.current, false); } });
+    } finally {
+      closing.current = false;
+    }
+  }, [onClose, confirm, customIsDirty, ref]);
+
+  return Object.assign(close, {
+    markDirty,
+    markClean,
+    resetSnapshot: () => {
+      if (ref.current) {
+        initialSnapshot.current = captureFormState(ref.current);
+        dirty.current = false;
+        setFormDirty(id.current, false);
+      }
+    },
+  });
 }
+
 

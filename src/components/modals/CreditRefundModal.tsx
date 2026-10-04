@@ -63,9 +63,10 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
           </div>
           <button
             onClick={confirmClose}
-            className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 rounded transition-colors cursor-pointer"
+            aria-label="Zavřít dialog"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 

@@ -22,10 +22,39 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
       const rect = anchor.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
       const viewportHeight = window.innerHeight;
-      const below = Math.max(0, viewportHeight - rect.bottom - gap - margin);
-      const above = Math.max(0, rect.top - gap - margin);
-      const openAbove = below < maxHeight && above > below;
+
+      // Check if inside a dialog / modal container
+      const dialog = anchor.closest('[role="dialog"]') as HTMLElement | null;
+      let topLimit = margin;
+      let bottomLimit = viewportHeight - margin;
+
+      if (dialog) {
+        const dialogRect = dialog.getBoundingClientRect();
+        // Look for modal footer or pinned bottom actions
+        const footer = dialog.querySelector('.shrink-0:last-child, footer, .modal-footer, [data-modal-footer]') as HTMLElement | null;
+        const footerRect = footer ? footer.getBoundingClientRect() : null;
+
+        topLimit = Math.max(margin, dialogRect.top + margin);
+        // The dropdown MUST NOT overlap the footer buttons (e.g. "Zrušit", "Potvrdit")
+        if (footerRect && footerRect.top > rect.bottom) {
+          bottomLimit = Math.min(bottomLimit, footerRect.top - gap);
+        } else {
+          bottomLimit = Math.min(bottomLimit, dialogRect.bottom - margin);
+        }
+      }
+
+      const spaceBelow = Math.max(0, bottomLimit - rect.bottom - gap);
+      const spaceAbove = Math.max(0, rect.top - topLimit - gap);
+
+      // Prefer opening above if space below is too small (e.g. less than 170px or less than maxHeight) and above has more space
+      const openAbove = spaceBelow < Math.min(maxHeight, 170) && spaceAbove > spaceBelow;
+
+      // Constrain maxHeight so dropdown never overflows the detected bounds
+      const availableSpace = openAbove ? spaceAbove : spaceBelow;
+      const effectiveMaxHeight = Math.max(70, Math.min(maxHeight, availableSpace));
+
       const width = Math.min(rect.width, viewportWidth - margin * 2);
+
       // Hide a menu if its anchor has scrolled out of the modal body.
       let visible = rect.bottom > 0 && rect.top < viewportHeight;
       for (let parent = anchor.parentElement; parent && visible; parent = parent.parentElement) {
@@ -34,12 +63,13 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
           visible = rect.bottom > bounds.top && rect.top < bounds.bottom;
         }
       }
+
       setPosition({
         left: Math.max(margin, Math.min(rect.left, viewportWidth - width - margin)),
         width,
         top: openAbove ? undefined : rect.bottom + gap,
         bottom: openAbove ? viewportHeight - rect.top + gap : undefined,
-        maxHeight: Math.min(maxHeight, openAbove ? above : below),
+        maxHeight: effectiveMaxHeight,
         visibility: visible ? 'visible' : 'hidden',
       });
     };

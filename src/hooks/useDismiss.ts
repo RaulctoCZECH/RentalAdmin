@@ -2,6 +2,32 @@ import { useEffect, useRef, type RefObject } from 'react';
 
 type DismissHandler = (event: MouseEvent | TouchEvent | KeyboardEvent) => void;
 
+interface EscapeRegistration {
+  id: symbol;
+  handler: DismissHandler;
+}
+
+const escapeStack: EscapeRegistration[] = [];
+
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'keydown',
+    (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      // Alert dialogs (such as unsaved changes confirmation) manage themselves
+      if (document.querySelector('[role="alertdialog"]')) return;
+      if (escapeStack.length === 0) return;
+
+      // Handle only the top-most active layer
+      const top = escapeStack[escapeStack.length - 1];
+      event.preventDefault();
+      event.stopPropagation();
+      top.handler(event);
+    },
+    true, // Capture phase to guarantee precedence
+  );
+}
+
 /** Zavolá handler při interakci mimo předaný element. */
 export function useOnClickOutside<T extends HTMLElement>(
   ref: RefObject<T | null>,
@@ -41,9 +67,10 @@ export function useOnClickOutside<T extends HTMLElement>(
   }, [enabled, ref]);
 }
 
-/** Zavolá handler při stisku Escape. */
+/** Zavolá handler při stisku Escape pro aktuálně nejvyšší otevřenou vrstvu. */
 export function useOnEscape(handler: DismissHandler, enabled = true): void {
   const handlerRef = useRef(handler);
+  const idRef = useRef<symbol>(Symbol('escape-layer'));
 
   useEffect(() => {
     handlerRef.current = handler;
@@ -52,13 +79,113 @@ export function useOnEscape(handler: DismissHandler, enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
 
-    const listener = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || document.querySelector('[role="alertdialog"]')) return;
-      event.preventDefault();
-      handlerRef.current(event);
+    const registration: EscapeRegistration = {
+      id: idRef.current,
+      handler: (e) => handlerRef.current(e),
     };
+    escapeStack.push(registration);
 
-    document.addEventListener('keydown', listener);
-    return () => document.removeEventListener('keydown', listener);
+    return () => {
+      const idx = escapeStack.findIndex((item) => item.id === idRef.current);
+      if (idx !== -1) {
+        escapeStack.splice(idx, 1);
+      }
+    };
   }, [enabled]);
 }
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]):not([aria-hidden="true"]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])';
+
+/** Uzamkne fokus (Focus Trap) uvnitř modálu a po zavření vrátí fokus na původní prvek. */
+export function useFocusTrap<T extends HTMLElement>(
+  ref: RefObject<T | null>,
+  enabled = true,
+): void {
+  const previousActiveElementRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    // 1. Zaznamenej prvek, který měl fokus před otevřením modálu
+    if (document.activeElement instanceof HTMLElement) {
+      previousActiveElementRef.current = document.activeElement;
+    }
+
+    const focusInitial = () => {
+      const container = ref.current;
+      if (!container) return;
+
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none');
+
+      const autoFocusEl = container.querySelector<HTMLElement>('[autofocus]');
+      if (autoFocusEl && (autoFocusEl.offsetParent !== null || getComputedStyle(autoFocusEl).display !== 'none')) {
+        autoFocusEl.focus();
+      } else if (focusable.length > 0) {
+        focusable[0].focus();
+      } else {
+        if (!container.hasAttribute('tabindex')) {
+          container.setAttribute('tabindex', '-1');
+        }
+        container.focus();
+      }
+    };
+
+    const rafId = requestAnimationFrame(focusInitial);
+
+    // 2. Tab & Shift+Tab zachytávání
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const container = ref.current;
+      if (!container) return;
+
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none');
+
+      if (focusable.length === 0) {
+        e.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+
+      if (e.shiftKey) {
+        // Shift + Tab: Pokud jsme na prvním prvku nebo mimo kontejner, přejdi na poslední
+        if (active === first || !container.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        // Tab: Pokud jsme na posledním prvku nebo mimo kontejner, přejdi na první
+        if (active === last || !container.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    // 3. Po zavření vrať fokus na původní spouštěcí tlačítko
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('keydown', handleKeyDown);
+      const toRestore = previousActiveElementRef.current;
+      if (toRestore && document.body.contains(toRestore)) {
+        requestAnimationFrame(() => {
+          try {
+            toRestore.focus();
+          } catch {
+            // Ignorovat, pokud prvek již nelze zafokusovat
+          }
+        });
+      }
+    };
+  }, [enabled, ref]);
+}
+
