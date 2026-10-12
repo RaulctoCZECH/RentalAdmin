@@ -60,6 +60,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   // Sekce 3: Interní poznámka
   const [note, setNote] = useState('');
 
+  const [errorField, setErrorField] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -82,13 +83,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         }
       }
 
-      setStatus(customer.status === 'paused' ? 'paused' : 'active');
+      setStatus(customer.status || 'active');
       setPhone(customer.phone || '');
       setEmail(customer.email || '');
       
       // Merge address
       const addrParts = [customer.street, customer.city, customer.zip].filter(Boolean);
-      setAddress(addrParts.join(', '));
+      setAddress(addrParts.join(', ') || customer.address || '');
 
       setNote(customer.note || '');
       setRelationshipStartDate(customer.createdDate || customer.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10));
@@ -163,7 +164,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   // Handle synchronization of first & last name to payerName
   const updatePayerNameFromNames = (fName: string, lName: string) => {
     if (!isPayerNameManuallyEdited) {
-      const combined = [lName.trim(), fName.trim()].filter(Boolean).join(' ');
+      const combined = [fName.trim(), lName.trim()].filter(Boolean).join(' ');
       setNewPayerName(combined);
     }
   };
@@ -201,18 +202,22 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     const rawBankCode = newBankCode.trim();
 
     if (!rawAccNum) {
+      setErrorField('customerAccountNumber');
       setErrorMsg('Zadejte číslo bankovního účtu.');
       return;
     }
     if (!/^(\d{1,6}-)?\d{2,10}$/.test(rawAccNum)) {
+      setErrorField('customerAccountNumber');
       setErrorMsg('Číslo účtu má neplatný formát (např. 123456789 nebo 19-123456789).');
       return;
     }
     if (!rawBankCode) {
+      setErrorField('customerBankCode');
       setErrorMsg('Kód banky je povinný.');
       return;
     }
     if (!/^\d{4}$/.test(rawBankCode)) {
+      setErrorField('customerBankCode');
       setErrorMsg('Kód banky musí mít 4 číslice.');
       return;
     }
@@ -220,6 +225,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     const fullAccountNumber = rawBankCode ? `${rawAccNum}/${rawBankCode}` : rawAccNum;
 
     if (accounts.some((a) => a.accountNumber.trim().toLowerCase() === fullAccountNumber.toLowerCase())) {
+      setErrorField('customerAccountNumber');
       setErrorMsg('Tento bankovní účet již v seznamu existuje.');
       return;
     }
@@ -233,6 +239,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       payerName: finalPayerName,
     };
 
+    confirmClose.markDirty();
     setAccounts([...accounts, newEntry]);
     setNewAccNumber('');
     setNewBankCode('');
@@ -243,6 +250,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   };
 
   const handleRemoveAccount = (id: string) => {
+    confirmClose.markDirty();
     setAccounts(accounts.filter((a) => a.id !== id));
   };
 
@@ -251,26 +259,36 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
     const trimmedFirstName = firstName.trim();
     const trimmedLastName = lastName.trim();
-    const fullName = [trimmedLastName, trimmedFirstName].filter(Boolean).join(' ');
+    const fullName = [trimmedFirstName, trimmedLastName].filter(Boolean).join(' ');
     const trimmedPhone = phone.trim();
 
     if (!trimmedFirstName) {
+      setErrorField('customerFirstName');
       setErrorMsg('Vyplňte jméno zákazníka.');
       return;
     }
 
     if (!trimmedLastName) {
+      setErrorField('customerLastName');
       setErrorMsg('Vyplňte příjmení zákazníka.');
       return;
     }
 
     if (!trimmedPhone) {
+      setErrorField('customerPhone');
       setErrorMsg('Vyplňte kontaktní telefon zákazníka.');
       return;
     }
     const phoneDigits = trimmedPhone.replace(/\D/g, '');
     if (phoneDigits.length < 9) {
+      setErrorField('customerPhone');
       setErrorMsg('Telefon musí obsahovat alespoň 9 číslic.');
+      return;
+    }
+
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErrorField('customerEmail');
+      setErrorMsg('Zadejte platnou e-mailovou adresu.');
       return;
     }
 
@@ -310,16 +328,16 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           note: note.trim() || '',
           createdDate: relationshipStartDate || now,
           variableSymbol: generatedVs,
-          bankAccount: primaryAccountStr ?? undefined,
+          bankAccount: primaryAccountStr || '',
           bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
           documents: [],
           associatedAccounts: associatedAccountsList.length > 0 ? associatedAccountsList : undefined,
         };
 
         const savedCustomer = await addCustomer(newCustData);
-        if (onSuccess) onSuccess(savedCustomer);
         confirmClose.markClean();
-    onClose();
+        if (onSuccess) onSuccess(savedCustomer);
+        onClose();
       } else {
         const updatedCust: Customer = {
           ...customer,
@@ -337,18 +355,19 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           createdDate: relationshipStartDate || customer.createdDate || customer.createdAt || now,
           importedAt: customer.importedAt,
           variableSymbol: customer.variableSymbol || generatedVs,
-          bankAccount: primaryAccountStr ?? undefined,
+          bankAccount: primaryAccountStr || '',
           bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
           documents: customer.documents || [],
           associatedAccounts: associatedAccountsList,
         };
 
         await updateCustomer(updatedCust);
-        if (onSuccess) onSuccess(updatedCust);
         confirmClose.markClean();
-    onClose();
+        if (onSuccess) onSuccess(updatedCust);
+        onClose();
       }
     } catch (error: unknown) {
+      setErrorField('');
       setErrorMsg(getErrorMessage(error, 'Nepodařilo se uložit zákazníka.'));
     } finally {
       setIsSubmitting(false);
@@ -389,15 +408,16 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onChangeCapture={() => setErrorMsg(null)} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form noValidate onChangeCapture={() => setErrorMsg(null)} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 text-xs min-h-0">
           {errorMsg && (
             <div className="p-2.5 bg-rose-50 border border-rose-200 rounded flex items-center gap-2 text-rose-700 text-xs">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>{errorMsg}</span>
+              <span id="customer-form-error" role="alert">{errorMsg}</span>
             </div>
           )}
 
+          <input type="hidden" name="saved-bank-accounts" value={JSON.stringify(accounts.map(({ accountNumber, payerName }) => ({ accountNumber, payerName })))} />
           {/* 1. ZÁKLADNÍ & KONTAKTNÍ ÚDAJE (Kompaktní sekce) */}
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-slate-900 font-bold border-b border-slate-200 pb-1">
@@ -415,6 +435,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   type="text"
                   required
                   placeholder="např. Adam"
+                  id="customerFirstName"
+                  aria-invalid={!!errorMsg && errorField === "customerFirstName"}
+                  aria-describedby={errorMsg && errorField === "customerFirstName" ? "customer-form-error" : undefined}
                   value={firstName}
                   onChange={(e) => handleFirstNameChange(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-900 font-semibold text-xs"
@@ -422,13 +445,16 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerLastName" className="block text-slate-700 font-semibold mb-1">
                   Příjmení <span className="text-rose-500 font-bold">*</span>
                 </label>
                 <input
                   type="text"
                   required
                   placeholder="např. Sandál"
+                  id="customerLastName"
+                  aria-invalid={!!errorMsg && errorField === "customerLastName"}
+                  aria-describedby={errorMsg && errorField === "customerLastName" ? "customer-form-error" : undefined}
                   value={lastName}
                   onChange={(e) => handleLastNameChange(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-900 font-semibold text-xs"
@@ -436,10 +462,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerStatus" className="block text-slate-700 font-semibold mb-1">
                   Stav klienta
                 </label>
                 <select
+                  id="customerStatus"
+                  aria-invalid={!!errorMsg && errorField === "customerStatus"}
+                  aria-describedby={errorMsg && errorField === "customerStatus" ? "customer-form-error" : undefined}
                   value={status}
                   onChange={(e) => setStatus(e.target.value as CustomerStatus)}
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs font-semibold"
@@ -454,13 +483,16 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 2: Telefon * | E-mail (2 sloupce) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
-                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerPhone" className="block text-slate-700 font-semibold mb-1">
                   Telefon <span className="text-rose-500 font-bold">*</span>
                 </label>
                 <input
                   type="tel"
                   required
                   placeholder="např. +420 777 123 456"
+                  id="customerPhone"
+                  aria-invalid={!!errorMsg && errorField === "customerPhone"}
+                  aria-describedby={errorMsg && errorField === "customerPhone" ? "customer-form-error" : undefined}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-semibold"
@@ -468,12 +500,15 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerEmail" className="block text-slate-700 font-semibold mb-1">
                   E-mail <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
                 </label>
                 <input
                   type="email"
                   placeholder="klient@email.cz"
+                  id="customerEmail"
+                  aria-invalid={!!errorMsg && errorField === "customerEmail"}
+                  aria-describedby={errorMsg && errorField === "customerEmail" ? "customer-form-error" : undefined}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs"
@@ -484,12 +519,15 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 3: Adresa | Zákazníkem od (spolupráce) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="sm:col-span-2">
-                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerAddress" className="block text-slate-700 font-semibold mb-1">
                   Adresa (bydliště / instalace) <span className="text-slate-600 font-normal text-xs">(nepovinné)</span>
                 </label>
                 <input
                   type="text"
                   placeholder="např. Jankovcova 1522/53, Praha 7, 170 00"
+                  id="customerAddress"
+                  aria-invalid={!!errorMsg && errorField === "customerAddress"}
+                  aria-describedby={errorMsg && errorField === "customerAddress" ? "customer-form-error" : undefined}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs"
@@ -497,10 +535,11 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
 
               <div>
-                <label htmlFor="customerFirstName" className="block text-slate-700 font-semibold mb-1">
+                <label htmlFor="customerSince" className="block text-slate-700 font-semibold mb-1">
                   Zákazníkem od <span className="text-slate-600 font-normal text-xs">(spolupráce)</span>
                 </label>
                 <CzechDateInput
+                  id="customerSince"
                   value={relationshipStartDate}
                   onChange={setRelationshipStartDate}
                   placeholder="DD. MM. YYYY"
@@ -526,10 +565,14 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                 {/* 1. Číslo účtu (vč. předčíslí) - Širší input */}
                 <div className="flex-[4] min-w-[150px]">
+                  <label className="sr-only" htmlFor="customerAccountNumber">Číslo účtu</label>
                   <input
                     type="text"
                     placeholder="Číslo účtu (např. 19-2000145399)"
-                    value={newAccNumber}
+                    id="customerAccountNumber"
+                  aria-invalid={!!errorMsg && errorField === "customerAccountNumber"}
+                  aria-describedby={errorMsg && errorField === "customerAccountNumber" ? "customer-form-error" : undefined}
+                  value={newAccNumber}
                     onChange={(e) => handleAccNumberChange(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -546,11 +589,15 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
                 {/* 3. Kód banky - Pevná šířka na 4 číslice */}
                 <div className="w-16 sm:w-20 shrink-0">
+                  <label className="sr-only" htmlFor="customerBankCode">Kód banky</label>
                   <input
                     type="text"
                     maxLength={4}
                     placeholder="0800"
-                    value={newBankCode}
+                    id="customerBankCode"
+                  aria-invalid={!!errorMsg && errorField === "customerBankCode"}
+                  aria-describedby={errorMsg && errorField === "customerBankCode" ? "customer-form-error" : undefined}
+                  value={newBankCode}
                     onChange={(e) => setNewBankCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -564,10 +611,14 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
                 {/* 4. Majitel účtu / Název plátce (Předvyplněno "Jméno Příjmení") */}
                 <div className="flex-[5] min-w-[150px]">
+                  <label className="sr-only" htmlFor="customerAccountOwner">Majitel účtu</label>
                   <input
                     type="text"
                     placeholder="Majitel účtu / Název plátce"
-                    value={newPayerName}
+                    id="customerAccountOwner"
+                  aria-invalid={!!errorMsg && errorField === "customerAccountOwner"}
+                  aria-describedby={errorMsg && errorField === "customerAccountOwner" ? "customer-form-error" : undefined}
+                  value={newPayerName}
                     onChange={(e) => handlePayerNameChange(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -638,10 +689,14 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               <FileText className="w-3.5 h-3.5 text-primary" />
               <span>Interní poznámka <span className="text-slate-600 font-normal text-xs">(volitelné)</span></span>
             </div>
-            <textarea
+            <label className="sr-only" htmlFor="customerNote">Interní poznámka</label>
+                  <textarea
               rows={2}
               placeholder="Volitelná interní poznámka k zákazníkovi nebo zvláštní ujednání..."
-              value={note}
+              id="customerNote"
+                  aria-invalid={!!errorMsg && errorField === "customerNote"}
+                  aria-describedby={errorMsg && errorField === "customerNote" ? "customer-form-error" : undefined}
+                  value={note}
               onChange={(e) => setNote(e.target.value)}
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs resize-none"
             />

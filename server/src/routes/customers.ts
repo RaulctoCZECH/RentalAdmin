@@ -183,6 +183,15 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       const parsed = parseBankAccountInput(request.body);
       if ('error' in parsed) return reply.status(400).send({ error: parsed.error });
 
+      if (request.params.accId === 'legacy-primary') {
+        return db.transaction(async tx => {
+          const [customer] = await tx.select().from(customers).where(eq(customers.id, request.params.id)).for('update');
+          if (!customer?.bankAccount) return reply.code(404).send({ error: 'Bankovní účet nebyl nalezen.' });
+          const [account] = await tx.insert(customerBankAccounts).values({ customerId: customer.id, account: parsed.account, note: parsed.note, verificationSource: 'manual' }).returning();
+          await tx.update(customers).set({ bankAccount: null, updatedAt: new Date() }).where(eq(customers.id, customer.id));
+          return account;
+        });
+      }
       const existing = await db.select().from(customerBankAccounts).where(and(
         eq(customerBankAccounts.id, request.params.accId),
         eq(customerBankAccounts.customerId, request.params.id),
@@ -195,10 +204,13 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         return reply.status(409).send({ error: 'Tento účet je již u zákazníka evidován.' });
       }
 
-      const [updated] = await db.update(customerBankAccounts)
-        .set({ account: parsed.account, note: parsed.note })
-        .where(eq(customerBankAccounts.id, request.params.accId))
-        .returning();
+      const updated = await db.transaction(async tx => {
+        const [row] = await tx.update(customerBankAccounts).set({ account: parsed.account, note: parsed.note })
+          .where(and(eq(customerBankAccounts.id, request.params.accId), eq(customerBankAccounts.customerId, request.params.id))).returning();
+        await tx.update(customers).set({ bankAccount: parsed.account, updatedAt: new Date() })
+          .where(and(eq(customers.id, request.params.id), eq(customers.bankAccount, existing[0].account)));
+        return row;
+      });
       return updated;
     },
   );
@@ -206,10 +218,21 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
   fastify.delete<{ Params: { id: string; accId: string } }>(
     '/:id/accounts/:accId',
     async (request, reply) => {
-      const deleted = await db.delete(customerBankAccounts).where(and(
-        eq(customerBankAccounts.id, request.params.accId),
-        eq(customerBankAccounts.customerId, request.params.id),
-      )).returning();
+      if (request.params.accId === 'legacy-primary') {
+        const cleared = await db.update(customers).set({ bankAccount: null, updatedAt: new Date() })
+          .where(eq(customers.id, request.params.id)).returning();
+        if (!cleared.length) return reply.code(404).send({ error: 'Zákazník nebyl nalezen.' });
+        return { success: true };
+      }
+      const deleted = await db.transaction(async tx => {
+        const rows = await tx.delete(customerBankAccounts).where(and(
+          eq(customerBankAccounts.id, request.params.accId),
+          eq(customerBankAccounts.customerId, request.params.id),
+        )).returning();
+        if (rows.length) await tx.update(customers).set({ bankAccount: null, updatedAt: new Date() })
+          .where(and(eq(customers.id, request.params.id), sql`regexp_replace(${customers.bankAccount}, '[[:space:]]', '', 'g') = ${rows[0].account}`));
+        return rows;
+      });
       if (!deleted.length) return reply.status(404).send({ error: 'Bankovní účet nebyl nalezen.' });
       return { success: true };
     },
@@ -567,6 +590,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         updates.updatedAt = new Date();
 
         const rawAccounts = raw.bankAccounts || raw.associatedAccounts;
+        if (rawAccounts) {
+          const first = rawAccounts[0];
+          updates.bankAccount = first ? (typeof first === 'string' ? first : first.account || first.accountNumber || '').trim() || null : null;
+        }
         const updatedCustomer = await db.transaction(async (tx) => {
           const result = await tx
             .update(customers)

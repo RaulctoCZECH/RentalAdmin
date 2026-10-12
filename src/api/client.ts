@@ -83,6 +83,8 @@ interface BankTransactionDto extends Omit<BankTransaction, 'amount' | 'allocatio
 }
 
 interface CustomerDto {
+  firstName?: string | null;
+  lastName?: string | null;
   id: string;
   name: string;
   ico?: string | null;
@@ -342,7 +344,9 @@ const parseTransaction = (transaction: BankTransactionDto): BankTransaction => (
 const parseCustomer = (customer: CustomerDto): Customer => ({
   ...customer,
   id: customer.id,
-  name: customer.name,
+  firstName: customer.firstName ?? undefined,
+  lastName: customer.lastName ?? undefined,
+  name: [customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.name,
   ico: customer.ico ?? customer.ic ?? '',
   ic: customer.ic ?? customer.ico ?? undefined,
   dic: customer.dic ?? '',

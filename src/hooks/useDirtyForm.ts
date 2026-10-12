@@ -1,7 +1,7 @@
 import { useConfirmation, unsavedChangesConfirmation } from '../components/common/ConfirmDialog';
 import { setFormDirty } from './dirtyRegistry';
 import { useFocusTrap } from './useDismiss';
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 /** Captures values of all form fields inside container */
 function captureFormState(container: HTMLElement | null): Map<string, string | boolean> {
@@ -47,6 +47,10 @@ export function useDirtyForm(
   const confirm = useConfirmation();
   const closing = useRef(false);
   const dirty = useRef(false);
+  const generation = useRef(0);
+  const interacted = useRef(false);
+  const customDirtyRef = useRef(customIsDirty);
+  customDirtyRef.current = customIsDirty;
   const id = useRef(Symbol('form'));
   const initialSnapshot = useRef<Map<string, string | boolean>>(new Map());
 
@@ -55,12 +59,15 @@ export function useDirtyForm(
 
   /** Programmatic dirty-mark (no event needed, e.g. after selecting a customer). */
   const markDirty = useCallback(() => {
+    interacted.current = true;
     dirty.current = true;
     setFormDirty(id.current, true);
   }, []);
 
   /** Programmatic clean-mark (e.g. after saving or resetting). */
   const markClean = useCallback(() => {
+    generation.current++;
+    interacted.current = false;
     dirty.current = false;
     setFormDirty(id.current, false);
     if (ref.current) {
@@ -73,10 +80,13 @@ export function useDirtyForm(
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-no-dirty]')) return;
 
+    interacted.current = true;
     // Defer the check to allow React state updates to flush to the DOM
+    const eventGeneration = generation.current;
     setTimeout(() => {
-      if (customIsDirty) {
-        const isDirty = customIsDirty();
+      if (eventGeneration !== generation.current || !ref.current) return;
+      if (customDirtyRef.current) {
+        const isDirty = customDirtyRef.current();
         dirty.current = isDirty;
         setFormDirty(id.current, isDirty);
         return;
@@ -91,23 +101,29 @@ export function useDirtyForm(
         setFormDirty(id.current, true);
       }
     }, 0);
-  }, [customIsDirty, ref]);
+  }, [ref]);
+
+  // Capture populated values after each commit until the first user edit. This
+  // avoids a timer capturing an early keystroke as the saved baseline.
+  useLayoutEffect(() => {
+    if (enabled && !interacted.current && ref.current) initialSnapshot.current = captureFormState(ref.current);
+  });
 
   useEffect(() => {
     if (!enabled) {
       dirty.current = false;
       initialSnapshot.current = new Map();
+      interacted.current = false;
+      setFormDirty(id.current, false);
       return;
     }
 
     const element = ref.current;
-
-    // Take initial snapshot after a short delay to allow React to populate data
-    const timer = setTimeout(() => {
-      if (ref.current) {
-        initialSnapshot.current = captureFormState(ref.current);
-      }
-    }, 150);
+    // Child controls (e.g. localized date inputs) may finish populating after
+    // the parent's layout effect. Focus precedes the first user mutation.
+    const captureBeforeEdit = () => {
+      if (!interacted.current) initialSnapshot.current = captureFormState(ref.current);
+    };
 
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirty.current) return;
@@ -115,12 +131,15 @@ export function useDirtyForm(
       event.returnValue = '';
     };
 
+    element?.addEventListener('focusin', captureBeforeEdit);
     element?.addEventListener('input', markDirtyFromEvent);
     element?.addEventListener('change', markDirtyFromEvent);
     window.addEventListener('beforeunload', beforeUnload);
 
     return () => {
-      clearTimeout(timer);
+      generation.current++;
+      interacted.current = false;
+      element?.removeEventListener('focusin', captureBeforeEdit);
       element?.removeEventListener('input', markDirtyFromEvent);
       element?.removeEventListener('change', markDirtyFromEvent);
       window.removeEventListener('beforeunload', beforeUnload);
@@ -137,7 +156,7 @@ export function useDirtyForm(
       let isCurrentlyDirty = dirty.current;
       if (customIsDirty) {
         isCurrentlyDirty = customIsDirty();
-      } else if (ref.current && initialSnapshot.current.size > 0) {
+      } else if (interacted.current && ref.current && initialSnapshot.current.size > 0) {
         isCurrentlyDirty = isFormStateDirty(ref.current, initialSnapshot.current);
       }
 
@@ -154,13 +173,7 @@ export function useDirtyForm(
   return Object.assign(close, {
     markDirty,
     markClean,
-    resetSnapshot: () => {
-      if (ref.current) {
-        initialSnapshot.current = captureFormState(ref.current);
-        dirty.current = false;
-        setFormDirty(id.current, false);
-      }
-    },
+    resetSnapshot: markClean,
   });
 }
 

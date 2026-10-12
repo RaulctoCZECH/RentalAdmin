@@ -164,6 +164,8 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
         {/* Hidden native HTML date input to leverage browser calendar picker */}
         <input
           ref={hiddenDateInputRef}
+          id={id ? `${id}-picker` : undefined}
+          aria-label="Výběr data v kalendáři"
           type="date"
           tabIndex={-1}
           disabled={disabled}
