@@ -4,7 +4,7 @@ import { pairPayment, PaymentError } from '../services/payment.service.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { bankTransactions, customerCreditLedger, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts } from '../db/schema.js';
-import { eq, sql, and, ne } from 'drizzle-orm';
+import { eq, sql, and, ne, gt } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getErrorMessage } from '../utils/errors.js';
@@ -93,6 +93,7 @@ type FinanceDbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 async function detachPaymentAllocations(
   tx: FinanceDbTransaction,
   transactionId: string,
+  preserveHistory = false,
 ): Promise<void> {
   const allocationsToRemove = await tx
     .select()
@@ -157,7 +158,7 @@ async function detachPaymentAllocations(
   }
 
   await tx.delete(customerCreditLedger).where(eq(customerCreditLedger.paymentId, transactionId));
-  await tx.delete(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, transactionId));
+  if (!preserveHistory) await tx.delete(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, transactionId));
 }
 
 export default async function financeRoutes(fastify: FastifyInstance): Promise<void> {
@@ -247,16 +248,16 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).limit(1);
         if (!payment) return null;
         if (payment.paymentType !== 'cash') throw new Error('Only cash payments can be cancelled');
-        if (payment.status === 'cancelled') return { ...payment, clientNote: payment.message, systemNote: payment.pairingReason, allocations: [] };
+        if (payment.status === 'cancelled') return { ...payment, clientNote: payment.message, systemNote: payment.pairingReason, allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
 
-        await detachPaymentAllocations(tx, id);
+        await detachPaymentAllocations(tx, id, true);
         const actor = request.body?.cancelledBy?.trim() || 'neznámý uživatel';
         const [updated] = await tx.update(bankTransactions).set({
           status: 'cancelled',
-          pairingReason: `PPD stornováno uživatelem ${actor}`,
+          pairingReason: `PPD stornováno uživatelem ${actor} dne ${new Date().toISOString()}`,
           updatedAt: new Date(),
         }).where(eq(bankTransactions.id, id)).returning();
-        return { ...updated, clientNote: updated.message, systemNote: updated.pairingReason, allocations: [] };
+        return { ...updated, clientNote: updated.message, systemNote: updated.pairingReason, allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
       });
       if (!result) return reply.status(404).send({ error: 'Transaction not found' });
       return reply.status(200).send(result);
@@ -295,10 +296,33 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         .from(paymentAllocations)
         .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id));
 
+      // Older builds deleted cash allocations on cancellation. Recover the audit
+      // snapshot from that same transaction, never from an earlier unpairing.
+      const archived = await db.execute(sql`
+        SELECT DISTINCT ON (a.old_row->>'id') a.old_row AS allocation, r.equipment_id AS device_id
+        FROM audit_events a
+        JOIN bank_transactions b ON b.id = a.old_row->>'bank_transaction_id' AND b.status = 'cancelled'
+        LEFT JOIN rentals r ON r.id::text = a.old_row->>'rental_id'
+        WHERE a.table_name = 'payment_allocations' AND a.operation = 'DELETE'
+          AND EXISTS (SELECT 1 FROM audit_events c WHERE c.table_name = 'bank_transactions'
+            AND c.new_row->>'id' = b.id AND c.new_row->>'status' = 'cancelled'
+            AND c.old_row->>'status' <> 'cancelled' AND c.created_at = a.created_at)
+        ORDER BY a.old_row->>'id', a.id DESC
+      `);
+      for (const row of archived) {
+        const a = row.allocation as Record<string, string>;
+        if (allAllocations.some(item => item.id === a.id)) continue;
+        allAllocations.push({ id: a.id, bankTransactionId: a.bank_transaction_id,
+          paymentScheduleId: a.payment_schedule_id, customerId: a.customer_id,
+          rentalId: a.rental_id, amount: a.amount, allocatedAt: new Date(a.allocated_at),
+          paymentType: a.payment_type as 'cash' | 'bank', receiptNumber: a.receipt_number,
+          note: a.note, createdAt: new Date(a.created_at), deviceId: row.device_id as string | null });
+      }
+
       // Fetch active customers and their bank accounts for the matching engine
       const allCustomers = await db.select().from(customers);
       const allAccounts = await db.select().from(customerBankAccounts);
-      const openSchedules = await db.select().from(paymentSchedules).where(ne(paymentSchedules.status, 'paid'));
+      const openSchedules = await db.select().from(paymentSchedules).where(and(ne(paymentSchedules.status, 'paid'), ne(paymentSchedules.status, 'cancelled'), gt(paymentSchedules.remainingAmount, '0')));
 
       const txsWithAllocations = allTransactions.map(tx => {
         const txAllocs = allAllocations.filter(a => a.bankTransactionId === tx.id);
@@ -306,7 +330,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         let matchSuggestion: MatchSuggestion | null = null;
         const totalAllocated = txAllocs.reduce((sum, a) => sum + cents(a.amount || '0'), 0n);
         
-        if (totalAllocated === 0n && tx.status !== 'paired') {
+        if (totalAllocated === 0n && tx.status !== 'paired' && tx.status !== 'cancelled') {
           // Matching Engine Logic
           let bestMatch: MatchSuggestion | null = null;
           
@@ -450,6 +474,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           ...tx,
           clientNote: tx.message,
           systemNote: tx.pairingReason,
+          cancelledAt: tx.status === 'cancelled' ? tx.updatedAt : null,
           allocations: txAllocs,
           matchSuggestion
         };
@@ -582,7 +607,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           unpaid: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} != 'paid' AND ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.dueDate} >= ${today} THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
         })
         .from(paymentSchedules)
-        .where(eq(paymentSchedules.customerId, customerId));
+        .where(and(eq(paymentSchedules.customerId, customerId), ne(paymentSchedules.status, 'cancelled'), sql`(${paymentSchedules.period} <= ${today.slice(0, 7)} OR ${paymentSchedules.dueDate} < ${today})`));
 
         const overdue = Number(result[0]?.overdue || 0);
         const unpaid = Number(result[0]?.unpaid || 0);
@@ -615,12 +640,12 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           paidAmount: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} = 'paid' THEN ${paymentSchedules.scheduledAmount} ELSE 0 END)`,
           remainingAmount: sql<number>`SUM(${paymentSchedules.remainingAmount})`,
           unpaidAmount: sql<number>`SUM(CASE WHEN ${paymentSchedules.remainingAmount} > 0 THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
-          paidCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} = 'paid' OR ${paymentSchedules.remainingAmount} <= 0 THEN 1 ELSE 0 END)`,
+          paidCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.scheduledAmount} > 0 AND ${paymentSchedules.paidAmount} > 0 AND ${paymentSchedules.remainingAmount} <= 0 THEN 1 ELSE 0 END)`,
           partialCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} = 'partially_paid' AND ${paymentSchedules.remainingAmount} > 0 THEN 1 ELSE 0 END)`,
           unpaidCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.paidAmount} = 0 THEN 1 ELSE 0 END)`,
         })
         .from(paymentSchedules)
-        .where(eq(paymentSchedules.period, period));
+        .where(and(eq(paymentSchedules.period, period), ne(paymentSchedules.status, 'cancelled')));
 
         const overdueResult = await db.select({
           overdueAmount: sql<number>`SUM(${paymentSchedules.remainingAmount})`,
@@ -629,6 +654,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         .from(paymentSchedules)
         .where(
           and(
+            ne(paymentSchedules.status, 'cancelled'),
             sql`${paymentSchedules.period} < ${period}`,
             sql`${paymentSchedules.remainingAmount} > 0`,
             sql`${paymentSchedules.dueDate} < ${today}`
@@ -643,7 +669,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         .where(sql`${bankTransactions.status} IN ('unassigned', 'requires_confirmation')`);
 
         return {
-          totalSchedules: await db.select({ count: sql<number>`COUNT(*)` }).from(paymentSchedules).where(eq(paymentSchedules.period, period)).then(r => Number(r[0].count) || 0),
+          totalSchedules: await db.select({ count: sql<number>`COUNT(*)` }).from(paymentSchedules).where(and(eq(paymentSchedules.period, period), ne(paymentSchedules.status, 'cancelled'))).then(r => Number(r[0].count) || 0),
           scheduledAmount: Number(result[0]?.scheduledAmount) || 0,
           paidAmount: Number(result[0]?.paidAmount) || 0,
           remainingAmount: Number(result[0]?.remainingAmount) || 0,
@@ -858,7 +884,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           deviceId: rentals.equipmentId,
         })
         .from(paymentAllocations)
-        .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id));
+        .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id))
+        .innerJoin(bankTransactions, eq(paymentAllocations.bankTransactionId, bankTransactions.id))
+        .where(ne(bankTransactions.status, 'cancelled'));
       return allAllocations;
     } catch (error) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
@@ -914,6 +942,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         const updatedSchedules: Array<typeof paymentSchedules.$inferSelect> = [];
 
         for (const targetAlloc of allocRecords) {
+          const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, targetAlloc.bankTransactionId)).for('update');
+          if (payment?.status === 'cancelled') throw new PaymentError('Historické položky stornovaného dokladu nelze odpárovat.');
           const linkedCredit = await tx.select().from(customerCreditLedger).where(eq(customerCreditLedger.paymentId, targetAlloc.bankTransactionId));
           if (linkedCredit.length) throw new PaymentError('Platba obsahuje kreditní vazby. Použijte odpárování celé platby.');
           // 1. Smazání alokace
