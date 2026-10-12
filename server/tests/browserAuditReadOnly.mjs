@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {writeFileSync,readFileSync} from 'node:fs';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const base=process.env.AUDIT_BASE_URL||'https://pay.raulcto.dev';
+const dir=new URL('../../docs/audit-evidence/',import.meta.url).pathname;
+const run=JSON.parse(readFileSync(dir+'browser-results.json')).run;
+const browser=await chromium.launch({args:['--no-sandbox']});
+const context=await browser.newContext({storageState:process.env.AUDIT_STORAGE_STATE,viewport:{width:1440,height:1100}});
+const page=await context.newPage();page.setDefaultTimeout(20000);
+const results=[];const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const get=async path=>{const r=await context.request.get(base+'/api'+path);assert.equal(r.status(),200);const b=await r.json();return b.data??b;};
+try{
+ const customers=(await get('/customers?includeArchived=true')).filter(c=>c.id==='CUST-012'||c.name.includes('QA-RECHECK-'));
+ const customerIds=new Set(customers.map(c=>c.id));
+ const schedules=(await get('/finance/schedules')).filter(s=>customerIds.has(s.customerId));
+ const transactions=(await get('/finance/transactions')).filter(t=>t.receiptNumber?.startsWith('QA-RECHECK-')||t.receiptNumber==='QA-VERIFY-20261004-PPD');
+ const equipment=await get('/equipment?includeArchived=true');
+ const rentals=(await get('/rentals')).filter(r=>customerIds.has(r.customerId));
+ const deviceIds=new Set(rentals.map(r=>r.equipmentId));
+ writeFileSync(dir+'test-data.json',JSON.stringify({checkedAt:new Date().toISOString(),customers:customers.map(c=>({id:c.id,name:c.name,isArchived:c.isArchived,bankAccount:c.bankAccount,bankAccounts:c.bankAccounts})),devices:equipment.filter(d=>deviceIds.has(d.id)).map(d=>({id:d.id,code:d.internalCode,name:d.name,status:d.status})),rentals:rentals.map(r=>({id:r.id,customerId:r.customerId,equipmentId:r.equipmentId,startDate:r.startDate,returnedAt:r.returnedAt,status:r.status})),schedules:schedules.map(s=>({id:s.id,customerId:s.customerId,period:s.period,status:s.status,scheduledAmount:s.scheduledAmount,remainingAmount:s.remainingAmount})),payments:transactions.map(t=>({id:t.id,receipt:t.receiptNumber,status:t.status,amount:t.amount,items:t.allocations.length}))},null,2));
+ assert.ok(transactions.every(t=>t.status==='cancelled'));results.push('All QA-RECHECK PPDs remain cancelled; full data manifest captured');
+ const fixture=customers.find(c=>c.id==='CUST-012');assert.equal(fixture.bankAccount,null);assert.equal(fixture.bankAccounts.length,0);
+ const original=transactions.find(t=>t.receiptNumber==='QA-VERIFY-20261004-PPD');assert.equal(original.allocations.length,1);results.push('Original cancelled PPD recovered from immutable audit trail; removed bank account absent');
+ await page.goto(base+'/payments');await page.getByPlaceholder('Hledat číslo účtu, název plátce, VS, zprávu, doklad...').fill(run);
+ const row=page.getByRole('row').filter({hasText:run}).first();await row.waitFor();assert.equal(await row.getByText('Stornováno',{exact:true}).count(),1);assert.ok(await row.locator('.text-rose-700').count()>0);await page.screenshot({path:dir+'global-payment-single-red-storno.png',fullPage:true});results.push('Global payment: single red cancellation badge and red amount');
+ await page.goto(base+'/customers/CUST-012');await page.getByRole('button',{name:'Upravit údaje',exact:true}).waitFor();
+ assert.match(await page.locator('body').innerText(),/CELKOVÝ DLUH\s*620 Kč/);
+ await page.getByRole('tab',{name:/Bankovní úhrady/}).click();await page.getByRole('button',{name:'QA-VERIFY-20261004-PPD',exact:true}).click();
+ assert.match(await page.locator('#printable-receipt-card').innerText(),/STORNOVÁNO/);assert.match(await page.locator('#printable-receipt-card').innerText(),/Poměrné vyúčtování/);await page.screenshot({path:dir+'original-cancelled-receipt-recovered.png',fullPage:true});
+ const deviceId=original.allocations[0].deviceId;await page.goto(base+'/devices/'+deviceId);await page.getByText('EQ-0023',{exact:false}).first().waitFor();assert.match(await page.locator('body').innerText(),/CELKOVÝ DLUH\s*620 Kč/);assert.ok(await page.getByText('Skladem',{exact:true}).first().evaluate(el=>el.closest('span.inline-flex').className.includes('bg-slate-100')));await page.screenshot({path:dir+'device-debt-620-gray-stock.png',fullPage:true});results.push('Customer/device current debt agree at 620; stock badge is gray');
+ await page.goto(base+'/customers/CUST-004');await page.getByRole('button',{name:'Přiřadit zařízení ze skladu',exact:true}).first().click();const dialog=page.getByRole('dialog');await dialog.waitFor();assert.doesNotMatch(await dialog.innerText(),/První pronájem zákazníka/);const vs=dialog.locator('input[maxlength="10"]').first();assert.match(await vs.inputValue(),/^\d+$/);results.push('Existing customer assignment uses numeric VS and no first-rental claim');
+ await page.goto(base+'/customers/CUST-012');await page.getByRole('button',{name:'Upravit údaje',exact:true}).click();const edit=page.getByRole('dialog');await edit.getByLabel('Jméno',{exact:false}).fill('');await edit.getByRole('button',{name:'Uložit změny',exact:true}).click();assert.equal(await edit.getByLabel('Jméno',{exact:false}).getAttribute('aria-invalid'),'true');assert.equal(await edit.getByLabel('Jméno',{exact:false}).getAttribute('aria-describedby'),'customer-form-error');assert.equal(await edit.getByLabel('Příjmení',{exact:false}).getAttribute('aria-invalid'),'false');results.push('Validation error is linked only to the invalid field');
+ const response=await context.request.get(base);const html=await response.text();const scripts=[...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m=>m[1]);
+ writeFileSync(dir+'deployment.json',JSON.stringify({checkedAt:new Date().toISOString(),base,scripts,delivery:scripts.some(s=>s.includes('/src/'))?'Vite development modules':'bundled assets',browser:'Chromium',results,errors},null,2));
+ console.log(JSON.stringify({results,errors},null,2));
+}finally{await browser.close();}
