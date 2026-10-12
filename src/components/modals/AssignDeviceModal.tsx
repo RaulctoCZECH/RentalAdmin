@@ -843,7 +843,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           <div>
             <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
               <span>
-                Předávací protokol / Dokumenty (PDF, DOCX, foto)
+                Předávací protokol / Dokumenty (PDF, foto)
               </span>
               {attachedDocs.length > 0 && (
                 <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
@@ -861,9 +861,9 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               category={docCategory}
               onCategoryChange={(cat) => setDocCategory(cat)}
               error={uploadError}
-              accept=".pdf,.doc,.docx,image/*"
+              accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
               maxSizeMb={10}
-              label="Nahrát podepsaný soubor (PDF, DOCX)"
+              label="Nahrát podepsaný soubor (PDF, obrázky)"
               formatHint="PDF, obrázky (max. 10 MB)"
             />
           </div>

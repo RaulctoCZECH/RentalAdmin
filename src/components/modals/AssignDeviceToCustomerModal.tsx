@@ -442,7 +442,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     ) : (
                       <p className="text-xs text-emerald-700 flex items-center gap-1 font-medium bg-emerald-50 p-1.5 rounded border border-emerald-200">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>První pronájem zákazníka — vygenerován nový unikátní VS smlouvy.</span>
+                        <span>Vygenerován nový číselný VS smlouvy.</span>
                       </p>
                     )}
                   </div>
@@ -605,7 +605,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     <FileText className="w-4 h-4 text-primary" />
                     <span className="font-bold text-slate-900">Předávací protokol / Dokumenty</span>
                   </div>
-                  <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
+                  <span className="text-xs text-slate-500">PDF, obrázky</span>
                 </div>
 
                 <div className="space-y-2">
@@ -617,9 +617,9 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     onUpdateCategory={handleUpdateDocCategory}
                     category={docCategory}
                     onCategoryChange={(cat) => setDocCategory(cat)}
-                    accept=".pdf,.doc,.docx,image/*"
+                    accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
                     maxSizeMb={10}
-                    label="Nahrát podepsaný soubor (PDF, DOCX)"
+                    label="Nahrát podepsaný soubor (PDF, obrázky)"
                     formatHint="PDF, obrázky (max. 10 MB)"
                     actionButton={
                       <DropzoneSecondaryButton onClick={handleGenerateSampleProtocol}>

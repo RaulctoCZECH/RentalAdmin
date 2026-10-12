@@ -497,7 +497,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   Připojit doklady
                 </span>
-                <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
+                <span className="text-xs text-slate-500">PDF, obrázky</span>
               </div>
 
               <FileDropzone
@@ -508,7 +508,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 onUpdateCategory={handleUpdateDocCategory}
                 category={docCategory}
                 onCategoryChange={setDocCategory}
-                label="Nahrát dokument (PDF, DOCX)"
+                label="Nahrát dokument (PDF, obrázky)"
                 formatHint="PDF, obrázky (max. 10 MB)"
               />
             </div>

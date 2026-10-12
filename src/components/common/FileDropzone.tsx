@@ -1,3 +1,4 @@
+import { DOCUMENT_ACCEPT, documentValidationError } from '../../../server/src/shared/documentPolicy';
 import { formatFileSize } from '../../utils/formatters';
 export { formatFileSize } from '../../utils/formatters';
 import React, { useRef, useState } from 'react';
@@ -77,9 +78,9 @@ export interface FileDropzoneProps {
   accept?: string;
   /** Maximum file size in Megabytes. Defaults to 10 MB */
   maxSizeMb?: number;
-  /** Main call-to-action text. Defaults to 'Nahrát soubor (PDF, DOCX, obrázky)' */
+  /** Main call-to-action text. Defaults to 'Nahrát soubor (PDF, obrázky)' */
   label?: string;
-  /** Format and size constraints hint. Defaults to 'PDF, DOCX, obrázky (max. 10 MB)' */
+  /** Format and size constraints hint. Defaults to 'PDF, obrázky (max. 10 MB)' */
   formatHint?: string;
   /** Optional secondary action button displayed adjacent to or inside the dropzone (e.g. '+ Vložit vzorový protokol') */
   actionButton?: React.ReactNode;
@@ -138,7 +139,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   onCategoryChange,
   showCategorySelect = true,
   categoryLabel = 'Typ dokumentu (kategorie)',
-  accept = '.pdf,.jpg,.jpeg,.png,.webp,image/*',
+  accept = DOCUMENT_ACCEPT,
   maxSizeMb = 10,
   label = 'Nahrát soubor (PDF, obrázky)',
   formatHint = 'PDF, obrázky (max. 10 MB)',
@@ -174,6 +175,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   };
 
   const validateFile = (file: File): boolean => {
+    const policyError = documentValidationError({ fileName: file.name, mimeType: file.type, fileSizeBytes: file.size });
+    if (policyError) { setInternalError(policyError); return false; }
     // Validate maximum file size
     if (file.size > maxSizeMb * 1024 * 1024) {
       setInternalError(`Soubor "${file.name}" je příliš velký (max. ${maxSizeMb} MB)`);

@@ -149,7 +149,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                 <Upload className="w-4 h-4 text-primary" />
                 Nahrát nový dokument k pronájmu
               </h3>
-              <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
+              <span className="text-xs text-slate-500">PDF, obrázky</span>
             </div>
 
             <FileDropzone
@@ -157,7 +157,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               onAddFile={handleAddFile}
               category={uploadDocType}
               onCategoryChange={(cat) => setUploadDocType(cat)}
-              label="Nahrát soubor (PDF, DOCX, obrázky)"
+              label="Nahrát soubor (PDF, obrázky)"
               formatHint="PDF, obrázky (max. 10 MB)"
               disabled={isUploading}
             />

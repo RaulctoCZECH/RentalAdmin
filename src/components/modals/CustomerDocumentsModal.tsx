@@ -202,7 +202,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                 <Upload className="w-4 h-4 text-primary" />
                 Nahrát nové dokumenty
               </h3>
-              <span className="text-xs text-slate-500">PDF, DOCX, obrázky</span>
+              <span className="text-xs text-slate-500">PDF, obrázky</span>
             </div>
 
             <div className="space-y-1.5">
@@ -231,9 +231,9 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
               }
               category={docCategory}
               onCategoryChange={setDocCategory}
-              accept=".pdf,.doc,.docx,image/*"
+              accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
               maxSizeMb={10}
-              label="Nahrát soubor (PDF, DOCX, obrázky)"
+              label="Nahrát soubor (PDF, obrázky)"
               formatHint="PDF, obrázky (max. 10 MB)"
               disabled={isUploading}
             />

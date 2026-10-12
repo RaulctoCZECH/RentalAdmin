@@ -586,9 +586,9 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   category={docCategory}
                   onCategoryChange={(cat) => setDocCategory(cat)}
                   error={uploadError}
-                  accept=".pdf,.docx,.doc,image/*"
+                  accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
                   maxSizeMb={10}
-                  label="Nahrát podepsaný soubor (PDF, DOCX)"
+                  label="Nahrát podepsaný soubor (PDF, obrázky)"
                   formatHint="PDF, obrázky (max. 10 MB)"
                 />
               </div>

@@ -1,3 +1,4 @@
+import { documentValidationError } from '../shared/documentPolicy.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { documents, customers, rentals } from '../db/schema.js';
@@ -191,6 +192,8 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
   }>('/', async (request, reply) => {
     try {
       const raw = request.body || {};
+      const fileError = documentValidationError({ fileName: String(raw.fileName || ''), fileUrl: raw.fileUrl, mimeType: raw.mimeType, fileSizeBytes: raw.fileSizeBytes });
+      if (fileError) return reply.code(400).send({ error: fileError });
 
       // --- Validace customerId ---
       const customerId =
