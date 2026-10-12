@@ -183,6 +183,13 @@
       "when": 1791110727307,
       "tag": "0025_tired_steel_serpent",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1791120000000,
+      "tag": "0026_add_customer_id_to_bank_transactions",
+      "breakpoints": true
     }
   ]
 }
