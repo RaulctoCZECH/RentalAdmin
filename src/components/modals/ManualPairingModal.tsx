@@ -1,3 +1,4 @@
+import { isPayableSchedule } from '../../utils/financeUtils';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
@@ -67,7 +68,7 @@ export const ManualPairingModal: React.FC = () => {
   // All unpaid/partially paid schedules matching customer
   const availableSchedules = useMemo(() => {
     if (!selectedCustomerId) return [];
-    let list = schedules.filter((s) => s.customerId === selectedCustomerId && s.status !== 'paid' && s.remainingAmount > 0 && !isBeyondBillingHorizon(s));
+    let list = schedules.filter((s) => s.customerId === selectedCustomerId && isPayableSchedule(s) && !isBeyondBillingHorizon(s));
     return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }, [schedules, selectedCustomerId]);
 
@@ -274,7 +275,7 @@ export const ManualPairingModal: React.FC = () => {
               {selectedCustomerId ? (() => {
                 const c = customers.find(x => x.id === selectedCustomerId);
                 if (!c) return null;
-                const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && s.status !== 'paid' && s.remainingAmount > 0);
+                const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && isPayableSchedule(s));
                 const activeDevices = devices.filter(d => d.customerId === c.id && d.status === 'rented').length;
                 const isSmartMatch = topCandidate && selectedCustomerId === topCandidate.customerId;
                 const contact = c.phone || c.email || '';
@@ -363,7 +364,7 @@ export const ManualPairingModal: React.FC = () => {
 
                          return filtered.map((c) => {
                            const isRecommended = candidateCustomer?.id === c.id;
-                          const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && s.status !== 'paid' && s.remainingAmount > 0);
+                          const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && isPayableSchedule(s));
                           return (
                             <div
                               key={c.id}

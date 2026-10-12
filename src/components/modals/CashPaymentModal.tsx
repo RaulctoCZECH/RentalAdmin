@@ -1,3 +1,4 @@
+import { isPayableSchedule, isCurrentDebtSchedule } from '../../utils/financeUtils';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -63,7 +64,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   // Ordered chronologically ASCENDING (Oldest due date / overdue first on top)
   const unpaidSchedules = useMemo(() => {
     return schedules
-      .filter((s) => s.status !== 'paid' && s.remainingAmount > 0 && !isBeyondBillingHorizon(s))
+      .filter((s) => isPayableSchedule(s) && !isBeyondBillingHorizon(s))
       .sort((a, b) => {
         const dueA = a.dueDate || a.period || '';
         const dueB = b.dueDate || b.period || '';
@@ -142,7 +143,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       }
     } else if (initialScheduleId) {
       const sch = schedules.find((s) => s.id === initialScheduleId);
-      if (sch && sch.remainingAmount > 0) {
+      if (sch && isPayableSchedule(sch)) {
         setSelectedScheduleIds([sch.id]);
         setItemAmounts({ [sch.id]: sch.remainingAmount });
       }
@@ -278,11 +279,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       });
 
       if (success) {
+        confirmClose.markClean();
         if (onSuccess) onSuccess();
 
         addToast(`Platba ${formatCurrency(totalAmountToPay)} byla úspěšně zaevidována (PPD ${receiptNumber.trim()})`, 'success');
-        confirmClose.markClean();
-    onClose();
+        onClose();
       }
     } finally {
       setIsSubmitting(false);
@@ -295,6 +296,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
           ref={modalRef}
           role="dialog"
           aria-modal="true"
+          aria-labelledby="cash-modal-title"
           className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         >
           {/* Header */}
@@ -304,7 +306,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 <Banknote className="w-3.5 h-3.5" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 id="cash-modal-title" className="text-sm font-semibold text-slate-900">
                   Příjem hotovostní platby do pokladny
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -363,14 +365,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                   </div>
 
                   <div className="text-left sm:text-right shrink-0 border-t sm:border-t-0 sm:border-l border-blue-200 pt-2 sm:pt-0 sm:pl-3">
-                    <div className="text-xs text-slate-500 uppercase font-semibold">Celkový nedoplatek</div>
+                    <div className="text-xs text-slate-500 uppercase font-semibold">Celkový dluh (bez budoucích období)</div>
                     <div
                       className={`font-mono font-bold text-sm ${
                         customerUnpaidSchedules.length > 0 ? 'text-amber-700' : 'text-emerald-700'
                       }`}
                     >
                       {formatCurrency(
-                        customerUnpaidSchedules.reduce((sum, s) => sum + s.remainingAmount, 0)
+                        customerUnpaidSchedules.filter(isCurrentDebtSchedule).reduce((sum, s) => sum + s.remainingAmount, 0)
                       )}
                     </div>
                   </div>
@@ -457,7 +459,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             <input
                               type="text"
                               required
-                              value={receiptNumber}
+                              aria-label="Číslo pokladního dokladu (PPD)"
+                      value={receiptNumber}
                               onChange={(e) => setReceiptNumber(e.target.value)}
                               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors shadow-xs font-mono"
                             />
@@ -849,6 +852,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     <input
                       type="text"
                       required
+                      aria-label="Číslo pokladního dokladu (PPD)"
                       value={receiptNumber}
                       onChange={(e) => setReceiptNumber(e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-bold text-emerald-700"

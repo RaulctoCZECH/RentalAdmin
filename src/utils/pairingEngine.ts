@@ -1,3 +1,4 @@
+import { isPayableSchedule } from './financeUtils';
 import {
   Customer,
   Device,
@@ -118,7 +119,8 @@ export function evaluateTransactionPairing(
   topCandidate?: MatchCandidate;
   candidates: MatchCandidate[];
 } {
-  const unpaidSchedules = schedules.filter((s) => s.status !== 'paid' && s.remainingAmount > 0 && !isBeyondBillingHorizon(s));
+  if (tx.status === 'cancelled') return { status: 'cancelled', candidates: [] };
+  const unpaidSchedules = schedules.filter((s) => isPayableSchedule(s) && !isBeyondBillingHorizon(s));
   const candidates: MatchCandidate[] = [];
 
   const normTxVs = tx.vs ? tx.vs.trim() : '';

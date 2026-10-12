@@ -1,3 +1,4 @@
+import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { EmptyState, ErrorState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
@@ -385,12 +386,12 @@ export const DevicesView: React.FC = () => {
 
     // DLUH: pouze neuhrazené předpisy se splatností < dnes
     const totalDebtOnDevice = selectedDeviceSchedules
-      .filter((s) => s.status !== 'paid' && s.remainingAmount > 0 && s.dueDate < today)
+      .filter(isCurrentDebtSchedule)
       .reduce((sum, s) => sum + s.remainingAmount, 0);
 
     // Budoucí předpisy bez alokované platby
     const futureUnpaidCount = selectedDeviceSchedules.filter(
-      (s) => s.period !== 'ODKUP' && s.period > currentMonthStr && s.paidAmount === 0 && !s.isPrepaid
+      (s) => isPayableSchedule(s) && s.period !== 'ODKUP' && s.period > currentMonthStr && s.paidAmount === 0 && !s.isPrepaid
     ).length;
 
     // Standardně zobrazujeme předpisy do aktuálního měsíce + budoucí s platbou (nebo všechny při zapnutém zobrazení)
@@ -600,6 +601,7 @@ export const DevicesView: React.FC = () => {
                       dueDate={currentSchedule.dueDate}
                       period={currentSchedule.period}
                       isPrepaid={currentSchedule.isPrepaid}
+                                scheduledAmount={currentSchedule.scheduledAmount}
                     />
                   ) : (
                     <span className="text-slate-600 text-xs font-mono">—</span>
@@ -613,10 +615,8 @@ export const DevicesView: React.FC = () => {
                 <span className={`text-sm font-bold font-mono tabular-nums ${!isSold && totalDebtOnDevice > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                   {isSold ? (
                     buyoutSchedule ? formatCurrency(buyoutSchedule.paidAmount) : '—'
-                  ) : isStockDevice ? (
-                    <span className="text-slate-600 font-sans font-normal">—</span>
                   ) : (
-                    formatCurrency(totalDebtOnDevice === 0 ? totalPaidOnDevice : totalDebtOnDevice)
+                    formatCurrency(totalDebtOnDevice)
                   )}
                 </span>
               </div>
@@ -754,7 +754,7 @@ export const DevicesView: React.FC = () => {
                     {buyoutSchedule ? (
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         <StatusBadge type="schedule" status={getScheduleEffectiveStatus(buyoutSchedule)} period={buyoutSchedule.period} dueDate={buyoutSchedule.dueDate} scheduledAmount={buyoutSchedule.scheduledAmount} />
-                        {buyoutSchedule.remainingAmount > 0 && (
+                        {isPayableSchedule(buyoutSchedule) && (
                           <span className="text-xs text-slate-600">Zbývá {formatCurrency(buyoutSchedule.remainingAmount)}</span>
                         )}
                       </div>
@@ -885,10 +885,10 @@ export const DevicesView: React.FC = () => {
                 ) : (
                   visibleDeviceSchedules.map((sch) => {
                     const isFuture = sch.period !== 'ODKUP' && sch.period > currentMonthStr;
-                    const isOverdue = sch.dueDate < today && sch.status !== 'paid' && sch.remainingAmount > 0;
-                    const isUnpaid = sch.status !== 'paid' && sch.remainingAmount > 0;
-                    const isPaid = sch.status === 'paid' || sch.remainingAmount === 0;
-                    const scheduleAllocations = selectedDeviceAllocations.filter((allocation) => allocation.paymentScheduleId === sch.id);
+                    const isOverdue = sch.dueDate < today && isPayableSchedule(sch);
+                    const isUnpaid = isPayableSchedule(sch);
+                    const isPaid = isActuallyPaidSchedule(sch);
+                    const scheduleAllocations = selectedDeviceAllocations.filter((allocation) => allocation.paymentScheduleId === sch.id && transactions.find(tx => tx.id === allocation.bankTransactionId)?.status !== 'cancelled');
                     const scheduleCustomer = customers.find((customer) => customer.id === sch.customerId);
 
                     return (
@@ -1037,7 +1037,7 @@ export const DevicesView: React.FC = () => {
                           </button>
                         </td>
                         <td className="py-2 px-3 font-sans text-slate-700">{schedule ? formatPeriod(schedule.period) : '—'}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                        <td className={`py-2 px-3 text-right font-mono font-bold ${tx?.status === 'cancelled' ? 'text-rose-700' : 'text-emerald-700'}`}>
                           {formatCurrency(alloc.amount)}
                         </td>
                         <td className="py-2 px-3 font-sans text-slate-600 text-xs">
@@ -1055,12 +1055,13 @@ export const DevicesView: React.FC = () => {
                             </button>
                             <button
                               type="button"
+                              disabled={tx?.status === 'cancelled'}
                               onClick={() => setStornoAlloc(alloc)}
                               className={`inline-flex items-center gap-1 px-2 py-1 border rounded-sm transition-colors cursor-pointer text-xs font-bold font-sans ${isCash ? 'text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100' : 'text-amber-800 bg-amber-50 border-amber-200 hover:bg-amber-100'}`}
                               title={isCash ? 'Účetně stornovat PPD' : 'Vrátit bankovní transakci k dořešení'}
                             >
                               {isCash ? <Trash2 className="w-3 h-3" /> : <Unlink className="w-3 h-3" />}
-                              <span>{isCash ? 'Stornovat' : 'Odpárovat'}</span>
+                              <span>{tx?.status === 'cancelled' ? 'Stornováno' : isCash ? 'Stornovat' : 'Odpárovat'}</span>
                             </button>
                           </div>
                         </td>

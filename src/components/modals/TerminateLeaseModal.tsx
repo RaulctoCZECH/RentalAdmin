@@ -80,8 +80,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const unpaidSchedules = schedules.filter((schedule) =>
     schedule.deviceId === device.id &&
     schedule.remainingAmount > 0 &&
-    schedule.status !== 'paid' &&
-    schedule.period !== returnPeriod
+    schedule.status !== 'paid' && schedule.status !== 'cancelled' &&
+    schedule.rentalId === targetRentalId &&
+    (schedule.period === 'ODKUP' || schedule.period < returnPeriod)
   );
   const unpaidTotal = unpaidSchedules.reduce((sum, schedule) => sum + schedule.remainingAmount, 0);
 
@@ -470,7 +471,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <span>PDF, DOCX, obrázky</span>
+                  <span>PDF, obrázky</span>
                   {isDocsOpen ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
                 </div>
               </button>
@@ -485,7 +486,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                     onUpdateCategory={handleUpdateDocCategory}
                     category={uploadDocType}
                     onCategoryChange={(cat) => setUploadDocType(cat)}
-                    label="Nahrát podepsaný soubor (PDF, DOCX)"
+                    label="Nahrát podepsaný soubor (PDF, obrázky)"
                     formatHint="PDF, obrázky (max. 10 MB)"
                   />
                 </div>

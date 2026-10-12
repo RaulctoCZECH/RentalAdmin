@@ -124,7 +124,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   : 'Příjmový pokladní doklad (PPD)'}
               </h3>
               <p className="text-xs text-slate-500 font-mono">
-                {receiptData.receiptNumber} • Vystaveno k tisku
+                {receiptData.receiptNumber} • {receiptData.cancelled ? 'STORNOVÁNO' : 'Vystaveno k tisku'}
               </p>
             </div>
           </div>
@@ -150,10 +150,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div>
                 <span
                   className={`text-xs uppercase font-bold tracking-widest ${
-                    isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
+                    receiptData.cancelled ? 'text-rose-800' : isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
                   }`}
                 >
-                  Originál dokladu
+                  {receiptData.cancelled ? 'STORNOVÁNO' : 'Originál dokladu'}
                 </span>
                 <h1 className="text-xl font-bold text-slate-900 tracking-tight mt-0.5">
                   {isBankTransfer
@@ -162,7 +162,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 </h1>
                 <div
                   className={`text-sm font-mono font-bold mt-1 ${
-                    isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
+                    receiptData.cancelled ? 'text-rose-800' : isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
                   }`}
                 >
                   Číslo: {receiptData.receiptNumber}
@@ -219,7 +219,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                       <th className="p-2">Předpis / Období</th>
                       <th className="p-2">Zařízení</th>
                       <th className="p-2">VS</th>
-                      <th className="p-2 text-right">Uhrazeno</th>
+                      <th className="p-2 text-right">{receiptData.cancelled ? 'Původní částka' : 'Uhrazeno'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono">
@@ -239,7 +239,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                         </td>
                         <td
                           className={`p-2 text-right font-bold text-sm ${
-                            isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
+                            receiptData.cancelled ? 'text-rose-800' : isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
                           }`}
                         >
                           {formatCurrency(item.amount)}
@@ -252,6 +252,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </div>
 
             {/* Purpose / Note (for cash / PPD) */}
+            {receiptData.cancelled && <div className="border-2 border-rose-700 p-3 text-rose-800 font-bold text-lg">STORNOVÁNO — neplatný doklad o úhradě<div className="text-xs">{receiptData.cancellationNote}</div></div>}
             {!isBankTransfer && receiptData.purpose && (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700">
                 <span className="font-semibold block text-slate-500 uppercase text-[9px]">Účel platby / Poznámka</span>
@@ -262,7 +263,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             {/* Grand Total Banner */}
             <div
               className={`p-4 rounded-lg flex items-center justify-between font-mono ${
-                isBankTransfer
+                receiptData.cancelled ? 'bg-rose-50 border-2 border-rose-700' : isBankTransfer
                   ? 'bg-blue-50/70 border-2 border-blue-600'
                   : 'bg-emerald-50/80 border-2 border-emerald-600'
               }`}
@@ -270,15 +271,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div>
                 <span
                   className={`text-xs uppercase font-sans font-bold block ${
-                    isBankTransfer ? 'text-blue-900' : 'text-emerald-900'
+                    receiptData.cancelled ? 'text-rose-800' : isBankTransfer ? 'text-blue-900' : 'text-emerald-900'
                   }`}
                 >
-                  {isBankTransfer ? 'CELKEM PŘIJATO PŘEVODEM' : 'Celkem přijato v hotovosti'}
+                  {receiptData.cancelled ? 'PŮVODNÍ ČÁSTKA STORNOVANÉHO DOKLADU' : isBankTransfer ? 'CELKEM PŘIJATO PŘEVODEM' : 'Celkem přijato v hotovosti'}
                 </span>
               </div>
               <div
                 className={`text-xl font-bold ${
-                  isBankTransfer ? 'text-blue-900' : 'text-emerald-900'
+                  receiptData.cancelled ? 'text-rose-800' : isBankTransfer ? 'text-blue-900' : 'text-emerald-900'
                 }`}
               >
                 {formatCurrency(receiptData.totalAmount)}

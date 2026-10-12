@@ -1,3 +1,4 @@
+import { isPayableSchedule } from './financeUtils';
 import { formatDate, formatPeriod } from './formatters';
 import { PaymentSchedule, Customer, Device } from '../types';
 
@@ -75,7 +76,7 @@ export function generateDebtorRows(
 
   // Filter only schedules with debt and overdue condition
   const overdueSchedules = schedules.filter((s) => {
-    if (s.status === 'paid' || s.remainingAmount <= 0) return false;
+    if (!isPayableSchedule(s)) return false;
     if (targetCustId && s.customerId !== targetCustId) return false;
 
     const days = getDaysOverdue(s.dueDate);

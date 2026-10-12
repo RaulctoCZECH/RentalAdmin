@@ -1,3 +1,4 @@
+import { isPayableSchedule } from '../../utils/financeUtils';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   CheckCircle2,
@@ -32,7 +33,7 @@ const getMonthNameUpper = (period: string) => {
   return months[m - 1] || 'AKTUÁLNĚ';
 };
 
-import { calculateCustomerDebt, getScheduleAccountingPeriod, getScheduleEffectiveStatus } from '../../utils/financeUtils';
+import { calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -97,11 +98,11 @@ export const DashboardView: React.FC = () => {
   // All schedules relevant for selectedPeriod + overdue carry-overs from past
   const allPeriodSchedules = useMemo(() => {
     return schedules.filter((s) => {
-      const effStatus = getScheduleEffectiveStatus(s);
+
       const accountingPeriod = getScheduleAccountingPeriod(s);
       const isCurrent = accountingPeriod === selectedPeriod;
-      const isPastOverdue = accountingPeriod < selectedPeriod && (effStatus === 'overdue' || s.remainingAmount > 0);
-      return isCurrent || isPastOverdue;
+      const isPastOverdue = accountingPeriod < selectedPeriod && isPayableSchedule(s);
+      return s.status !== 'cancelled' && (isCurrent || isPastOverdue);
     });
   }, [schedules, selectedPeriod]);
 

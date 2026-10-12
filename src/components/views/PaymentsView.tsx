@@ -1,3 +1,4 @@
+import { StatusBadge } from '../common/StatusBadge';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
@@ -400,7 +401,7 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* Částka */}
-                      <td className={`py-2.5 px-2.5 align-middle text-right text-xs tabular-nums whitespace-nowrap w-[100px] ${tx.amount >= 0 ? 'font-mono font-bold text-emerald-700' : 'font-mono font-bold text-rose-700'}`}>
+                      <td className={`py-2.5 px-2.5 align-middle text-right text-xs tabular-nums whitespace-nowrap w-[100px] ${tx.status !== 'cancelled' && tx.amount >= 0 ? 'font-mono font-bold text-emerald-700' : 'font-mono font-bold text-rose-700'}`}>
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
@@ -495,31 +496,7 @@ export const PaymentsView: React.FC = () => {
                       {/* Stav & Akce */}
                       <td className="py-2.5 px-3 align-middle whitespace-nowrap text-right min-w-[185px]">
                         <div className="flex items-center justify-end gap-2">
-                          {tx.status === 'cancelled' && (
-                            <span className="bg-slate-100 text-slate-600 border border-slate-300 px-2 py-0.5 rounded-full text-xs font-medium">
-                              Stornováno
-                            </span>
-                          )}
-                          {tx.status === 'paired' && (
-                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-xs font-medium">
-                              Spárováno
-                            </span>
-                          )}
-                          {tx.status === 'requires_confirmation' && (
-                            <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full text-xs font-medium">
-                              K potvrzení
-                            </span>
-                          )}
-                          {(tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
-                            <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full text-xs font-medium">
-                              Nepřiřazeno
-                            </span>
-                          )}
-                          {tx.status === 'cancelled' && (
-                            <span className="bg-slate-100 text-slate-500 border border-slate-300 px-2 py-0.5 rounded-full text-xs font-medium uppercase tracking-wider">
-                              Stornováno
-                            </span>
-                          )}
+                          <StatusBadge type="transaction" status={tx.status} />
 
                           {tx.status === 'requires_confirmation' && (
                             <button

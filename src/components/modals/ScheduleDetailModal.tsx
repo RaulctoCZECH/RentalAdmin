@@ -1,3 +1,4 @@
+import { isPayableSchedule } from '../../utils/financeUtils';
 import React, { useRef, useState } from 'react';
 import {
   X,
@@ -79,7 +80,7 @@ export const ScheduleDetailModal: React.FC = () => {
   if (!selectedScheduleId || !schedule) return null;
 
   const today = new Date().toLocaleDateString('en-CA');
-  const isOverdue = schedule.dueDate < today && schedule.status !== 'paid' && schedule.remainingAmount > 0;
+  const isOverdue = schedule.dueDate < today && isPayableSchedule(schedule);
 
 
   const generateReceiptData = (alloc: PaymentAllocation) => {
@@ -421,7 +422,7 @@ export const ScheduleDetailModal: React.FC = () => {
               Zavřít
             </button>
             <div className="flex items-center gap-2">
-              {schedule.remainingAmount > 0 && (
+              {isPayableSchedule(schedule) && (
                 <button
                   onClick={() => setIsCashModalOpen(true)}
                   className="px-3.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-100/90 hover:bg-emerald-200 border border-emerald-300 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"

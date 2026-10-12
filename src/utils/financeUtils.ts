@@ -18,7 +18,7 @@ export const isBeyondBillingHorizon = (schedule: Pick<PaymentSchedule, 'period'>
 
 /** Do dluhu patří jen neuhrazené předpisy po splatnosti nebo z aktuálního (či dřívějšího) měsíce, nikdy budoucí období. */
 export const isCurrentDebtSchedule = (s: PaymentSchedule): boolean =>
-  s.status !== 'paid' && s.status !== 'cancelled' && s.remainingAmount > 0 &&
+  isPayableSchedule(s) &&
   (s.dueDate < new Date().toLocaleDateString('en-CA') || getScheduleAccountingPeriod(s) <= getCurrentBillingPeriod());
 
 export const formatScheduleLabel = (schedule: PaymentSchedule, formatPeriod: (period: string) => string): string => {
@@ -55,7 +55,7 @@ export const calculateCustomerDebt = (
   // Budoucí období se nikdy nezapočítává do dluhu.
   const currentPeriod = getCurrentBillingPeriod();
   const selectedPeriod = requestedPeriod > currentPeriod ? currentPeriod : requestedPeriod;
-  const customerSchedules = schedules.filter((s) => s.customerId === customerId);
+  const customerSchedules = schedules.filter((s) => s.customerId === customerId && isPayableSchedule(s));
   const today = new Date().toLocaleDateString('en-CA');
   
   let currentDebtAmount = 0;
@@ -137,3 +137,10 @@ export const calculateCustomerDebt = (
     oldestDebtPeriod,
   };
 };
+
+/** A cancelled or waived prescription can never receive a payment. */
+export const isPayableSchedule = (s: Pick<PaymentSchedule, 'status' | 'remainingAmount' | 'scheduledAmount'>): boolean =>
+  s.status !== 'cancelled' && s.status !== 'paid' && s.status !== 'prepaid' && s.scheduledAmount > 0 && s.remainingAmount > 0;
+
+export const isActuallyPaidSchedule = (s: PaymentSchedule): boolean =>
+  s.status !== 'cancelled' && s.scheduledAmount > 0 && s.paidAmount > 0 && s.remainingAmount <= 0;

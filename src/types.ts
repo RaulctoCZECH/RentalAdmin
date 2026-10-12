@@ -255,6 +255,7 @@ export interface Rental {
 }
 
 export interface PaymentSchedule {
+  rentalId?: string;
   id: string;
   period: string; // YYYY-MM (e.g. '2026-09')
   deviceId: string;
@@ -340,6 +341,8 @@ export interface ReceiptProviderDetails {
 }
 
 export interface ReceiptData {
+  cancelled?: boolean;
+  cancellationNote?: string;
   receiptNumber: string;
   date: string;
   totalAmount: number;
@@ -363,6 +366,7 @@ export interface ReceiptData {
 }
 
 export interface BankTransaction {
+  cancelledAt?: string | null;
   id: string;
   date: string; // YYYY-MM-DD
   amount: number;

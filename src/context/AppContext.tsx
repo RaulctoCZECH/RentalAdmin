@@ -1,3 +1,4 @@
+import { isPayableSchedule, isActuallyPaidSchedule } from '../utils/financeUtils';
 import type { RentalAttachment } from '../../server/src/shared/contracts';
 import type { ApiDocument } from '../api/client';
 import { formatCurrency as currencyText, formatDate, formatPeriod, formatFileSize } from '../utils/formatters';
@@ -339,7 +340,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [allocations, setAllocations] = useState<PaymentAllocation[]>([]);
 
   // Selection states
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+  const selectedDeviceId = location.pathname.startsWith('/devices/') ? decodeURIComponent(location.pathname.slice('/devices/'.length)) : null;
+  const setSelectedDeviceId = (id: string | null) => {
+    if (id) navigate(`/devices/${encodeURIComponent(id)}`);
+    else if (location.pathname.startsWith('/devices/')) navigate('/devices');
+  };
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [customerScheduleFilter, setCustomerScheduleFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
@@ -445,7 +450,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const loadedAllocations: PaymentAllocation[] = [...apiAllocations];
 
         safeTransactions.forEach((transaction) => {
-          transaction.allocations.forEach((allocation) => {
+          transaction.allocations.filter(() => transaction.status !== 'cancelled').forEach((allocation) => {
             if (!loadedAllocations.some((item) => item.id === allocation.id)) {
               loadedAllocations.push({
                 ...allocation,
@@ -523,7 +528,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const today = new Date().toLocaleDateString('en-CA');
 
     // Scoped to selected period
-    const periodSchedules = schedules.filter((s) => s.period === period);
+    const periodSchedules = schedules.filter((s) => s.period === period && s.status !== 'cancelled');
     const scheduledAmount = periodSchedules.reduce((sum, s) => sum + s.scheduledAmount, 0);
     // Oprava: Zaplaceno bere sumu všech PŘEDPISŮ se stavem 'paid'
     const paidAmount = periodSchedules
@@ -531,7 +536,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .reduce((sum, s) => sum + s.scheduledAmount, 0);
     const remainingAmount = periodSchedules.reduce((sum, s) => sum + s.remainingAmount, 0);
 
-    const paidCount = periodSchedules.filter((s) => s.status === 'paid' || s.remainingAmount <= 0).length;
+    const paidCount = periodSchedules.filter(isActuallyPaidSchedule).length;
     const partialCount = periodSchedules.filter((s) => s.status === 'partially_paid' && s.remainingAmount > 0).length;
     const unpaidCount = periodSchedules.filter((s) => s.remainingAmount > 0 && s.paidAmount === 0).length;
 
@@ -541,7 +546,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Global overdue (scoped to selected period and past periods)
     const overdueSchedulesToPeriod = schedules.filter(
-      (s) => s.remainingAmount > 0 && s.period <= period && (s.status === 'overdue' || s.dueDate < today)
+      (s) => isPayableSchedule(s) && s.period <= period && (s.status === 'overdue' || s.dueDate < today)
     );
     const overdueAmount = overdueSchedulesToPeriod.reduce((sum, s) => sum + s.remainingAmount, 0);
     const overdueCount = overdueSchedulesToPeriod.length;
@@ -591,13 +596,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const removeAssociatedAccount = async (customerId: string, accountId: string) => {
     try {
       await apiClient.customers.deleteAccount(customerId, accountId);
-      setCustomers((prev) => prev.map((c) => c.id === customerId
-        ? {
-            ...c,
-            bankAccounts: (c.bankAccounts || []).filter((account) => typeof account === 'string' || account.id !== accountId),
-            associatedAccounts: (c.associatedAccounts || []).filter((a) => a.id !== accountId),
-          }
-        : c));
+      const freshCustomers = await apiClient.customers.getAll();
+      setCustomers(freshCustomers);
       addToast('Vazba bankovního účtu byla odstraněna.', 'success');
     } catch (error: unknown) {
       addToast(`Účet se nepodařilo odebrat: ${getErrorMessage(error)}`, 'error');
@@ -607,18 +607,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateAssociatedAccount = async (customerId: string, accountId: string, accountData: BankAccountInput) => {
     try {
-      const updated = await apiClient.customers.updateAccount(customerId, accountId, {
+      await apiClient.customers.updateAccount(customerId, accountId, {
         account: accountData.accountNumber,
         bankCode: accountData.bankCode,
         note: accountData.ownerName,
       });
-      setCustomers((prev) => prev.map((c) => c.id === customerId
-        ? {
-            ...c,
-            bankAccounts: (c.bankAccounts || []).map((account) =>
-              typeof account !== 'string' && account.id === accountId ? { ...account, ...updated } : account),
-          }
-        : c));
+      setCustomers(await apiClient.customers.getAll());
       addToast('Bankovní účet byl upraven.', 'success');
     } catch (error: unknown) {
       addToast(`Účet se nepodařilo upravit: ${getErrorMessage(error)}`, 'error');
@@ -1327,15 +1321,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const navigateToDevice = (deviceId: string) => {
-    setSelectedDeviceId(deviceId);
     setSelectedCustomerId(null);
     setSelectedScheduleId(null);
-    navigate('/devices');
+    navigate(`/devices/${encodeURIComponent(deviceId)}`);
   };
 
   const navigateToCustomer = (customerId: string, scheduleFilter: 'all' | 'unpaid' | 'paid' = 'all') => {
     setCustomerScheduleFilter(scheduleFilter);
-    setSelectedDeviceId(null);
     setSelectedScheduleId(null);
     // Navigate to the customer detail URL – CustomersView will read :customerId from useParams.
     const params = scheduleFilter !== 'all' ? `?tab=schedules&filter=${scheduleFilter}` : '';

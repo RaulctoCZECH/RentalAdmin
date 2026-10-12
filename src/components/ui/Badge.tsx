@@ -1,12 +1,13 @@
 import React from 'react';
+import { statusTones } from '../../utils/statusPresentation';
 
 type BadgeVariant = 'success' | 'neutral' | 'warning' | 'danger';
 
 const variantClasses: Record<BadgeVariant, string> = {
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  neutral: 'border-slate-200 bg-slate-100 text-slate-700',
-  warning: 'border-amber-200 bg-amber-50 text-amber-700',
-  danger: 'border-rose-200 bg-rose-50 text-rose-700',
+  success: statusTones.green,
+  neutral: statusTones.gray,
+  warning: statusTones.amber,
+  danger: statusTones.red,
 };
 
 interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {

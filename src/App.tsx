@@ -82,6 +82,7 @@ const MainLayout: React.FC = () => {
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardView />} />
               <Route path="/devices" element={<DevicesView />} />
+              <Route path="/devices/:deviceId" element={<DevicesView />} />
               {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
               <Route path="/customers" element={<CustomersView />} />
               <Route path="/customers/:customerId" element={<CustomersView />} />

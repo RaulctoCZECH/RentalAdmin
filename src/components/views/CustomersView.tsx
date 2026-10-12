@@ -1,3 +1,4 @@
+import { isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
@@ -446,7 +447,7 @@ export const CustomersView: React.FC = () => {
 
   const futureCustomerUnpaidCount = useMemo(() => {
     return customerSchedules.filter(
-      (s) => s.period !== 'ODKUP' && s.period > currentMonthStr && s.paidAmount === 0 && !s.isPrepaid
+      (s) => isPayableSchedule(s) && s.period !== 'ODKUP' && s.period > currentMonthStr && s.paidAmount === 0 && !s.isPrepaid
     ).length;
   }, [customerSchedules, currentMonthStr]);
 
@@ -470,7 +471,7 @@ export const CustomersView: React.FC = () => {
       }
       
       if (tx.customerId === selectedCustomer.id && tx.status === 'cancelled') {
-        if (!allKnownAllocations.some((a) => a.id === `cancelled-${tx.id}`)) {
+        if (!allKnownAllocations.some((a) => a.bankTransactionId === tx.id)) {
           allKnownAllocations.push({
             id: `cancelled-${tx.id}`,
             bankTransactionId: tx.id,
@@ -504,7 +505,7 @@ export const CustomersView: React.FC = () => {
     customerSchedules.some((schedule) => schedule.deviceId === device.id)
   ).sort((a, b) => a.name.localeCompare(b.name, 'cs')), [devices, customerSchedules]);
 
-  const filteredCustomerSchedules = useMemo(() => {
+  const eligibleCustomerSchedules = useMemo(() => {
     return customerSchedules.filter((s) => {
       // Future periods handling: hide unallocated future schedules by default unless user opted in or selected period
       if (s.period !== 'ODKUP' && s.period > currentMonthStr && historyPeriodFilter === 'all' && !showFutureCustomerSchedules) {
@@ -515,13 +516,6 @@ export const CustomersView: React.FC = () => {
 
       if (historyDeviceFilter !== 'all' && s.deviceId !== historyDeviceFilter) return false;
       if (!matchesScheduleMethod(s, historyMethodFilter, customerAllocations, transactions)) return false;
-
-      // Status filter
-      if (historyStatusFilter === 'unpaid') {
-        if (s.status === 'paid' || s.remainingAmount <= 0) return false;
-      } else if (historyStatusFilter === 'paid') {
-        if (s.status !== 'paid' && s.remainingAmount > 0) return false;
-      }
 
       // Period / Year filter
       if (historyPeriodFilter !== 'all') {
@@ -537,6 +531,9 @@ export const CustomersView: React.FC = () => {
       return true;
     });
   }, [customerSchedules, historyStatusFilter, historyPeriodFilter, historyDeviceFilter, historyMethodFilter, customerAllocations, transactions, showFutureCustomerSchedules, currentMonthStr]);
+
+  const filteredCustomerSchedules = eligibleCustomerSchedules.filter(s =>
+    historyStatusFilter === 'unpaid' ? isPayableSchedule(s) : historyStatusFilter === 'paid' ? isActuallyPaidSchedule(s) : true);
 
   const sortedCustomerSchedules = useMemo(() => [...filteredCustomerSchedules].sort((a, b) => {
     const sign = scheduleSort.direction === 'asc' ? 1 : -1;
@@ -651,11 +648,11 @@ export const CustomersView: React.FC = () => {
 
     if (selectedCustomer.bankAccount && !list.some((a) => a.accountNumber === selectedCustomer.bankAccount)) {
       list.unshift({
-        id: 'acc-primary',
+        id: 'legacy-primary',
         accountNumber: selectedCustomer.bankAccount,
         payerName: selectedCustomer.name,
         verificationSource: 'manual',
-        removable: false,
+        removable: true,
       });
     }
 
@@ -771,13 +768,8 @@ export const CustomersView: React.FC = () => {
       .reduce((sum, s) => sum + s.remainingAmount, 0);
 
     // K úhradě (předpisy na aktuální měsíc, které dosud nejsou po splatnosti)
-    const unpaidCount = customerSchedules.filter(
-      (s) => s.status !== 'paid' && s.remainingAmount > 0
-    ).length;
-
-    const paidCount = customerSchedules.filter(
-      (s) => s.status === 'paid' || s.remainingAmount === 0
-    ).length;
+    const unpaidCount = eligibleCustomerSchedules.filter(isPayableSchedule).length;
+    const paidCount = eligibleCustomerSchedules.filter(isActuallyPaidSchedule).length;
 
     const historyQuickFilters = (
       <div className="flex flex-wrap items-center gap-2">
@@ -1135,7 +1127,7 @@ export const CustomersView: React.FC = () => {
                 </div>
 
                 {showAddAccount && (
-                  <form onSubmit={submitAccountForm} className="shrink-0 p-2 bg-white border border-blue-200 rounded space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <form noValidate onSubmit={submitAccountForm} className="shrink-0 p-2 bg-white border border-blue-200 rounded space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
                     <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-1.5">
                       <label className="space-y-0.5">
                         <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Číslo účtu *</span>
@@ -1326,6 +1318,7 @@ export const CustomersView: React.FC = () => {
                                 dueDate={currentSched.dueDate}
                                 period={currentSched.period}
                                 isPrepaid={currentSched.isPrepaid}
+                                scheduledAmount={currentSched.scheduledAmount}
                               />
                             ) : (
                               <span className="text-slate-600 font-mono text-xs">—</span>
@@ -1379,7 +1372,7 @@ export const CustomersView: React.FC = () => {
                       const rentDisplay = rental.monthlyPrice ?? d?.monthlyRent;
                       const endDate = rental.returnedAt || rental.endDate;
                       const dateDisplay = rental.startDate && endDate
-                        ? `${formatPeriod(rental.startDate.slice(0, 7))} — ${formatPeriod(endDate.slice(0, 7))}`
+                        ? `${formatDate(rental.startDate)} — ${formatDate(endDate)}`
                         : '—';
                       const isBuyout = d?.status === 'sold' && d.soldToCustomerId === selectedCustomer.id;
 
@@ -1467,7 +1460,7 @@ export const CustomersView: React.FC = () => {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Vše ({customerSchedules.length})
+                  Vše ({eligibleCustomerSchedules.length})
                 </button>
                 <button
                   onClick={() => setHistoryStatusFilter('unpaid')}
@@ -1548,7 +1541,7 @@ export const CustomersView: React.FC = () => {
               </div>
 
               <div className="text-slate-500 font-mono text-xs">
-                Zobrazeno: <strong className="text-slate-800">{filteredCustomerSchedules.length}</strong> z {customerSchedules.length} předpisů
+                Zobrazeno: <strong className="text-slate-800">{filteredCustomerSchedules.length}</strong> odpovídajících filtru
               </div>
             </div>
             <div className="pt-2 border-t border-slate-200">{historyQuickFilters}</div>
@@ -1579,10 +1572,10 @@ export const CustomersView: React.FC = () => {
                   paginatedCustomerSchedules.map((sch) => {
                     const dev = devices.find((d) => d.id === sch.deviceId);
                     const isFuture = sch.period !== 'ODKUP' && sch.period > currentMonthStr;
-                    const isOverdue = sch.dueDate < today && sch.status !== 'paid' && sch.remainingAmount > 0;
-                    const isUnpaid = sch.status !== 'paid' && sch.remainingAmount > 0;
-                    const scheduleAllocations = customerAllocations.filter((allocation) => allocation.paymentScheduleId === sch.id);
-                    const isPaid = sch.status === 'paid' || sch.remainingAmount === 0;
+                    const isOverdue = sch.dueDate < today && isPayableSchedule(sch);
+                    const isUnpaid = isPayableSchedule(sch);
+                    const scheduleAllocations = customerAllocations.filter((allocation) => allocation.paymentScheduleId === sch.id && transactions.find(tx => tx.id === allocation.bankTransactionId)?.status !== 'cancelled');
+                    const isPaid = isActuallyPaidSchedule(sch);
                     return (
                       <React.Fragment key={sch.id}>
                       <tr
@@ -1718,7 +1711,7 @@ export const CustomersView: React.FC = () => {
             <span className="text-xs font-mono tabular-nums text-slate-500">
               Celkem zaúčtováno:{' '}
               <strong className="text-slate-800">
-                {formatCurrency(filteredCustomerAllocations.reduce((sum, a) => sum + a.amount, 0))}
+                {formatCurrency(filteredCustomerAllocations.filter(a => transactions.find(t => t.id === a.bankTransactionId)?.status !== 'cancelled').reduce((sum, a) => sum + a.amount, 0))}
               </strong>
             </span>
           </div>
@@ -1792,7 +1785,7 @@ export const CustomersView: React.FC = () => {
                         <td className="py-2 px-3 font-sans text-slate-700">
                           {sch ? formatScheduleLabel(sch, formatPeriod) : '—'}
                         </td>
-                        <td className="py-2 px-3 text-right text-emerald-700 font-bold">
+                        <td className={`py-2 px-3 text-right font-bold ${tx?.status === 'cancelled' ? 'text-rose-700' : 'text-emerald-700'}`}>
                           {formatCurrency(alloc.amount)}
                         </td>
                         <td className="py-2 px-3 font-sans text-slate-600 text-xs">
@@ -1800,7 +1793,7 @@ export const CustomersView: React.FC = () => {
                         </td>
                         <td className="py-2 px-3 text-center">
                           <div className="flex items-center justify-center gap-1">
-                            {alloc.paymentScheduleId === 'cancelled' ? (
+                            {tx?.status === 'cancelled' ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-rose-100 text-rose-800 text-[10px] font-bold uppercase tracking-wider">
                                 Stornováno
                               </span>
