@@ -95,7 +95,7 @@ Barva nikdy nenese význam sama: vždy je s ní text štítku (`StatusBadge` př
 ## A9. Přístupnost (co už platí)
 
 - `:focus-visible` obrys, `prefers-reduced-motion`, `role="status"`/`role="alert"` u stavů načítání a chyb, `aria-live` u toastů, `aria-hidden` u dekorativních ikon, `aria-label` u části ikonových tlačítek (34 výskytů v `src/`, ne všude – viz B8).
-- Placeholder a pomocný text mají na světlém pozadí kontrast ≈ 7:1 (`docs/audit-evidence/contrast.json`).
+- Pomocný text a placeholdery na světlém pozadí: `text-slate-400/500` se v `src/index.css` na světlých plochách vykreslí tokenem `--color-slate-600` (kontrast ≈ 7:1). Pravidlo je záměrně omezené: na tmavých plochách (`bg-slate-700/50`, `800`, `800/40`, `900`, `900/95`), při hoveru prvku s `hover:text-*` a u polí s vlastním `placeholder-*` neplatí. Nová tmavá plocha s textem `slate-400/500` musí být přidána do výjimek v `index.css`. Kontrast ověřen měřením vypočtených barev (viz AUDIT N-15).
 
 ## A10. Loading / empty / error
 
@@ -112,7 +112,7 @@ Zdroj každé položky je v `AUDIT.md`. Řadit podle úpravy dotčených míst, 
 
 | # | Doporučení | Důvod |
 | --- | --- | --- |
-| B1 | Odstranit globální pravidlo `.text-slate-400/500 { color: #475569 }` v `index.css` a kontrast řešit tokeny podle pozadí | Na tmavém pozadí je kontrast ~1,9:1 (N-15) |
+| B1 | ~~Odstranit globální pravidlo~~ **Provedeno 12. 10. 2026 jako omezení rozsahu** (zbývá případně převést konkrétní texty na tokeny podle pozadí a pravidlo zrušit úplně) | N-15, tmavé plochy a hover již nejsou zasaženy |
 | B2 | Nepoužívat `text-[9px]` (42×) ani jiné velikosti pod 12 px pro informace nutné k práci | Čitelnost |
 | B3 | Pod `md` skrýt boční menu do výsuvného panelu | N-13 |
 | B4 | Každý dialog pojmenovat `aria-labelledby` na svůj nadpis; ideálně jedna sdílená komponenta `Modal` | N-14 |

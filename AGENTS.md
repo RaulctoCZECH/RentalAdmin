@@ -35,6 +35,7 @@ Deník je append-only a roste; čti z něj jen to, co úkol potřebuje.
 
 ## Ověřování
 - Vizuální ověření dělej přes MCP `cloudcli-browser`. Pokud není dostupné, napiš to a vizuální závěry označ jako neověřené.
+- Vlastník povolil demo účet zobrazený na přihlašovací stránce pro testování vývojového webu `pay.raulcto.dev` (přihlášení, navigace, běžné interakce; vlastní testovací data označ a po ověření odstraň, cizí záznamy neměň). Povolení neplatí pro jiná prostředí; údaje nezapisuj do dokumentace, WORKLOGu ani commitů.
 - Kontroly volí podle dopadu změny (příkazy v ARCHITECTURE.md): dokumentace → žádné; frontend → `npm run lint`; server → `npx tsc --noEmit` v `server/` a dotčené testy; peníze, migrace, API zápisy → `npm --prefix server run test:audit`.
 - Úspěšnou kontrolu neopakuj bez důvodu (nová změna v dotčeném kódu je důvod).
 - Rozlišuj provedenou akci od ověřeného výsledku: „upravil jsem X“ není „X funguje“. Nespuštěnou nebo selhanou kontrolu uveď.

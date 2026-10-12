@@ -41,7 +41,7 @@ Starší reporty ([AUDIT_REPORT.md](AUDIT_REPORT.md) z 2. 10., [LIVE_UI_AUDIT_FI
 - **Důkaz:** Textový snímek `https://pay.raulcto.dev` obsahuje „Přístup: admin@admin.cz / …“ a tlačítko „Vyplnit“. V `src/components/views/LoginView.tsx:11-12` jsou e-mail i heslo výchozí hodnotou formuláře, na řádcích 109–116 jsou vypsané a vložitelné. `server/src/db/seed.ts:60-74` zakládá/aktualizuje účet `admin@admin.cz` se stejným heslem. Hodnotu hesla záměrně nezapisuji.
 - **Dopad:** Kdokoli, kdo otevře URL, zná přihlašovací údaje správcovského účtu. Aplikace pracuje s finančními a zákaznickými daty.
 - **Oprava:** Odstranit předvyplnění a výpis z UI (nebo je zapnout jen proměnnou prostředí pro izolovanou demo instanci). Seed nespouštět proti provozní DB (`seed.ts:22-34` provádí `TRUNCATE … CASCADE` nad zákazníky, zařízeními, pronájmy, předpisy, platbami a dokumenty). V provozní DB změnit heslo nebo účet odstranit.
-- **Stav:** Zobrazení a předvyplnění **ověřeno**. Zda účet v živé DB s těmito údaji skutečně funguje, je **neověřeno** (přihlášení jsem záměrně nezkoušel).
+- **Stav:** Zobrazení a předvyplnění **ověřeno**. Po povolení vlastníka (demo účet pro testování vývojového webu) **ověřeno i přihlášení**: s předvyplněným účtem se přihlášení na `pay.raulcto.dev` podařilo, účet tedy v této DB funguje. Hodnoty údajů se nezapisují.
 
 #### N-02 · P1 · Veřejný web běží z vývojových procesů, ne z produkčního buildu
 - **Důkaz:** `curl https://pay.raulcto.dev/` vrací HTML s `/@vite/client`, `/@react-refresh` a `/src/main.tsx?t=…`. Běžící procesy: `node start-dev.js --port=3000` (Vite) a `tsx watch src/index.ts` (API); u obou je `NODE_ENV=development`. Pouze klíč `NODE_ENV` jsem z prostředí procesů přečetl. `127.0.0.1:3001/` vrací 404 (statické soubory se nepodávají, tedy ne produkční režim). Shoduje se s `docs/audit-evidence/deployment.json` z 5. 10. `Dockerfile` a `docker-compose.yml` se pro živou instanci nepoužívají.
@@ -126,11 +126,18 @@ Starší reporty ([AUDIT_REPORT.md](AUDIT_REPORT.md) z 2. 10., [LIVE_UI_AUDIT_FI
 - **Oprava:** Přidat `aria-labelledby` na existující nadpis (`<h3>`) v každém dialogu, nejlépe v jedné sdílené komponentě modálu.
 - **Stav:** **Ověřeno** parsováním zdroje; spread props by název mohly dodat, nenalezeno.
 
-#### N-15 · P2 · Globální přebití barev textu rozbíjí kontrast na tmavém pozadí
+#### N-15 · P2 · Globální přebití barev textu rozbíjí kontrast na tmavém pozadí (opraveno 12. 10. 2026, s výhradami)
 - **Důkaz:** `src/index.css` (poslední pravidla) nastavuje `.text-slate-400, .text-gray-400, .text-slate-500, .text-gray-500 { color: #475569; }` mimo vrstvy, tedy s přednostní platností před utilitami Tailwindu. Na světlém pozadí to měření v `docs/audit-evidence/contrast.json` potvrzuje (~7,2:1). Na tmavých plochách (`LoginView.tsx:75-76` `bg-slate-900`/`bg-slate-800`, tmavé toasty `App.tsx`) použití `text-slate-400` (`LoginView.tsx:89,108`, zavírací tlačítko toastu) dává #475569 na ~#1e293b, tedy podle výpočtu asi 1,9:1. V souboru je 343 použití `text-(slate|gray)-(400|500)`. Dále 42× `text-[9px]`.
 - **Dopad:** Nečitelný pomocný text na přihlašovací stránce a v tmavých toastech; třída `text-slate-400` již neznamená to, co říká.
 - **Oprava:** Odstranit globální přebití a opravit konkrétní texty tokeny (`text-slate-600` na světlém, `text-slate-300` na tmavém).
 - **Stav:** CSS **ověřeno**; poměr je **vypočtený**, v prohlížeči neměřený.
+- **Aktualizace 12. 10. 2026 (oprava, měřeno v Chromiu přes Playwright, vypočtené styly 966 prvků na 10 obrazovkách, desktop 1440 px a mobil 390 px):**
+  - **Příčina:** pravidlo vzniklo v auditu živého UI jako rychlá oprava „WCAG AA“ pro světlý pomocný text a placeholdery. Na světlém pozadí je nutné: bez něj má `text-slate-400` barvu `#90a1b9` s kontrastem 2,56–2,63:1 (přibližně 40 prvků na vzorku) a výchozí placeholder `#8b929d` na `#f8fafc` 3,01:1. `text-slate-500` (`#62748e`) sám prochází.
+  - **Skutečné škody (ověřeno měřením):** (1) přihlašovací karta: `text-slate-400` se přebilo na `#475569` na `#1d293d` = 1,93:1 (odstavec) a na `#28364b` = 1,62:1 (štítek); (2) ~40 prvků s `text-slate-400/500` a `hover:text-*` ztratilo hover odezvu (neověřeno vizuálně, plyne z pořadí kaskády; po opravě změna barvy při najetí naměřena: `slate-500 → slate-700/800`). Hypotéza z auditu o tmavých toastech: po opravě výpočtem 5,9–6,8:1, toast se při měření nezobrazil.
+  - **Oprava:** `src/index.css` – pravidlo zůstává nevrstvené, ale je omezené: neplatí uvnitř ani na tmavých plochách (`bg-slate-700/50`, `800`, `800/40`, `900`, `900/95`), neplatí na prvku s `hover:text-*` při najetí a placeholder přebíjí jen tam, kde pole nemá vlastní `placeholder-*`/`placeholder:*`. Barva je token `var(--color-slate-600, #45556c)` místo pevné `#475569`.
+  - **Výsledek po opravě:** přihlašovací stránka 13 prvků, 1 selhání (viz níže); placeholdery v přihlašovacím formuláři `placeholder-slate-400` na `bg-slate-700/50` 4,64:1; světlé plochy bez selhání způsobených pravidlem. Rozbor před/po: vzorek s pravidlem vypnutým 80 selhání, s původním pravidlem 34, po opravě 32 (zbylá nesouvisí s N-15).
+  - **Nevyřešeno, nesouvisí s přebitím (naměřeno):** `LoginView.tsx` – tlačítko `text-xs text-slate-600` na tmavé kartě 1,93:1 (soubor ponechán beze změny dle zadání); `text-rose-600` `#ec003f` na téměř bílé 4,3–4,4:1 (14×); `text-rose-500` 3,75:1 (3×); bílý text na `#009966` 3,65:1 a `text-emerald-600` na bílé 3,65:1 (3×); dekorativní oddělovače `text-slate-300` 1,47:1 (10×, `aria-hidden` nezjištěno); `#007a55` na `#e2e8f0` 4,35:1; jedna položka s průhledností označená „uncertain“.
+  - **Hranice ověření:** jeden stav dat, 10 obrazovek (včetně jednoho dialogu); toasty, 2FA, další dialogy a chybové stavy nebyly vykresleny; nehodnoceny nepísmové prvky; nejde o WCAG certifikaci. Při přidání nové tmavé plochy s textem `slate-400/500` je nutné její třídu doplnit do výjimek v `index.css`, jinak bude text opět ztmaven.
 
 #### N-16 · P2 · Nekonzistentní tlačítka a názvy akcí
 - **Důkaz:** Sdílená `src/components/ui/Button.tsx` se používá v 2 souborech (5 výskytů `<Button`), zatímco v `src/` je 275 holých `<button`. Stejná akce se jmenuje „Přijmout hotovost“ (`CustomersView.tsx:871`, `bg-emerald-600`) a „Příjem hotovosti“ (`PaymentsView.tsx:173`, `bg-slate-900`). Primární barva je `bg-primary` (52×), vedle toho `bg-blue-*` a `bg-indigo-*`. Modální okna mají 8 různých `max-w-*` a z-indexy `z-50`, `z-60`, `z-[70]`, `z-[80]`, `z-[100]`, `z-9999`.
@@ -196,6 +203,6 @@ Starší reporty ([AUDIT_REPORT.md](AUDIT_REPORT.md) z 2. 10., [LIVE_UI_AUDIT_FI
 2. **N-02 + N-06** – provozovat produkční build s `NODE_ENV=production` a bezpečnostními hlavičkami; tím se zároveň oddělí vývoj od živého webu.
 3. **N-03 (+ N-05)** – omezení pokusů u přihlášení a 2FA, jednorázový `tempToken`, odvolatelné relace.
 4. **N-08** – migrace `0026` je commitnutá; zbývá rozhodnout o snapshotu `0026` a ověřit čistou instalaci v izolované DB.
-5. **N-13 + N-14 + N-15** – základ responzivity a přístupnosti: výsuvné menu, názvy dialogů, odstranění globálního přebití barev textu.
+5. **N-13 + N-14 (+ zbytek N-15)** – základ responzivity a přístupnosti: výsuvné menu, názvy dialogů; N-15 je opraveno, zbývají samostatné kontrasty barev (rose, emerald) a tmavý panel v `LoginView`.
 
 Mimo prvních pět zůstávají nejdůležitější N-19 (CI a frontendové testy) a N-10 (serverové stránkování).

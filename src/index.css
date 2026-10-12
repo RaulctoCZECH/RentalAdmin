@@ -130,3 +130,17 @@ button:not(:disabled) { cursor: pointer; }
   }
 }
 
+
+/* Secondary text on LIGHT surfaces must stay readable (WCAG AA, 4.5:1): slate/gray 400 is only
+   ~2.6:1 on white. The rule is unlayered, so it beats the Tailwind utilities; therefore it is
+   scoped. It does not apply
+   - on the dark surfaces used by the login card and toasts (they keep their own light text),
+   - to elements that define a hover colour, while hovered (keeps hover feedback),
+   - to placeholders that set their own colour via placeholder-* / placeholder:*. */
+:is(.text-slate-400, .text-gray-400, .text-slate-500, .text-gray-500):not(
+  :is(.bg-slate-700\/50, .bg-slate-800, .bg-slate-800\/40, .bg-slate-900, .bg-slate-900\/95),
+  :is(.bg-slate-700\/50, .bg-slate-800, .bg-slate-800\/40, .bg-slate-900, .bg-slate-900\/95) *,
+  [class*="hover:text-"]:hover,
+  .group:hover [class*="group-hover:text-"]
+) { color: var(--color-slate-600, #45556c); }
+:is(input, textarea):not([class*="placeholder-"], [class*="placeholder:"])::placeholder { color: var(--color-slate-600, #45556c); opacity: 1; }
