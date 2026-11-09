@@ -1,4 +1,4 @@
-import { dateOnlySchema, moneySchema } from '../shared/contracts.js';
+import { dateOnlySchema, moneySchema, sourceMoneySchema } from '../shared/contracts.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
@@ -12,16 +12,17 @@ const messages: Record<number, string> = {
   400: 'Zkontrolujte zadané údaje.', 401: 'Přihlaste se prosím znovu.',
   403: 'K této operaci nemáte oprávnění.', 404: 'Požadovaný záznam nebyl nalezen.',
   409: 'Záznam se mezitím změnil nebo je již zpracován.', 500: 'Operaci se nepodařilo dokončit. Zkuste to prosím znovu.',
+  429: 'Příliš mnoho pokusů. Zkuste to později.',
 };
 export function registerApi(app: FastifyInstance) {
   app.addHook('preSerialization', async (request, reply, payload) => {
     if (!request.url.startsWith('/api/')) return payload;
     if (reply.statusCode < 400) return { success: true, data: payload ?? null, error: null };
-    const body = payload as { error?: unknown; code?: string } | null;
+    const body = payload as { error?: unknown; code?: string; fieldErrors?: Record<string, string> } | null;
     const detail = typeof body?.error === 'string' ? body.error : '';
     // Internal errors never expose SQL or implementation details.
     const message = reply.statusCode < 500 && /[áčďéěíňóřšťúůýž]/i.test(detail) ? detail : messages[reply.statusCode] ?? messages[500];
-    return { success: false, data: null, error: { code: body?.code ?? `HTTP_${reply.statusCode}`, message } };
+    return { success: false, data: null, error: { code: body?.code ?? `HTTP_${reply.statusCode}`, message }, ...(body?.fieldErrors ? { fieldErrors: body.fieldErrors } : {}) };
   });
 
   app.addHook('onRoute', options => {
@@ -39,7 +40,8 @@ export function registerApi(app: FastifyInstance) {
       const validate = (value: unknown): string | null => {
         if (!value || typeof value !== 'object') return null;
         for (const [field, item] of Object.entries(value)) {
-          if (item != null && item !== '' && moneyFields.has(field) && !moneySchema.safeParse(item).success) return 'Zadejte platnou částku s nejvýše dvěma desetinnými místy.';
+          const amountSchema = request.url.split('?')[0] === '/api/bank/commit' && field === 'amount' ? sourceMoneySchema : moneySchema;
+          if (item != null && item !== '' && moneyFields.has(field) && !amountSchema.safeParse(item).success) return 'Zadejte nezápornou částku v celých korunách.';
           if (item != null && item !== '' && dateFields.has(field) && !dateOnlySchema.safeParse(item).success) return 'Zadejte platné kalendářní datum.';
           const error = validate(item);
           if (error) return error;

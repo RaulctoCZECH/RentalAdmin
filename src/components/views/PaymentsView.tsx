@@ -1,3 +1,4 @@
+import { matchesSearch } from '../../utils/search';
 import { StatusBadge } from '../common/StatusBadge';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -19,13 +20,13 @@ import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 
-type PaymentsTab = 'all' | 'pending' | 'paired' | 'partial';
+type PaymentsTab = 'all' | 'pending' | 'paired' | 'partial' | 'cancelled';
 type PeriodScope = 'selected' | 'all';
 
 function getInitialTab(): PaymentsTab {
   const storedTab = sessionStorage.getItem('paymentsTab');
   sessionStorage.removeItem('paymentsTab');
-  return storedTab === 'pending' || storedTab === 'paired' || storedTab === 'partial'
+  return storedTab === 'pending' || storedTab === 'paired' || storedTab === 'partial' || storedTab === 'cancelled'
     ? storedTab
     : 'all';
 }
@@ -54,19 +55,6 @@ export const PaymentsView: React.FC = () => {
   const [filterMethod, setFilterMethod] = useState<string>('all'); // 'all' | 'bank' | 'cash'
   const [periodScope, setPeriodScope] = useState<PeriodScope>('selected');
 
-  // Auto-switch to 'pending' tab on first load when there are items requiring attention,
-  // and the user hasn't explicitly navigated to a specific tab via sessionStorage.
-  useEffect(() => {
-    if (activeTab !== 'all') return; // respect explicit navigation
-    const pendingCount = transactions.filter(
-      (t) => t.status === 'requires_confirmation' || t.status === 'unassigned'
-    ).length;
-    if (pendingCount > 0) {
-      setActiveTab('pending');
-    }
-  // Run only once after initial data load (transactions stabilises from empty → populated)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transactions.length > 0]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -116,22 +104,17 @@ export const PaymentsView: React.FC = () => {
       if (activeTab === 'pending' && t.status !== 'requires_confirmation' && t.status !== 'unassigned') return false;
       if (activeTab === 'paired' && t.status !== 'paired') return false;
       if (activeTab === 'partial' && t.status !== 'partially_allocated') return false;
+      if (activeTab === 'cancelled' && t.status !== 'cancelled') return false;
 
       // Search term (counterAccount, counterAccountName, vs, message, receiptNumber)
       if (searchTerm) {
-        const q = searchTerm.toLowerCase();
-        const matchesAccount = t.counterAccount.toLowerCase().includes(q);
-        const matchesName = t.counterAccountName && t.counterAccountName.toLowerCase().includes(q);
-        const matchesVs = t.vs && t.vs.includes(q);
-        const matchesMsg = [t.clientNote, t.message, t.systemNote, t.pairingReason]
-          .some((note) => note?.toLowerCase().includes(q));
-        const matchesReceipt = t.receiptNumber && t.receiptNumber.toLowerCase().includes(q);
-        if (!matchesAccount && !matchesName && !matchesVs && !matchesMsg && !matchesReceipt) return false;
+        const customer = customers.find(c => c.id === (t.customerId || t.allocations[0]?.customerId));
+        if (!matchesSearch(searchTerm, t.counterAccount, t.counterAccountName, t.vs, t.clientNote, t.message, t.systemNote, t.pairingReason, t.receiptNumber, customer?.name, t.amount)) return false;
       }
 
       return true;
     }).sort((a, b) => b.date.localeCompare(a.date));
-  }, [transactions, periodTransactions, filterMethod, activeTab, searchTerm]);
+  }, [transactions, periodTransactions, filterMethod, activeTab, searchTerm, customers]);
 
   const { sort: paymentSort, toggle: togglePaymentSort } = useTableSort<'date' | 'amount' | 'payer'>();
 
@@ -152,6 +135,11 @@ export const PaymentsView: React.FC = () => {
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
+      <button type="button" aria-pressed={activeTab==='cancelled'} onClick={()=>setActiveTab(activeTab==='cancelled'?'all':'cancelled')} className="px-3 py-1.5 rounded border border-slate-300 text-xs">Stornované platby ({(periodScope==='all'?transactions:periodTransactions).filter(t=>t.status==='cancelled').length})</button>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700" aria-live="polite">
+        <span>Rozsah: {periodScope==='all'?'všechna období':formatPeriod(selectedPeriod)} · Stav: {activeTab==='all'?'všechny':activeTab==='cancelled'?'stornované':activeTab==='pending'?'k vyřízení':activeTab==='paired'?'spárované':'částečné'} · Způsob: {filterMethod==='all'?'všechny':filterMethod==='cash'?'hotovost':'banka'}{searchTerm ? ` · Hledání: ${searchTerm}` : ''}</span>
+        <button type="button" onClick={()=>{setSearchTerm('');setFilterMethod('all');setActiveTab('all');setPeriodScope('all');}} className="text-blue-700 underline">Zrušit všechny filtry</button>
+      </div>
       {/* Header bar with Quick Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -407,7 +395,7 @@ export const PaymentsView: React.FC = () => {
                       {/* Plátce & Doklad */}
                       <td className="py-2.5 px-2.5 align-middle text-xs max-w-[150px]">
                         <div className="font-mono font-medium text-gray-700 text-xs truncate">
-                          {!isCash && tx.counterAccount ? tx.counterAccount : 'PPD (Hotovost)'}
+                          {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : tx.counterAccount}
                         </div>
                         {tx.counterAccountName && (
                           <div className="text-xs text-slate-500 mt-0.5 truncate" title={tx.counterAccountName}>

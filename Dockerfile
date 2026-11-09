@@ -1,46 +1,33 @@
-# =============================================================================
-# Multi-stage Dockerfile for Unified Full-Stack Production Deployment
-# 1. Build Vite frontend SPA (dist/)
-# 2. Build Fastify backend TypeScript (server/dist/)
-# 3. Lean Node.js 20 runtime serving API and SPA static files
-# =============================================================================
-
-# ---- Stage 1: Build Frontend SPA ----
-FROM node:20-alpine AS frontend-builder
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci 2>/dev/null || npm install
-COPY . .
-RUN npm run build
-
-# ---- Stage 2: Build Backend TypeScript ----
-FROM node:20-alpine AS backend-builder
+FROM node:22-alpine AS backend-builder
 WORKDIR /app/server
 COPY server/package*.json ./
-RUN npm ci 2>/dev/null || npm install
-COPY server/ ./
+RUN npm ci
+COPY server/tsconfig.json ./
+COPY server/src ./src
 RUN npm run build
 
-# ---- Stage 3: Production Runtime ----
-FROM node:20-alpine AS runtime
+FROM node:22-alpine AS frontend-builder
 WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY index.html vite.config.ts tsconfig*.json ./
+COPY public ./public
+COPY src ./src
+COPY server/src/shared ./server/src/shared
+COPY --from=backend-builder /app/server/node_modules/zod ./server/node_modules/zod
+RUN npm run build
 
-ENV NODE_ENV=production
-ENV PORT=3001
-ENV HOST=0.0.0.0
-
-# Install production dependencies for server
-COPY server/package*.json ./server/
-RUN cd server && (npm ci --omit=dev 2>/dev/null || npm install --omit=dev)
-
-# Copy built server assets
-COPY --from=backend-builder /app/server/dist ./server/dist
-COPY --from=backend-builder /app/server/drizzle ./server/drizzle
-
-# Copy built frontend SPA assets (served by Fastify staticFiles from /app/dist)
-COPY --from=frontend-builder /app/dist ./dist
-
-EXPOSE 3001
-
+FROM node:22-alpine AS runtime
+ENV NODE_ENV=production PORT=3001 HOST=0.0.0.0
 WORKDIR /app/server
+RUN apk add --no-cache postgresql16-client && mkdir -p /var/lib/rental/backups && chown node:node /var/lib/rental/backups
+COPY --chown=node:node server/package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --chown=node:node --from=backend-builder /app/server/dist ./dist
+COPY --chown=node:node server/drizzle ./drizzle
+COPY --chown=node:node server/ops ./ops
+COPY --chown=node:node --from=frontend-builder /app/dist /app/dist
+USER node
+EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/index.js"]

@@ -190,6 +190,34 @@
       "when": 1791120000000,
       "tag": "0026_add_customer_id_to_bank_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1800000000000,
+      "tag": "0027_release_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1800000000001,
+      "tag": "0028_account_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1800000000002,
+      "tag": "0029_whole_crowns",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1800000000003,
+      "tag": "0030_inclusive_rental_dates",
+      "breakpoints": true
     }
   ]
 }

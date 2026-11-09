@@ -430,8 +430,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   <input
                     type="number"
                     required
-                    min="0.01"
-                    step="0.01"
+                    min="1"
+                    step="1"
                     value={buyoutPrice}
                     onChange={(e) => setBuyoutPrice(e.target.value)}
                     placeholder="např. 15000"

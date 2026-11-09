@@ -31,6 +31,7 @@ export const TransactionDetailModal: React.FC = () => {
     navigateToDevice,
     navigateToSchedule,
     unpairBankPayment,
+    cancelCashPayment,
     addToast,
   } = useApp();
 
@@ -54,7 +55,8 @@ export const TransactionDetailModal: React.FC = () => {
   if (!transaction) return null;
 
   const totalAllocated = transaction.allocations.reduce((sum, a) => sum + a.amount, 0);
-  const remainingToAllocate = Math.max(0, transaction.amount - totalAllocated);
+  const creditAmount = transaction.creditAmount ?? 0;
+  const remainingToAllocate = transaction.status === 'cancelled' ? 0 : Math.max(0, transaction.amount - totalAllocated - creditAmount);
   const isCash = transaction.paymentType === 'cash';
 
   const handleOpenPairing = () => {
@@ -64,7 +66,7 @@ export const TransactionDetailModal: React.FC = () => {
 
   // Printable receipt metadata if cash
   const firstAlloc = transaction.allocations[0];
-  const primaryCustomer = firstAlloc ? customers.find((c) => c.id === firstAlloc.customerId) : null;
+  const primaryCustomer = customers.find(c => c.id === (transaction.customerId || firstAlloc?.customerId));
   const receiptItems = transaction.allocations.filter(Boolean).map((alloc) => {
     const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
     const cust = customers.find((c) => c.id === alloc.customerId);
@@ -98,7 +100,7 @@ export const TransactionDetailModal: React.FC = () => {
   return (
     <>
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-        <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div ref={modalRef} role="dialog" aria-label="Detail platby" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
             <div className="flex items-center gap-2">
@@ -159,6 +161,12 @@ export const TransactionDetailModal: React.FC = () => {
               </div>
             </div>
 
+            {creditAmount > 0 && <p className="p-3 bg-emerald-50 text-emerald-800">Převedeno do kreditu: <strong>{formatCurrency(creditAmount)}</strong>. Kredit mohl být následně použit nebo vrácen.</p>}
+            {!isCash && transaction.rawCsvRow && <details className="border border-slate-200 rounded-lg p-3 bg-slate-50 text-xs space-y-2">
+              <summary className="cursor-pointer font-semibold">Původní bankovní řádek a zaokrouhlení</summary>
+              {/^075.{45}\d{12}/.test(transaction.rawCsvRow) && <p>Původní částka: {Number(transaction.rawCsvRow.slice(48,60))} haléřů. Zaúčtováno: {formatCurrency(transaction.amount)}. Rozdíl zaokrouhlení: {Math.round(transaction.amount*100)-Number(transaction.rawCsvRow.slice(48,60))} haléřů.</p>}
+              <pre className="overflow-x-auto whitespace-pre p-2 bg-white rounded border">{transaction.rawCsvRow}</pre>
+            </details>}
             {/* Raw Bank / Cash Data */}
             <div className="border border-slate-200 rounded-lg p-3 bg-white space-y-2">
               <div className="flex items-center justify-between">
@@ -184,7 +192,7 @@ export const TransactionDetailModal: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Plátce (Zákazník)</span>
-                    <span className="font-semibold text-slate-900">{transaction.counterAccountName || 'Neuvedeno'}</span>
+                    <span className="font-semibold text-slate-900">{primaryCustomer?.name || transaction.counterAccountName || 'Neuvedeno'}</span>
                   </div>
                   <div>
                     <span className="text-slate-600 block text-xs uppercase font-sans font-semibold">Variabilní symbol</span>
@@ -317,17 +325,17 @@ export const TransactionDetailModal: React.FC = () => {
                 <Printer className="w-4 h-4" />
                 <span>{isCash ? 'Stáhnout / Tisknout PPD' : 'Doklad o úhradě převodem'}</span>
               </button>
-              {!isCash && (transaction.status === 'paired' || transaction.status === 'partially_allocated') && (
+              {(transaction.status === 'paired' || transaction.status === 'partially_allocated') && (
                 isConfirmingUnpair ? (
                   <div className="flex items-center gap-1 bg-amber-50 border border-amber-200 rounded px-1 py-1">
-                    <span className="text-xs font-bold text-amber-800 px-2">Opravdu odpárovat?</span>
+                    <span className="text-xs text-amber-900 px-2">{isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} {formatCurrency(transaction.amount)}? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.</span>
                     <button
                       disabled={isUnpairing}
                       onClick={async () => {
                         setIsUnpairing(true);
                         try {
-                          await unpairBankPayment(transaction.id);
-                          setSelectedTransactionId(null);
+                          const success = isCash ? await cancelCashPayment(transaction.id) : await unpairBankPayment(transaction.id);
+                          if (success) setSelectedTransactionId(null);
                         } catch (err: any) {
                           addToast(err.message || 'Chyba při odpárování', 'error');
                         } finally {
@@ -353,7 +361,7 @@ export const TransactionDetailModal: React.FC = () => {
                     className="px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <Unlink className="w-4 h-4" />
-                    <span>Odpárovat</span>
+                    <span>{isCash ? 'Stornovat PPD' : 'Odpárovat'}</span>
                   </button>
                 )
               )}

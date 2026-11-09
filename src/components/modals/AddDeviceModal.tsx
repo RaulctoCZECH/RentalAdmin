@@ -1,3 +1,5 @@
+import { todayInPrague } from '../../../server/src/shared/dates';
+import { normalizeSearch } from '../../utils/search';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
@@ -53,8 +55,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
   const [monthlyRent, setMonthlyRent] = useState<number | string>(7500);
   const [dueDay, setDueDay] = useState<number | string>(15);
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(todayInPrague);
   const [endDate, setEndDate] = useState('');
+  const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
+  const [allowBackfill, setAllowBackfill] = useState(false);
   const [location, setLocation] = useState('');
   const [vs, setVs] = useState('');
   const [isExistingVs, setIsExistingVs] = useState(false);
@@ -111,17 +115,17 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   // Filtered customers based on search query (name or phone)
   const filteredCustomers = useMemo(() => {
     if (!customerSearchInput.trim()) return customers;
-    const q = customerSearchInput.toLowerCase().trim();
+    const q = normalizeSearch(customerSearchInput);
     const cleanQ = q.replace(/\s+/g, '');
 
     // If input matches currently selected customer exactly, allow full list
     const currentCust = customers.find((c) => c.id === customerId);
-    if (currentCust && currentCust.name.toLowerCase() === q) {
+    if (currentCust && normalizeSearch(currentCust.name) === q) {
       return customers;
     }
 
     return customers.filter((c) => {
-      const matchName = c.name?.toLowerCase().includes(q);
+      const matchName = normalizeSearch(c.name || "").includes(q);
       const phone = c.phone || '';
       const matchPhone = phone.toLowerCase().includes(q) || phone.replace(/\s+/g, '').includes(cleanQ);
       return matchName || matchPhone;
@@ -216,8 +220,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
     // Check if customer already has any device with an assigned VS
     const existingDev = devices.find((d) => d.customerId === cust.id && d.vs);
-    if (existingDev && existingDev.vs) {
-      setVs(existingDev.vs);
+    if (cust.variableSymbol || existingDev?.vs) {
+      setVs(cust.variableSymbol || existingDev!.vs);
       setIsExistingVs(true);
     } else {
       setVs(generateContractVs(cust.id));
@@ -248,7 +252,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       setIsExistingVs(false);
     } else if (customerId) {
       const currentCust = customers.find((c) => c.id === customerId);
-      if (currentCust && currentCust.name.toLowerCase() !== val.toLowerCase().trim()) {
+      if (currentCust && normalizeSearch(currentCust.name) !== val.toLowerCase().trim()) {
         setCustomerId('');
         setVs('');
         setLocation('');
@@ -320,8 +324,9 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setCustomerId('');
     setCustomerSearchInput('');
     setMonthlyRent(7500);
+    setFirstMonthMode('prorated');setAllowBackfill(false);
     setDueDay(15);
-    setStartDate(new Date().toISOString().slice(0, 10));
+    setStartDate(todayInPrague());
     setEndDate('');
     setVs('');
     setIsExistingVs(false);
@@ -379,6 +384,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         startDate: isAssigned ? startDate : new Date().toISOString().slice(0, 10),
         endDate: isAssigned && endDate ? endDate : undefined,
         vs: finalVs,
+        firstMonthMode: startDate.endsWith('-01') ? 'full' : firstMonthMode, allowBackfill,
         status: isAssigned ? 'Aktivní' : 'in_stock',
         location: isAssigned ? (location.trim() || undefined) : undefined,
         handoverProtocol: isAssigned ? firstProtocol : undefined,
@@ -400,7 +406,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div
         ref={modalRef}
-        role="dialog"
+        role="dialog" aria-label="Přidat zařízení"
         aria-modal="true"
         className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
@@ -691,6 +697,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             {/* Smluvní a platební parametry - pouze pokud je vybrán zákazník */}
             {customerId && (
               <>
+                <div className="col-span-full"><label htmlFor="add-first-month" className="block font-semibold mb-1">Účtování prvního měsíce</label><select id="add-first-month" value={firstMonthMode} onChange={event=>setFirstMonthMode(event.target.value as typeof firstMonthMode)} className="w-full border border-slate-300 rounded p-2 text-xs"><option value="prorated">Poměrná část</option><option value="full">Celý první měsíc</option><option value="free">První měsíc zdarma</option></select><p className="text-xs text-slate-600 mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p><label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců</label></div>
                 {/* Variabilní symbol pro platby - zobrazen VÝHRADNĚ při přiřazení zákazníkovi */}
                 <div className="col-span-full p-3 bg-blue-50/70 border border-blue-200 rounded-lg space-y-2">
                   <div className="flex items-center justify-between">
@@ -746,7 +753,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     type="number"
                     required
                     min="0"
-                    step="0.01"
+                    step="1"
                     name="monthlyPrice" aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
                     onChange={handleMonthlyRentChange}
 
@@ -785,7 +792,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   <CzechDateInput
                     required
                     value={startDate}
-                    onChange={setStartDate}
+                    onChange={value=>{setStartDate(value);setAllowBackfill(false);}}
                   />
                 </div>
 

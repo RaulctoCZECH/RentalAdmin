@@ -1,9 +1,10 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from '../db/index.js';
 import { bankTransactions, customers, customerCreditLedger, paymentAllocations, paymentSchedules, customerBankAccounts } from '../db/schema.js';
 import { cents, decimal } from '../shared/money.js';
 import { pairPaymentSchema } from '../shared/contracts.js';
+import { canonicalBankAccount } from '../shared/accounts.js';
 import type { z } from 'zod';
 export class PaymentError extends Error {
   constructor(message: string, readonly statusCode = 409) { super(message); }
@@ -42,8 +43,11 @@ export async function pairPayment(id: string, input: z.infer<typeof pairPaymentS
       available = 0n;
     }
     if (input.rememberAccount && input.customerId && payment.counterAccount) {
+      const account = canonicalBankAccount(payment.counterAccount);
+      if (!account) throw new PaymentError('Protiúčet nemá úplné číslo a kód banky. Doplňte jej ručně v detailu zákazníka.');
       if (input.rememberAccount.customerId !== input.customerId) throw new PaymentError('Bankovní účet patří jinému zákazníkovi.');
-      await tx.execute(sql`INSERT INTO customer_bank_accounts (customer_id, account, note, verification_source) SELECT ${input.customerId}, ${payment.counterAccount}, ${input.rememberAccount.note ?? null}, 'automatic' WHERE NOT EXISTS (SELECT 1 FROM ${customerBankAccounts} WHERE customer_id = ${input.customerId} AND account = ${payment.counterAccount})`);
+      const known = await tx.select().from(customerBankAccounts).where(eq(customerBankAccounts.customerId,input.customerId));
+      if (!known.some(row=>canonicalBankAccount(row.account)===account)) await tx.insert(customerBankAccounts).values({customerId:input.customerId,account,note:input.rememberAccount.note,verificationSource:'automatic'});
     }
     
     const finalCustomerId = input.customerId || (created.length > 0 ? created[0].customerId : null);

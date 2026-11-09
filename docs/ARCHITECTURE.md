@@ -100,7 +100,7 @@ Z kořene `/home/coder/workspace`:
 | `npx tsc --noEmit` v `server/` | typová kontrola serveru bez zápisu | není samostatný skript |
 | `npm --prefix server test` | `tsx --test tests/*.test.ts` | integrační přeskočeny bez `AUDIT_INTEGRATION=1` |
 | `npm --prefix server run test:gpc` | jen test parseru GPC | nevyžaduje DB |
-| `npm --prefix server run test:audit` | vytvoří dočasnou DB `audit_recheck_*`, spustí všechny testy včetně integračních, DB odstraní | potřebuje roli s `CREATE DATABASE`; nesahá do provozních tabulek |
+| `npm --prefix server run test:audit` | vytvoří dočasnou DB `audit_recheck_*`, spustí všechny testy včetně integračních, DB odstraní | potřebuje roli s `CREATE DATABASE`; nesahá do provozních tabulek. Bez `pg_dump` na hostiteli spouštět s `PG_CLIENT_CONTAINER=rental_postgres`, jinak selže test šifrované zálohy |
 | `npm --prefix server run db:generate` | `drizzle-kit generate` | nová migrace, kontrolovat diff |
 | `npm --prefix server run db:migrate` | ruční migrace | mění DB |
 | `npm --prefix server run db:seed` | **`TRUNCATE … CASCADE`** nad zákazníky, zařízeními, pronájmy, předpisy, platbami, alokacemi, dokumenty, účty a `app_settings`, pak naplní demo data a účet `admin@admin.cz` | **Smaže data. Nikdy neposouštět proti provozní DB** (`server/src/db/seed.ts:22-34`) |

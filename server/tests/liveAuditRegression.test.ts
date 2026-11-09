@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { calculateCustomerDebt, isPayableSchedule, isActuallyPaidSchedule, isCurrentDebtSchedule } from '../../src/utils/financeUtils.js';
-import { evaluateTransactionPairing, getCustomerAllAccounts } from '../../src/utils/pairingEngine.js';
+import { evaluateTransactionPairing, getCustomerAllAccounts, isAccountMatch } from '../../src/utils/pairingEngine.js';
 import { matchesScheduleMethod } from '../../src/utils/historyFilters.js';
 import { StatusBadge } from '../../src/components/common/StatusBadge.js';
 import { documentValidationError, MAX_DOCUMENT_BYTES } from '../src/shared/documentPolicy.js';
@@ -67,4 +67,12 @@ test('10 MB boundary checks both declared size and actual base64 bytes', () => {
     const data='data:application/pdf;base64,'+Buffer.alloc(size).toString('base64');
     assert.equal(documentValidationError({fileName:'qa.pdf',fileSizeBytes:1,fileUrl:data})===null,size===MAX_DOCUMENT_BYTES);
   }
+});
+
+test('ambiguous symbols and different bank account prefixes never justify automatic pairing', () => {
+  assert.equal(isAccountMatch('19-123456/0100','123456/0100'),false);
+  const second={...customer,id:'other',variableSymbol:customer.variableSymbol,name:'Jiný zákazník'};
+  const schedules=[{...active,vs:'12345'},{...active,id:'other-schedule',customerId:'other',vs:'12345'}];
+  const result=evaluateTransactionPairing({...transaction,vs:'12345',counterAccount:''},[customer,second],[],schedules);
+  assert.equal(result.candidates.some(candidate=>candidate.suggestedAction==='auto_pair'),false);
 });

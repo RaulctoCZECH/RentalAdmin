@@ -1,3 +1,7 @@
+import { matchesSearch } from '../../utils/search';
+import { ApiError } from '../../api/client';
+import { getErrorMessage } from '../../utils/errors';
+import { todayInPrague } from '../../../server/src/shared/dates';
 import { isPayableSchedule, isCurrentDebtSchedule } from '../../utils/financeUtils';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
@@ -8,7 +12,6 @@ import {
   Banknote,
   CheckCircle2,
   AlertCircle,
-  Hash,
   User,
   Search
 } from 'lucide-react';
@@ -40,13 +43,13 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const {
     schedules,
     customers,
-    addToast,
     devices,
     currentUser,
     recordBatchCashPayment,
     formatCurrency,
     formatDate,
     formatPeriod,
+    refreshFinanceData,
   } = useApp();
 
   // Globální scope vždy začíná bez klienta; karta klienta jej naopak explicitně uzamkne.
@@ -90,12 +93,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const [itemAmounts, setItemAmounts] = useState<Record<string, number>>({});
 
   // Payment form state
-  const [paymentDate, setPaymentDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [receiptNumber, setReceiptNumber] = useState<string>(
-    `PD${new Date().getFullYear()}${Math.floor(1000 + Math.random() * 9000)}-HOTOVOST`
-  );
+  const [paymentDate, setPaymentDate] = useState<string>(todayInPrague());
   const [note, setNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [isDirectCredit, setIsDirectCredit] = useState<boolean>(false);
   const [directCreditAmount, setDirectCreditAmount] = useState<string>('');
 
@@ -114,13 +115,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       setIsDirectCredit(false);
       setDirectCreditAmount('');
       setComboboxSearch('');
-      setReceiptNumber(`PD${new Date().getFullYear()}${Math.floor(1000 + Math.random() * 9000)}-HOTOVOST`);
-      setPaymentDate(new Date().toISOString().slice(0, 10));
+      setPaymentDate(todayInPrague());
       return;
     }
 
     // Refresh receipt number on open just in case
-    setReceiptNumber(`PD${new Date().getFullYear()}${Math.floor(1000 + Math.random() * 9000)}-HOTOVOST`);
 
     if (lockedCustomer) {
       const custUnpaid = unpaidSchedules.filter((s) => s.customerId === lockedCustomer.id);
@@ -163,13 +162,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       const cust = customers.find((c) => c.id === s.customerId);
       const dev = devices.find((d) => d.id === s.deviceId);
 
-      const matchesCustomer = cust ? cust.name.toLowerCase().includes(q) : false;
-      const matchesIc = cust ? (cust.ic || cust.ico).includes(q) : false;
-      const matchesDevice = dev ? dev.name.toLowerCase().includes(q) || (dev.code && dev.code.toLowerCase().includes(q)) : false;
-      const matchesVs = s.vs.includes(q);
-      const matchesInvoice = s.invoiceNumber ? s.invoiceNumber.toLowerCase().includes(q) : false;
-
-      return matchesCustomer || matchesIc || matchesDevice || matchesVs || matchesInvoice;
+      return matchesSearch(q, cust?.name, cust?.phone, cust?.email, cust?.ic, cust?.ico, dev?.name, dev?.code, s.vs, s.invoiceNumber);
     });
   }, [unpaidSchedules, comboboxSearch, customers, devices]);
 
@@ -178,6 +171,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     confirmClose.markDirty();
     const sch = schedules.find((s) => s.id === schId);
     if (!sch) return;
+    if (selectedScheduleIds.some(id => schedules.find(schedule=>schedule.id===id)?.customerId !== sch.customerId)) {
+      setFormError('Jeden hotovostní doklad patří jednomu zákazníkovi. Nejprve zrušte výběr jiného klienta.');
+      return;
+    }
 
     setSelectedScheduleIds((prev) => {
       if (prev.includes(schId)) {
@@ -215,6 +212,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   // Change amount for a specific schedule
   const handleAmountChange = (schId: string, val: number) => {
+    setFormError(null);
     setItemAmounts((prev) => ({
       ...prev,
       [schId]: isNaN(val) ? 0 : Math.max(0, val),
@@ -239,9 +237,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     }, 0);
   }, [selectedScheduleIds, itemAmounts]);
 
-  const generateNewReceiptNumber = () => {
-    setReceiptNumber(`PD${new Date().getFullYear()}${Math.floor(1000 + Math.random() * 9000)}-HOTOVOST`);
-  };
+
 
   if (!isOpen) return null;
 
@@ -250,30 +246,26 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedScheduleIds.length === 0 || totalAmountToPay <= 0 || !receiptNumber.trim()) return;
+    if (isSubmitting) return;
+    const deposit = isDirectCredit || isCustomerFullySettled;
+    const received = deposit ? Number(directCreditAmount) : totalAmountToPay;
+    if (received <= 0 || !Number.isFinite(received) || (deposit ? !selectedCustomerId : selectedScheduleIds.length === 0)) return;
 
+    setFormError(null);
     setIsSubmitting(true);
     try {
-      for (const id of selectedScheduleIds) {
-        const sch = schedules.find((s) => s.id === id);
-        if (sch && (itemAmounts[id] || 0) > sch.remainingAmount) {
-          addToast(`Částka pro VS ${sch.vs} přesahuje zbývající dluh (${formatCurrency(sch.remainingAmount)}).`, 'error');
-          setIsSubmitting(false);
-          return;
-        }
-      }
-
-      const itemsToRecord = selectedScheduleIds
+      const itemsToRecord = (deposit ? [] : selectedScheduleIds)
         .map((id) => ({
           scheduleId: id,
-          amount: itemAmounts[id] || 0,
+          amount: Math.min(itemAmounts[id] || 0,schedules.find(schedule=>schedule.id===id)?.remainingAmount || 0),
         }))
         .filter((item) => item.amount > 0);
 
       const success = await recordBatchCashPayment({
         items: itemsToRecord,
+        customerId: selectedCustomerId || schedules.find(schedule=>schedule.id===selectedScheduleIds[0])?.customerId,
+        directAmount: received,
         paymentDate,
-        receiptNumber: receiptNumber.trim(),
         note: note.trim() || undefined,
         cashierName: currentUser?.fullName || 'Neznámý',
       });
@@ -282,8 +274,16 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
         confirmClose.markClean();
         if (onSuccess) onSuccess();
 
-        addToast(`Platba ${formatCurrency(totalAmountToPay)} byla úspěšně zaevidována (PPD ${receiptNumber.trim()})`, 'success');
         onClose();
+      } else {
+        setFormError('Platbu se nepodařilo zaevidovat. Zkontrolujte zadané údaje a zkuste to znovu.');
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        try { await refreshFinanceData(); } catch { /* The original error remains visible. */ }
+        setFormError('Zůstatky se mezitím změnily. Data byla obnovena; zkontrolujte částky nebo použijte Doplatit celé částky.');
+      } else {
+        setFormError(getErrorMessage(error, 'Platbu se nepodařilo uložit.'));
       }
     } finally {
       setIsSubmitting(false);
@@ -448,20 +448,13 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                               <label className="text-xs font-semibold text-slate-600">
                                 Číslo dokladu (PPD)
                               </label>
-                              <button
-                                type="button"
-                                onClick={generateNewReceiptNumber}
-                                className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-0.5 cursor-pointer"
-                              >
-                                <Hash className="w-3 h-3" /> Přečíslovat
-                              </button>
+
                             </div>
                             <input
                               type="text"
                               required
                               aria-label="Číslo pokladního dokladu (PPD)"
-                      value={receiptNumber}
-                              onChange={(e) => setReceiptNumber(e.target.value)}
+                      value="Přidělí se po uložení" readOnly
                               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors shadow-xs font-mono"
                             />
                           </div>
@@ -530,7 +523,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                           return (
                             <div
                               key={sch.id}
-                              onClick={() => handleToggleSchedule(sch.id)}
+                              onClick={event=>{if(!(event.target instanceof HTMLInputElement))handleToggleSchedule(sch.id);}}
                               className={`bg-white border rounded p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs cursor-pointer transition-all ${
                                 isSelected
                                   ? 'border-emerald-400 bg-emerald-50/40 ring-1 ring-emerald-300'
@@ -543,7 +536,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                   name={`chk-${sch.id}`}
                                   type="checkbox"
                                   checked={isSelected}
-                                  onChange={() => {}} // Handled by parent container
+                                  onChange={() => handleToggleSchedule(sch.id)}
                                   className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                                 />
                                 <div className="min-w-0">
@@ -582,7 +575,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                   <div className="flex items-center gap-1 justify-end mt-0.5">
                                     <input
                                       type="number"
-                                      min={1}
+                                      min="1"
+                                      step="1"
                                       disabled={!isSelected}
                                       value={currentAmount === 0 ? '' : currentAmount}
                                       onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
@@ -630,6 +624,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     <input
                       type="text"
                       placeholder="Vyhledat předpis dle: Zákazníka, e-mailu, zařízení nebo VS..."
+                      onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setIsComboboxOpen(true); requestAnimationFrame(() => comboboxMenuRef.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus()); } }}
+                      aria-label="Hledat předpis podle zákazníka, telefonu, VS nebo zařízení"
                       value={comboboxSearch}
                       onChange={(e) => {
                         setComboboxSearch(e.target.value);
@@ -677,18 +673,19 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                           return (
                             <div
                               key={s.id}
-                              onClick={() => handleToggleSchedule(s.id)}
+                              onClick={(event) => { if (!(event.target instanceof HTMLInputElement)) handleToggleSchedule(s.id); }}
                               className={`p-2.5 hover:bg-emerald-50/60 cursor-pointer transition-colors flex items-center justify-between gap-2 ${
                                 isSelected ? 'bg-emerald-50/90' : ''
                               }`}
                             >
                               <div className="flex items-center gap-2">
                                 <input
+                                  aria-label={`Vybrat předpis ${cust?.name || "Zákazník"} ${dev?.name || ""} ${s.period}`}
                                   id={`chk-${s.id}`}
                                   name={`chk-${s.id}`}
                                   type="checkbox"
                                   checked={isSelected}
-                                  onChange={() => {}}
+                                  onChange={() => handleToggleSchedule(s.id)}
                                   className="rounded text-emerald-600 focus:ring-emerald-500"
                                 />
                                 <div>
@@ -773,7 +770,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                   <div className="flex items-center gap-1">
                                     <input
                                       type="number"
-                                      min={1}
+                                      min="1"
+                                      step="1"
                                       value={currentAmount === 0 ? '' : currentAmount}
                                       onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
                                       placeholder="0"
@@ -785,7 +783,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
                                 <button
                                   type="button"
-                                  onClick={() => handleToggleSchedule(sch.id)}
+                                  onClick={event=>{if(!(event.target instanceof HTMLInputElement))handleToggleSchedule(sch.id);}}
                                   className="p-1 rounded text-slate-600 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                   title="Odebrat z dokladu"
                                 >
@@ -841,20 +839,13 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                       <label className="text-slate-700 font-semibold">
                         Číslo pokladního dokladu (PPD) <span className="text-rose-500">*</span>
                       </label>
-                      <button
-                        type="button"
-                        onClick={generateNewReceiptNumber}
-                        className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-0.5 cursor-pointer"
-                      >
-                        <Hash className="w-3 h-3" /> Přečíslovat
-                      </button>
+
                     </div>
                     <input
                       type="text"
                       required
                       aria-label="Číslo pokladního dokladu (PPD)"
-                      value={receiptNumber}
-                      onChange={(e) => setReceiptNumber(e.target.value)}
+                      value="Přidělí se po uložení" readOnly
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 focus:outline-hidden text-slate-800 font-mono text-xs font-bold text-emerald-700"
                     />
                   </div>
@@ -879,10 +870,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     <div>
                       <div className="font-bold text-xs">
-                        Celková přijatá hotovost: {formatCurrency(totalAmountToPay)}
+                        K přijetí v hotovosti: {formatCurrency(totalAmountToPay)}
                       </div>
                       <div className="text-xs text-emerald-700">
-                        Bude vystaven doklad <strong>{receiptNumber}</strong> pro {selectedScheduleIds.length} položek.
+                        Na předpisy: {formatCurrency(selectedScheduleIds.reduce((sum,id)=>sum+Math.min(itemAmounts[id]||0,schedules.find(schedule=>schedule.id===id)?.remainingAmount||0),0))}. Do kreditu: {formatCurrency(Math.max(0,totalAmountToPay-selectedScheduleIds.reduce((sum,id)=>sum+Math.min(itemAmounts[id]||0,schedules.find(schedule=>schedule.id===id)?.remainingAmount||0),0)))}. Číslo PPD se přidělí při uložení.
                       </div>
                     </div>
                   </div>
@@ -890,6 +881,12 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
               </>
             )}
             </div>
+
+            {formError && (
+              <div role="alert" className="px-3 py-2 border-t border-rose-200 bg-rose-50 text-xs font-semibold text-rose-800 shrink-0">
+                {formError}
+              </div>
+            )}
 
             {/* Pinned Footer */}
             <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">

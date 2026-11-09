@@ -5,7 +5,7 @@ export const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Zadejte d
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value && value >= '1900-01-01';
 }, 'Zadejte platné kalendářní datum.');
-export const moneySchema = z.union([z.string(), z.number()]).transform((value, ctx) => {
+export const sourceMoneySchema = z.union([z.string(), z.number()]).transform((value, ctx) => {
   try {
     if (cents(value) < 0n) throw new Error();
     return money(value);
@@ -14,6 +14,8 @@ export const moneySchema = z.union([z.string(), z.number()]).transform((value, c
     return z.NEVER;
   }
 });
+/** All operator-entered amounts are whole crowns. Only bank source data may contain fractions. */
+export const moneySchema = sourceMoneySchema.refine(value => cents(value) % 100n === 0n, 'Zadejte částku v celých korunách.');
 export const rentalAttachmentSchema = z.object({
   fileName: z.string().trim().min(1).max(255),
   fileUrl: z.string().min(1).max(20_000_000).refine(value => /^(data:|https?:\/\/|\/)/i.test(value), 'Neplatný odkaz na dokument.'),
@@ -33,8 +35,10 @@ const rentalFields = z.object({
   endDate: dateOnlySchema.optional(),
   note: z.string().max(10000).optional(),
   firstMonthMode: z.enum(['prorated', 'full', 'free']).default('prorated'),
+  /** Potvrzení zpětného doúčtování starším než 12 měsíců (viz `createRental`). */
+  allowBackfill: z.boolean().optional(),
 });
-export const createRentalSchema = rentalFields.refine(v => !v.endDate || v.endDate > v.startDate, { path: ['endDate'], message: 'Konec pronájmu musí být později než začátek.' }).refine(v => !v.equipmentId || v.quantity === 1, { path: ['quantity'], message: 'Konkrétní zařízení představuje právě jeden kus.' });
+export const createRentalSchema = rentalFields.refine(v => !v.endDate || v.endDate >= v.startDate, { path: ['endDate'], message: 'Konec pronájmu nesmí předcházet začátku.' }).refine(v => !v.equipmentId || v.quantity === 1, { path: ['quantity'], message: 'Konkrétní zařízení představuje právě jeden kus.' });
 export const equipmentSchema = z.object({
   name: z.string().trim().min(1, 'Zadejte název zařízení.').max(255),
   type: z.string().trim().min(1, 'Vyberte typ zařízení.').max(255),

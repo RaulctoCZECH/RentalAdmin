@@ -9,6 +9,10 @@ interface CzechDateInputProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  min?: string;
+  max?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
 }
 
 export function isoToCzechDate(iso?: string): string {
@@ -67,6 +71,10 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
   placeholder = 'DD. MM. YYYY',
   className = '',
   disabled = false,
+  min,
+  max,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
 }) => {
   const [textValue, setTextValue] = useState(() => isoToCzechDate(value));
   const hiddenDateInputRef = useRef<HTMLInputElement>(null);
@@ -139,6 +147,8 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
         type="text"
         id={id}
         required={required}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         disabled={disabled}
         placeholder={placeholder}
         value={textValue}
@@ -167,6 +177,8 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
           id={id ? `${id}-picker` : undefined}
           aria-label="Výběr data v kalendáři"
           type="date"
+          min={min}
+          max={max}
           tabIndex={-1}
           disabled={disabled}
           value={value || ''}

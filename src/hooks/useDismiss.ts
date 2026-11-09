@@ -14,6 +14,7 @@ if (typeof document !== 'undefined') {
     'keydown',
     (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (document.querySelector('[data-reauth-dialog]')) return;
       // Alert dialogs (such as unsaved changes confirmation) manage themselves
       if (document.querySelector('[role="alertdialog"]')) return;
       if (escapeStack.length === 0) return;
@@ -47,6 +48,7 @@ export function useOnClickOutside<T extends HTMLElement>(
     if (!enabled) return;
 
     const listener = (event: MouseEvent | TouchEvent) => {
+      if (document.querySelector('[data-reauth-dialog]')) return;
       if (document.querySelector('[role="alertdialog"]')) return;
       const element = ref.current;
       const target = event.target;
@@ -116,9 +118,8 @@ export function useFocusTrap<T extends HTMLElement>(
       const container = ref.current;
       if (!container) return;
 
-      const focusable = Array.from(
-        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ).filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none');
+      const scopes = [container, ...Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-owner]')).filter(menu => container.id && menu.dataset.dialogOwner === container.id)];
+      const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
 
       const autoFocusEl = container.querySelector<HTMLElement>('[autofocus]');
       if (autoFocusEl && (autoFocusEl.offsetParent !== null || getComputedStyle(autoFocusEl).display !== 'none')) {
@@ -140,10 +141,10 @@ export function useFocusTrap<T extends HTMLElement>(
       if (e.key !== 'Tab') return;
       const container = ref.current;
       if (!container) return;
+      if (document.querySelector('[data-reauth-dialog]') && !container.hasAttribute('data-reauth-dialog')) return;
 
-      const focusable = Array.from(
-        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ).filter((el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none');
+      const scopes = [container, ...Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-owner]')).filter(menu => container.id && menu.dataset.dialogOwner === container.id)];
+      const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
 
       if (focusable.length === 0) {
         e.preventDefault();
@@ -156,13 +157,13 @@ export function useFocusTrap<T extends HTMLElement>(
 
       if (e.shiftKey) {
         // Shift + Tab: Pokud jsme na prvním prvku nebo mimo kontejner, přejdi na poslední
-        if (active === first || !container.contains(active)) {
+        if (active === first || !scopes.some(scope => scope.contains(active))) {
           e.preventDefault();
           last.focus();
         }
       } else {
         // Tab: Pokud jsme na posledním prvku nebo mimo kontejner, přejdi na první
-        if (active === last || !container.contains(active)) {
+        if (active === last || !scopes.some(scope => scope.contains(active))) {
           e.preventDefault();
           first.focus();
         }

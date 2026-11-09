@@ -47,6 +47,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [status, setStatus] = useState<CustomerStatus>('active');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [variableSymbol, setVariableSymbol] = useState('');
   const [address, setAddress] = useState('');
   const [relationshipStartDate, setRelationshipStartDate] = useState('');
 
@@ -86,6 +87,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       setStatus(customer.status || 'active');
       setPhone(customer.phone || '');
       setEmail(customer.email || '');
+      setVariableSymbol(customer.variableSymbol || '');
       
       // Merge address
       const addrParts = [customer.street, customer.city, customer.zip].filter(Boolean);
@@ -141,6 +143,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       setStatus('active');
       setPhone('');
       setEmail('');
+      setVariableSymbol('');
       setAddress('');
       setRelationshipStartDate(new Date().toISOString().slice(0, 10));
       setAccounts([]);
@@ -257,6 +260,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (newAccNumber.trim() || newBankCode.trim()) { setErrorMsg('Rozepsaný bankovní účet nejprve potvrďte tlačítkem Přidat účet, nebo jeho pole vyprázdněte.'); return; }
+    if (variableSymbol && (!/^\d{1,10}$/.test(variableSymbol) || /^0+$/.test(variableSymbol))) { setErrorField('customerVs');setErrorMsg('VS musí obsahovat 1 až 10 číslic a nesmí být nulový.');return; }
     const trimmedFirstName = firstName.trim();
     const trimmedLastName = lastName.trim();
     const fullName = [trimmedFirstName, trimmedLastName].filter(Boolean).join(' ');
@@ -309,7 +314,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     }));
 
     const now = new Date().toISOString().slice(0, 10);
-    const generatedVs = customer?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
+    const generatedVs = variableSymbol.trim() || customer?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
 
     setIsSubmitting(true);
     try {
@@ -354,7 +359,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           note: note.trim() || '',
           createdDate: relationshipStartDate || customer.createdDate || customer.createdAt || now,
           importedAt: customer.importedAt,
-          variableSymbol: customer.variableSymbol || generatedVs,
+          variableSymbol: generatedVs,
           bankAccount: primaryAccountStr || '',
           bankAccounts: bankAccountObjects.length > 0 ? bankAccountObjects : allAccountNumbers,
           documents: customer.documents || [],
@@ -461,6 +466,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 />
               </div>
 
+              <div><label htmlFor="customerVs" className="block text-slate-700 font-semibold mb-1">Variabilní symbol zákazníka</label><input id="customerVs" inputMode="numeric" maxLength={10} value={variableSymbol} onChange={event=>setVariableSymbol(event.target.value)} aria-invalid={errorField==='customerVs'} className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs" placeholder="Přidělí se při vytvoření"/><p className="text-xs text-slate-600 mt-1">Změna nemění VS již vystavených předpisů ani smluv. VS konkrétního pronájmu upravíte u zařízení.</p></div>
               <div>
                 <label htmlFor="customerStatus" className="block text-slate-700 font-semibold mb-1">
                   Stav klienta
@@ -556,7 +562,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 <span>Bankovní účty pro automatické párování <span className="text-slate-600 font-normal text-xs">(volitelné)</span></span>
               </div>
               <span className="text-xs text-slate-500">
-                Párování plateb z CSV výpisů
+                Párování plateb z GPC výpisů
               </span>
             </div>
 

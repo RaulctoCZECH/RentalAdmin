@@ -12,7 +12,7 @@ export function formatPeriod(value: string) {
   return `${months[Number(month) - 1] || month} ${year}`;
 }
 export function formatCurrency(value: number, currency = 'Kč') {
-  return `${new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value)} ${currency}`;
+  return `${new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value)} ${currency}`;
 }
 export function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;

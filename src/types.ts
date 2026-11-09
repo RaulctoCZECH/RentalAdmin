@@ -88,9 +88,11 @@ export interface CustomerBankAccountItem {
   createdAt?: string;
 }
 
-export type CreditLedgerEntryType = 'overpayment' | 'bank_payment' | 'applied' | 'credit_applied' | 'refund';
+export type CreditLedgerEntryType = 'overpayment' | 'bank_payment' | 'applied' | 'credit_applied' | 'credit_released' | 'refund';
 
 export interface CreditLedgerEntry {
+  receiptNumber?: string | null;
+  receiptSnapshot?: BankTransaction['receiptSnapshot'];
   id: number;
   customerId: string;
   paymentId?: string | null;
@@ -281,6 +283,7 @@ export interface PaymentAllocation {
   customerId: string;
   deviceId: string;
   amount: number;
+  originalAmount?: number;
   allocatedAt: string; // ISO or YYYY-MM-DD
   paymentType?: PaymentType;
   receiptNumber?: string; // e.g. PPD-2026-0012
@@ -341,6 +344,8 @@ export interface ReceiptProviderDetails {
 }
 
 export interface ReceiptData {
+  historicalDetailsUnverified?: boolean;
+  receiptKind?: 'income' | 'expense';
   cancelled?: boolean;
   cancellationNote?: string;
   receiptNumber: string;
@@ -366,6 +371,7 @@ export interface ReceiptData {
 }
 
 export interface BankTransaction {
+  creditAmount?: number;
   cancelledAt?: string | null;
   id: string;
   date: string; // YYYY-MM-DD
@@ -393,13 +399,30 @@ export interface BankTransaction {
   suggestedCandidate?: MatchCandidate;
   suggestedCandidates?: MatchCandidate[];
   receiptSnapshot?: {
+    cashierName?: string;
+    payerName?: string;
+    payerAddress?: string;
+    payerIc?: string;
     providerDetails?: ReceiptProviderDetails;
   };
 }
 
 export type GpcMatchStatus = 'MATCHED' | 'UNMATCHED';
 
+export interface GpcStatementPreview {
+  payments: GpcPreviewTransaction[];
+  totalRecords: number;
+  ignoredRecords: Array<{line:number;reason:string;sourceAmountHellers:number;rawLine:string}>;
+  sourceIncomingHellers: number;
+  roundedIncomingHellers: number;
+  roundingDeltaHellers: number;
+}
+
 export interface GpcPreviewTransaction {
+  isDuplicate?: boolean;
+  matchWarning?: string | null;
+  sourceAmountHellers?: number;
+  roundingDeltaHellers?: number;
   date: string;
   amount: number;
   counterAccount: string;

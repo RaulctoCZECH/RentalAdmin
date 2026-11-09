@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import { useApp } from '../../context/AppContext';
-import type { GpcCommitResult, GpcPreviewTransaction } from '../../types';
+import type { GpcCommitResult, GpcPreviewTransaction, GpcStatementPreview } from '../../types';
 
 type PreviewFilter = 'all' | 'matched' | 'unmatched';
 
@@ -58,6 +58,7 @@ export const BankImportView: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importOutcome, setImportOutcome] = useState<ImportOutcome | null>(null);
+  const [statementInfo, setStatementInfo] = useState<GpcStatementPreview | null>(null);
 
   const summary = useMemo(() => transactions.reduce(
     (result, transaction) => {
@@ -85,6 +86,7 @@ export const BankImportView: React.FC = () => {
     setActiveFilter('all');
     setError(null);
     setImportOutcome(null);
+    setStatementInfo(null);
     if (inputRef.current) inputRef.current.value = '';
   };
 
@@ -100,10 +102,13 @@ export const BankImportView: React.FC = () => {
     setTransactions([]);
     setActiveFilter('all');
     setFileName(file.name);
+    setImportOutcome(null);
+    setStatementInfo(null);
     try {
-      const response = await apiClient.bank.parseGpc(await readGpcFile(file));
-      setTransactions(response);
-      if (response.length === 0) {
+      const response = await apiClient.bank.previewGpc(await readGpcFile(file));
+      setStatementInfo(response);
+      setTransactions(response.payments);
+      if (response.payments.length === 0) {
         setError('Výpis neobsahuje žádné příchozí platby. Výdajové záznamy byly ignorovány.');
       }
     } catch (cause) {
@@ -114,7 +119,7 @@ export const BankImportView: React.FC = () => {
   };
 
   const commitStatement = async () => {
-    if (transactions.length === 0 || isCommitting) return;
+    if (transactions.length === 0 || isCommitting || importOutcome || transactions.every(row=>row.isDuplicate)) return;
     setIsCommitting(true);
     setError(null);
     try {
@@ -130,7 +135,7 @@ export const BankImportView: React.FC = () => {
         ...result,
         statementTotal: transactions.length,
       });
-      addToast('Bankovní výpis byl bezpečně uložen.', 'success');
+      addToast(`Nově uloženo ${result.committed}, duplicity ${result.duplicates}, k ručnímu dořešení ${result.unmatched}.`, result.committed ? 'success' : 'info');
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Platby se nepodařilo zaúčtovat.';
       setError(message);
@@ -219,6 +224,12 @@ export const BankImportView: React.FC = () => {
         </div>
       )}
 
+      {statementInfo && <section className="rounded-lg border border-slate-200 bg-white p-3 text-xs space-y-2" aria-label="Kontrola zdroje bankovního výpisu">
+        <p>Řádků výpisu: <strong>{statementInfo.totalRecords}</strong> · Příchozí k zaúčtování: {transactions.filter(row=>!row.isDuplicate).length} · Již importované: {transactions.filter(row=>row.isDuplicate).length} · Vynechané: {statementInfo.ignoredRecords.length}</p>
+        <p>Příchozí bankovní zdroj: {statementInfo.sourceIncomingHellers} haléřů. V evidenci po zaokrouhlení: {formatCurrency(statementInfo.roundedIncomingHellers/100)}. Rozdíl zaokrouhlení: {statementInfo.roundingDeltaHellers} haléřů.</p>
+        {transactions.length>0&&transactions.every(row=>row.isDuplicate)&&<p role="status">Všechny příchozí platby již byly importovány. Žádná nová platba se nezaúčtuje.</p>}
+        {statementInfo.ignoredRecords.length>0&&<details><summary>Vynechané řádky výpisu</summary><ul>{statementInfo.ignoredRecords.map(row=><li key={row.line}>Řádek {row.line}: {row.reason}; zdroj {row.sourceAmountHellers} haléřů.<pre className="overflow-auto whitespace-pre text-xs">{row.rawLine}</pre></li>)}</ul></details>}
+      </section>}
       {transactions.length > 0 && (
         <div className="space-y-3">
           <section className="sticky top-0 z-20 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-md backdrop-blur-sm">
@@ -249,7 +260,7 @@ export const BankImportView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void commitStatement()}
-                  disabled={isCommitting}
+                  disabled={isCommitting || Boolean(importOutcome) || transactions.every(row=>row.isDuplicate)}
                   className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                 >
                   {isCommitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
@@ -320,15 +331,17 @@ export const BankImportView: React.FC = () => {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold text-slate-900">{formatCurrency(transaction.amount)}</td>
                     <td className="whitespace-nowrap px-3 py-2">
-                      {transaction.status === 'MATCHED' ? (
+                      {transaction.isDuplicate ? <span className="text-slate-700">Již importováno</span> : transaction.status === 'MATCHED' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                          <CheckCircle2 className="h-3 w-3" /> 100% Shoda
+                          <CheckCircle2 className="h-3 w-3" /> Ověřená shoda
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                          <AlertCircle className="h-3 w-3" /> Neznámý VS
+                          <AlertCircle className="h-3 w-3" /> Ruční kontrola
                         </span>
                       )}
+                      {transaction.matchWarning&&<p className="mt-1 text-rose-800">{transaction.matchWarning}</p>}
+                      <details className="mt-1 text-xs"><summary>Bankovní zdroj a zaokrouhlení</summary><p>Zdroj: {transaction.sourceAmountHellers} haléřů · Rozdíl: {transaction.roundingDeltaHellers} haléřů</p><pre className="overflow-auto max-w-sm whitespace-pre">{transaction.rawLine}</pre></details>
                     </td>
                   </tr>
                 ))}

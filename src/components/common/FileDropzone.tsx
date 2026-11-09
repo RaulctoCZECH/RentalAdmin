@@ -8,7 +8,7 @@ import { DocumentType } from '../../types';
 export type DocumentCategory = DocumentType;
 
 export const DOCUMENT_CATEGORY_OPTIONS: { value: DocumentCategory; label: string }[] = [
-  { value: 'return_protocol', label: 'Vrátkový protokol' },
+  { value: 'return_protocol', label: 'Protokol o vrácení' },
   { value: 'purchase_agreement', label: 'Kupní smlouva / Odkup' },
   { value: 'handover_protocol', label: 'Předávací protokol' },
   { value: 'contract', label: 'Smlouva' },

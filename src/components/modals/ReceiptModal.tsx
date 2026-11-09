@@ -28,12 +28,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isExpense = receiptData.receiptKind === 'expense';
+  const provider = receiptData.providerDetails ?? settings;
   const isCash = receiptData.paymentType === 'cash' || (receiptData.receiptNumber && receiptData.receiptNumber.includes('HOTOVOST'));
   const isBankTransfer = !isCash;
   
-  let displayEmail = receiptData.providerDetails?.contactEmail || settings.contactEmail || 'info@techrent.cz';
+  let displayEmail = provider.contactEmail || 'Neuvedeno';
   if (displayEmail.includes('xn--')) {
-    displayEmail = 'info@techrent.cz';
+    displayEmail = 'Neuvedeno';
   }
 
   const handleSavePdf = () => {
@@ -64,7 +66,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>${receiptData.receiptNumber}</title>
+          <title>${receiptData.receiptNumber.replace(/[&<>"']/g, value => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[value]!))}</title>
           ${styleTags}
           <style>
             @page { size: A4 portrait; margin: 15mm; }
@@ -98,7 +100,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 print:bg-transparent print:p-0 print:block print:inset-0">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:w-full print:static print:bg-white print:block print:z-9999">
+      <div ref={modalRef} role="dialog" aria-label="Náhled dokladu" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:w-full print:static print:bg-white print:block print:z-9999">
         {/* Header - Non-printable controls */}
         <div
           className={`px-4 py-2 border-b border-slate-100 flex items-center justify-between print:hidden shrink-0 ${
@@ -121,7 +123,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <h3 className="text-sm font-semibold text-slate-900">
                 {isBankTransfer
                   ? 'Potvrzení o úhradě převodem'
-                  : 'Příjmový pokladní doklad (PPD)'}
+                  : isExpense ? 'Výdajový pokladní doklad (VPD)' : 'Příjmový pokladní doklad (PPD)'}
               </h3>
               <p className="text-xs text-slate-500 font-mono">
                 {receiptData.receiptNumber} • {receiptData.cancelled ? 'STORNOVÁNO' : 'Vystaveno k tisku'}
@@ -153,12 +155,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     receiptData.cancelled ? 'text-rose-800' : isBankTransfer ? 'text-blue-800' : 'text-emerald-800'
                   }`}
                 >
-                  {receiptData.cancelled ? 'STORNOVÁNO' : 'Originál dokladu'}
+                  {receiptData.cancelled ? 'STORNOVÁNO' : receiptData.historicalDetailsUnverified ? 'Historický náhled' : 'Originál dokladu'}
                 </span>
                 <h1 className="text-xl font-bold text-slate-900 tracking-tight mt-0.5">
                   {isBankTransfer
                     ? 'POTVRZENÍ O BEZHOTOVOSTNÍ ÚHRADĚ'
-                    : 'PŘÍJMOVÝ POKLADNÍ DOKLAD'}
+                    : isExpense ? 'VÝDAJOVÝ POKLADNÍ DOKLAD' : 'PŘÍJMOVÝ POKLADNÍ DOKLAD'}
                 </h1>
                 <div
                   className={`text-sm font-mono font-bold mt-1 ${
@@ -178,30 +180,31 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </div>
             </div>
 
+            {receiptData.historicalDetailsUnverified && <p className="p-3 border border-amber-300 bg-amber-50 text-amber-950">U tohoto staršího dokladu nebyly uchovány původní údaje vystavitele a plátce. Náhled používá dnešní evidenci; pro původní znění použijte archivovaný doklad.</p>}
             {/* Parties Grid (Příjemce vs Plátce) */}
             <div className="grid grid-cols-2 gap-6 border-b border-slate-200 pb-5">
               {/* Příjemce */}
               <div className="space-y-1">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Příjemce (Dodavatel)
+                  {isExpense ? 'Vydal (Dodavatel)' : 'Příjemce (Dodavatel)'}
                 </span>
-                <div className="font-bold text-slate-900 text-sm">{receiptData.providerDetails?.companyName || settings.companyName || 'MedEquip Rent s.r.o.'}</div>
+                <div className="font-bold text-slate-900 text-sm">{provider.companyName || 'Neuvedeno'}</div>
                 <div className="text-slate-600 font-mono text-xs leading-relaxed">
-                  IČO: {receiptData.providerDetails?.ico || settings.ico || 'Neuvedeno'} • DIČ: {receiptData.providerDetails?.dic || settings.dic || 'Neuvedeno'}<br />
-                  {receiptData.providerDetails?.address || settings.address || 'Adresa chybí'}<br />
-                  Bankovní účet: {receiptData.providerDetails?.bankAccount || settings.bankAccount}/{receiptData.providerDetails?.bankCode || settings.bankCode}
+                  IČO: {provider.ico || 'Neuvedeno'} • DIČ: {provider.dic || 'Neuvedeno'}<br />
+                  {provider.address || 'Adresa chybí'}<br />
+                  Bankovní účet: {provider.bankAccount}/{provider.bankCode}
                 </div>
               </div>
 
               {/* Plátce */}
               <div className="space-y-1">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Plátce (Zákazník)
+                  {isExpense ? 'Příjemce (Zákazník)' : 'Plátce (Zákazník)'}
                 </span>
                 <div className="font-bold text-slate-900 text-sm">{receiptData.payerName}</div>
                 <div className="text-slate-600 font-mono text-xs leading-relaxed">
 
-                  {receiptData.payerAddress || 'Adresa sídla odběratele'}<br />
+                  {receiptData.payerAddress || 'Adresa neuvedena'}<br />
                   {isBankTransfer ? 'Forma úhrady: Bankovním převodem' : 'Forma úhrady: V hotovosti'}
                 </div>
               </div>
@@ -210,9 +213,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             {/* Items Table */}
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Předmět úhrady / Položky předpisu nájemného
+                {isExpense ? 'Předmět výplaty' : 'Předmět úhrady / Položky předpisu nájemného'}
               </div>
-              <div className="border border-slate-200 rounded overflow-hidden">
+              {receiptData.items.length > 0 && <div className="border border-slate-200 rounded overflow-hidden">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 font-mono text-xs">
                     <tr>
@@ -248,7 +251,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </div>}
             </div>
 
             {/* Purpose / Note (for cash / PPD) */}
@@ -274,7 +277,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     receiptData.cancelled ? 'text-rose-800' : isBankTransfer ? 'text-blue-900' : 'text-emerald-900'
                   }`}
                 >
-                  {receiptData.cancelled ? 'PŮVODNÍ ČÁSTKA STORNOVANÉHO DOKLADU' : isBankTransfer ? 'CELKEM PŘIJATO PŘEVODEM' : 'Celkem přijato v hotovosti'}
+                  {receiptData.cancelled ? 'PŮVODNÍ ČÁSTKA STORNOVANÉHO DOKLADU' : isBankTransfer ? 'CELKEM PŘIJATO PŘEVODEM' : isExpense ? 'Celkem vydáno v hotovosti' : 'Celkem přijato v hotovosti'}
                 </span>
               </div>
               <div
@@ -306,7 +309,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <div className="text-center space-y-8">
                   <div className="border-b border-dashed border-slate-400 h-6"></div>
                   <div className="text-xs text-slate-600 uppercase">
-                    Podpis plátce (složil)
+                    {isExpense ? 'Podpis příjemce (převzal)' : 'Podpis plátce (složil)'}
                   </div>
                 </div>
 
@@ -315,7 +318,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     {cashierOrProcessor}
                   </div>
                   <div className="text-xs text-slate-600 uppercase">
-                    Podpis pokladníka (přijal: <strong>{cashierOrProcessor}</strong>)
+                    Podpis pokladníka ({isExpense ? 'vydal' : 'přijal'}: <strong>{cashierOrProcessor}</strong>)
                   </div>
                 </div>
               </div>
@@ -323,7 +326,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             <div className="text-center pt-2 text-xs text-slate-600 print:text-slate-600">
               Doklad byl vygenerován elektronickým systémem správy pronájmů dne {formatDate(receiptData.date)}.<br />
-              V případě dotazů: {receiptData.providerDetails?.contactPhone || settings.contactPhone} | {displayEmail}
+              V případě dotazů: {provider.contactPhone} | {displayEmail}
             </div>
           </div>
         </div>

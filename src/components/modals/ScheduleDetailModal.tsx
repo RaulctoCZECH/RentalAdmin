@@ -127,7 +127,7 @@ export const ScheduleDetailModal: React.FC = () => {
     <>
       {!isCashModalOpen && !stornoAlloc && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-        <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div ref={modalRef} role="dialog" aria-label="Detail předpisu" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
             <div className="flex items-center gap-2">
@@ -459,7 +459,7 @@ export const ScheduleDetailModal: React.FC = () => {
 
       {isWriteOffModalOpen && (
         <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div ref={writeOffDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div ref={writeOffDialogRef} role="dialog" aria-label="Detail předpisu" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 space-y-3">
               <div className="flex items-start gap-2.5">
                 <div className="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
@@ -521,7 +521,7 @@ export const ScheduleDetailModal: React.FC = () => {
 
       {stornoAlloc && (
         <div className="fixed inset-0 z-60 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div ref={stornoDialogRef} role="dialog" aria-label="Detail předpisu" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 space-y-3">
               <div className="flex items-start gap-2.5">
                 <div className="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">

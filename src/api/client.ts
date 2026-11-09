@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { createRentalSchema, createEquipmentSchema, pairPaymentSchema, type CreateRentalInput, type RentalAttachment } from '../../server/src/shared/contracts';
 import type {
+  AppSettings,
   BankTransaction,
   BankTransactionStatus,
   CreditLedgerEntry,
@@ -66,12 +67,13 @@ interface PaymentScheduleDto extends Omit<PaymentSchedule, 'scheduledAmount' | '
   vs?: string | null;
 }
 
-interface PaymentAllocationDto extends Omit<Partial<PaymentAllocation>, 'amount' | 'allocatedAt'> {
+interface PaymentAllocationDto extends Omit<Partial<PaymentAllocation>, 'amount' | 'originalAmount' | 'allocatedAt'> {
   id: string;
   bankTransactionId: string;
   paymentScheduleId: string;
   customerId: string;
   amount: NumericValue;
+  originalAmount?: NumericValue;
   allocatedAt?: string | Date | null;
 }
 
@@ -231,6 +233,7 @@ async function performRequest<T>(endpoint: string, options: RequestInit, identit
   const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers, credentials: 'include' });
   const body: unknown = response.status === 204 ? null : await response.json();
   if (!response.ok) {
+    if (response.status === 401 && !endpoint.startsWith('/auth/')) window.dispatchEvent(new Event('rental:unauthorized'));
     if (response.status < 500) { pendingKeys.delete(identity); try { sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ } }
     const detail = isApiErrorBody(body) ? body.error : null;
     const fieldErrors = isApiErrorBody(body) ? body.fieldErrors : undefined;
@@ -325,6 +328,7 @@ const parseAllocation = (allocation: PaymentAllocationDto): PaymentAllocation =>
   customerId: allocation.customerId,
   deviceId: allocation.deviceId ?? '',
   amount: toNumber(allocation.amount),
+  originalAmount: allocation.originalAmount == null ? undefined : toNumber(allocation.originalAmount),
   allocatedAt: toDateOnly(allocation.allocatedAt),
   paymentType: allocation.paymentType,
   receiptNumber: allocation.receiptNumber,
@@ -338,6 +342,7 @@ const parseTransaction = (transaction: BankTransactionDto): BankTransaction => (
   counterAccount: transaction.counterAccount ?? '',
   vs: transaction.vs ?? '',
   amount: toNumber(transaction.amount),
+  creditAmount: toNumber(transaction.creditAmount),
   allocations: (transaction.allocations ?? []).map(parseAllocation),
 });
 
@@ -470,6 +475,8 @@ export const apiClient = {
       note?: string;
       /** Způsob účtování prvního (neúplného) měsíce. Výchozí: 'prorated'. */
       firstMonthMode?: 'prorated' | 'full' | 'free';
+      /** Výslovné potvrzení zpětného doúčtování starším než 12 měsíců. */
+      allowBackfill?: boolean;
     }) => fetchApi<{ rental: RentalDto; schedules: PaymentScheduleDto[]; documents: ApiDocument[] }>('/rentals', {
       method: 'POST',
       body: JSON.stringify(createRentalSchema.parse(data)),
@@ -487,8 +494,8 @@ export const apiClient = {
   },
 
   finance: {
-    settleSchedules: (scheduleIds: string[], note?: string) => fetchApi('/finance/settlements', { method: 'POST', body: JSON.stringify({ scheduleIds, note }) }),
-    cashPayment: (data: { items: Array<{ scheduleId: string; amount: number }>; paymentDate: string; receiptNumber: string; customerId?: string; directAmount?: number; note?: string; cashierName?: string }) =>
+    settleSchedules: (scheduleIds: string[], note?: string, useAvailableCredit = false) => fetchApi('/finance/settlements', { method: 'POST', body: JSON.stringify({ scheduleIds, note, useAvailableCredit }) }),
+    cashPayment: (data: { items: Array<{ scheduleId: string; amount: number }>; paymentDate: string; receiptNumber?: string; customerId?: string; directAmount?: number; note?: string; cashierName?: string }) =>
       fetchApi<BankTransactionDto>('/finance/cash-payments', { method: 'POST', body: JSON.stringify(data) }).then(parseTransaction),
     getTransactions: () => fetchApi<BankTransactionDto[]>('/finance/transactions').then((rows) => rows.map(parseTransaction)),
     getSchedules: () => fetchApi<PaymentScheduleDto[]>('/finance/schedules').then((rows) => rows.map(parseSchedule)),
@@ -518,7 +525,13 @@ export const apiClient = {
     deleteTransaction: (id: string) => fetchApi<ApiResult>(`/finance/transactions/${id}`, { method: 'DELETE' }),
   },
 
+  settings: {
+    get: () => fetchApi<Partial<AppSettings>>('/settings'),
+    update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  },
+
   billing: {
+    previewPeriod: (period:string) => fetchApi<{period:string;created:number;scheduledAmount:string;creditApplied:string}>(`/billing/preview-period?period=${encodeURIComponent(period)}`),
     getPeriods: () => fetchApi<{ periods: string[] }>('/billing/periods'),
     ensurePeriod: (period: string) =>
       fetchApi<{ period: string; created: number; creditApplied: string; paidByCredit: number }>(
@@ -528,6 +541,7 @@ export const apiClient = {
   },
 
   bank: {
+    previewGpc: (content: string) => fetchApi<import('../types').GpcStatementPreview>('/bank/parse?summary=true', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: content }),
     parseGpc: (content: string) => fetchApi<GpcPreviewTransaction[]>('/bank/parse', {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -574,6 +588,7 @@ export interface AuthSuccessResponse {
 export interface AuthApiUser {
   id: string;
   email: string;
+  fullName?: string;
   role: UserRole;
   twoFactorEnabled: boolean;
 }

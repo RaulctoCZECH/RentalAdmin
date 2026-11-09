@@ -1,15 +1,34 @@
-npnode_modules
+# Dependencies
 node_modules/
-dist
+server/node_modules/
+
+# Production builds
 dist/
 build/
-coverage/
-.DS_Store
+server/dist/
+
+# Logs
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+server/*.log
+
+# Environment files
 .env
 .env*
 !.env.example
+server/.env
+server/.env*
+!server/.env.example
 
-# Server
-server/node_modules/
-server/dist/
+# Coverage and test artifacts
+coverage/
+
+# Audit evidence and logs (kept locally, not in git)
+audit/
+docs/audit-evidence/
+
+# OS files
+.DS_Store
+Thumbs.db

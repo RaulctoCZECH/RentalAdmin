@@ -109,3 +109,10 @@ test('does not attach an outgoing transaction continuation to the next incoming 
   assert.equal(transactions.length, 1);
   assert.equal(transactions[0].message, 'Příjem');
 });
+
+test('bank statement amounts round half up to whole crowns before they reach the UI', () => {
+  for (const [raw,expected] of [['000000002320',23],['000000002349',23],['000000002350',24],['000000002399',24]] as const) {
+    assert.equal(parseGpc(create075({amountInHellers:raw}))[0].amount,expected);
+  }
+  assert.deepEqual(parseGpc(create075({amountInHellers:'000000000049'})),[]);
+});

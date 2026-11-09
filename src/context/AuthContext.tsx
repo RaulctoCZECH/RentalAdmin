@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { api } from '../api/client';
 import type { AuthMeResponse } from '../api/client';
 import type { UserRole } from '../types';
@@ -6,6 +6,7 @@ import type { UserRole } from '../types';
 export interface AuthUser {
   id: string;
   email: string;
+  fullName?: string;
   role: UserRole;
   twoFactorEnabled: boolean;
 }
@@ -13,6 +14,7 @@ export interface AuthUser {
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
+  reauthenticationRequired: boolean;
   login: (user: AuthUser) => void;
   logout: () => Promise<void>;
   setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>;
@@ -23,8 +25,13 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reauthenticationRequired, setReauthenticationRequired] = useState(false);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   useEffect(() => {
+    const expired = () => { if (userRef.current) setReauthenticationRequired(true); else setUser(null); };
+    window.addEventListener('rental:unauthorized', expired);
     // Check session on load
     api.get<AuthMeResponse>('/auth/me')
       .then(res => {
@@ -38,10 +45,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .finally(() => {
         setLoading(false);
       });
+    return () => window.removeEventListener('rental:unauthorized', expired);
   }, []);
 
   const login = (newUser: AuthUser) => {
     setUser(newUser);
+    setReauthenticationRequired(false);
   };
 
   const logout = async () => {
@@ -49,11 +58,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await api.post('/auth/logout');
     } finally {
       setUser(null);
+      setReauthenticationRequired(false);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, setUser }}>
+    <AuthContext.Provider value={{ user, loading, reauthenticationRequired, login, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

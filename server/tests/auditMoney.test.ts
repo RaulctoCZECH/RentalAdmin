@@ -9,12 +9,13 @@ test('exact cents, maximum numeric(12,2) amount and half-up rounding', () => {
   assert.equal(prorate(1n, 1, 2), 1n);
   for (const bad of ['12oops', 'NaN', 'Infinity', '1e3', '1.005', '-1.00', '10000000000']) assert.equal(moneySchema.safeParse(bad).success, false, bad);
 });
-test('calendar dates and intervals reject overflow, zero length and timezone-shaped input', () => {
+test('calendar dates and intervals reject overflow, reversed intervals and timezone-shaped input', () => {
   for (const bad of ['2025-02-29', '2026-04-31', '2026-13-01', '2026-10-25T00:00:00Z']) assert.equal(dateOnlySchema.safeParse(bad).success, false);
   assert.equal(dateOnlySchema.safeParse('2024-02-29').success, true);
-  const body = { customerId: 'c', monthlyPrice: '0.30', startDate: '2026-03-29' };
-  assert.equal(createRentalSchema.safeParse({ ...body, endDate: body.startDate }).success, false);
+  const body = { customerId: 'c', monthlyPrice: '30.00', startDate: '2026-03-29' };
+  assert.equal(createRentalSchema.safeParse({ ...body, endDate: body.startDate }).success, true);
   assert.equal(createRentalSchema.safeParse({ ...body, endDate: '2026-03-30' }).success, true);
+  assert.equal(createRentalSchema.safeParse({ ...body, endDate: '2026-02-09' }).success, false);
 });
 test('proration bills only actual days when start and end share a month', () => {
   const rows = generateBillingSchedule({ rentalId: 'r', customerId: 'c', startDate: '2026-02-10', endDate: '2026-02-20', monthlyPrice: '28.00', billingDayInMonth: 15 });

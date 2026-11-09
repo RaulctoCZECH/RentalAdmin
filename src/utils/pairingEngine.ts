@@ -1,3 +1,5 @@
+import { canonicalBankAccount } from '../../server/src/shared/accounts';
+import { formatCurrency } from './formatters';
 import { isPayableSchedule } from './financeUtils';
 import {
   Customer,
@@ -15,7 +17,7 @@ import { isBeyondBillingHorizon } from './financeUtils';
  */
 export function normalizeAccountNumber(acc?: string | null): string {
   if (!acc) return '';
-  return acc.replace(/\s+/g, '').toLowerCase();
+  return canonicalBankAccount(acc) ?? acc.replace(/\s+/g, '').toLowerCase();
 }
 
 /**
@@ -25,14 +27,7 @@ export function isAccountMatch(acc1?: string, acc2?: string): boolean {
   if (!acc1 || !acc2) return false;
   const n1 = normalizeAccountNumber(acc1);
   const n2 = normalizeAccountNumber(acc2);
-  if (n1 === n2) return true;
-
-  // Handle prefix variants (e.g. 19-123456/0100 vs 123456/0100 or with bank code)
-  const stripPrefix = (str: string) => {
-    const dashIdx = str.indexOf('-');
-    return dashIdx !== -1 ? str.slice(dashIdx + 1) : str;
-  };
-  return stripPrefix(n1) === stripPrefix(n2);
+  return Boolean(canonicalBankAccount(acc1) && canonicalBankAccount(acc2) && n1 === n2);
 }
 
 /**
@@ -124,6 +119,11 @@ export function evaluateTransactionPairing(
   const candidates: MatchCandidate[] = [];
 
   const normTxVs = tx.vs ? tx.vs.trim() : '';
+  const normalizeVs = (value?: string) => value?.trim().replace(/^0+(?=\d)/, '') || '';
+  const vsOwners = new Set(customers.filter(customer => normalizeVs(customer.variableSymbol) === normalizeVs(normTxVs)).map(customer => customer.id));
+  for (const schedule of unpaidSchedules) if (normalizeVs(schedule.vs) === normalizeVs(normTxVs)) vsOwners.add(schedule.customerId);
+  const ambiguousVs = Boolean(normTxVs) && vsOwners.size > 1;
+  const accountOwners = customers.filter(customer => getCustomerAllAccounts(customer).some(account => isAccountMatch(account.accountNumber, tx.counterAccount)));
   const normTxMsg = normalizeText(tx.message);
   const normTxSender = normalizeText(tx.counterAccountName);
   const txAmount = tx.amount;
@@ -137,7 +137,7 @@ export function evaluateTransactionPairing(
     if (custSchedules.length === 0) return;
 
     const allAccounts = getCustomerAllAccounts(customer);
-    const matchedAccount = allAccounts.find((acc) => isAccountMatch(acc.accountNumber, tx.counterAccount));
+    const matchedAccount = accountOwners.length === 1 ? allAccounts.find((acc) => isAccountMatch(acc.accountNumber, tx.counterAccount)) : undefined;
 
     // Name match checks
     const normCustName = normalizeText(customer.name);
@@ -156,7 +156,7 @@ export function evaluateTransactionPairing(
       (nameTokens.length > 0 && nameTokens.some((t) => normTxSender.includes(t)));
 
     // VS match
-    const vsMatchingSchedule = normTxVs ? custSchedules.find((s) => s.vs === normTxVs) : undefined;
+    const vsMatchingSchedule = normTxVs && !ambiguousVs ? custSchedules.find((s) => normalizeVs(s.vs) === normalizeVs(normTxVs)) : undefined;
     const hasExactVs = Boolean(vsMatchingSchedule);
 
     // Exact single schedule amount match
@@ -208,7 +208,7 @@ export function evaluateTransactionPairing(
 
     if (hasAmountMatch) {
       score += 20;
-      reasons.push(`✓ Částka ${txAmount.toLocaleString('cs-CZ')} Kč přesně odpovídá otevřenému předpisu`);
+      reasons.push(`✓ Částka ${formatCurrency(txAmount)} přesně odpovídá otevřenému předpisu`);
     } else if (isMultiScheduleExact) {
       score += 30;
       const periodsStr = multiCovered.map((s) => s.period).join(' + ');
@@ -376,7 +376,7 @@ export function evaluateTransactionPairing(
       const payer = topCandidate.matchedAccount.payerName || topCandidate.customerName;
       return {
         status: 'paired',
-        pairingReason: `P2: Shoda známého účtu plátce (${rel}${payer}, ${topCandidate.matchedAccount.accountNumber}) a částky ${txAmount.toLocaleString('cs-CZ')} Kč`,
+        pairingReason: `P2: Shoda známého účtu plátce (${rel}${payer}, ${topCandidate.matchedAccount.accountNumber}) a částky ${formatCurrency(txAmount)}`,
         pairingPriority: 2,
         topCandidate,
         candidates,

@@ -1,3 +1,5 @@
+import { normalizeSearch } from '../../utils/search';
+import { todayInPrague, monthsBetween } from '../../../server/src/shared/dates';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
@@ -37,7 +39,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { addToast, customers, devices, assignDeviceToCustomer } = useApp();
+  const { addToast, customers, devices, assignDeviceToCustomer, formatCurrency } = useApp();
 
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
@@ -49,7 +51,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const [customerSearchInput, setCustomerSearchInput] = useState('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
 
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(todayInPrague());
+  const [confirmBackfill, setConfirmBackfill] = useState(false);
   const [endDate, setEndDate] = useState('');
   const [monthlyRent, setMonthlyRent] = useState<number | string>('');
   const [dueDay, setDueDay] = useState<number | string>(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
@@ -94,7 +97,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
         isProrated: false,
       };
     } else {
-      const proratedAmount = Math.round(rent * (remainingDays / totalDays) * 100) / 100;
+      const proratedAmount = Math.round(rent * remainingDays / totalDays);
       const calcDueDay = Math.max(sd, Math.min(dDay, totalDays));
       return {
         amount: proratedAmount,
@@ -122,7 +125,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
       setCustomerId('');
       setCustomerSearchInput('');
       setIsCustomerDropdownOpen(false);
-      setStartDate(new Date().toISOString().slice(0, 10));
+      setStartDate(todayInPrague());
+      setConfirmBackfill(false);
       setEndDate('');
       setMonthlyRent('');
       setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
@@ -141,16 +145,16 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   // Filtered customers based on search input
   const filteredCustomers = useMemo(() => {
     if (!customerSearchInput.trim()) return customers;
-    const q = customerSearchInput.toLowerCase().trim();
+    const q = normalizeSearch(customerSearchInput);
     const cleanQ = q.replace(/\s+/g, '');
 
     const currentCust = customers.find((c) => c.id === customerId);
-    if (currentCust && currentCust.name.toLowerCase() === q) {
+    if (currentCust && normalizeSearch(currentCust.name) === q) {
       return customers;
     }
 
     return customers.filter((c) => {
-      const matchName = c.name?.toLowerCase().includes(q);
+      const matchName = normalizeSearch(c.name || "").includes(q);
       const phone = c.phone || '';
       const matchPhone = phone.toLowerCase().includes(q) || phone.replace(/\s+/g, '').includes(cleanQ);
       return matchName || matchPhone;
@@ -328,6 +332,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     );
   };
 
+  // Zpětné doúčtování: začátek v minulosti vytvoří předpis za každý uplynulý měsíc.
+  const monthsBack = startDate ? monthsBetween(startDate, todayInPrague()) : 0;
+  const needsBackfillConfirmation = monthsBack > 12;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
@@ -336,10 +344,14 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     const errors: Record<string, string> = {};
     if (!customerId) errors.customerId = 'Vyberte zákazníka ze seznamu.';
     if (!startDate) errors.startDate = 'Datum začátku je povinné.';
-    if (endDate && startDate && new Date(endDate) < new Date(startDate)) {
+    if (endDate && startDate && endDate < startDate) {
       errors.endDate = 'Konec pronájmu musí být po začátku.';
     }
     
+    if (needsBackfillConfirmation && !confirmBackfill) {
+      errors.startDate = 'Zaškrtněte potvrzení zpětného doúčtování, nebo opravte datum začátku.';
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
@@ -349,7 +361,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
       id: doc.id,
       fileName: doc.name,
       fileSize: typeof doc.size === 'string' ? doc.size : undefined,
-      uploadedAt: new Date().toISOString().slice(0, 10),
+      uploadedAt: todayInPrague(),
       fileType: doc.name.endsWith('.pdf') ? 'pdf' : (doc.name.endsWith('.docx') || doc.name.endsWith('.doc')) ? 'docx' : 'image',
       fileDataUrl: doc.fileDataUrl,
       category: doc.category,
@@ -361,7 +373,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     try {
       await assignDeviceToCustomer(device.id, {
         customerId,
-        startDate: startDate || new Date().toISOString().slice(0, 10),
+        startDate: startDate || todayInPrague(),
         endDate: cleanEndDate,
         monthlyRent: Math.max(0, Number(monthlyRent) || 0),
         dueDay: Math.min(28, Math.max(1, Number(dueDay) || 15)),
@@ -370,6 +382,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
         protocol: protocols[0],
         protocols,
         firstMonthMode: isProratedNeeded ? firstMonthMode : 'full',
+        allowBackfill: needsBackfillConfirmation ? confirmBackfill : undefined,
       });
 
       if (onSuccess) onSuccess();
@@ -391,7 +404,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-label="Přiřazení zařízení zákazníkovi" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-blue-50/70">
           <div className="flex items-center gap-2">
@@ -653,10 +666,22 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               <CzechDateInput
                 required
                 value={startDate ?? ''}
-                onChange={setStartDate}
+                onChange={(value) => { if (value !== startDate) setConfirmBackfill(false); setStartDate(value); }}
                 className={fieldErrors.startDate ? 'border-rose-500 ring-rose-500' : ''}
               />
               {fieldErrors.startDate && <div className="text-rose-500 text-xs mt-1">{fieldErrors.startDate}</div>}
+              {monthsBack > 1 && (
+                <div role="status" className="mt-1.5 p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-900">
+                  Začátek je o {monthsBack} měsíců v minulosti: vznikne asi {monthsBack + 1} předpisů
+                  po {formatCurrency(Number(monthlyRent) || 0)} (celkem asi {formatCurrency((Number(monthlyRent) || 0) * (monthsBack + 1))}), podle režimu prvního měsíce a data konce. Starší předpisy mohou být ihned po splatnosti.
+                  {needsBackfillConfirmation && (
+                    <label className="mt-1.5 flex items-start gap-1.5 font-semibold cursor-pointer">
+                      <input type="checkbox" checked={confirmBackfill} onChange={(e) => setConfirmBackfill(e.target.checked)} className="mt-0.5" />
+                      <span>Ano, chci zpětně doúčtovat {monthsBack + 1} měsíců.</span>
+                    </label>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 2. řádek: Konec pronájmu (nepovinné) */}
@@ -745,7 +770,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                         {remainingDays} z {totalDays} dní
                         {parsedRent > 0 && (
                           <span className="block font-bold font-mono text-slate-800 mt-0.5">
-                            {(Math.round(parsedRent * (remainingDays / totalDays) * 100) / 100).toLocaleString('cs-CZ')} Kč
+                            {(Math.round(parsedRent * remainingDays / totalDays)).toLocaleString('cs-CZ')} Kč
                           </span>
                         )}
                       </span>
@@ -774,7 +799,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                         Plná měsíční částka
                         {parsedRent > 0 && (
                           <span className="block font-bold font-mono text-slate-800 mt-0.5">
-                            {parsedRent.toLocaleString('cs-CZ')} Kč
+                            {formatCurrency(parsedRent)}
                           </span>
                         )}
                       </span>
@@ -818,14 +843,14 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                       {previewFirstInvoice.isFree ? (
                         <span>
                           <strong>Žádný předpis</strong> pro {sm}/{sy}. První předpis (plný:{' '}
-                          {parsedRent > 0 && <><strong>{parsedRent.toLocaleString('cs-CZ')} Kč</strong>, </>}
+                          {parsedRent > 0 && <><strong>{formatCurrency(parsedRent)}</strong>, </>}
                           splatnost: <strong>{previewFirstInvoice.dueDate}</strong>) bude vystaven na {
                             sm === 12 ? 1 : sm + 1}/{sm === 12 ? sy + 1 : sy}.
                         </span>
                       ) : (
                         <span>
                           První předpis:{' '}
-                          {parsedRent > 0 && <><strong>{previewFirstInvoice.amount.toLocaleString('cs-CZ')} Kč</strong>, </>}
+                          {parsedRent > 0 && <><strong>{formatCurrency(previewFirstInvoice.amount)}</strong>, </>}
                           splatnost: <strong>{previewFirstInvoice.dueDate}</strong>
                           {previewFirstInvoice.isProrated && (
                             <> ({remainingDays} z {totalDays} dní = {Math.round((remainingDays / totalDays) * 100)} %)</>

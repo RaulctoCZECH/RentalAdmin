@@ -1,6 +1,7 @@
 import { LoadingState, ErrorState } from './components/ui/AsyncState';
-import React, { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import { useFocusTrap } from './hooks/useDismiss';
+import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -29,11 +30,11 @@ const ToastContainer: React.FC = () => {
   if (toasts.length === 0) return null;
   
   return (
-    <div aria-live="polite" aria-atomic="false" className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5">
+    <div aria-live="polite" aria-atomic="false" className="fixed bottom-6 right-6 z-[110] flex flex-col gap-2.5">
       {toasts.map((toast) => (
         <div 
           key={toast.id}
-          className={`flex items-start gap-3 p-4 shadow-lg w-80 translate-x-0 opacity-100 transition-all duration-300 ease-out ${
+          className={`flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100vw-3rem)] translate-x-0 opacity-100 transition-all duration-300 ease-out ${
             toast.type === 'success' ? 'bg-white border border-emerald-200 text-slate-800 rounded-xl' :
             toast.type === 'error' ? 'bg-slate-900/95 border border-rose-500/30 rounded-lg' :
             'bg-slate-900/95 border border-blue-500/30 rounded-lg'
@@ -60,6 +61,13 @@ const ToastContainer: React.FC = () => {
 };
 
 const MainLayout: React.FC = () => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)');
+    const close = () => { if (query.matches) setMenuOpen(false); };
+    query.addEventListener('change', close);
+    return () => query.removeEventListener('change', close);
+  }, []);
   const {
     isLoading, loadError, retryLoad,
     globalReceiptData,
@@ -69,14 +77,15 @@ const MainLayout: React.FC = () => {
   } = useApp();
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans text-slate-900 antialiased selection:bg-primary selection:text-white">
+    <div className="flex h-dvh w-full bg-slate-50 overflow-hidden font-sans text-slate-900 antialiased selection:bg-primary selection:text-white">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-white focus:p-3 focus:rounded">Přejít k hlavnímu obsahu</a>
       <TopProgressBar />
-      <Sidebar />
+      <Sidebar isOpen={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header />
+        <Header menuOpen={menuOpen} onMenuClick={() => setMenuOpen(true)} />
 
-        <main className="flex-1 overflow-y-auto bg-transparent">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto bg-transparent">
           {loadError ? <ErrorState message={loadError} onRetry={retryLoad} /> : isLoading ? <LoadingState /> : <Suspense fallback={<ViewFallback />}>
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -89,8 +98,8 @@ const MainLayout: React.FC = () => {
               <Route path="/payments" element={<PaymentsView />} />
               <Route path="/import" element={<BankImportView />} />
               <Route path="/settings" element={<SettingsView />} />
-              {/* Fallback: redirect unknown paths to dashboard */}
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              {/* Preserve the unknown URL and offer an explicit way back. */}
+              <Route path="*" element={<div className="p-8 space-y-3"><h2 className="text-xl font-bold">Stránka nebyla nalezena</h2><p>Zkontrolujte adresu nebo se vraťte na přehled.</p><Link className="text-blue-700 underline" to="/dashboard">Otevřít přehled</Link></div>} />
             </Routes>
           </Suspense>}
         </main>
@@ -107,8 +116,19 @@ const MainLayout: React.FC = () => {
   );
 };
 
+const ReauthenticationOverlay: React.FC = () => {
+  const ref = useRef<HTMLDivElement>(null);
+  const { logout } = useAuth();
+  useFocusTrap(ref, true);
+  return <div ref={ref} data-reauth-dialog role="dialog" aria-modal="true" aria-label="Obnovení přihlášení" className="fixed inset-0 z-[200] overflow-y-auto bg-slate-50">
+    <p role="alert" className="p-3 text-center bg-amber-50 text-amber-900">Relace vypršela. Přihlaste se znovu; rozepsaný formulář zůstává zachovaný. Před potvrzením zkontrolujte aktuální částky.</p>
+    <LoginView />
+    <button type="button" className="block mx-auto p-3 text-rose-800 underline" onClick={()=>void logout().catch(()=>{})}>Odhlásit a zahodit rozepsanou práci</button>
+  </div>;
+};
+
 const AuthWrapper: React.FC = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, reauthenticationRequired } = useAuth();
 
   if (loading) {
     return (
@@ -123,8 +143,9 @@ const AuthWrapper: React.FC = () => {
   }
 
   return (
-    <AppProvider>
-      <MainLayout />
+    <AppProvider key={user.id}>
+      <div inert={reauthenticationRequired}><MainLayout /></div>
+      {reauthenticationRequired && <ReauthenticationOverlay />}
     </AppProvider>
   );
 };

@@ -1,4 +1,7 @@
 import { ZodError } from 'zod';
+import { randomBytes } from 'node:crypto';
+import { validSession } from './services/session.service.js';
+import { productionConfigProblems } from './shared/productionConfig.js';
 import 'dotenv/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -18,6 +21,7 @@ import financeRoutes from './routes/finance.js';
 import documentsRoutes from './routes/documents.js';
 import authRoutes from './routes/auth.js';
 import billingRoutes from './routes/billing.js';
+import settingsRoutes from './routes/settings.js';
 import bankRoutes from './routes/bank.js';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -32,19 +36,27 @@ declare module 'fastify' {
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { userId: string; type: 'session' | '2fa_pending' };
-    user: { userId: string; type: 'session' | '2fa_pending' };
+    payload: { userId: string; type: 'session' | '2fa_pending'; sid?: string };
+    user: { userId: string; type: 'session' | '2fa_pending'; sid?: string };
   }
 }
 
-function getSecret(name: 'COOKIE_SECRET' | 'JWT_SECRET', developmentFallback: string): string {
+function getSecret(name: 'COOKIE_SECRET' | 'JWT_SECRET'): string {
   const value = process.env[name];
-  if (value) return value;
+  if (value) {
+    if (IS_PRODUCTION && (value.length < 43 || /change|development|example|password/i.test(value))) throw new Error(`${name} requires a strong random value in production`);
+    return value;
+  }
   if (IS_PRODUCTION) throw new Error(`${name} must be configured in production`);
-  return developmentFallback;
+  return randomBytes(48).toString('base64url');
 }
 
 export async function buildApp() {
+  const problems = productionConfigProblems(process.env);
+  if (problems.length) throw new Error(problems.join('; '));
+  const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(origin => origin.trim());
+  // This checkout is also the explicitly documented development site behind Vite's proxy.
+  if (process.env.NODE_ENV === 'development') allowedOrigins.push('https://pay.raulcto.dev');
   const app = Fastify({
     bodyLimit: 25 * 1024 * 1024,
     logger: process.env.NODE_ENV === 'test' ? false : IS_PRODUCTION
@@ -59,20 +71,25 @@ export async function buildApp() {
   });
 
   await runMigrations();
+  if (IS_PRODUCTION) {
+    const [qualification] = await db.execute(sql`SELECT count(*) FILTER (WHERE role = 'admin') AS admins,
+      count(*) FILTER (WHERE role = 'admin' AND (credentials_verified_at IS NULL OR length(trim(full_name)) < 2)) AS unqualified FROM users`);
+    if (Number(qualification.admins) === 0 || Number(qualification.unqualified) > 0) throw new Error('Production requires explicitly provisioned administrators. Use ops/admin.mjs after migrations.');
+  }
   registerApi(app);
 
   await app.register(cors, {
-    origin: (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(origin => origin.trim()),
+    origin: allowedOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
   await app.register(cookie, {
-    secret: getSecret('COOKIE_SECRET', 'development_cookie_secret_change_me'),
+    secret: getSecret('COOKIE_SECRET'),
   });
 
   await app.register(jwt, {
-    secret: getSecret('JWT_SECRET', 'development_jwt_secret_change_me'),
+    secret: getSecret('JWT_SECRET'),
   });
 
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
@@ -95,8 +112,8 @@ export async function buildApp() {
         return;
       }
 
-      const payload = app.jwt.verify<{ userId: string; type: 'session' | '2fa_pending' }>(sessionId);
-      if (payload.type !== 'session') {
+      const payload = app.jwt.verify<{ userId: string; type: 'session' | '2fa_pending'; sid?: string }>(sessionId);
+      if (payload.type !== 'session' || !await validSession(payload.sid, payload.userId, 'session')) {
         await reply.status(401).send({ error: 'Unauthorized' });
         return;
       }
@@ -108,6 +125,9 @@ export async function buildApp() {
   });
 
   app.addHook('preHandler', async (request, reply) => {
+    if (request.url.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) && request.headers.origin) {
+      if (!allowedOrigins.includes(request.headers.origin)) return reply.code(403).send({ error: 'Tento původ požadavku není povolen.' });
+    }
     if (request.url.startsWith('/api/')) {
       const publicPaths = ['/api/auth/login', '/api/auth/register', '/api/auth/2fa/verify', '/api/health'];
       const requestPath = request.url.split('?')[0];
@@ -116,6 +136,18 @@ export async function buildApp() {
       if (!isPublic && request.method !== 'OPTIONS') {
         await app.authenticate(request, reply);
       }
+    }
+  });
+
+  app.addHook('onSend', async (request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'same-origin');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    if (IS_PRODUCTION) {
+      reply.header('Strict-Transport-Security', 'max-age=31536000');
+      reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
     }
   });
 
@@ -169,6 +201,7 @@ export async function buildApp() {
   app.register(documentsRoutes, { prefix: '/api/documents' });
   app.register(authRoutes, { prefix: '/api/auth' });
   app.register(billingRoutes, { prefix: '/api/billing' });
+  app.register(settingsRoutes, { prefix: '/api/settings' });
   app.register(bankRoutes, { prefix: '/api/bank' });
 
   // ─── SPA Static File Serving (production only) ─────────────────────────────

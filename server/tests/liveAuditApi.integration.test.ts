@@ -1,3 +1,4 @@
+import { fixtureSession } from './authFixture.js';
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -9,7 +10,7 @@ test('independent audit regressions: legacy accounts, stale storno, receipt hist
  const {db,closeDatabase}=await import('../src/db/index.js');
  const {sql}=await import('drizzle-orm');
  const app=await buildApp();await app.ready();
- const token=app.jwt.sign({userId:randomUUID(),type:'session'});
+ const token=await fixtureSession(app);
  const call=(method:'GET'|'POST'|'PUT'|'PATCH'|'DELETE',url:string,payload?:unknown)=>app.inject({method,url,payload:payload as object,cookies:{sessionId:token},headers:{'idempotency-key':randomUUID()}});
  const customerId=`QA-${randomUUID()}`;
  try{
@@ -33,7 +34,7 @@ test('independent audit regressions: legacy accounts, stale storno, receipt hist
   const active=schedules.find((s:{period:string})=>s.period==='2026-09');const cancelled=schedules.find((s:{period:string})=>s.period==='2026-10');assert.equal(Number(active.scheduledAmount),620);assert.equal(cancelled.status,'cancelled');
   const cash=(scheduleId:string,amount:string,receiptNumber:string)=>call('POST','/api/finance/cash-payments',{customerId,items:[{scheduleId,amount}],paymentDate:'2026-10-04',receiptNumber});
   const stale=await cash(cancelled.id,'3100',`QA-stale-${randomUUID()}`);assert.equal(stale.statusCode,409,stale.body);assert.match(stale.body,/Stornovaný předpis nelze uhradit/);
-  const over=await cash(active.id,'620.01',`QA-over-${randomUUID()}`);assert.equal(over.statusCode,409,over.body);
+  const over=await cash(active.id,'621',`QA-over-${randomUUID()}`);assert.equal(over.statusCode,409,over.body);
   const posted=await cash(active.id,'620',`QA-PPD-${randomUUID()}`);assert.equal(posted.statusCode,201,posted.body);const txId=posted.json().data.id;
   assert.equal((await call('POST',`/api/finance/payments/${txId}/cancel`,{cancelledBy:'QA'})).statusCode,200);
   assert.equal((await call('POST',`/api/finance/payments/${txId}/cancel`,{cancelledBy:'QA retry'})).statusCode,200);
@@ -55,6 +56,7 @@ test('independent audit regressions: legacy accounts, stale storno, receipt hist
     const unpaired=await call('POST',`/api/finance/payments/${bankId}/unpair`,{});assert.equal(unpaired.statusCode,200,unpaired.body);
     assert.equal(Number((await call('GET','/api/finance/schedules')).json().data.find((s:{id:string})=>s.id===active.id).remainingAmount),620);
   }
+  const cancelBank=await call('POST',`/api/finance/payments/${bankId}/cancel`,{});assert.equal(cancelBank.statusCode,409,cancelBank.body);assert.match(cancelBank.json().error.message,/pouze hotovostní platbu/);
   const summary=(await call('GET',`/api/finance/customer-summary/${customerId}`)).json().data;assert.equal(summary.totalDebt,620);
 
   for(const ext of ['doc','docx']){

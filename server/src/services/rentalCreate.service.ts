@@ -6,6 +6,8 @@ import { createRentalSchema } from '../shared/contracts.js';
 import { multiplyMoney } from '../shared/money.js';
 import { generateBillingSchedule } from './billing.service.js';
 import { PaymentError } from './payment.service.js';
+import { monthsBetween, todayInPrague } from '../utils/dates.js';
+import { assertVariableSymbolAvailable, assertVariableSymbolFormat } from './variableSymbol.service.js';
 export async function createRental(body: unknown) {
   const raw = createRentalSchema.parse(body);
   const { customerId, startDate, monthlyPrice, billingDayInMonth, firstMonthMode, quantity } = raw;
@@ -14,6 +16,16 @@ export async function createRental(body: unknown) {
   const variableSymbol = raw.variableSymbol || null;
   const installationAddress = raw.installationAddress || null;
   const note = raw.note || null;
+
+  // Zpětné doúčtování starší než 12 měsíců je s velkou pravděpodobností překlep v roce.
+  const monthsBack = monthsBetween(startDate, todayInPrague());
+  if (monthsBack > 12 && raw.allowBackfill !== true) {
+    const total = multiplyMoney(monthlyPrice, raw.quantity);
+    throw new PaymentError(
+      `Začátek pronájmu je o ${monthsBack} měsíců v minulosti, vznikne asi ${monthsBack + 1} předpisů po ${total} Kč. Zpětné doúčtování je nutné výslovně potvrdit.`,
+      409,
+    );
+  }
 
   return db.transaction(async (tx) => {
     // 1. Ověření zákazníka
@@ -29,6 +41,10 @@ export async function createRental(body: unknown) {
     }
     if (custRows[0].isArchived) {
       throw new PaymentError('Archivovaný zákazník nemůže mít nový pronájem.');
+    }
+    if (variableSymbol) {
+      assertVariableSymbolFormat(variableSymbol);
+      await assertVariableSymbolAvailable(tx, variableSymbol, customerId);
     }
 
     // 2. Ověření zařízení (pokud je zadáno)

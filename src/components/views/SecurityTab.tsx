@@ -14,12 +14,17 @@ export const SecurityTab: React.FC = () => {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [fullName, setFullName] = useState(user?.fullName || '');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
 
   const startSetup = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await api.post<TwoFactorSetupResponse>('/auth/2fa/setup');
+      const res = await api.post<TwoFactorSetupResponse>('/auth/2fa/setup', { password });
       setQrCode(res.qrCode);
       setSecret(res.secret);
     } catch (setupError: unknown) {
@@ -33,13 +38,15 @@ export const SecurityTab: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      await api.post('/auth/2fa/enable', { secret, code });
+      const result = await api.post<{ recoveryCodes: string[] }>('/auth/2fa/enable', { code });
+      setRecoveryCodes(result.recoveryCodes);
       setSuccess(true);
       if (user) {
         setUser({ ...user, twoFactorEnabled: true });
       }
       setQrCode('');
       setSecret('');
+      setPassword('');
     } catch (verificationError: unknown) {
       setError(getErrorMessage(verificationError, 'Nesprávný ověřovací kód.'));
     } finally {
@@ -52,6 +59,35 @@ export const SecurityTab: React.FC = () => {
       <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
         <Shield className="w-5 h-5 text-primary" /> Zabezpečení účtu
       </h3>
+      {error && <p role="alert" className="p-3 mb-4 rounded border border-rose-300 bg-rose-50 text-rose-800">{error}</p>}
+      {message && <p role="status" className="p-3 mb-4 rounded bg-emerald-50 text-emerald-800">{message}</p>}
+      <form className="space-y-3 mb-6" onSubmit={async event => {
+        event.preventDefault(); setError(''); setLoading(true);
+        try { const response = await api.post<{ user: NonNullable<typeof user> }>('/auth/profile', { fullName }); setUser(response.user); setMessage('Jméno pro nové doklady bylo uloženo.'); }
+        catch (cause) { setError(getErrorMessage(cause)); } finally { setLoading(false); }
+      }}>
+        <label htmlFor="profile-name" className="block text-sm font-semibold">Jméno pokladníka na nových dokladech</label>
+        <input id="profile-name" required minLength={2} maxLength={100} value={fullName} onChange={event => setFullName(event.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded" />
+        <Button type="submit" isLoading={loading}>Uložit jméno</Button>
+      </form>
+      <div className="space-y-3 mb-6">
+        <label htmlFor="security-password" className="block text-sm font-semibold">Současné heslo pro změnu zabezpečení</label>
+        <input id="security-password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded" />
+        <form className="space-y-3" onSubmit={async event => {
+          event.preventDefault(); setError(''); setLoading(true);
+          try { await api.post('/auth/password', { currentPassword: password, newPassword }); setPassword(''); setNewPassword(''); setMessage('Heslo bylo změněno. Ostatní relace byly odhlášeny.'); }
+          catch (cause) { setError(getErrorMessage(cause)); } finally { setLoading(false); }
+        }}>
+          <label htmlFor="security-new-password" className="block text-sm font-semibold">Nové heslo (alespoň 12 znaků)</label>
+          <input id="security-new-password" type="password" autoComplete="new-password" required minLength={12} value={newPassword} onChange={event => setNewPassword(event.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded" />
+          <Button type="submit" disabled={!password} isLoading={loading}>Změnit heslo</Button>
+        </form>
+      </div>
+      {recoveryCodes.length > 0 && <div className="p-4 border border-amber-300 bg-amber-50 rounded mb-5 text-sm">
+        <p className="font-bold">Uložte obnovovací kódy na bezpečné místo. Každý lze použít jednou; znovu se nezobrazí.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 font-mono my-3">{recoveryCodes.map(value => <code key={value}>{value}</code>)}</div>
+        <Button onClick={() => setRecoveryCodes([])}>Kódy mám uložené</Button>
+      </div>}
       
       {user?.twoFactorEnabled ? (
         <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 flex items-start gap-3">
@@ -74,6 +110,7 @@ export const SecurityTab: React.FC = () => {
             {!qrCode ? (
               <Button
                 onClick={startSetup}
+                disabled={!password}
                 isLoading={loading}
                 loadingText="Generování..."
                 className="flex items-center gap-2"

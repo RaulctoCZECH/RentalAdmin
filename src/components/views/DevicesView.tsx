@@ -1,3 +1,4 @@
+import { matchesSearch, normalizeSearch } from '../../utils/search';
 import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { EmptyState, ErrorState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -35,7 +36,6 @@ import { AssignDeviceModal } from '../modals/AssignDeviceModal';
 import { EditDeviceModal } from '../modals/EditDeviceModal';
 import { ArchiveDeviceModal } from '../modals/ArchiveDeviceModal';
 import { PurchaseDeviceModal } from '../modals/PurchaseDeviceModal';
-import { DeleteDeviceModal } from '../modals/DeleteDeviceModal';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { RentalDocumentsModal } from '../modals/RentalDocumentsModal';
 import { Device, PaymentAllocation, RentalHistoryEntry } from '../../types';
@@ -82,7 +82,6 @@ export const DevicesView: React.FC = () => {
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [archivingDevice, setArchivingDevice] = useState<Device | null>(null);
   const [purchasingDevice, setPurchasingDevice] = useState<Device | null>(null);
-  const [deletingDevice, setDeletingDevice] = useState<Device | null>(null);
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [cashModalInitialScheduleId, setCashModalInitialScheduleId] = useState<string | null>(null);
   const [stornoAlloc, setStornoAlloc] = useState<PaymentAllocation | null>(null);
@@ -163,10 +162,10 @@ export const DevicesView: React.FC = () => {
     if (!customerSearchInput.trim()) {
       return customers;
     }
-    const q = customerSearchInput.toLowerCase().trim();
+    const q = normalizeSearch(customerSearchInput);
     return customers.filter(
       (c) =>
-        c.name.toLowerCase().includes(q) ||
+        matchesSearch(q, c.name, c.phone, c.email, c.ico) ||
         (c.phone && c.phone.toLowerCase().includes(q)) ||
         (c.email && c.email.toLowerCase().includes(q)) ||
         (c.ico && c.ico.toLowerCase().includes(q))
@@ -229,16 +228,8 @@ export const DevicesView: React.FC = () => {
 
       // Text search (kód, model, S/N, VS, zákazník)
       if (searchTerm) {
-        const q = searchTerm.toLowerCase();
-        const cust = customers.find((c) => c.id === d.customerId);
-        const matchesName = d.name.toLowerCase().includes(q);
-        const matchesCode = d.code ? d.code.toLowerCase().includes(q) : false;
-        const matchesSerial = d.serialNumber ? d.serialNumber.toLowerCase().includes(q) : false;
-        const matchesVs = Boolean(d.vs && d.vs.includes(q));
-        const matchesCust = cust && cust.name.toLowerCase().includes(q);
-        if (!matchesName && !matchesCode && !matchesSerial && !matchesVs && !matchesCust) {
-          return false;
-        }
+        const cust = customers.find(c => c.id === d.customerId);
+        if (!matchesSearch(searchTerm, d.name, d.type, d.code, d.serialNumber, d.vs, cust?.name, cust?.phone)) return false;
       }
 
       // Customer filter
@@ -354,7 +345,7 @@ export const DevicesView: React.FC = () => {
     return {
       receiptNumber,
       date: alloc.allocatedAt,
-      totalAmount: alloc.amount,
+      totalAmount: alloc.originalAmount ?? alloc.amount,
       cashierName: tx?.cashierName || currentUser?.fullName || 'Uživatel',
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
@@ -370,7 +361,7 @@ export const DevicesView: React.FC = () => {
           deviceName: dev?.name || 'Zařízení',
           deviceCode: dev?.code,
           vs: dev?.vs || '',
-          amount: alloc.amount,
+          amount: alloc.originalAmount ?? alloc.amount,
         },
       ],
     };
@@ -469,14 +460,6 @@ export const DevicesView: React.FC = () => {
                 >
                   <Warehouse className="w-3.5 h-3.5" />
                   <span>Obnovit na sklad</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setDeletingDevice(selectedDevice); }}
-                  className="flex items-center gap-1 px-2 py-1 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Trvale smazat</span>
                 </button>
               </>
             ) : isStockDevice ? (
@@ -713,13 +696,6 @@ export const DevicesView: React.FC = () => {
                   <p className="text-xs text-slate-500">
                     Zařízení momentálně nemá přiřazeného nájemce.
                   </p>
-                  <button
-                    onClick={() => setAssigningDevice(selectedDevice)}
-                    className="w-full px-2.5 py-1 bg-primary hover:bg-primary-hover text-white rounded-sm text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <UserCheck className="w-3 h-3" />
-                    <span>+ Pronajmout novému zákazníkovi</span>
-                  </button>
                 </div>
               )}
             </div>
@@ -1146,16 +1122,6 @@ export const DevicesView: React.FC = () => {
             device={editingDevice}
             isOpen={!!editingDevice}
             onClose={() => setEditingDevice(null)}
-          />
-        )}
-        {deletingDevice && (
-          <DeleteDeviceModal
-            device={deletingDevice}
-            isOpen={!!deletingDevice}
-            onClose={() => {
-              setDeletingDevice(null);
-              setSelectedDeviceId(null);
-            }}
           />
         )}
         {archivingDevice && (
@@ -1683,7 +1649,7 @@ export const DevicesView: React.FC = () => {
                     >
                       {/* Zařízení */}
                       <td className="py-2.5 px-4 font-semibold text-slate-900 group-hover:text-blue-700">
-                        <div>{d.name}</div>
+                        <button type="button" onClick={event => { event.stopPropagation(); setSelectedDeviceId(d.id); }} className="text-left focus:underline">{d.name}</button>
                         {!isStock && !isArchived && (
                           <div className="text-xs text-slate-600 font-mono font-normal mt-0.5">
                             <span>VS: {d.vs || '—'}</span>
@@ -1796,14 +1762,6 @@ export const DevicesView: React.FC = () => {
           device={editingDevice}
           isOpen={!!editingDevice}
           onClose={() => setEditingDevice(null)}
-        />
-      )}
-
-      {deletingDevice && (
-        <DeleteDeviceModal
-          device={deletingDevice}
-          isOpen={!!deletingDevice}
-          onClose={() => setDeletingDevice(null)}
         />
       )}
 

@@ -3,10 +3,11 @@ import { cents, decimal, multiplyMoney } from '../shared/money.js';
 import { historicalScheduleSchema } from '../shared/contracts.js';
 import { ZodError } from 'zod';
 import { FastifyInstance } from 'fastify';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, gt, lt, ne } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { customerCreditLedger, customers, paymentSchedules, rentals } from '../db/schema.js';
 import { currentBillingPeriod, maxBillingPeriod } from '../utils/billingHorizon.js';
+import { todayInPrague } from '../shared/dates.js';
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -23,6 +24,23 @@ function periodBounds(period: string) {
 }
 
 export default async function billingRoutes(fastify: FastifyInstance): Promise<void> {
+  fastify.get<{Querystring:{period?:string}}>('/preview-period',async(request,reply)=>{
+    const period=String(request.query.period||'');
+    if(!PERIOD_PATTERN.test(period)||period>maxBillingPeriod())return reply.code(400).send({error:'Zvolte platné období v povoleném horizontu.'});
+    const bounds=periodBounds(period);
+    const [allRentals,allCustomers,existing]=await Promise.all([db.select().from(rentals),db.select().from(customers),db.select().from(paymentSchedules)]);
+    const balances=new Map(allCustomers.map(c=>[c.id,cents(c.creditBalance)]));
+    let created=0,total=0n,credit=0n;
+    for(const rental of allRentals.sort((a,b)=>a.startDate.localeCompare(b.startDate)||a.createdAt.getTime()-b.createdAt.getTime())){
+      const customer=allCustomers.find(c=>c.id===rental.customerId);
+      if(!customer||customer.isArchived||!['active','terminated','ended'].includes(rental.status)||rental.startDate>bounds.end||(rental.endDate&&rental.endDate<bounds.start)||existing.some(s=>s.rentalId===rental.id&&s.period===period))continue;
+      const row=generateBillingSchedule({rentalId:rental.id,customerId:rental.customerId,startDate:rental.startDate,endDate:rental.endDate||undefined,monthlyPrice:multiplyMoney(rental.monthlyPrice,rental.quantity),billingDayInMonth:rental.billingDayInMonth,variableSymbol:rental.variableSymbol||customer.variableSymbol,firstMonthMode:rental.firstMonthMode as FirstMonthMode,throughDate:bounds.end}).find(s=>s.period===period);
+      if(!row)continue;created++;const amount=cents(row.scheduledAmount);total+=amount;
+      if(existing.some(s=>s.customerId===customer.id&&s.period<period&&s.status!=='cancelled'&&cents(s.remainingAmount)>0n))continue;
+      const balance=balances.get(customer.id)||0n,applied=balance<amount?balance:amount;credit+=applied;balances.set(customer.id,balance-applied);
+    }
+    return {period,created,scheduledAmount:decimal(total),creditApplied:decimal(credit)};
+  });
   fastify.get('/periods', async (_request, reply) => {
     try {
       const stored = await db
@@ -53,7 +71,7 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
     }
 
     const bounds = periodBounds(period);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayInPrague();
 
     try {
       const result = await db.transaction(async (tx) => {
@@ -111,6 +129,8 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
         let paidByCredit = 0;
 
         for (const schedule of inserted) {
+          const [olderDebt]=await tx.select({id:paymentSchedules.id}).from(paymentSchedules).where(and(eq(paymentSchedules.customerId,schedule.customerId),lt(paymentSchedules.period,period),ne(paymentSchedules.status,'cancelled'),gt(paymentSchedules.remainingAmount,'0'))).limit(1);
+          if(olderDebt)continue; // Do not spend a wallet on a newer period ahead of an existing debt.
           const balance = creditByCustomer.get(schedule.customerId) ?? 0n;
           const scheduledAmount = cents(schedule.scheduledAmount);
           const applied = balance < scheduledAmount ? balance : scheduledAmount;
@@ -165,6 +185,11 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
   fastify.post('/import-schedule', async (request, reply) => {
     try {
       const parsed = historicalScheduleSchema.parse(request.body);
+      if (cents(parsed.paidAmount) !== 0n || cents(parsed.remainingAmount) !== cents(parsed.scheduledAmount)) return reply.code(409).send({ error: 'Historické úhrady musí být doloženy skutečnými platbami a přiřazeny samostatně.' });
+      const [rental] = await db.select().from(rentals).where(eq(rentals.id, parsed.rentalId));
+      if (!rental || rental.customerId !== parsed.customerId) return reply.code(400).send({ error: 'Pronájem nepatří vybranému zákazníkovi.' });
+      const [existing] = await db.select().from(paymentSchedules).where(and(eq(paymentSchedules.rentalId, parsed.rentalId), eq(paymentSchedules.period, parsed.period)));
+      if (existing) return reply.code(409).send({ error: 'Předpis již existuje. Import nesmí přepsat jeho historii.' });
       const [year, month] = parsed.period.split('-').map(Number);
 
       const [schedule] = await db

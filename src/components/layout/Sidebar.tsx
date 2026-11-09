@@ -1,4 +1,6 @@
 import React from 'react';
+import { useRef } from 'react';
+import { useFocusTrap, useOnEscape } from '../../hooks/useDismiss';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -11,7 +13,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
-export const Sidebar: React.FC = () => {
+export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ isOpen = false, onClose = () => {} }) => {
+  const sidebarRef = useRef<HTMLElement>(null);
+  useFocusTrap(sidebarRef, isOpen);
+  useOnEscape(onClose, isOpen);
   const {
     getPeriodSummary,
     selectedPeriod,
@@ -61,7 +66,9 @@ export const Sidebar: React.FC = () => {
   };
 
   return (
-    <aside className="w-56 bg-white text-slate-900 flex flex-col border-r border-slate-200 select-none shrink-0 h-screen sticky top-0">
+    <>
+    {isOpen && <button type="button" aria-label="Zavřít hlavní navigaci" onClick={onClose} className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden" />}
+    <aside ref={sidebarRef} id="app-sidebar" aria-label="Hlavní navigace" role={isOpen ? 'dialog' : undefined} aria-modal={isOpen || undefined} className={`w-56 bg-white text-slate-900 flex-col border-r border-slate-200 select-none shrink-0 h-dvh fixed inset-y-0 left-0 z-50 transition-transform lg:sticky lg:top-0 lg:translate-x-0 ${isOpen ? 'flex translate-x-0' : 'hidden -translate-x-full'} lg:flex`}>
       {/* Brand Header */}
       <div className="h-13 flex items-center gap-2.5 px-4 border-b border-slate-200 bg-white">
         <div className="w-6 h-6 rounded-md bg-primary flex items-center justify-center text-white font-bold text-xs shadow-sm">
@@ -87,6 +94,7 @@ export const Sidebar: React.FC = () => {
             <Link
               key={item.path}
               to={item.path}
+              onClick={onClose}
               id={`nav-btn-${item.path.replace('/', '')}`}
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                 active
@@ -121,6 +129,7 @@ export const Sidebar: React.FC = () => {
       <div className="p-2 border-t border-slate-200 bg-white space-y-0.5">
         <Link
           to="/settings"
+          onClick={onClose}
           id="nav-btn-settings"
           className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
             isActive('/settings')
@@ -144,5 +153,6 @@ export const Sidebar: React.FC = () => {
         </div>
       </div>
     </aside>
+    </>
   );
 };

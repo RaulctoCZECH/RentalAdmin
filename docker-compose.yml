@@ -1,44 +1,64 @@
+# Production candidate. Required values have no demo defaults.
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${DB_USER:-rentadmin}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-rentpass123}
-      POSTGRES_DB: ${DB_NAME:-rental_db}
-    ports:
-      - "${DB_PORT:-5432}:5432"
+      POSTGRES_USER: ${DB_USER:?Set DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-rentadmin} -d ${DB_NAME:-rental_db}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: rental-release:local
+    build: .
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://${DB_USER:-rentadmin}:${DB_PASSWORD:-rentpass123}@postgres:5432/${DB_NAME:-rental_db}
-      PORT: ${PORT:-3001}
-      HOST: 0.0.0.0
+    environment: &app_environment
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the postgres service}
       NODE_ENV: production
-      COOKIE_SECRET: ${COOKIE_SECRET:-prod_cookie_secret_change_in_production}
-      JWT_SECRET: ${JWT_SECRET:-prod_jwt_secret_change_in_production}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3001,http://127.0.0.1:3001}
+      COOKIE_SECRET: ${COOKIE_SECRET:?Set COOKIE_SECRET}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?Set TOTP_ENCRYPTION_KEY}
+      BACKUP_KEY: ${BACKUP_KEY:?Set BACKUP_KEY}
+      BACKUP_DIR: /var/lib/rental/backups
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set HTTPS CORS_ORIGIN}
     ports:
-      - "${PORT:-3001}:${PORT:-3001}"
+      - "127.0.0.1:${PORT:-3001}:3001"
+    volumes:
+      - backups:/var/lib/rental/backups:ro
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
 
-  # Alias pro zpětnou kompatibilitu se stávajícími skripty
-  api:
-    extends:
-      service: app
+  backup:
+    image: rental-release:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *app_environment
+    command: ["node", "ops/backup-loop.mjs"]
+    healthcheck:
+      test: ["CMD", "node", "--input-type=module", "-e", "import {backupIsRecent} from './ops/readiness.mjs'; process.exit(await backupIsRecent(process.env.BACKUP_DIR)?0:1)"]
+      interval: 1h
+      start_period: 5m
+      timeout: 10s
+      retries: 1
+    volumes:
+      - backups:/var/lib/rental/backups
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
 
 volumes:
   pgdata:
+  backups:

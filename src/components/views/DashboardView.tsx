@@ -1,3 +1,4 @@
+import { useConfirmation } from '../common/ConfirmDialog';
 import { isPayableSchedule } from '../../utils/financeUtils';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -36,6 +37,9 @@ const getMonthNameUpper = (period: string) => {
 import { calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 
 export const DashboardView: React.FC = () => {
+  const confirmBilling = useConfirmation();
+  const [isPreparingPeriod,setIsPreparingPeriod]=useState(false);
+  const billingApp=useApp();
   const {
     isLoading,
     selectedPeriod,
@@ -92,7 +96,7 @@ export const DashboardView: React.FC = () => {
   }, [selectedPeriod, schedules]);
 
   const periodCustomerCount = useMemo(() => new Set(
-    schedules.filter((schedule) => getScheduleAccountingPeriod(schedule) === selectedPeriod).map((schedule) => schedule.customerId)
+    schedules.filter((schedule) => schedule.status !== 'cancelled' && getScheduleAccountingPeriod(schedule) === selectedPeriod).map((schedule) => schedule.customerId)
   ).size, [schedules, selectedPeriod]);
 
   // All schedules relevant for selectedPeriod + overdue carry-overs from past
@@ -225,6 +229,16 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="p-5 space-y-4 max-w-7xl mx-auto">
+      <button type="button" disabled={isPreparingPeriod} className="px-3 py-2 bg-primary text-white rounded text-xs font-semibold" onClick={async()=>{
+        setIsPreparingPeriod(true);
+        try {
+          const preview=await apiClient.billing.previewPeriod(selectedPeriod);
+          if(!await confirmBilling({title:`Vytvořit předpisy pro ${formatPeriod(selectedPeriod)}?`,message:`Vznikne ${preview.created} nových předpisů za ${formatCurrency(Number(preview.scheduledAmount))}. Z kreditu se automaticky použije až ${formatCurrency(Number(preview.creditApplied))}. Starší dluh má přednost; jeho kredit započtete v kartě klienta. Údaje se při potvrzení znovu ověří.`,confirmLabel:'Vytvořit předpisy'}))return;
+          const result=await apiClient.billing.ensurePeriod(selectedPeriod);
+          await billingApp.refreshFinanceData();
+          billingApp.addToast(`Vytvořeno ${result.created} předpisů, z kreditu použito ${formatCurrency(Number(result.creditApplied))}.`,'success');
+        }catch(error){billingApp.addToast(error instanceof Error?error.message:'Předpisy se nepodařilo připravit.','error');}finally{setIsPreparingPeriod(false);}
+      }}>{isPreparingPeriod?'Připravuji…':`Vytvořit chybějící předpisy · ${formatPeriod(selectedPeriod)}`}</button>
       {/* Compact Top Header & Stat Bar */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         {/* Header Strip */}
@@ -322,14 +336,14 @@ export const DashboardView: React.FC = () => {
         <div className="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-slate-900">
-              Zákazníci s předpisem
+              Zákazníci s předpisem nebo dluhem
             </h2>
             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-mono font-semibold border border-slate-200">
               {displayedCustomers.length}
             </span>
             <span className="text-slate-300 hidden sm:inline">|</span>
             <span className="text-xs text-slate-500 hidden sm:inline">
-              Kompletní evidence platebních předpisů a stavu jejich úhrad
+              Zákazníci s předpisem za období a s nedoplatky z minulých období
             </span>
           </div>
 

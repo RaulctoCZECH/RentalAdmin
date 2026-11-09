@@ -1,3 +1,4 @@
+import { todayInPrague } from '../../server/src/shared/dates';
 import type { PaymentSchedule, ScheduleStatus } from '../types';
 
 export const getScheduleAccountingPeriod = (schedule: PaymentSchedule): string =>
@@ -5,12 +6,12 @@ export const getScheduleAccountingPeriod = (schedule: PaymentSchedule): string =
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export const getCurrentBillingPeriod = (): string => new Date().toLocaleDateString('en-CA').slice(0, 7);
+export const getCurrentBillingPeriod = (): string => todayInPrague().slice(0, 7);
 
 /** Nejzazší období, na které se smí předepisovat a přijímat platba (aktuální měsíc + 1). */
 export const getMaxBillingPeriod = (): string => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 1)).toISOString().slice(0, 7);
+  const [year, month] = todayInPrague().split('-').map(Number);
+  return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
 };
 
 export const isBeyondBillingHorizon = (schedule: Pick<PaymentSchedule, 'period'>): boolean =>
@@ -19,7 +20,7 @@ export const isBeyondBillingHorizon = (schedule: Pick<PaymentSchedule, 'period'>
 /** Do dluhu patří jen neuhrazené předpisy po splatnosti nebo z aktuálního (či dřívějšího) měsíce, nikdy budoucí období. */
 export const isCurrentDebtSchedule = (s: PaymentSchedule): boolean =>
   isPayableSchedule(s) &&
-  (s.dueDate < new Date().toLocaleDateString('en-CA') || getScheduleAccountingPeriod(s) <= getCurrentBillingPeriod());
+  (s.dueDate < todayInPrague() || getScheduleAccountingPeriod(s) <= getCurrentBillingPeriod());
 
 export const formatScheduleLabel = (schedule: PaymentSchedule, formatPeriod: (period: string) => string): string => {
   const period = formatPeriod(schedule.period);
@@ -33,7 +34,7 @@ export const formatScheduleLabel = (schedule: PaymentSchedule, formatPeriod: (pe
   return period;
 };
 
-export const getScheduleEffectiveStatus = (s: Pick<PaymentSchedule, 'period' | 'status' | 'remainingAmount' | 'paidAmount' | 'scheduledAmount' | 'isPrepaid' | 'dueDate'>, today = new Date().toLocaleDateString('en-CA')): ScheduleStatus => {
+export const getScheduleEffectiveStatus = (s: Pick<PaymentSchedule, 'period' | 'status' | 'remainingAmount' | 'paidAmount' | 'scheduledAmount' | 'isPrepaid' | 'dueDate'>, today = todayInPrague()): ScheduleStatus => {
   if (s.status === 'cancelled') return 'cancelled';
   if (s.remainingAmount <= 0 || s.paidAmount >= s.scheduledAmount) {
     return s.isPrepaid || s.status === 'prepaid' ? 'prepaid' : 'paid';
@@ -56,7 +57,7 @@ export const calculateCustomerDebt = (
   const currentPeriod = getCurrentBillingPeriod();
   const selectedPeriod = requestedPeriod > currentPeriod ? currentPeriod : requestedPeriod;
   const customerSchedules = schedules.filter((s) => s.customerId === customerId && isPayableSchedule(s));
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = todayInPrague();
   
   let currentDebtAmount = 0;
   let pastDebtAmount = 0;

@@ -13,6 +13,9 @@ export function decimal(value: bigint): string {
   return `${value < 0n ? '-' : ''}${absolute / 100n}.${String(absolute % 100n).padStart(2, '0')}`;
 }
 export function money(value: MoneyInput): string { return decimal(cents(value)); }
+/** Round once to whole crowns, half away from zero; keep integer-cent arithmetic internally. */
+export function wholeCrownCents(value: bigint): bigint { return prorate(value, 1, 100) * 100n; }
+export function wholeMoney(value: MoneyInput): string { return decimal(wholeCrownCents(cents(value))); }
 export function prorate(value: bigint, numerator: number, denominator: number): bigint {
   if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || denominator <= 0 || numerator < 0) throw new Error('Neplatný poměr částky.');
   const sign = value < 0n ? -1n : 1n;
@@ -26,9 +29,8 @@ export const multiplyMoney = (a: MoneyInput, quantity: number) => {
   return decimal(cents(a) * BigInt(quantity));
 };
 export function formatMoney(value: MoneyInput): string {
-  const text = money(value);
-  const [whole, fraction] = text.split('.');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')},${fraction}\u00a0Kč`;
+  const [whole] = wholeMoney(value).split('.');
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}\u00a0Kč`;
 }
 
 export const maxCents = (a: bigint, b: bigint) => a > b ? a : b;

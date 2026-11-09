@@ -192,7 +192,8 @@ export const ManualPairingModal: React.FC = () => {
               payerName: rememberPayerName || pairingTransaction.counterAccountName || undefined,
               relationship: rememberRelationship || 'Přidružený plátce',
             }
-          : undefined
+          : undefined,
+        selectedCustomerId
       );
 
       if (success) {
@@ -208,7 +209,7 @@ export const ManualPairingModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-label="Párování bankovní platby" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">

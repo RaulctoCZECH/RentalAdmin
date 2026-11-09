@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 interface FloatingDropdownProps {
@@ -12,10 +12,16 @@ interface FloatingDropdownProps {
 /** A viewport-positioned menu that escapes the modal's scrolling/clipping container. */
 export function FloatingDropdown({ anchorRef, menuRef, children, className = '', maxHeight = 224 }: FloatingDropdownProps) {
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
+  const scopeId = useId();
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
     if (!anchor) return;
+    const owner = anchor.closest<HTMLElement>('[role="dialog"]');
+    if (owner) {
+      if (!owner.id) owner.id = `dropdown-modal-${scopeId}`;
+      if (menuRef.current) menuRef.current.dataset.dialogOwner = owner.id;
+    }
     const gap = 4;
     const margin = 8;
     const updatePosition = () => {
@@ -86,7 +92,15 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
   }, [anchorRef, maxHeight]);
 
   return createPortal(
-    <div ref={menuRef} data-floating-dropdown className={`fixed z-[80] overflow-y-auto overscroll-contain text-xs ${className}`} style={position}>
+    <div ref={menuRef} data-floating-dropdown onKeyDown={event => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const options = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex="0"]'));
+      if (!options.length) return;
+      event.preventDefault();
+      const index = options.indexOf(document.activeElement as HTMLElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+      options[next].focus();
+    }} className={`fixed z-[80] overflow-y-auto overscroll-contain text-xs ${className}`} style={position}>
       {children}
     </div>,
     document.body,

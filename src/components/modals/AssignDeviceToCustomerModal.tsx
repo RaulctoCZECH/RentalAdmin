@@ -1,4 +1,6 @@
 import { useDirtyForm } from '../../hooks/useDirtyForm';
+import { todayInPrague, monthsBetween } from '../../../server/src/shared/dates';
+import { getErrorMessage } from '../../utils/errors';
 import React, { useState, useRef, useMemo } from 'react';
 import {
   X,
@@ -16,6 +18,7 @@ import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, DropzoneSecondaryButton, AttachedDocument } from '../common/FileDropzone';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { matchesSearch } from '../../utils/search';
 
 interface AssignDeviceToCustomerModalProps {
   customer: Customer;
@@ -38,10 +41,12 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
   // Stock devices available for assignment
   const stockDevices = devices.filter((d) => d.status === 'available' || d.status === 'Skladem' || d.status === 'in_stock');
+  const [deviceQuery, setDeviceQuery] = useState('');
+  const matchingDevices = stockDevices.filter(d => matchesSearch(deviceQuery, d.name, d.code, d.serialNumber, d.type));
 
   // Check if customer already has an existing device with an assigned VS
   const existingCustDevice = devices.find((d) => d.customerId === customer.id && d.vs);
-  const existingCustomerVs = existingCustDevice?.vs;
+  const existingCustomerVs = customer.variableSymbol || existingCustDevice?.vs;
 
   const generateUniqueVs = () => {
     const existingVsSet = new Set(devices.map((d) => d.vs).filter(Boolean));
@@ -62,12 +67,16 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   };
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
-    stockDevices.length > 0 ? stockDevices[0].id : ''
+    ''
   );
 
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
 
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(todayInPrague);
+  const [confirmBackfill, setConfirmBackfill] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const monthsBack = startDate ? monthsBetween(startDate, todayInPrague()) : 0;
   const [endDate, setEndDate] = useState('');
   const [monthlyRent, setMonthlyRent] = useState<number | string>(selectedDevice?.monthlyRent || 5000);
   const [dueDay, setDueDay] = useState<number | string>(selectedDevice?.dueDay ? Math.min(28, Math.max(1, selectedDevice.dueDay)) : 15);
@@ -112,7 +121,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
         isProrated: false,
       };
     } else {
-      const proratedAmount = Math.round(rent * (remainingDays / totalDays) * 100) / 100;
+      const proratedAmount = Math.round(rent * remainingDays / totalDays);
       const calcDueDay = Math.max(sd, Math.min(dDay, totalDays));
       return {
         amount: proratedAmount,
@@ -227,13 +236,18 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedDeviceId) return;
+    if (!selectedDeviceId || isSubmitting) return;
+    setSubmitError(null);
+    if (monthsBack > 12 && !confirmBackfill) {
+      setSubmitError('Potvrďte zpětné doúčtování, nebo opravte datum začátku.');
+      return;
+    }
 
     const protocols: HandoverProtocol[] = attachedDocs.map((doc) => ({
       id: doc.id,
       fileName: doc.name,
       fileSize: typeof doc.size === 'string' ? doc.size : undefined,
-      uploadedAt: new Date().toISOString().slice(0, 10),
+      uploadedAt: todayInPrague(),
       fileType: doc.name.endsWith('.pdf') ? 'pdf' : (doc.name.endsWith('.docx') || doc.name.endsWith('.doc')) ? 'docx' : 'image',
       fileDataUrl: doc.fileDataUrl,
       category: doc.category,
@@ -242,10 +256,11 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     const cleanLocation = location && location.trim() !== '' ? location.trim() : undefined;
     const cleanEndDate = endDate && endDate.trim() !== '' ? endDate.trim() : undefined;
 
+    setIsSubmitting(true);
     try {
       await assignDeviceToCustomer(selectedDeviceId, {
         customerId: customer.id,
-        startDate: startDate || new Date().toISOString().slice(0, 10),
+        startDate: startDate || todayInPrague(),
         endDate: cleanEndDate,
         monthlyRent: Math.max(0, Number(monthlyRent) || 0),
         dueDay: Math.min(28, Math.max(1, Number(dueDay) || 15)),
@@ -254,19 +269,22 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
         protocol: protocols[0],
         protocols,
         firstMonthMode: isProratedNeeded ? firstMonthMode : 'full',
+        allowBackfill: monthsBack > 12 ? confirmBackfill : undefined,
       });
 
       if (onSuccess) onSuccess();
       confirmClose.markClean();
-    onClose();
-    } catch {
-      // Notifikaci chyby zajišťuje aplikační vrstva.
+      onClose();
+    } catch (error) {
+      setSubmitError(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-label="Přiřadit zařízení ze skladu" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-blue-50/70">
           <div className="flex items-center gap-2">
@@ -309,13 +327,15 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                 <label className="block text-slate-700 font-semibold mb-1">
                   Výběr volného zařízení ze skladu <span className="text-rose-500">*</span>
                 </label>
+                <input aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => setDeviceQuery(e.target.value)} className="w-full px-3 py-2 mb-2 border border-slate-300 rounded focus:border-blue-500" />
                 <select
                   required
                   value={selectedDeviceId ?? ''}
                   onChange={(e) => handleDeviceChange(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded focus:border-blue-500 focus:outline-hidden text-slate-800 text-xs font-semibold cursor-pointer"
                 >
-                  {stockDevices.map((d) => (
+                  <option value="">Vyberte zařízení ze skladu</option>
+                  {matchingDevices.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name} ({formatCurrency(d.monthlyRent)})
                     </option>
@@ -351,8 +371,15 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   <CzechDateInput
                     required
                     value={startDate ?? ''}
-                    onChange={setStartDate}
+                    onChange={(value) => { if (value !== startDate) setConfirmBackfill(false); setStartDate(value); }}
                   />
+                  {monthsBack > 1 && <div role="status" className="mt-1.5 p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-900">
+                    Začátek je o {monthsBack} měsíců v minulosti. Vznikne až {monthsBack + 1} předpisů po {formatCurrency(Number(monthlyRent) || 0)} podle režimu prvního měsíce a data konce.
+                    {monthsBack > 12 && <label className="mt-1.5 flex items-start gap-1.5 font-semibold cursor-pointer">
+                      <input type="checkbox" checked={confirmBackfill} onChange={(event) => setConfirmBackfill(event.target.checked)} />
+                      <span>Potvrzuji zpětné doúčtování.</span>
+                    </label>}
+                  </div>}
                 </div>
 
                 {/* End date */}
@@ -490,7 +517,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                             {remainingDays} z {totalDays} dní
                             {parsedRent > 0 && (
                               <span className="block font-bold font-mono text-slate-800 mt-0.5">
-                                {(Math.round(parsedRent * (remainingDays / totalDays) * 100) / 100).toLocaleString('cs-CZ')} Kč
+                                {(Math.round(parsedRent * remainingDays / totalDays)).toLocaleString('cs-CZ')} Kč
                               </span>
                             )}
                           </span>
@@ -519,7 +546,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                             Plná měsíční částka
                             {parsedRent > 0 && (
                               <span className="block font-bold font-mono text-slate-800 mt-0.5">
-                                {parsedRent.toLocaleString('cs-CZ')} Kč
+                                {formatCurrency(parsedRent)}
                               </span>
                             )}
                           </span>
@@ -563,14 +590,14 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                           {previewFirstInvoice.isFree ? (
                             <span>
                               <strong>Žádný předpis</strong> pro {sm}/{sy}. První předpis (plný:{' '}
-                              {parsedRent > 0 && <><strong>{parsedRent.toLocaleString('cs-CZ')} Kč</strong>, </>}
+                              {parsedRent > 0 && <><strong>{formatCurrency(parsedRent)}</strong>, </>}
                               splatnost: <strong>{previewFirstInvoice.dueDate}</strong>) bude vystaven na {
                                 sm === 12 ? 1 : sm + 1}/{sm === 12 ? sy + 1 : sy}.
                             </span>
                           ) : (
                             <span>
                               První předpis:{' '}
-                              {parsedRent > 0 && <><strong>{previewFirstInvoice.amount.toLocaleString('cs-CZ')} Kč</strong>, </>}
+                              {parsedRent > 0 && <><strong>{formatCurrency(previewFirstInvoice.amount)}</strong>, </>}
                               splatnost: <strong>{previewFirstInvoice.dueDate}</strong>
                               {previewFirstInvoice.isProrated && (
                                 <> ({remainingDays} z {totalDays} dní = {Math.round((remainingDays / totalDays) * 100)} %)</>
@@ -634,6 +661,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
           </div>
 
           {/* Footer */}
+          {submitError && <p role="alert" className="px-4 py-2 text-xs text-rose-800 bg-rose-50 border-t border-rose-200">{submitError}</p>}
           <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
@@ -644,7 +672,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
             </button>
             <button
               type="submit"
-              disabled={stockDevices.length === 0 || !selectedDeviceId}
+              disabled={isSubmitting || stockDevices.length === 0 || !selectedDeviceId}
               className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />

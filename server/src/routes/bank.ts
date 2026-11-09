@@ -1,4 +1,5 @@
-import { cents as toCents, decimal as formatCents, minCents, maxCents } from '../shared/money.js';
+import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
+import { cents as toCents, decimal as formatCents, minCents, maxCents, wholeMoney } from '../shared/money.js';
 import { createHash } from 'node:crypto';
 import { FastifyInstance } from 'fastify';
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
@@ -7,6 +8,7 @@ import { db } from '../db/index.js';
 import {
   bankTransactions,
   customerCreditLedger,
+  customerBankAccounts,
   customers,
   paymentAllocations,
   paymentSchedules,
@@ -32,7 +34,7 @@ const commitPaymentSchema = z.object({
   amount: z.number().positive().max(99_999_999.99).refine(
     (amount) => Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-7,
     'Částka smí mít nejvýše dvě desetinná místa.',
-  ),
+  ).transform(amount => Number(wholeMoney(amount))).refine(amount => amount >= 1, 'Po zaokrouhlení musí být částka alespoň 1 Kč.'),
   counterAccount: z.string().max(200).default(''),
   counterAccountName: z.string().max(500).nullable().default(null),
   // Prázdný/nulový VS je legitimní důvod pro ruční dohledání platby.
@@ -42,6 +44,10 @@ const commitPaymentSchema = z.object({
   customerId: z.string().min(1).max(200).nullable(),
   customerName: z.string().nullable().optional(),
   status: z.enum(['MATCHED', 'UNMATCHED']),
+  matchWarning: z.string().max(500).nullable().optional(),
+  isDuplicate: z.boolean().optional(),
+  sourceAmountHellers: z.number().int().optional(),
+  roundingDeltaHellers: z.number().int().optional(),
 }).strict().superRefine((payment, context) => {
   if (payment.status === 'MATCHED' && payment.customerId === null) {
     context.addIssue({
@@ -58,12 +64,6 @@ const commitBodySchema = z.object({
 
 type CommitPayment = z.infer<typeof commitPaymentSchema>;
 
-interface ActiveRentalMatch {
-  customerId: string;
-  customerName?: string;
-  vs: string;
-}
-
 class BankImportConflictError extends Error {
   constructor(message: string) {
     super(message);
@@ -71,22 +71,11 @@ class BankImportConflictError extends Error {
   }
 }
 
-function fingerprint(payment: Pick<CommitPayment, 'date' | 'amount' | 'vs'>): string {
+/** Otisk řádku výpisu: protiúčet odlišuje dvě různé platby téhož dne se stejnou částkou a VS. */
+function fingerprint(payment: Pick<CommitPayment, 'date' | 'amount' | 'vs' | 'counterAccount' | 'rawLine'>): string {
   return createHash('sha256')
-    .update(`${payment.date}|${normalizeVariableSymbol(payment.vs)}|${toCents(payment.amount)}`)
+    .update(JSON.stringify([payment.date, normalizeVariableSymbol(payment.vs), String(toCents(payment.amount)), payment.counterAccount, payment.rawLine ?? '']))
     .digest('hex');
-}
-
-function buildMatchMap(matches: ActiveRentalMatch[]): Map<string, ActiveRentalMatch[]> {
-  const result = new Map<string, ActiveRentalMatch[]>();
-  for (const match of matches) {
-    const normalizedVs = normalizeVariableSymbol(match.vs);
-    if (!normalizedVs) continue;
-    const existing = result.get(normalizedVs) ?? [];
-    if (!existing.some((item) => item.customerId === match.customerId)) existing.push(match);
-    result.set(normalizedVs, existing);
-  }
-  return result;
 }
 
 function uniqueValues(values: string[]): string[] {
@@ -94,7 +83,7 @@ function uniqueValues(values: string[]): string[] {
 }
 
 export default async function bankRoutes(fastify: FastifyInstance): Promise<void> {
-  fastify.post<{ Body: unknown }>('/parse', async (request, reply) => {
+  fastify.post<{ Body: unknown; Querystring: {summary?:string} }>('/parse', async (request, reply) => {
     const content = typeof request.body === 'string'
       ? request.body
       : typeof (request.body as { content?: unknown } | null)?.content === 'string'
@@ -125,21 +114,22 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
               inArray(sql<string>`ltrim(coalesce(${rentals.variableSymbol}, ''), '0')`, importedSymbols),
             ));
 
-      const matchMap = buildMatchMap(matches.flatMap((match) => (
-        match.vs === null ? [] : [{ ...match, vs: match.vs }]
-      )));
-
-      return parsed.map((payment) => {
-        const candidates = matchMap.get(payment.vs) ?? [];
-        // Stejný VS u různých zákazníků není bezpečná automatická shoda.
-        const matched = candidates.length === 1 ? candidates[0] : null;
-        return {
-          ...payment,
-          status: matched ? 'MATCHED' as const : 'UNMATCHED' as const,
-          customerId: matched?.customerId ?? null,
-          customerName: matched?.customerName ?? null,
-        };
+      const activeCustomers=await db.select({id:customers.id,name:customers.name,vs:customers.variableSymbol,account:customers.bankAccount}).from(customers).where(eq(customers.isArchived,false));
+      const accounts=await db.select().from(customerBankAccounts);
+      const symbols=[...matches,...activeCustomers.map(c=>({customerId:c.id,vs:c.vs}))];
+      const identities=[...accounts,...activeCustomers.map(c=>({customerId:c.id,account:c.account}))].filter(row=>activeCustomers.some(c=>c.id===row.customerId));
+      const importedRows=parsed.length ? await db.select({raw:bankTransactions.rawCsvRow}).from(bankTransactions).where(and(sql`coalesce(${bankTransactions.paymentType},'bank') <> 'cash'`,inArray(bankTransactions.rawCsvRow,parsed.map(p=>p.rawLine)))) : [];
+      const preview=parsed.map(payment=>{
+        const match=resolveBankMatch(payment,symbols,identities);
+        const sourceAmountHellers=Number(payment.rawLine.slice(48,60));
+        return {...payment,isDuplicate:importedRows.some(row=>row.raw===payment.rawLine),status:match.customerId?'MATCHED' as const:'UNMATCHED' as const,customerId:match.customerId,customerName:activeCustomers.find(c=>c.id===match.customerId)?.name||null,matchWarning:match.warning,sourceAmountHellers,roundingDeltaHellers:Math.round(payment.amount*100)-sourceAmountHellers};
       });
+      if(request.query.summary!=='true')return preview;
+      const records=content.split(/\r?\n/).map((raw,index)=>({raw,line:index+1})).filter(row=>row.raw.startsWith('075'));
+      const ignoredRecords=records.filter(row=>row.raw[60]==='1'||(row.raw[60]==='2'&&!parsed.some(p=>p.rawLine.split('\n')[0]===row.raw))).map(row=>({line:row.line,reason:row.raw[60]==='1'?'Odchozí pohyb':'Příjem zaokrouhlený na nulu',sourceAmountHellers:Number(row.raw.slice(48,60)),rawLine:row.raw}));
+      const sourceIncomingHellers=records.filter(row=>row.raw[60]==='2').reduce((sum,row)=>sum+Number(row.raw.slice(48,60)),0);
+      const roundedIncomingHellers=preview.reduce((sum,row)=>sum+Math.round(row.amount*100),0);
+      return {payments:preview,totalRecords:records.length,ignoredRecords,sourceIncomingHellers,roundedIncomingHellers,roundingDeltaHellers:roundedIncomingHellers-sourceIncomingHellers};
     } catch (error) {
       if (error instanceof GpcParseError) {
         return reply.status(400).send({ error: error.message });
@@ -160,6 +150,7 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
     const payments = validation.data.payments.map((payment) => ({
       ...payment,
       vs: normalizeVariableSymbol(payment.vs),
+      counterAccount: canonicalBankAccount(payment.counterAccount) ?? payment.counterAccount,
     }));
 
     try {
@@ -178,19 +169,14 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
               ))
               .for('share');
 
-        const matchMap = buildMatchMap(activeRentals.flatMap((match) => (
-          match.vs === null ? [] : [{ customerId: match.customerId, vs: match.vs }]
-        )));
-
-        const resolvedPayments = payments.map((payment) => {
-          const candidates = matchMap.get(payment.vs) ?? [];
-          const resolvedCustomerId = candidates.length === 1 ? candidates[0].customerId : null;
-          if (payment.status === 'MATCHED' && resolvedCustomerId !== payment.customerId) {
-            throw new BankImportConflictError(
-              `VS ${payment.vs} již nemá jednoznačnou aktivní smlouvu pro zvoleného zákazníka. Obnovte náhled.`,
-            );
-          }
-          return { ...payment, resolvedCustomerId };
+        const activeCustomers=await tx.select({id:customers.id,vs:customers.variableSymbol,account:customers.bankAccount}).from(customers).where(eq(customers.isArchived,false));
+        const accounts=await tx.select().from(customerBankAccounts);
+        const symbols=[...activeRentals,...activeCustomers.map(c=>({customerId:c.id,vs:c.vs}))];
+        const identities=[...accounts,...activeCustomers.map(c=>({customerId:c.id,account:c.account}))].filter(row=>activeCustomers.some(c=>c.id===row.customerId));
+        const resolvedPayments=payments.map(payment=>{
+          const match=resolveBankMatch(payment,symbols,identities);
+          if(payment.status==='MATCHED'&&match.customerId!==payment.customerId)throw new BankImportConflictError(match.warning||'Shoda se změnila. Obnovte náhled bankovního výpisu.');
+          return {...payment,resolvedCustomerId:payment.status==='MATCHED'?match.customerId:null};
         });
 
         // Jednotné pořadí zámků zabraňuje deadlocku dvou souběžných importů.
@@ -237,6 +223,10 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
               eq(bankTransactions.date, payment.date),
               eq(bankTransactions.amount, amountString),
               sql`ltrim(coalesce(${bankTransactions.vs}, ''), '0') = ${payment.vs}`,
+              // Hotovostní doklady (PPD) nejsou řádky výpisu a nesmějí blokovat import bankovní platby.
+              sql`coalesce(${bankTransactions.paymentType}, 'bank') <> 'cash'`,
+              payment.rawLine ? sql`true` : sql`coalesce(${bankTransactions.counterAccount}, '') = ${payment.counterAccount ?? ''}`,
+              sql`coalesce(${bankTransactions.rawCsvRow}, '') = ${payment.rawLine ?? ''}`,
             ))
             .limit(1);
 
@@ -265,6 +255,7 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
               message: payment.message,
               status: isMatched ? 'paired' : 'unassigned',
               paymentType: 'bank',
+              customerId: payment.resolvedCustomerId,
               rawCsvRow: payment.rawLine ?? null,
               pairingReason: isMatched
                 ? `Jednoznačná shoda aktivní smlouvy podle VS ${payment.vs}; FIFO párování`
@@ -299,14 +290,6 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
           if (customerId === null) {
             throw new BankImportConflictError('Spárované platbě chybí zákazník. Obnovte náhled importu.');
           }
-
-          await tx.insert(customerCreditLedger).values({
-            customerId,
-            paymentId: transactionId,
-            amount: amountString,
-            entryType: 'bank_payment',
-            note: `Příchozí GPC platba, VS ${payment.vs}`,
-          });
 
           let remainingCents = amountCents;
           let allocationIndex = 0;
@@ -359,17 +342,19 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
               note: `Automatické FIFO párování podle VS ${payment.vs}`,
             });
 
-            await tx.insert(customerCreditLedger).values({
-              customerId,
-              paymentId: transactionId,
-              scheduleId: schedule.id,
-              amount: formatCents(-appliedCents),
-              entryType: 'credit_applied',
-              note: `Automatický FIFO zápočet na předpis ${schedule.period}`,
-            });
-
             remainingCents -= appliedCents;
           }
+
+          // A bank receipt pays either a schedule (allocation) or the wallet.
+          // Applying the same receipt as wallet credit as well would duplicate it
+          // when a later settlement returns those allocations to the wallet.
+          if (remainingCents > 0n) await tx.insert(customerCreditLedger).values({
+            customerId,
+            paymentId: transactionId,
+            amount: formatCents(remainingCents),
+            entryType: 'bank_payment',
+            note: `Přeplatek z GPC platby, VS ${payment.vs}`,
+          });
 
           const newBalanceCents = (balanceByCustomer.get(customerId) ?? 0n) + remainingCents;
           if (newBalanceCents > MAX_LEDGER_BALANCE_CENTS) {

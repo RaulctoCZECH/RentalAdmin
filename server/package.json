@@ -12,7 +12,12 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "test:audit": "node tests/runIsolatedAudit.mjs"
+    "test:audit": "node tests/runIsolatedAudit.mjs",
+    "backup": "node ops/backup.mjs backup",
+    "backup:verify": "node ops/readiness.mjs",
+    "admin:provision": "node ops/admin.mjs",
+    "finance:review": "node ops/reconcile-settlements.mjs",
+    "test:browser": "AUDIT_INTEGRATION=1 tsx tests/browserHarness.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "11.0.2",

@@ -5,6 +5,7 @@ import { Customer } from '../../types';
 
 import { useApp } from '../../context/AppContext';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { getErrorMessage } from '../../utils/errors';
 
 interface CreditRefundModalProps {
   isOpen: boolean;
@@ -17,12 +18,10 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
   const maxAmount = Number(customer.creditBalance) || 0;
 
   const [amount, setAmount] = useState<string>(maxAmount.toString());
-  const [receiptNumber, setReceiptNumber] = useState<string>(
-    `VPD${new Date().getFullYear()}${Math.floor(1000 + Math.random() * 9000)}-VRATKA`
-  );
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bank'>('cash');
   const [note, setNote] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
 
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
@@ -37,17 +36,19 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
     if (isNaN(parsedAmount) || parsedAmount <= 0 || parsedAmount > maxAmount) return;
 
     setIsSubmitting(true);
+    setError('');
     try {
       const success = await refundCredit(customer.id, {
         amount: parsedAmount,
-        receiptNumber,
-        paymentMethod,
+        paymentMethod: 'cash',
         note: note.trim() || 'Vratka přeplatku',
       });
       if (success) {
         confirmClose.markClean();
-    onClose();
+        onClose();
       }
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -55,7 +56,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white w-full max-w-2xl rounded-lg border border-slate-200 shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] my-auto overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div ref={modalRef} role="dialog" aria-label="Vrácení přeplatku" aria-modal="true" className="bg-white w-full max-w-2xl rounded-lg border border-slate-200 shadow-2xl flex flex-col max-h-[calc(100dvh-2rem)] my-auto overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <div className="flex items-center gap-2 text-indigo-700">
             <Banknote className="w-3.5 h-3.5" />
@@ -72,6 +73,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-hidden">
           <div className="p-3 sm:p-4 space-y-3 text-xs overflow-y-auto min-h-0">
+            {error && <p role="alert" className="p-3 rounded bg-rose-50 text-rose-800">{error}</p>}
             <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 flex items-center justify-between">
               <div>
                 <span className="block text-xs font-semibold text-emerald-800 uppercase tracking-wider mb-0.5">Dostupný kredit k vrácení</span>
@@ -88,10 +90,11 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
                 Částka k vrácení (Kč) <span className="text-rose-500">*</span>
               </label>
               <input
+                aria-label="Částka k vrácení v Kč"
                 type="number"
-                min="0.01"
+                min="1"
                 max={maxAmount}
-                step="0.01"
+                step="1"
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -99,53 +102,13 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Způsob vrácení <span className="text-rose-500">*</span></label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
-                  paymentMethod === 'cash'
-                    ? 'border-indigo-500 bg-indigo-50/70 shadow-2xs'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}>
-                  <div>
-                    <input
-                      type="radio"
-                      name="refundPaymentMethod"
-                      className="sr-only"
-                      checked={paymentMethod === 'cash'}
-                      onChange={() => setPaymentMethod('cash')}
-                    />
-                    <span className="block font-bold text-slate-900 leading-tight text-xs">Hotovost (Pokladna)</span>
-                    <span className="block text-xs text-slate-600 mt-0.5">Výplata hotovosti z pokladny (VPD)</span>
-                  </div>
-                </label>
-                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
-                  paymentMethod === 'bank'
-                    ? 'border-indigo-500 bg-indigo-50/70 shadow-2xs'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}>
-                  <div>
-                    <input
-                      type="radio"
-                      name="refundPaymentMethod"
-                      className="sr-only"
-                      checked={paymentMethod === 'bank'}
-                      onChange={() => setPaymentMethod('bank')}
-                    />
-                    <span className="block font-bold text-slate-900 leading-tight text-xs">Bankovní převod</span>
-                    <span className="block text-xs text-slate-600 mt-0.5">Odeslání částky na účet klienta</span>
-                  </div>
-                </label>
-              </div>
-            </div>
-
+            <p className="p-3 rounded border border-slate-200 bg-slate-50">Přeplatek se vrací pouze hotově z pokladny. Po uložení vznikne výdajový pokladní doklad (VPD).</p>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Číslo výdajového dokladu</label>
               <input
                 type="text"
                 required
-                value={receiptNumber}
-                onChange={(e) => setReceiptNumber(e.target.value)}
+                value="Přidělí se po uložení" readOnly
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-xs focus:border-indigo-500 focus:outline-hidden transition-colors font-mono font-bold text-slate-900"
               />
             </div>
@@ -154,6 +117,7 @@ export function CreditRefundModal({ isOpen, onClose, customer }: CreditRefundMod
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">Důvod / Poznámka</label>
               <input
                 type="text"
+                aria-label="Důvod vrácení přeplatku"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Např. Vrácení nevyužité kauce..."

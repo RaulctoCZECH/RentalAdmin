@@ -8,6 +8,11 @@ import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { apiClient } from '../../api/client';
+import { todayInPrague } from '../../../server/src/shared/dates';
+import { dateOnlySchema, moneySchema } from '../../../server/src/shared/contracts';
+import { terminationRentCents } from '../../../server/src/shared/terminationSettlement';
+import { cents, maxCents } from '../../../server/src/shared/money';
+import { getErrorMessage } from '../../utils/errors';
 
 interface TerminateLeaseModalProps {
   device: Device;
@@ -32,7 +37,9 @@ const calculateProratedAmount = (monthlyRent: number, returnDateStr: string, ren
   }
   const numerator = Math.max(0, day - startDay + 1);
 
-  const amount = Math.round((monthlyRent * numerator) / daysInMonth);
+  const amount = !rentStartDateStr || returnDateStr >= rentStartDateStr
+    ? Number(terminationRentCents(monthlyRent, 1, 'prorated', d, rentStartDateStr || undefined)) / 100
+    : 0;
   const formattedDate = `${day}. ${month + 1}. ${year}`;
 
   return { amount, days: numerator, totalDays: daysInMonth, formattedDate };
@@ -45,9 +52,10 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   onSuccess,
 }) => {
   const { customers, schedules, terminateLease, formatCurrency, addToast, refreshFinanceData, refreshDevices } = useApp();
-  const [returnDate, setReturnDate] = useState(new Date().toISOString().slice(0, 10));
+  const [returnDate, setReturnDate] = useState(todayInPrague);
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [settlementMode, setSettlementMode] = useState<'end_of_month' | 'prorated' | 'none'>('end_of_month');
   const [settlementPaymentMethod, setSettlementPaymentMethod] = useState<'cash' | 'bank'>('bank');
 
@@ -55,6 +63,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const [isBuyout, setIsBuyout] = useState(false);
   const [buyoutPrice, setBuyoutPrice] = useState<string>('');
   const [buyoutPaymentMethod, setBuyoutPaymentMethod] = useState<'cash' | 'bank'>('cash');
+  const parsedBuyoutPrice = moneySchema.safeParse(buyoutPrice || '0');
+  const buyoutAmount = parsedBuyoutPrice.success ? Number(parsedBuyoutPrice.data) : 0;
 
   // Documents to attach to termination (multi-upload)
   const targetRentalId = device.rentalId || device.id;
@@ -85,6 +95,28 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
     (schedule.period === 'ODKUP' || schedule.period < returnPeriod)
   );
   const unpaidTotal = unpaidSchedules.reduce((sum, schedule) => sum + schedule.remainingAmount, 0);
+
+  // Validace data: ne v budoucnu a až po začátku pronájmu (shodně se serverem).
+  const todayIso = todayInPrague();
+  const rentStartIso = device.rentStartDate || device.startDate || '';
+  const returnDateError = !dateOnlySchema.safeParse(returnDate).success
+    ? 'Zadejte platné datum ukončení pronájmu.'
+    : returnDate > todayIso
+    ? 'Datum ukončení nesmí být v budoucnu.'
+    : rentStartIso && returnDate < rentStartIso
+    ? 'Konec pronájmu nesmí předcházet začátku.'
+    : null;
+  // Již zaplacená část vyúčtovávaného měsíce se z doplatku odečítá.
+  const returnPeriodSchedule = schedules.find((schedule) =>
+    schedule.rentalId === targetRentalId && schedule.period === returnPeriod && schedule.status !== 'cancelled'
+  );
+  const alreadyPaidThisPeriod = returnPeriodSchedule?.paidAmount ?? 0;
+  const settlementTarget = returnDateError ? 0n : terminationRentCents(
+    device.monthlyRent || 0, 1, settlementMode, new Date(`${returnDate}T00:00:00Z`), rentStartIso || undefined,
+  );
+  const settlementAmount = Number(maxCents(0n, settlementTarget - cents(alreadyPaidThisPeriod))) / 100;
+  const futurePaid = schedules.filter(schedule => schedule.rentalId === targetRentalId && schedule.status !== 'cancelled' && /^\d{4}-\d{2}$/.test(schedule.period) && schedule.period > returnPeriod).reduce((sum, schedule) => sum + cents(schedule.paidAmount), 0n);
+  const creditAmount = Number(maxCents(0n, cents(alreadyPaidThisPeriod) - settlementTarget) + futurePaid) / 100;
 
   const handleAddFile = async (file: File, category: DocumentType) => {
     const custId = customer?.id || device.customerId;
@@ -154,8 +186,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || returnDateError) return;
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       // 1. Atomická operace: zrušení pronájmu + případný odkup
       await terminateLease(
@@ -165,7 +198,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
         settlementMode,
         settlementPaymentMethod,
         isBuyout,
-        isBuyout ? (Number(buyoutPrice) || 0) : undefined,
+        isBuyout ? buyoutAmount : undefined,
         isBuyout ? buyoutPaymentMethod : undefined,
         isBuyout && customer ? customer.id : undefined
       );
@@ -174,16 +207,16 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
         // Odkup je již uložen; případný problém při obnovení dat nesmí hlásit selhání transakce.
         await Promise.allSettled([refreshDevices(), refreshFinanceData()]);
         addToast(
-          `Zařízení odkoupeno zákazníkem ${customer.name} za ${Number(buyoutPrice).toLocaleString('cs-CZ')} Kč. Platba zaznamenána.`,
+          `Zařízení odkoupeno zákazníkem ${customer.name} za ${formatCurrency(Number(buyoutPrice))}. ${buyoutPaymentMethod === 'cash' ? 'Hotovost zaznamenána.' : 'Vystaven předpis k úhradě převodem.'}`,
           'success'
         );
       }
 
       if (onSuccess) onSuccess(isBuyout);
       confirmClose.markClean();
-    onClose();
-    } catch {
-      // Notifikaci chyby zajišťuje aplikační vrstva.
+      onClose();
+    } catch (error) {
+      setSubmitError(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -191,7 +224,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-label="Ukončení pronájmu" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className={`px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 transition-colors ${
           isBuyout ? 'bg-emerald-50/80' : 'bg-amber-50/70'
@@ -250,7 +283,12 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                 required
                 value={returnDate}
                 onChange={setReturnDate}
+                max={todayIso}
+                aria-invalid={Boolean(returnDateError)}
+                aria-describedby={returnDateError ? 'return-date-error' : undefined}
+                className={returnDateError ? 'border-rose-500 ring-rose-500' : ''}
               />
+              {returnDateError && <div id="return-date-error" role="alert" className="text-rose-600 text-xs font-medium">{returnDateError}</div>}
             </div>
 
             {/* Odkup zařízení (Buyout toggle) */}
@@ -274,8 +312,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                     <input
                       type="number"
                       required={isBuyout}
-                      min="0.01"
-                      step="0.01"
+                      min="1"
+                      step="1"
                       value={buyoutPrice}
                       onChange={(e) => setBuyoutPrice(e.target.value)}
                       placeholder="např. 5000"
@@ -338,8 +376,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                         ? 'neuhrazený předpis'
                         : unpaidSchedules.length < 5
                         ? 'neuhrazené předpisy'
-                        : 'neuhrazených předpisů'}{' '}
-                      v celkové výši <span className="font-semibold text-amber-900">{formatCurrency(unpaidTotal)}</span> zůstane k vymáhání.
+                        : 'neuhrazených předpisů'}.{' '}
+                      Celkem zůstane nezaplaceno <span className="font-semibold text-amber-900">{formatCurrency(unpaidTotal)}</span>.
                     </div>
                   </div>
                 </div>
@@ -497,14 +535,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
           {/* ── Souhrnná karta před potvrzením (vždy viditelná nad patičkou) ── */}
           {(() => {
-            const settlementAmount =
-              settlementMode === 'prorated'
-                ? proratedInfo.amount
-                : settlementMode === 'end_of_month'
-                ? device.monthlyRent
-                : 0;
-            const buyoutAmt = isBuyout ? (Number(buyoutPrice) || 0) : 0;
-            const totalDue = settlementAmount + buyoutAmt;
+            const buyoutAmt = isBuyout ? buyoutAmount : 0;
+            const totalDue = Number(cents(settlementAmount) + cents(buyoutAmt.toFixed(2))) / 100;
             const methodLabel =
               settlementMode === 'prorated'
                 ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
@@ -520,7 +552,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                     Přehled před potvrzením
                   </span>
                   <span className={`font-mono font-bold text-sm ${totalDue > 0 ? 'text-slate-900' : 'text-emerald-700'}`}>
-                    Celkem k úhradě dnes: {totalDue > 0 ? formatCurrency(totalDue) : '0 Kč'}
+                    {returnDateError ? 'Náhled vyžaduje platné datum' : `Doplatek při ukončení: ${formatCurrency(totalDue)}`}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-white p-2 rounded border border-slate-200">
@@ -531,7 +563,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   <div>
                     <span className="text-slate-500 block text-[11px]">Doplatek nájmu</span>
                     <span className={`font-mono font-bold ${settlementAmount > 0 ? 'text-slate-900' : 'text-emerald-700'}`}>
-                      {settlementAmount > 0 ? formatCurrency(settlementAmount) : '0 Kč (odpuštěno)'}
+                      {returnDateError ? '—' : settlementAmount > 0 ? formatCurrency(settlementAmount) : settlementMode === 'none' ? '0 Kč (odpuštěno)' : '0 Kč (uhrazeno)'}
                     </span>
                   </div>
                   {isBuyout && (
@@ -549,11 +581,14 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                     </div>
                   )}
                 </div>
+                <p className="mt-1 text-slate-600">Závěrečné nájemné se zaokrouhluje na celé Kč.</p>
+                {creditAmount > 0 && !returnDateError && <p className="mt-2 text-emerald-800">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</p>}
               </div>
             );
           })()}
 
           {/* Footer */}
+          {submitError && <p role="alert" className="px-4 py-2 text-xs text-rose-800 bg-rose-50 border-t border-rose-200">{submitError}</p>}
           <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <button
               type="button"
@@ -564,7 +599,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || (isBuyout && (!buyoutPrice || !Number.isFinite(Number(buyoutPrice)) || Number(buyoutPrice) <= 0))}
+              disabled={isSubmitting || !!returnDateError || (isBuyout && (!parsedBuyoutPrice.success || buyoutAmount <= 0))}
               className={`px-3 py-1.5 text-xs font-semibold text-white rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                 isBuyout
                   ? 'bg-emerald-600 hover:bg-emerald-700'

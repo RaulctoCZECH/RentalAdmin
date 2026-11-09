@@ -1,3 +1,5 @@
+import { aboCounterAccount } from '../shared/accounts.js';
+
 export interface GpcTransaction {
   /** Datum zaúčtování ve formátu YYYY-MM-DD. */
   date: string;
@@ -108,8 +110,8 @@ function parse075(rawLine: string, lineNumber: number): GpcTransaction | null {
 
   return {
     date: parseAboDate(rawLine.slice(91, 97), lineNumber),
-    amount: amountInHellers / 100,
-    counterAccount: rawLine.slice(19, 35).trim(),
+    amount: Math.floor((amountInHellers + 50) / 100),
+    counterAccount: aboCounterAccount(rawLine.slice(19, 35), rawLine.slice(71,81)),
     counterAccountName: null,
     vs: normalizeVariableSymbol(rawLine.slice(61, 71)),
     message: normalizeMessage(shortText),
@@ -151,7 +153,7 @@ export function parseGpc(content: string): GpcTransaction[] {
     }
 
     // I 076 s prázdnou textovou oblastí má přednost před fallbackem z 075.
-    if (transaction) {
+    if (transaction && transaction.amount > 0) {
       if (hasContinuation) {
         // Je-li plná zpráva v 076, krátké pole 075 reprezentuje název účtu.
         transaction.counterAccountName = transaction.message;

@@ -1,4 +1,5 @@
 import { createRental } from '../services/rentalCreate.service.js';
+import { reserveCashDocument } from '../services/cashDocument.service.js';
 import { updateRental } from '../services/rentalUpdate.service.js';
 import { PaymentError } from '../services/payment.service.js';
 import { randomUUID } from 'node:crypto';
@@ -454,7 +455,8 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           const newScheduleId = scheduleResult[0].id;
 
           if (isCash) {
-            const receiptNumber = `PPD-${soldAt.getUTCFullYear()}-${randomUUID()}`;
+            const document = await reserveCashDocument(tx, 'PPD', soldAt.toISOString().slice(0, 10), undefined, soldToCustomerId);
+            const { receiptNumber } = document;
             const txId = `TX-CASH-BUYOUT-${randomUUID()}`;
             const allocId = `ALLOC-${randomUUID()}`;
             
@@ -468,8 +470,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
               message: `Odkup zařízení`,
               status: 'paired',
               paymentType: 'cash',
-              receiptNumber,
-              cashierName: 'Uživatel',
+              ...document,
             });
             
             await tx.insert(paymentAllocations).values({

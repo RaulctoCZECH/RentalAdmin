@@ -1,3 +1,4 @@
+import { matchesSearch } from '../../utils/search';
 import { isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
@@ -81,7 +82,10 @@ export const CustomersView: React.FC = () => {
     removeAssociatedAccount,
     setGlobalReceiptData,
     cancelCashPayment,
-    unpairBankPayment
+    unpairBankPayment,
+    addToast,
+    refreshFinanceData,
+    batchMarkSchedulesPaid,
   } = useApp();
 
   const confirm = useConfirmation();
@@ -157,6 +161,54 @@ export const CustomersView: React.FC = () => {
 
   const [customerTab, setCustomerTab] = useState<'all' | 'debt' | 'active' | 'archived'>('all');
 
+  // Archivovaní zákazníci se v globálním stavu nenačítají; načtou se při otevření záložky Archiv.
+  const [archivedCustomers, setArchivedCustomers] = useState<Customer[]>([]);
+  const [archiveVersion, setArchiveVersion] = useState(0);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState(false);
+  useEffect(() => {
+    if (customerTab !== 'archived') return;
+    let active = true;
+    setArchiveLoading(true);
+    setArchiveError(false);
+    apiClient.customers.getAll({ includeArchived: true })
+      .then((rows) => { if (active) setArchivedCustomers(rows.filter((row) => row.isArchived)); })
+      .catch(() => { if (active) setArchiveError(true); })
+      .finally(() => { if (active) setArchiveLoading(false); });
+    return () => { active = false; };
+  }, [customerTab, archiveVersion]);
+
+  const archiveCustomer = async (customer: Customer) => {
+    const confirmed = await confirm({
+      title: 'Archivovat zákazníka?',
+      message: `${customer.name} zmizí ze seznamu aktivních zákazníků. Doklady a historie zůstanou zachovány a zákazníka lze obnovit v záložce Archiv.`,
+      confirmLabel: 'Archivovat',
+    });
+    if (!confirmed) return;
+    try {
+      await apiClient.customers.archive(customer.id);
+      await refreshFinanceData();
+      setArchiveVersion((value) => value + 1);
+      addToast(`Zákazník ${customer.name} byl archivován.`, 'success');
+      navigate('/customers');
+    } catch (error) {
+      addToast(`Zákazníka se nepodařilo archivovat: ${error instanceof Error ? error.message : 'neznámá chyba'}`, 'error');
+    }
+  };
+
+  const restoreCustomer = async (customer: Customer) => {
+    try {
+      await apiClient.customers.restore(customer.id);
+      await refreshFinanceData();
+      setArchiveVersion((value) => value + 1);
+      setFetchedCustomer(null);
+      addToast(`Zákazník ${customer.name} byl obnoven.`, 'success');
+      navigate(`/customers/${customer.id}`);
+    } catch (error) {
+      addToast(`Zákazníka se nepodařilo obnovit: ${error instanceof Error ? error.message : 'neznámá chyba'}`, 'error');
+    }
+  };
+
   // List view filters
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
@@ -200,6 +252,7 @@ export const CustomersView: React.FC = () => {
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
+  const [isApplyingCredit, setIsApplyingCredit] = useState(false);
   const [cashModalInitialScheduleId, setCashModalInitialScheduleId] = useState<string | null>(null);
   const [stornoAlloc, setStornoAlloc] = useState<PaymentAllocation | null>(null);
   const stornoDialogRef = useRef<HTMLDivElement>(null);
@@ -316,18 +369,13 @@ export const CustomersView: React.FC = () => {
 
   // Filtered customer list
   const filteredCustomers = useMemo(() => {
-    return customers.filter((c) => {
+    const source = customerTab === 'archived'
+      ? [...customers, ...archivedCustomers.filter((archived) => !customers.some((c) => c.id === archived.id))]
+      : customers;
+    return source.filter((c) => {
       if (searchTerm) {
-        const q = searchTerm.toLowerCase();
-        const matchesName = (c.name || '').toLowerCase().includes(q);
-        const matchesAddress = (c.address || c.street || c.city || '').toLowerCase().includes(q);
-        const matchesPhone = (c.phone || '').toLowerCase().includes(q);
-        const matchesEmail = (c.email || '').toLowerCase().includes(q);
-        const matchesBank = c.bankAccounts
-          ? c.bankAccounts.some((account) => (typeof account === 'string' ? account : account.account).toLowerCase().includes(q))
-          : (c.bankAccount ? c.bankAccount.includes(q) : false);
-        const matchesVs = (c.variableSymbol || '').toLowerCase().includes(q);
-        if (!matchesName && !matchesAddress && !matchesPhone && !matchesEmail && !matchesBank && !matchesVs) return false;
+        if (!matchesSearch(searchTerm, c.name, c.address, c.street, c.city, c.phone, c.email, c.variableSymbol, c.bankAccount,
+          ...c.bankAccounts.map(account => typeof account === 'string' ? account : account.account))) return false;
       }
 
       if (filterStatus) {
@@ -344,11 +392,11 @@ export const CustomersView: React.FC = () => {
 
       if (customerTab === 'debt' && totalDebt === 0) return false;
       if (customerTab === 'active' && (c.status !== 'active' || c.isArchived)) return false;
-      if (customerTab === 'archived' && !c.isArchived && c.status !== 'inactive') return false;
+      if (customerTab === 'archived' && !c.isArchived) return false;
 
       return true;
     });
-  }, [customers, schedules, searchTerm, filterStatus, customerTab]);
+  }, [customers, archivedCustomers, schedules, searchTerm, filterStatus, customerTab]);
 
   const { sort: customerSort, toggle: toggleCustomerSort } = useTableSort<'name' | 'devices' | 'debt'>();
 
@@ -591,7 +639,7 @@ export const CustomersView: React.FC = () => {
     return {
       receiptNumber,
       date: alloc.allocatedAt,
-      totalAmount: alloc.amount,
+      totalAmount: alloc.originalAmount ?? alloc.amount,
       cashierName: tx?.cashierName || currentUser?.fullName || 'Uživatel',
       payerName: cust?.name || tx?.counterAccountName || 'Plátce / Zákazník',
       payerIc: cust?.ic,
@@ -607,7 +655,7 @@ export const CustomersView: React.FC = () => {
           deviceName: dev?.name || 'Zařízení',
           deviceCode: dev?.code,
           vs: dev?.vs || sch?.vs || '',
-          amount: alloc.amount,
+          amount: alloc.originalAmount ?? alloc.amount,
         },
       ],
     };
@@ -794,16 +842,23 @@ export const CustomersView: React.FC = () => {
             <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-amber-900">
-                Tento zákazník byl archivován / smazán
+                Tento zákazník je archivován
               </p>
               <p className="text-xs text-amber-800 mt-0.5">
                 {selectedCustomer.archivedAt
                   ? `Archivováno dne ${new Date(selectedCustomer.archivedAt).toLocaleDateString('cs-CZ')}.`
                   : 'Datum archivace není evidováno.'}{' '}
-                Záznam je uzamčen pouze pro čtení z důvodu účetní archivace.
-                Účetní doklady a platební předpisy jsou zachovány v systémovém auditu.
+                Doklady a předpisy zůstávají zachovány. Zákazníka lze obnovit.
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => restoreCustomer(selectedCustomer)}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-400 hover:bg-amber-100 text-amber-900 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Obnovit zákazníka
+            </button>
             <Link
               to="/customers"
               className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-xs font-semibold transition-colors"
@@ -869,6 +924,15 @@ export const CustomersView: React.FC = () => {
             >
               <Banknote className="w-4 h-4" />
               <span>Přijmout hotovost</span>
+            </button>
+
+            {/* Archivovat zákazníka */}
+            <button
+              onClick={() => archiveCustomer(selectedCustomer)}
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 hover:text-slate-900 rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
+            >
+              <Archive className="w-3.5 h-3.5 text-slate-500" />
+              <span>Archivovat</span>
             </button>
           </div>
           )}
@@ -1300,7 +1364,7 @@ export const CustomersView: React.FC = () => {
                           className="hover:bg-slate-50 cursor-pointer transition-colors group"
                         >
                           <td className="py-1.5 px-3 font-semibold text-slate-900 group-hover:text-blue-700">
-                            {d.name}
+                            <button type="button" onClick={event => { event.stopPropagation(); navigateToDevice(d.id); }} className="text-left focus:underline">{d.name}</button>
                           </td>
                           <td className="py-1.5 px-3 text-slate-600">{d.type}</td>
                           <td className="py-1.5 px-3 font-mono tabular-nums font-bold text-blue-700">{d.vs || '—'}</td>
@@ -1427,14 +1491,20 @@ export const CustomersView: React.FC = () => {
           )}
         </div>
 
+        {!selectedCustomer.isArchived && Number(selectedCustomer.creditBalance)>0 && customerSchedules.some(schedule=>schedule.status!=='cancelled'&&schedule.remainingAmount>0) && <button type="button" disabled={isApplyingCredit} className="px-3 py-2 rounded border border-emerald-300 bg-emerald-50 text-emerald-900 text-xs font-semibold" onClick={async()=>{
+          const debts=customerSchedules.filter(schedule=>schedule.status!=='cancelled'&&schedule.remainingAmount>0);
+          const amount=Math.min(Number(selectedCustomer.creditBalance),debts.reduce((sum,schedule)=>sum+schedule.remainingAmount,0));
+          if(!await confirm({title:'Použít kredit na dluh?',message:`Z kreditu bude použito až ${formatCurrency(amount)} na nejstarší neuhrazené předpisy podle splatnosti. Nevznikne nová platba.`,confirmLabel:'Použít kredit'}))return;
+          setIsApplyingCredit(true);try{await batchMarkSchedulesPaid(debts.map(schedule=>schedule.id),'Zápočet kreditu na nejstarší dluh',true);setDetailAttempt(value=>value+1);}catch{/* Error is shown by the finance action. */}finally{setIsApplyingCredit(false);}
+        }}>{isApplyingCredit?'Započítávám…':'Použít kredit na nejstarší dluh'}</button>}
         <div className="bg-white rounded-sm border border-slate-200 p-1.5 flex flex-wrap gap-1" role="tablist" aria-label="Finance zákazníka">
           {([
             ['schedules', 'Předpisy a odkup', customerSchedules.length],
-            ['payments', 'Bankovní úhrady & pohyby', customerAllocations.length],
-            ['credit', 'Kreditní kniha', creditLedger.length],
+            ['payments', 'Platby a pokladna', customerAllocations.length],
+            ['credit', 'Kreditní kniha', null],
           ] as const).map(([id, label, count]) => (
             <button key={id} type="button" role="tab" aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-              {label} <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === id ? 'bg-white/15' : 'bg-slate-100'}`}>{count}</span>
+              {label} {count !== null && <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === id ? 'bg-white/15' : 'bg-slate-100'}`}>{count}</span>}
             </button>
           ))}
         </div>
@@ -1841,7 +1911,7 @@ export const CustomersView: React.FC = () => {
           <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
             <div className="p-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <div>
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Kreditní kniha (ledger)</h3>
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Kreditní kniha</h3>
                 <p className="text-xs text-slate-500 mt-0.5">Neměnná auditní stopa vzniku, čerpání a vracení přeplatků.</p>
               </div>
               <div className="font-mono text-sm font-bold text-emerald-700">{formatCurrency(Number(selectedCustomer.creditBalance || 0))}</div>
@@ -1853,8 +1923,8 @@ export const CustomersView: React.FC = () => {
                   {creditLedger.length === 0 ? <tr><td colSpan={4} className="p-8 text-center text-slate-500">Kreditní kniha zatím neobsahuje žádné pohyby.</td></tr> : creditLedger.map((entry) => (
                     <tr key={entry.id} className="hover:bg-slate-50">
                       <td className="py-2 px-3 font-mono">{formatDate(entry.createdAt)}</td>
-                      <td className="py-2 px-3 font-semibold">{{ overpayment: 'Vznik přeplatku', bank_payment: 'Příchozí platba', applied: 'Započteno na předpis', credit_applied: 'Automaticky započteno na předpis', refund: 'Vráceno na účet' }[entry.entryType]}</td>
-                      <td className="py-2 px-3 text-slate-600">{entry.note || entry.paymentId || entry.scheduleId || '—'}</td>
+                      <td className="py-2 px-3 font-semibold">{{ overpayment: 'Vznik přeplatku', bank_payment: 'Příchozí platba', applied: 'Započteno na předpis', credit_applied: 'Automaticky započteno na předpis', credit_released: 'Vrácení zápočtu do kreditu', refund: 'Vrácení přeplatku' }[entry.entryType]}</td>
+                      <td className="py-2 px-3 text-slate-600">{entry.note || entry.paymentId || entry.scheduleId || '—'}{entry.receiptNumber && <button type="button" className="block text-blue-700 underline mt-1" onClick={() => setGlobalReceiptData({ receiptKind: 'expense', paymentType: 'cash', receiptNumber: entry.receiptNumber!, date: entry.createdAt.slice(0,10), totalAmount: Math.abs(entry.amount), payerName: customers.find(customer => customer.id === entry.customerId)?.name || 'Zákazník', ...entry.receiptSnapshot, purpose: entry.note || 'Vratka přeplatku', items: [] })}>Doklad {entry.receiptNumber}</button>}</td>
                       <td className={`py-2 px-3 text-right font-mono font-bold ${entry.amount > 0 ? 'text-emerald-700' : 'text-slate-800'}`}>{entry.amount > 0 ? '+' : ''}{formatCurrency(entry.amount)}</td>
                     </tr>
                   ))}
@@ -1903,7 +1973,6 @@ export const CustomersView: React.FC = () => {
             }}
             onSuccess={() => {
               apiClient.customers.getCreditLedger(selectedCustomer.id).then(setCreditLedger);
-              setFinanceTab('credit');
             }}
           />
         )}
@@ -1921,7 +1990,7 @@ export const CustomersView: React.FC = () => {
         {/* Storno / Delete Payment Confirmation Modal */}
         {stornoAlloc && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 max-w-md w-full p-4 space-y-3 animate-in fade-in zoom-in-95 duration-150">
+            <div ref={stornoDialogRef} role="dialog" aria-label="Potvrzení zrušení úhrady" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 max-w-md w-full p-4 space-y-3 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-start gap-2">
                 <div className="p-2.5 rounded-full bg-rose-100 text-rose-600 shrink-0">
                   <AlertTriangle className="w-4 h-4" />
@@ -1932,10 +2001,15 @@ export const CustomersView: React.FC = () => {
                   </h3>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                     {isCashStorno ? 'Storno reverzuje hotovostní doklad' : 'Odpárování vrátí bankovní transakci do globálního poolu'} ve výši{' '}
-                    <strong className="text-slate-800 font-mono">{formatCurrency(stornoAlloc.amount)}</strong>{' '}
+                    <strong className="text-slate-800 font-mono">{formatCurrency(stornoTransaction?.amount ?? stornoAlloc.originalAmount ?? stornoAlloc.amount)}</strong>{' '}
                     (doklad: <span className="font-mono font-bold text-slate-700">{stornoAlloc.receiptNumber || stornoAlloc.bankTransactionId}</span>)
-                    a vrátí neuhrazený stav dotčeného předpisu nájemného.
+                    a zruší všechny jeho úhrady i související nevyužitý kredit. Změní se všechny níže uvedené položky; použitý nebo vrácený kredit může operaci zablokovat.
                   </p>
+                  <ul className="mt-2 text-xs space-y-1">
+                    {(stornoTransaction?.allocations ?? [stornoAlloc]).map(item => <li key={item.id}>
+                      {devices.find(device => device.id === item.deviceId)?.name || 'Předpis'} · {schedules.find(schedule => schedule.id === item.paymentScheduleId)?.period || '—'}: {formatCurrency(item.originalAmount ?? item.amount)}
+                    </li>)}
+                  </ul>
                 </div>
               </div>
 
@@ -1965,6 +2039,18 @@ export const CustomersView: React.FC = () => {
           </div>
         )}
 
+      {/* Credit Refund Modal */}
+      {selectedCustomer && isRefundModalOpen && (
+        <CreditRefundModal
+          isOpen={isRefundModalOpen}
+          onClose={() => {
+            setIsRefundModalOpen(false);
+            setFinanceTab('credit');
+            setDetailAttempt(value => value + 1);
+          }}
+          customer={selectedCustomer}
+        />
+      )}
         {/* Customer Documents Modal */}
         <CustomerDocumentsModal
           isOpen={isDocumentsModalOpen}
@@ -2115,7 +2201,7 @@ export const CustomersView: React.FC = () => {
             <div className="text-slate-500">
               Aktivní filtry: {searchTerm && <span className="font-medium text-slate-700">„{searchTerm}“ </span>}
               {filterStatus && <span className="font-medium text-slate-700">Stav: {filterStatus === 'active' ? 'Aktivní' : filterStatus === 'inactive' ? 'Neaktivní' : 'Pozastaveno'} </span>}
-              {customerTab !== 'all' && <span className="font-medium text-slate-700">Záložka: {customerTab === 'debt' ? 'S dluhem' : 'Po splatnosti'}</span>}
+              {customerTab !== 'all' && <span className="font-medium text-slate-700">Záložka: {customerTab === 'debt' ? 'S dluhem' : customerTab === 'archived' ? 'Archiv' : 'Aktivní'}</span>}
             </div>
             <button
               onClick={() => {
@@ -2146,7 +2232,9 @@ export const CustomersView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
-              {isLoading ? (
+              {customerTab === 'archived' && archiveError ? (
+                <tr><td colSpan={5}><ErrorState message="Archivované zákazníky se nepodařilo načíst." onRetry={() => setArchiveVersion((value) => value + 1)} /></td></tr>
+              ) : isLoading || (customerTab === 'archived' && archiveLoading) ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`skel-${i}`} className="hover:bg-slate-50 transition-colors">
                     <td className="py-2.5 px-4 align-middle">
@@ -2201,9 +2289,9 @@ export const CustomersView: React.FC = () => {
                       {/* 1. Zákazník: [Příjmení Jméno] tučně + VS přímo pod ním */}
                       <td className="py-2.5 px-4 align-middle">
                         <div className="flex items-center gap-2">
-                          <div className="font-bold text-slate-900 group-hover:text-primary transition-colors text-xs">
+                          <Link to={`/customers/${c.id}`} onClick={event => event.stopPropagation()} className="font-bold text-slate-900 group-hover:text-primary transition-colors text-xs focus:underline">
                             {c.name}
-                          </div>
+                          </Link>
                           {Number(c.creditBalance) > 0 && (
                             <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap">
                               Kredit: {formatCurrency(Number(c.creditBalance))}
@@ -2313,17 +2401,6 @@ export const CustomersView: React.FC = () => {
         />
       )}
 
-      {/* Credit Refund Modal */}
-      {selectedCustomer && isRefundModalOpen && (
-        <CreditRefundModal
-          isOpen={isRefundModalOpen}
-          onClose={() => {
-            setIsRefundModalOpen(false);
-            setFinanceTab('credit');
-          }}
-          customer={selectedCustomer}
-        />
-      )}
     </div>
   );
 };

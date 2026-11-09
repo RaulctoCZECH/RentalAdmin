@@ -2,9 +2,27 @@ import { moneySchema } from '../shared/contracts.js';
 import { cents, decimal } from '../shared/money.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { customers, customerBankAccounts, customerCreditLedger, rentals, documents } from '../db/schema.js';
+import { customers, customerBankAccounts, customerCreditLedger, rentals, documents, paymentSchedules } from '../db/schema.js';
 import { eq, and, sql, getTableColumns, desc, gte } from 'drizzle-orm';
 import { getErrorMessage } from '../utils/errors.js';
+import { assertVariableSymbolAvailable, VARIABLE_SYMBOL_PATTERN } from '../services/variableSymbol.service.js';
+import { PaymentError } from '../services/payment.service.js';
+import { reserveCashDocument } from '../services/cashDocument.service.js';
+import { todayInPrague } from '../shared/dates.js';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Společná validace vstupu zákazníka pro POST i PUT; vrací českou hlášku nebo null. */
+function customerInputError(raw: { name?: unknown; firstName?: unknown; lastName?: unknown; email?: unknown; variableSymbol?: unknown; vs?: unknown }, mode: 'create' | 'update'): string | null {
+  const composed = String(raw.name ?? '').trim() || `${String(raw.firstName ?? '').trim()} ${String(raw.lastName ?? '').trim()}`.trim();
+  if ((mode === 'create' || raw.name !== undefined) && composed === '') return 'Vyplňte jméno zákazníka.';
+  if (composed.length > 200) return 'Jméno zákazníka může mít nejvýše 200 znaků.';
+  const email = raw.email === undefined || raw.email === null ? '' : String(raw.email).trim();
+  if (email !== '' && (email.length > 254 || !EMAIL_PATTERN.test(email))) return 'Zadejte platnou e-mailovou adresu.';
+  const vs = String(raw.variableSymbol || raw.vs || '').trim();
+  if (vs !== '' && !VARIABLE_SYMBOL_PATTERN.test(vs)) return 'Variabilní symbol musí obsahovat 1 až 10 číslic.';
+  return null;
+}
 
 const CUSTOMER_STATUSES = ['active', 'paused', 'inactive'] as const;
 type CustomerStatus = typeof CUSTOMER_STATUSES[number];
@@ -248,45 +266,37 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
     '/:id/credit/refund',
     async (request, reply) => {
       const parsedAmount = moneySchema.safeParse(request.body?.amount);
-      if (!parsedAmount.success || cents(parsedAmount.data) <= 0n) return reply.status(400).send({ error: 'Zadejte kladnou částku s nejvýše dvěma desetinnými místy.' });
+      if (!parsedAmount.success || cents(parsedAmount.data) <= 0n) return reply.status(400).send({ error: 'Zadejte kladnou částku v celých korunách.' });
       const amount = parsedAmount.data;
+      if (request.body?.paymentMethod !== undefined && !['cash', 'bank'].includes(request.body.paymentMethod)) return reply.code(400).send({ error: 'Neplatný způsob vrácení kreditu.' });
       
-      const isBank = request.body?.paymentMethod === 'bank';
-      if (isBank && !request.body?.accountId) return reply.status(400).send({ error: 'Vyberte cílový účet.' });
+      if (request.body?.paymentMethod === 'bank') return reply.code(400).send({error:'Bankovní vratky nejsou podporovány. Použijte hotovostní vratku s VPD.'});
 
       try {
         const result = await db.transaction(async (tx) => {
-          let accountStr = '';
-          if (isBank) {
-            const account = await tx.select().from(customerBankAccounts).where(and(
-              eq(customerBankAccounts.id, request.body.accountId!),
-              eq(customerBankAccounts.customerId, request.params.id),
-            )).limit(1);
-            if (!account.length) throw new Error('ACCOUNT_NOT_FOUND');
-            accountStr = `Vráceno na účet ${account[0].account}`;
-          }
-
           const updated = await tx.update(customers)
             .set({ creditBalance: sql`${customers.creditBalance} - ${amount}`, updatedAt: new Date() })
             .where(and(eq(customers.id, request.params.id), gte(customers.creditBalance, String(amount))))
             .returning({ creditBalance: customers.creditBalance });
           if (!updated.length) throw new Error('INSUFFICIENT_CREDIT');
 
-          const noteText = request.body?.note || (isBank ? accountStr : `Vráceno hotově (${request.body?.receiptNumber || 'VPD'})`);
+          const noteText = ['Vráceno hotově', request.body?.note].filter(Boolean).join('; ');
+          const document = await reserveCashDocument(tx, 'VPD', todayInPrague(), request.body?.receiptNumber, request.params.id);
 
           const [ledgerEntry] = await tx.insert(customerCreditLedger).values({
             customerId: request.params.id,
             amount: decimal(-cents(amount)),
             entryType: 'refund',
+            ...document,
             note: noteText,
           }).returning();
           return { creditBalance: updated[0].creditBalance, ledgerEntry };
         });
         return result;
       } catch (error: unknown) {
+        if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
         const message = getErrorMessage(error);
-        if (message === 'ACCOUNT_NOT_FOUND') return reply.status(404).send({ error: 'Cílový účet nebyl nalezen.' });
-        if (message === 'INSUFFICIENT_CREDIT') return reply.status(409).send({ error: 'Nedostatečný zůstatek kreditu.' });
+                if (message === 'INSUFFICIENT_CREDIT') return reply.status(409).send({ error: 'Nedostatečný zůstatek kreditu.' });
         request.log.error(error);
         return reply.status(500).send({ error: 'Vrácení přeplatku se nepodařilo.' });
       }
@@ -304,6 +314,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       if (raw.phone && phoneDigits.length < 9) {
         return reply.status(400).send({ error: 'Telefon musí obsahovat alespoň 9 číslic.' });
       }
+      const inputError = customerInputError(raw, 'create');
+      if (inputError) return reply.status(400).send({ error: inputError });
 
       // 1. Safe ID generation (CUST-XXX format)
       let id = raw.id ? String(raw.id).trim() : '';
@@ -333,7 +345,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       }
 
       // 2. Safe Name
-      const name = String(raw.name || 'Nový zákazník').trim();
+      const name = String(raw.name ?? '').trim() || `${String(raw.firstName ?? '').trim()} ${String(raw.lastName ?? '').trim()}`.trim();
 
       // 3. Safe unique IČO (varchar(20).notNull().unique())
       let safeIco =
@@ -364,6 +376,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           : raw.vs && String(raw.vs).trim() !== ''
           ? String(raw.vs).trim().slice(0, 20)
           : String(Math.floor(1000000000 + Math.random() * 9000000000));
+      await assertVariableSymbolAvailable(db, vsVal);
 
       // 5. Status
       const status: CustomerStatus = CUSTOMER_STATUSES.includes(raw.status as CustomerStatus)
@@ -374,7 +387,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       const createdDate =
         raw.createdDate && String(raw.createdDate).trim() !== ''
           ? String(raw.createdDate).trim()
-          : new Date().toISOString().slice(0, 10);
+          : todayInPrague();
 
       const importedAt =
         raw.importedAt && String(raw.importedAt).trim() !== ''
@@ -468,6 +481,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         documents: [],
       });
     } catch (error: unknown) {
+      if (error instanceof PaymentError) return reply.status(error.statusCode).send({ error: error.message });
       if (error instanceof Error && error.message === 'INVALID_BANK_ACCOUNT') {
         return reply.status(400).send({ error: 'Jeden nebo více bankovních účtů má neplatný formát.' });
       }
@@ -491,6 +505,16 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         const phoneDigits = String(raw.phone || '').replace(/\D/g, '');
         if (raw.phone && phoneDigits.length < 9) {
           return reply.status(400).send({ error: 'Telefon musí obsahovat alespoň 9 číslic.' });
+        }
+        const inputError = customerInputError(raw, 'update');
+        if (inputError) return reply.status(400).send({ error: inputError });
+        const changedVs = String(raw.variableSymbol || raw.vs || '').trim();
+        if (changedVs !== '') {
+          const [current] = await db.select({ vs: customers.variableSymbol }).from(customers).where(eq(customers.id, id)).limit(1);
+          if (current && current.vs.trim() !== changedVs) {
+            try { await assertVariableSymbolAvailable(db, changedVs, id); }
+            catch (error) { if (error instanceof PaymentError) return reply.status(error.statusCode).send({ error: error.message }); throw error; }
+          }
         }
 
         const updates: Partial<typeof customers.$inferInsert> = {};
@@ -689,8 +713,25 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
           if (activeRentals.length > 0) {
             throw new Error(
-              'Cannot archive customer with active rentals. End all rentals first.',
+              'Zákazník má aktivní pronájmy. Nejprve je ukončete v detailu zařízení.',
             );
+          }
+
+          // Kredit ani neuhrazené předpisy nesmí po archivaci zmizet z dohledu.
+          const credit = cents(custRows[0].creditBalance);
+          if (credit > 0n) {
+            throw new PaymentError(`Zákazník má kredit ${decimal(credit)} Kč. Nejprve jej vraťte nebo vyrovnejte.`, 409);
+          }
+          const [openDebt] = await tx
+            .select({ total: sql<string>`coalesce(sum(${paymentSchedules.remainingAmount}), 0)` })
+            .from(paymentSchedules)
+            .where(and(
+              eq(paymentSchedules.customerId, id),
+              sql`${paymentSchedules.status} <> 'cancelled'`,
+              sql`${paymentSchedules.remainingAmount} > 0`,
+            ));
+          if (cents(openDebt?.total ?? '0') > 0n) {
+            throw new PaymentError(`Zákazník má neuhrazené předpisy ve výši ${decimal(cents(openDebt.total))} Kč. Nejprve je uhraďte nebo stornujte.`, 409);
           }
 
           const updated = await tx
@@ -713,9 +754,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
         return result;
       } catch (error: unknown) {
+        if (error instanceof PaymentError) return reply.status(error.statusCode).send({ error: error.message });
         request.log.error(error);
         const message = getErrorMessage(error);
-        const isConflict = message.includes('already archived') || message.includes('active rentals');
+        const isConflict = message.includes('already archived') || message.includes('aktivní pronájmy');
         return reply.status(isConflict ? 400 : 500).send({
           error: isConflict ? message : 'Failed to archive customer',
         });

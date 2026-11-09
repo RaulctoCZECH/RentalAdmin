@@ -57,6 +57,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   );
   const [startDate, setStartDate] = useState(device.startDate || new Date().toISOString().slice(0, 10));
   const [endDate, setEndDate] = useState(device.endDate || '');
+  const [variableSymbol, setVariableSymbol] = useState(device.vs || '');
   const [location, setLocation] = useState(device.location || '');
 
   // Attached documents state (multi-upload)
@@ -95,6 +96,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
       setStartDate(device.startDate || new Date().toISOString().slice(0, 10));
       setEndDate(device.endDate || '');
+      setVariableSymbol(device.vs || '');
       setLocation(device.location || '');
       if (device.handoverProtocol) {
         setAttachedDocs([
@@ -275,6 +277,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       startDate: isAssigned && startDate ? startDate : device.startDate,
       endDate: isAssigned ? (endDate ? endDate : undefined) : device.endDate,
       location: location.trim() || undefined,
+      vs: isAssigned ? variableSymbol : device.vs,
       handoverProtocol: isAssigned ? firstProtocol : undefined,
     };
 
@@ -295,7 +298,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div
         ref={modalRef}
-        role="dialog"
+        role="dialog" aria-label="Úprava zařízení"
         aria-modal="true"
         className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
@@ -519,6 +522,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 </div>
               </div>
 
+              <div><label htmlFor="rentalVs" className="block font-semibold mb-1">Variabilní symbol pronájmu</label><input id="rentalVs" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} value={variableSymbol} onChange={event=>setVariableSymbol(event.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"/><p className="text-xs text-slate-600 mt-1">Změna platí pro nové předpisy. Vystavené předpisy a doklady uchovávají původní VS.</p></div>
               {/* Řádek: Datum začátku pronájmu * & Konec pronájmu (nepovinné) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -534,7 +538,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">
-                    Konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
+                    Plánovaný konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
                   </label>
                   <CzechDateInput
                     value={endDate}
@@ -542,7 +546,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     placeholder="DD. MM. YYYY"
                   />
                   <p className="text-xs text-slate-500 mt-1">
-                    Nevyplněno = na dobu neurčitou
+                    Nevyplněno = na dobu neurčitou. Tento termín sám neukončí nájem ani nevyúčtuje předplacený měsíc. V den vrácení použijte Ukončit pronájem a zvolte závěrečné účtování.
                   </p>
                 </div>
               </div>

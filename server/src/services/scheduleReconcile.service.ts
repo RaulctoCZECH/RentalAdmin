@@ -2,6 +2,7 @@ import { money, type MoneyInput } from '../shared/money.js';
 import { and, eq, gt, gte, inArray, ne, sql } from 'drizzle-orm';
 import { paymentSchedules } from '../db/schema.js';
 import { db } from '../db/index.js';
+import { reconcileSettlementAllocations } from './settlementAllocation.service.js';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -12,12 +13,13 @@ const untouched = (rentalId: string) => and(
   eq(paymentSchedules.paidAmount, '0'),
 );
 
-/** Stornuje nezaplacené předpisy za období po `lastBilledPeriod` (YYYY-MM). Uhrazené řádky zůstávají kvůli auditu. */
+/** Stornuje budoucí předpisy, úhrady a zápočty vrátí do kreditu a uchová historii. */
 export async function removeUntouchedSchedulesAfter(tx: Tx, rentalId: string, lastBilledPeriod: string): Promise<number> {
   const removed = await tx
-    .update(paymentSchedules).set({ status: 'cancelled', cancelledAt: new Date(), note: 'Zrušeno po ukončení pronájmu', updatedAt: new Date() })
-    .where(and(untouched(rentalId), gt(paymentSchedules.period, lastBilledPeriod)))
+    .update(paymentSchedules).set({ status: 'cancelled', paidAmount: '0.00', remainingAmount: '0.00', cancelledAt: new Date(), note: 'Zrušeno po ukončení pronájmu; úhrady převedeny do kreditu', updatedAt: new Date() })
+    .where(and(eq(paymentSchedules.rentalId, rentalId), ne(paymentSchedules.period, 'ODKUP'), ne(paymentSchedules.status, 'cancelled'), gt(paymentSchedules.period, lastBilledPeriod)))
     .returning({ id: paymentSchedules.id });
+  for (const row of removed) await reconcileSettlementAllocations(tx, row.id);
   return removed.length;
 }
 

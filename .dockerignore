@@ -5,6 +5,13 @@ server/dist
 .git
 .env
 .env.local
+**/.env
+**/.env.*
+audit
+docs
+*.py
+*.patch
+**/backups
 *.log
 server/*.log
 npm-debug.log*
