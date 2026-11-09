@@ -20,7 +20,7 @@ export const GlobalReceiptModal: React.FC = () => {
 
   return (
     <ReceiptModal
-      receiptData={{ ...globalReceiptData, ...transaction?.receiptSnapshot, historicalDetailsUnverified: transaction?.paymentType === 'cash' && !transaction.receiptSnapshot, totalAmount: transaction?.amount ?? globalReceiptData.totalAmount, items: items?.length ? items : globalReceiptData.items, cancelled: transaction?.status === 'cancelled', cancellationNote: [transaction?.systemNote, transaction?.cancelledAt ? `Datum storna: ${new Date(transaction.cancelledAt).toLocaleString('cs-CZ')}` : ''].filter(Boolean).join(' • ') }}
+      receiptData={{ ...globalReceiptData, ...transaction?.receiptSnapshot, historicalDetailsUnverified: transaction?.paymentType === 'cash' && !transaction.receiptSnapshot, totalAmount: transaction?.amount ?? globalReceiptData.totalAmount, items: items?.length ? items : globalReceiptData.items, cancelled: transaction?.status === 'cancelled', cancellationNote: [transaction?.systemNote, transaction?.cancelledAt ? `Datum storna: ${new Date(transaction.cancelledAt).toLocaleString('cs-CZ')}` : ''].filter(Boolean).join('; ') }}
       isOpen={!!globalReceiptData}
       onClose={() => setGlobalReceiptData(null)}
     />

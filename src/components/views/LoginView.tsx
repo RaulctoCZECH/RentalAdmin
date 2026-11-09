@@ -1,5 +1,6 @@
+import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import React, { useState } from 'react';
-import { Lock, KeyRound, Loader2, AlertCircle, Info } from 'lucide-react';
+import { Lock, KeyRound, Loader2, AlertCircle, Info, Layers, HardDrive, Users, CreditCard } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
 import type { AuthLoginResponse, AuthSuccessResponse } from '../../api/client';
@@ -31,28 +32,46 @@ export const LoginView: React.FC = () => {
       setError(getErrorMessage(cause, 'Přihlášení se nezdařilo.'));
     } finally { setLoading(false); }
   };
-  const fieldClass = 'block w-full px-3 py-2 border border-slate-500 rounded-lg bg-slate-700/50 text-white focus:outline-none focus:ring-2 focus:ring-blue-400';
-  return <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
-    <div className="max-w-md w-full bg-slate-800 rounded-xl shadow-2xl border border-slate-700 p-6 sm:p-8">
-      <div className="text-center mb-6">
-        <div className="flex justify-center mb-3 text-blue-300">{requires2fa ? <KeyRound /> : <Lock />}</div>
-        {import.meta.env.DEV && <span className="text-xs text-amber-300">VÝVOJOVÉ PROSTŘEDÍ</span>}
-        <h1 className="text-2xl font-bold text-white mt-2">{requires2fa ? 'Dvoufázové ověření' : 'Přihlášení'}</h1>
-        <p className="text-slate-300 text-sm mt-2">{requires2fa ? 'Zadejte kód z aplikace nebo jednorázový obnovovací kód.' : 'Interní systém správy pronájmů a plateb.'}</p>
+  const fieldClass = 'block w-full px-3 py-2 border border-field-border rounded-lg bg-surface text-ink';
+  return <div className="auth-layout">
+    <section className="auth-intro" aria-label="Správa pronájmů a plateb">
+      <div className="flex items-center gap-3 text-ink font-semibold"><div className="brand-mark"><Layers size={20} aria-hidden="true" /></div>Správa pronájmů</div>
+      <div>
+        <h2>Pronájmy a platby na jednom místě.</h2>
+        <p>Interní systém pro evidenci zařízení, zákazníků a úhrad.</p>
       </div>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && <p role="alert" className="p-3 bg-rose-500/10 border border-rose-400/40 rounded text-rose-200 text-sm flex gap-2"><AlertCircle className="w-4 h-4 shrink-0" />{error}</p>}
-        {requires2fa ? <div>
-          <label htmlFor="login-code" className="block text-sm text-slate-200 mb-1.5">Ověřovací nebo obnovovací kód</label>
-          <input id="login-code" required autoFocus autoComplete="one-time-code" maxLength={40} value={code} onChange={event => setCode(event.target.value.trim())} className={fieldClass} />
-        </div> : <>
-          <div><label htmlFor="login-email" className="block text-sm text-slate-200 mb-1.5">E-mail nebo uživatel</label><input id="login-email" required autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} className={fieldClass} /></div>
-          <div><label htmlFor="login-password" className="block text-sm text-slate-200 mb-1.5">Heslo</label><input id="login-password" type="password" required autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} className={fieldClass} /></div>
-        </>}
-        <button type="submit" disabled={loading} className="w-full py-2.5 rounded-lg font-medium bg-primary hover:bg-primary-hover text-white disabled:opacity-50 inline-flex justify-center gap-2">{loading && <Loader2 className="w-5 h-5 animate-spin" />}{requires2fa ? 'Ověřit' : 'Přihlásit se'}</button>
-        {requires2fa && <button type="button" onClick={() => { setTempToken(''); setCode(''); setError(''); }} className="w-full text-sm text-slate-200 hover:text-white">Zpět na přihlášení</button>}
-      </form>
-      {!requires2fa && <p className="flex items-start gap-2 text-xs text-slate-300 mt-5"><Info className="w-4 h-4 shrink-0" />Přístup přiděluje správce. Přihlašovací údaje se na této stránce nezveřejňují.</p>}
+      <div className="auth-topics">
+        <span className="flex items-center gap-2"><HardDrive size={16} aria-hidden="true" />Zařízení</span>
+        <span className="flex items-center gap-2"><Users size={16} aria-hidden="true" />Zákazníci</span>
+        <span className="flex items-center gap-2"><CreditCard size={16} aria-hidden="true" />Platby</span>
+      </div>
+    </section>
+    <div className="auth-form-area">
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-sm font-medium text-ink lg:invisible">Správa pronájmů</span>
+        <ThemeSwitcher compact />
+      </div>
+      <div className="auth-form">
+        <div className="mb-8">
+          <div className="inline-flex p-3 rounded-xl border border-rule bg-surface mb-5 text-primary-ink">{requires2fa ? <KeyRound aria-hidden="true" /> : <Lock aria-hidden="true" />}</div>
+          <h1 className="text-ink">{requires2fa ? 'Dvoufázové ověření' : 'Přihlášení'}</h1>
+          <p className="text-muted text-sm mt-3">{requires2fa ? 'Zadejte kód z aplikace nebo jednorázový obnovovací kód.' : 'Interní systém správy pronájmů a plateb.'}</p>
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {error && <p role="alert" className="p-3 bg-danger-soft border border-danger-border rounded-lg text-danger text-sm flex gap-2"><AlertCircle aria-hidden="true" className="w-4 h-4 shrink-0" />{error}</p>}
+          {requires2fa ? <div>
+            <label htmlFor="login-code" className="block text-sm text-ink-secondary mb-2 font-medium">Ověřovací nebo obnovovací kód</label>
+            <input id="login-code" required autoFocus autoComplete="one-time-code" maxLength={40} value={code} onChange={event => setCode(event.target.value.trim())} className={fieldClass} />
+          </div> : <>
+            <div><label htmlFor="login-email" className="block text-sm text-ink-secondary mb-2 font-medium">E-mail nebo uživatel</label><input id="login-email" required autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} className={fieldClass} /></div>
+            <div><label htmlFor="login-password" className="block text-sm text-ink-secondary mb-2 font-medium">Heslo</label><input id="login-password" type="password" required autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} className={fieldClass} /></div>
+          </>}
+          <button type="submit" disabled={loading} className="w-full py-2.5 rounded-lg font-medium bg-primary hover:bg-primary-hover text-on-solid inline-flex items-center justify-center gap-2">{loading && <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin" />}{requires2fa ? 'Ověřit' : 'Přihlásit se'}</button>
+          {requires2fa && <button type="button" onClick={() => { setTempToken(''); setCode(''); setError(''); }} className="w-full text-sm text-ink-secondary hover:text-ink">Zpět na přihlášení</button>}
+        </form>
+        {!requires2fa && <p className="flex items-start gap-2 text-xs text-muted mt-6 leading-relaxed"><Info aria-hidden="true" className="w-4 h-4 shrink-0" />Přístup přiděluje správce. Přihlašovací údaje se na této stránce nezveřejňují.</p>}
+        {import.meta.env.DEV && <p className="text-xs text-warning mt-6">Vývojové prostředí</p>}
+      </div>
     </div>
   </div>;
 };

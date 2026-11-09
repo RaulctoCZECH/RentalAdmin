@@ -172,47 +172,47 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const selectClass = 'h-8 px-2 bg-white border border-slate-300 rounded text-xs text-slate-700 focus:border-blue-500 focus:outline-hidden';
+  const selectClass = 'h-8 px-2 bg-surface border border-rule-strong rounded text-xs text-ink-secondary focus:border-primary focus:outline-hidden';
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-label="Dokumenty zákazníka" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-6xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100 bg-slate-50 shrink-0">
+    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div ref={modalRef} role="dialog" aria-label="Dokumenty zákazníka" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-6xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-rule bg-surface-subtle shrink-0">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-primary" />
+            <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+              <FileText className="w-3.5 h-3.5 text-primary-ink" />
               Správa dokumentů
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">Zákazník: <strong className="text-slate-700">{customerName}</strong></p>
+            <p className="text-xs text-muted mt-0.5">Zákazník: <strong className="text-ink-secondary">{customerName}</strong></p>
           </div>
           <button
             type="button"
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+            className="p-2 rounded-lg text-muted hover:text-ink-secondary hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-4 flex-1 overflow-y-auto space-y-3 min-h-0 text-xs">
-          <div className="bg-slate-50/70 border border-slate-200 rounded-lg p-3 space-y-2">
+          <div className="bg-surface-subtle/70 border border-rule rounded-lg p-3 space-y-2">
             <div className="flex justify-between items-center">
-              <h3 className="font-semibold text-slate-800 text-xs flex items-center gap-1.5">
-                <Upload className="w-4 h-4 text-primary" />
+              <h3 className="font-semibold text-ink text-xs flex items-center gap-1.5">
+                <Upload className="w-4 h-4 text-primary-ink" />
                 Nahrát nové dokumenty
               </h3>
-              <span className="text-xs text-slate-500">PDF, obrázky</span>
+              <span className="text-xs text-muted">PDF, obrázky</span>
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-semibold text-slate-700 flex items-center gap-1.5">
-                <Link2 className="w-3.5 h-3.5 text-slate-500" /> Vazba na pronájem / zařízení
+              <label className="font-semibold text-ink-secondary flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-muted" /> Vazba na pronájem / zařízení
               </label>
               <select
                 value={uploadRentalId}
                 onChange={(e) => setUploadRentalId(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-xs text-slate-800 focus:border-blue-500 focus:outline-hidden"
+                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded text-xs text-ink focus:border-primary focus:outline-hidden"
               >
                 <option value="">Bez vazby (obecný dokument zákazníka)</option>
                 {rentals.map((r) => (
@@ -244,7 +244,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                   type="button"
                   onClick={handleUpload}
                   disabled={isUploading}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   {isUploading ? 'Nahrávám...' : attachedDocs.length > 1 ? `Nahrát dokumenty (${attachedDocs.length})` : 'Nahrát dokument'}
@@ -255,7 +255,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <h3 className="font-semibold text-slate-800 text-xs">
+              <h3 className="font-semibold text-ink text-xs">
                 Dokumenty zákazníka ({visibleDocuments.length}{visibleDocuments.length !== documents.length ? ` z ${documents.length}` : ''})
               </h3>
               <div className="flex flex-wrap items-center gap-2">
@@ -276,31 +276,31 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
             </div>
 
             {loadError ? <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => void loadDocuments()} /> : isLoading ? (
-              <div className="text-center p-4 text-slate-500 text-sm">Načítám dokumenty...</div>
+              <div className="text-center p-4 text-muted text-sm">Načítám dokumenty…</div>
             ) : visibleDocuments.length === 0 ? (
-              <div className="border border-dashed border-slate-200 rounded p-4 flex flex-col items-center justify-center text-slate-500 bg-slate-50/50">
-                <FileText className="w-8 h-8 mb-2 opacity-30 text-slate-400" />
-                <p className="text-xs font-medium text-slate-600">
+              <div className="border border-dashed border-rule rounded p-4 flex flex-col items-center justify-center text-muted bg-surface-subtle/50">
+                <FileText className="w-8 h-8 mb-2 opacity-30 text-muted" />
+                <p className="text-xs font-medium text-ink-secondary">
                   {documents.length === 0 ? 'Zákazník zatím nemá žádné dokumenty.' : 'Filtru neodpovídá žádný dokument.'}
                 </p>
               </div>
             ) : (
-              <ul className="divide-y divide-slate-100 border-t border-slate-100">
+              <ul className="divide-y divide-rule border-t border-rule">
                 {visibleDocuments.map((doc) => {
                   const rental = doc.rentalId ? rentalById.get(doc.rentalId) : undefined;
                   return (
-                    <li key={doc.id} className="flex items-center justify-between py-1.5 px-2 hover:bg-slate-50/70 transition-colors">
+                    <li key={doc.id} className="flex items-center justify-between py-1.5 px-2 hover:bg-surface-subtle/70 transition-colors">
                       {deletingDocId === doc.id ? (
-                        <div className="w-full flex items-center justify-between bg-rose-50/80 p-2 rounded border border-rose-200">
-                          <div className="flex items-center gap-2 text-rose-800 text-xs font-semibold pl-1">
-                            <AlertTriangle className="w-4 h-4 text-rose-600" />
+                        <div className="w-full flex items-center justify-between bg-danger-soft/80 p-2 rounded border border-danger-border">
+                          <div className="flex items-center gap-2 text-danger text-xs font-semibold pl-1">
+                            <AlertTriangle className="w-4 h-4 text-danger" />
                             Opravdu smazat „{doc.fileName}“?
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <button type="button" onClick={() => setDeletingDocId(null)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors">
+                            <button type="button" onClick={() => setDeletingDocId(null)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors">
                               Zrušit
                             </button>
-                            <button type="button" onClick={() => confirmDelete(doc.id)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-white bg-destructive rounded hover:bg-destructive-hover transition-colors">
+                            <button type="button" onClick={() => confirmDelete(doc.id)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-destructive rounded hover:bg-destructive-hover transition-colors">
                               {isDeleting ? 'Mažu...' : 'Ano, smazat'}
                             </button>
                           </div>
@@ -308,22 +308,22 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                       ) : (
                         <>
                           <div className="flex items-center gap-2 min-w-0">
-                            <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                            <FileText className="w-4 h-4 text-muted shrink-0" />
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-800 text-xs truncate" title={doc.fileName}>{doc.fileName}</p>
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 mt-0.5">
-                                <span className="font-medium text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">{formatDocumentType(doc.documentType)}</span>
+                              <p className="font-semibold text-ink text-xs truncate" title={doc.fileName}>{doc.fileName}</p>
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted mt-0.5">
+                                <span className="font-medium text-ink-secondary bg-surface-raised px-1.5 py-0.5 rounded">{formatDocumentType(doc.documentType)}</span>
                                 {rental ? (
-                                  <span className="font-medium text-blue-800 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded truncate max-w-[28rem]" title={describeRental(rental)}>
+                                  <span className="font-medium text-primary-ink bg-primary-soft border border-primary px-1.5 py-0.5 rounded truncate max-w-[28rem]" title={describeRental(rental)}>
                                     {describeRental(rental)}
                                   </span>
                                 ) : doc.rentalId ? (
-                                  <span className="font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">Archivovaný pronájem</span>
+                                  <span className="font-medium text-ink-secondary bg-surface-raised px-1.5 py-0.5 rounded">Archivovaný pronájem</span>
                                 ) : (
-                                  <span className="text-slate-400">Bez vazby</span>
+                                  <span className="text-muted">Bez vazby</span>
                                 )}
-                                {doc.fileSizeBytes ? <span className="font-mono tabular-nums">{formatFileSize(doc.fileSizeBytes)}</span> : null}
-                                <span className="font-mono tabular-nums">{new Date(doc.createdAt).toLocaleDateString('cs-CZ')}</span>
+                                {doc.fileSizeBytes ? <span className="tabular-nums tabular-nums">{formatFileSize(doc.fileSizeBytes)}</span> : null}
+                                <span className="tabular-nums tabular-nums">{new Date(doc.createdAt).toLocaleDateString('cs-CZ')}</span>
                               </div>
                             </div>
                           </div>
@@ -331,7 +331,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                             <a
                               href={doc.fileUrl}
                               download={doc.fileName}
-                              className="p-1.5 text-slate-500 hover:text-primary hover:bg-blue-50 rounded transition-colors"
+                              className="p-1.5 text-muted hover:text-primary-ink hover:bg-primary-soft rounded transition-colors"
                               title="Stáhnout dokument"
                             >
                               <Download className="w-4 h-4" />
@@ -339,7 +339,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setDeletingDocId(doc.id)}
-                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                              className="p-1.5 text-muted hover:text-danger hover:bg-danger-soft rounded transition-colors cursor-pointer"
                               title="Smazat dokument"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -355,8 +355,8 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
           </div>
         </div>
 
-        <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
-          <button type="button" onClick={confirmClose} className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded hover:bg-slate-50 transition-colors cursor-pointer">
+        <div className="px-3 py-2 border-t border-rule bg-surface-subtle flex justify-end shrink-0">
+          <button type="button" onClick={confirmClose} className="px-3 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded hover:bg-surface-subtle transition-colors cursor-pointer">
             Zavřít
           </button>
         </div>

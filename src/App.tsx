@@ -1,3 +1,4 @@
+import { ThemeProvider } from './context/ThemeContext';
 import { LoadingState, ErrorState } from './components/ui/AsyncState';
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { useFocusTrap } from './hooks/useDismiss';
@@ -34,23 +35,24 @@ const ToastContainer: React.FC = () => {
       {toasts.map((toast) => (
         <div 
           key={toast.id}
-          className={`flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100vw-3rem)] translate-x-0 opacity-100 transition-all duration-300 ease-out ${
-            toast.type === 'success' ? 'bg-white border border-emerald-200 text-slate-800 rounded-xl' :
-            toast.type === 'error' ? 'bg-slate-900/95 border border-rose-500/30 rounded-lg' :
-            'bg-slate-900/95 border border-blue-500/30 rounded-lg'
+          className={`flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100%_-_3rem)] translate-x-0 opacity-100 transition-colors duration-300 ease-out ${
+            toast.type === 'success' ? 'bg-surface border border-success-border text-ink rounded-xl' :
+            toast.type === 'error' ? 'bg-overlay/95 border border-danger-border/30 rounded-lg' :
+            'bg-overlay/95 border border-primary/30 rounded-lg'
           }`}
         >
           <div className="shrink-0 mt-0.5">
-            {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-500" />}
-            {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400" />}
-            {toast.type === 'info' && <Info className="w-5 h-5 text-blue-400" />}
+            {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-success" />}
+            {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-danger" />}
+            {toast.type === 'info' && <Info className="w-5 h-5 text-primary-ink" />}
           </div>
-          <div className={`flex-1 text-sm font-medium leading-tight ${toast.type === 'success' ? 'text-slate-800' : 'text-white'}`}>
+          <div className={`flex-1 text-sm font-medium leading-tight ${toast.type === 'success' ? 'text-ink' : 'text-on-solid'}`}>
             {toast.message}
           </div>
           <button 
+            aria-label="Zavřít oznámení"
             onClick={() => removeToast(toast.id)} 
-            className={`shrink-0 p-1 -mr-1 -mt-1 rounded-md transition-colors ${toast.type === 'success' ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-100' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+            className={`shrink-0 p-1 -mr-1 -mt-1 rounded-md transition-colors ${toast.type === 'success' ? 'text-muted hover:text-ink-secondary hover:bg-surface-raised' : 'text-muted hover:text-on-solid hover:bg-contrast'}`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -77,15 +79,15 @@ const MainLayout: React.FC = () => {
   } = useApp();
 
   return (
-    <div className="flex h-dvh w-full bg-slate-50 overflow-hidden font-sans text-slate-900 antialiased selection:bg-primary selection:text-white">
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-white focus:p-3 focus:rounded">Přejít k hlavnímu obsahu</a>
+    <div className="app-shell flex h-dvh w-full overflow-hidden font-sans text-ink antialiased">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-surface focus:p-3 focus:rounded">Přejít k hlavnímu obsahu</a>
       <TopProgressBar />
       <Sidebar isOpen={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header menuOpen={menuOpen} onMenuClick={() => setMenuOpen(true)} />
 
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto bg-transparent">
+        <main id="main-content" tabIndex={-1} className="workspace-main flex-1 overflow-y-auto bg-transparent">
           {loadError ? <ErrorState message={loadError} onRetry={retryLoad} /> : isLoading ? <LoadingState /> : <Suspense fallback={<ViewFallback />}>
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -99,7 +101,7 @@ const MainLayout: React.FC = () => {
               <Route path="/import" element={<BankImportView />} />
               <Route path="/settings" element={<SettingsView />} />
               {/* Preserve the unknown URL and offer an explicit way back. */}
-              <Route path="*" element={<div className="p-8 space-y-3"><h2 className="text-xl font-bold">Stránka nebyla nalezena</h2><p>Zkontrolujte adresu nebo se vraťte na přehled.</p><Link className="text-blue-700 underline" to="/dashboard">Otevřít přehled</Link></div>} />
+              <Route path="*" element={<div className="p-8 space-y-3"><h2 className="text-xl font-bold">Stránka nebyla nalezena</h2><p>Zkontrolujte adresu nebo se vraťte na přehled.</p><Link className="text-primary-ink underline" to="/dashboard">Otevřít přehled</Link></div>} />
             </Routes>
           </Suspense>}
         </main>
@@ -120,10 +122,10 @@ const ReauthenticationOverlay: React.FC = () => {
   const ref = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
   useFocusTrap(ref, true);
-  return <div ref={ref} data-reauth-dialog role="dialog" aria-modal="true" aria-label="Obnovení přihlášení" className="fixed inset-0 z-[200] overflow-y-auto bg-slate-50">
-    <p role="alert" className="p-3 text-center bg-amber-50 text-amber-900">Relace vypršela. Přihlaste se znovu; rozepsaný formulář zůstává zachovaný. Před potvrzením zkontrolujte aktuální částky.</p>
+  return <div ref={ref} data-reauth-dialog role="dialog" aria-modal="true" aria-label="Obnovení přihlášení" className="fixed inset-0 z-[200] overflow-y-auto bg-surface-subtle">
+    <p role="alert" className="p-3 text-center bg-warning-soft text-warning">Relace vypršela. Přihlaste se znovu; rozepsaný formulář zůstává zachovaný. Před potvrzením zkontrolujte aktuální částky.</p>
     <LoginView />
-    <button type="button" className="block mx-auto p-3 text-rose-800 underline" onClick={()=>void logout().catch(()=>{})}>Odhlásit a zahodit rozepsanou práci</button>
+    <button type="button" className="block mx-auto p-3 text-danger underline" onClick={()=>void logout().catch(()=>{})}>Odhlásit a zahodit rozepsanou práci</button>
   </div>;
 };
 
@@ -132,8 +134,8 @@ const AuthWrapper: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-slate-900">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      <div className="flex h-screen w-full items-center justify-center bg-contrast">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
       </div>
     );
   }
@@ -152,9 +154,9 @@ const AuthWrapper: React.FC = () => {
 
 export default function App() {
   return (
-    <AuthProvider>
+    <ThemeProvider><AuthProvider>
       <AuthWrapper />
-    </AuthProvider>
+    </AuthProvider></ThemeProvider>
   );
 }
 

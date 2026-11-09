@@ -10,7 +10,7 @@ export const TopProgressBar: React.FC = () => {
         isFetching ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      <div className="h-full w-full bg-gradient-to-r from-blue-600 via-indigo-400 to-blue-600 shadow-[0_0_8px_rgba(37,99,235,0.6)] animate-[indeterminate_1.5s_infinite_linear] origin-left" />
+      <div className="h-full w-full bg-primary shadow-card animate-[indeterminate_1.5s_infinite_linear] origin-left" />
     </div>
   );
 };

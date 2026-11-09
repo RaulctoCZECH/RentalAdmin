@@ -1,5 +1,6 @@
+import { CheckCircle2, CircleAlert, Clock3, MinusCircle } from 'lucide-react';
 import React from 'react';
-import { statusDots, statusPresentation, statusTones } from '../../utils/statusPresentation';
+import { statusPresentation, statusTones } from '../../utils/statusPresentation';
 
 interface StatusBadgeProps {
   type: 'schedule' | 'device' | 'transaction' | 'customer';
@@ -22,8 +23,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, period, 
     if (status === 'paid' && (isPrepaid || (period && period !== 'ODKUP' && period > today.slice(0, 7)))) status = 'prepaid';
   }
   const { label, tone } = statusPresentation[type][status] || { label: status, tone: 'gray' as const };
+  const Icon = { green: CheckCircle2, red: CircleAlert, amber: Clock3, gray: MinusCircle }[tone];
   return <span className={`inline-flex items-center gap-1.5 font-medium rounded-full border px-2.5 py-0.5 text-xs ${statusTones[tone]}`}>
-    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDots[tone]}`} aria-hidden="true" />
+    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
     <span>{label}</span>
   </span>;
 };

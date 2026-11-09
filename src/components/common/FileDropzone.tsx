@@ -117,7 +117,7 @@ export const DropzoneSecondaryButton: React.FC<DropzoneSecondaryButtonProps> = (
 }) => (
   <button
     type="button"
-    className={`px-3.5 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 hover:border-slate-400 text-slate-700 text-xs font-semibold rounded-lg transition-colors shrink-0 cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs ${className}`}
+    className={`px-3.5 py-2.5 bg-surface border border-rule-strong hover:bg-surface-subtle hover:border-rule-strong text-ink-secondary text-xs font-semibold rounded-lg transition-colors shrink-0 cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs ${className}`}
     {...props}
   >
     {icon}
@@ -327,26 +327,26 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
               return (
                 <div
                   key={doc.id || `${docName}-${idx}`}
-                  className={`${isCompact ? 'p-2 gap-2' : 'p-3 gap-3'} bg-emerald-50/80 border border-emerald-200 rounded-lg flex items-center justify-between animate-in fade-in duration-150`}
+                  className={`${isCompact ? 'p-2 gap-2' : 'p-3 gap-3'} bg-success-soft/80 border border-success-border rounded-lg flex items-center justify-between animate-in fade-in duration-150`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="p-1.5 bg-emerald-100 text-emerald-700 rounded-md shrink-0">
+                    <div className="p-1.5 bg-success-soft text-success rounded-md shrink-0">
                       <CheckCircle2 className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="font-semibold text-slate-900 text-xs truncate flex items-center gap-1.5" title={docName}>
-                        <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <div className="font-semibold text-ink text-xs truncate flex items-center gap-1.5" title={docName}>
+                        <Paperclip className="w-3.5 h-3.5 text-success shrink-0" />
                         <span className="truncate">{docName}</span>
                       </div>
-                      <div className="text-xs text-slate-600 font-mono mt-1 flex items-center gap-2 flex-wrap">
+                      <div className="text-xs text-ink-secondary tabular-nums mt-1 flex items-center gap-2 flex-wrap">
                         <div className="flex items-center gap-1">
-                          <Tag className="w-3 h-3 text-slate-400 shrink-0" />
+                          <Tag className="w-3 h-3 text-muted shrink-0" />
                           <select
                             value={doc.category}
                             onChange={(e) => handleUpdateFileCategory(idx, e.target.value as DocumentCategory)}
                             disabled={disabled}
                             aria-label="Kategorie dokumentu"
-                            className="px-2 py-0.5 bg-white border border-slate-300 hover:border-blue-400 rounded text-slate-800 text-xs font-medium focus:border-blue-500 focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+                            className="px-2 py-0.5 bg-surface border border-rule-strong hover:border-primary rounded text-ink text-xs font-medium focus:border-primary focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
                           >
                             {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -356,7 +356,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                           </select>
                         </div>
                         {docSize && (
-                          <span className="text-slate-500 font-mono">• {docSize}</span>
+                          <span className="text-muted tabular-nums">• {docSize}</span>
                         )}
                       </div>
                     </div>
@@ -376,7 +376,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                             a.click();
                           }
                         }}
-                        className="p-1.5 text-slate-500 hover:text-primary hover:bg-emerald-100/60 rounded transition-colors cursor-pointer"
+                        className="p-1.5 text-muted hover:text-primary-ink hover:bg-success-soft/60 rounded transition-colors cursor-pointer"
                         title="Stáhnout / Náhled"
                       >
                         <Download className="w-4 h-4" />
@@ -389,7 +389,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                           setInternalError(null);
                           onRemoveFile(idx, doc);
                         }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                        className="p-1.5 text-muted hover:text-danger hover:bg-danger-soft rounded transition-colors cursor-pointer"
                         title="Smazat soubor"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -407,7 +407,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAddingMore(true)}
-                className="flex-1 py-2 px-3 bg-white border border-dashed border-blue-400 hover:bg-blue-50/70 hover:border-blue-500 text-blue-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                className="flex-1 py-2 px-3 bg-surface border border-dashed border-primary hover:bg-primary-soft/70 hover:border-primary text-primary-ink text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Přidat další dokument</span>
@@ -420,28 +420,28 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
       {/* 2. JEDINÝ SOUBOR (ZACHOVÁNÍ ZPĚTNÉ KOMPATIBILITY) */}
       {!isMultiMode && singleFileInfo && (
-        <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-lg flex items-center justify-between gap-3 animate-in fade-in duration-150">
+        <div className="p-3.5 bg-success-soft/80 border border-success-border rounded-lg flex items-center justify-between gap-3 animate-in fade-in duration-150">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2.5 bg-emerald-100 text-emerald-700 rounded-lg shrink-0">
+            <div className="p-2.5 bg-success-soft text-success rounded-lg shrink-0">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div
-                className="font-semibold text-slate-900 text-xs truncate flex items-center gap-1.5"
+                className="font-semibold text-ink text-xs truncate flex items-center gap-1.5"
                 title={singleFileInfo.name}
               >
-                <Paperclip className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <Paperclip className="w-3.5 h-3.5 text-success shrink-0" />
                 <span className="truncate">{singleFileInfo.name}</span>
               </div>
-              <div className="text-xs text-slate-600 font-mono mt-1 flex items-center gap-2 flex-wrap">
+              <div className="text-xs text-ink-secondary tabular-nums mt-1 flex items-center gap-2 flex-wrap">
                 <div className="flex items-center gap-1">
-                  <Tag className="w-3 h-3 text-slate-400 shrink-0" />
+                  <Tag className="w-3 h-3 text-muted shrink-0" />
                   <select
                     value={activeCategory}
                     onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
                     disabled={disabled}
                     aria-label="Kategorie dokumentu"
-                    className="px-2 py-0.5 bg-white border border-slate-300 hover:border-blue-400 rounded text-slate-800 text-xs font-medium focus:border-blue-500 focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+                    className="px-2 py-0.5 bg-surface border border-rule-strong hover:border-primary rounded text-ink text-xs font-medium focus:border-primary focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
                   >
                     {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -451,7 +451,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   </select>
                 </div>
                 {singleFileInfo.size && (
-                  <span className="text-slate-500 font-mono">• {singleFileInfo.size}</span>
+                  <span className="text-muted tabular-nums">• {singleFileInfo.size}</span>
                 )}
               </div>
             </div>
@@ -465,7 +465,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   e.stopPropagation();
                   onDownload();
                 }}
-                className="p-1.5 text-slate-600 hover:text-primary hover:bg-emerald-100/60 rounded transition-colors cursor-pointer"
+                className="p-1.5 text-ink-secondary hover:text-primary-ink hover:bg-success-soft/60 rounded transition-colors cursor-pointer"
                 title="Stáhnout / Náhled"
               >
                 <Download className="w-4 h-4" />
@@ -479,7 +479,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   setInternalError(null);
                   onClear();
                 }}
-                className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
+                className="p-1.5 text-ink-secondary hover:text-danger hover:bg-danger-soft rounded transition-colors cursor-pointer"
                 title="Smazat soubor"
               >
                 <Trash2 className="w-4 h-4" />
@@ -491,17 +491,17 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
       {/* 3. FORMULÁŘ PRO NAHRÁVÁNÍ (ZOBRAZEN KDYŽ NENÍ ŽÁDNÝ SOUBOR NEBO PŘI PŘIDÁVÁNÍ DALŠÍHO) */}
       {(!hasFiles || (isMultiMode && isAddingMore)) && (
-        <div className={`${isCompact ? 'space-y-2' : 'space-y-3'} ${isMultiMode && isAddingMore ? 'p-3.5 bg-slate-50 border border-slate-200 rounded-lg' : ''}`}>
+        <div className={`${isCompact ? 'space-y-2' : 'space-y-3'} ${isMultiMode && isAddingMore ? 'p-3.5 bg-surface-subtle border border-rule rounded-lg' : ''}`}>
           {/* Záhlaví formuláře při přidávání dalšího dokumentu */}
           {isMultiMode && isAddingMore && (
             <div className="flex items-center justify-between pb-1">
-              <span className="font-semibold text-slate-800 text-xs flex items-center gap-1.5">
-                <Plus className="w-3.5 h-3.5 text-primary" /> Přidat další dokument
+              <span className="font-semibold text-ink text-xs flex items-center gap-1.5">
+                <Plus className="w-3.5 h-3.5 text-primary-ink" /> Přidat další dokument
               </span>
               <button
                 type="button"
                 onClick={() => setIsAddingMore(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded transition-colors cursor-pointer"
+                className="p-1 text-muted hover:text-ink-secondary hover:bg-surface-hover/60 rounded transition-colors cursor-pointer"
                 title="Zrušit přidávání"
               >
                 <X className="w-4 h-4" />
@@ -512,13 +512,13 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           {/* Povinná kategorizace dokumentu */}
           {showCategorySelect && (
             <div className="space-y-1">
-              <label className="block text-slate-700 text-xs font-semibold flex items-center justify-between">
+              <label className="block text-ink-secondary text-xs font-semibold flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-primary" />
+                  <Tag className="w-3.5 h-3.5 text-primary-ink" />
                   <span>{categoryLabel}</span>
-                  <span className="text-rose-500">*</span>
+                  <span className="text-danger">*</span>
                 </span>
-                <span className="text-xs text-slate-500 font-normal uppercase tracking-wider">
+                <span className="text-xs text-muted font-normal ">
                   Povinná kategorie
                 </span>
               </label>
@@ -526,7 +526,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                 value={activeCategory}
                 onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
                 disabled={disabled}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-slate-800 text-xs focus:border-blue-500 focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded text-ink text-xs focus:border-primary focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
               >
                 {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -552,21 +552,21 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   fileInputRef.current?.click();
                 }
               }}
-              className={`w-full border-dashed rounded-lg cursor-pointer transition-all ${isCompact ? 'border grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 p-3 text-left' : 'border-2 p-5 text-center flex flex-col items-center justify-center gap-1.5'} ${
+              className={`w-full border-dashed rounded-lg cursor-pointer transition-colors ${isCompact ? 'border grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 p-3 text-left' : 'border-2 p-5 text-center flex flex-col items-center justify-center gap-1.5'} ${
                 disabled
-                  ? 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed pointer-events-none'
+                  ? 'border-rule bg-surface-subtle text-muted cursor-not-allowed pointer-events-none'
                   : isDragging
-                  ? 'border-blue-500 bg-blue-50/80 text-blue-700 ring-2 ring-blue-500/20 shadow-xs'
-                  : 'border-slate-300 bg-slate-50/60 hover:bg-blue-50/40 hover:border-blue-400 text-slate-600 shadow-2xs'
+                  ? 'border-primary bg-primary-soft/80 text-primary-ink ring-2 ring-primary/20 shadow-xs'
+                  : 'border-rule-strong bg-surface-subtle/60 hover:bg-primary-soft/40 hover:border-primary text-ink-secondary shadow-2xs'
               }`}
             >
-              <div className={`${isCompact ? 'p-1.5 row-span-2' : 'p-2.5 mb-0.5'} bg-blue-50 text-primary rounded-full shrink-0 shadow-2xs`}>
+              <div className={`${isCompact ? 'p-1.5 row-span-2' : 'p-2.5 mb-0.5'} bg-primary-soft text-primary-ink rounded-full shrink-0 shadow-2xs`}>
                 <FileUp className={isCompact ? 'w-4 h-4' : 'w-5 h-5'} />
               </div>
-              <div className="text-xs font-semibold text-slate-800">
+              <div className="text-xs font-semibold text-ink">
                 {label}
               </div>
-              <div className="text-xs text-slate-500 font-normal">
+              <div className="text-xs text-muted font-normal">
                 {formatHint}
               </div>
             </div>
@@ -582,8 +582,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
       {/* Zobrazení chybového stavu */}
       {displayError && (
-        <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-md flex items-center gap-1.5 text-xs text-rose-700 font-medium animate-in fade-in duration-150">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+        <div className="p-2.5 bg-danger-soft border border-danger-border rounded-md flex items-center gap-1.5 text-xs text-danger font-medium animate-in fade-in duration-150">
+          <AlertCircle className="w-4 h-4 text-danger shrink-0" />
           <span>{displayError}</span>
         </div>
       )}

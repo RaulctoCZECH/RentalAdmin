@@ -295,27 +295,27 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div
         ref={modalRef}
         role="dialog" aria-label="Úprava zařízení"
         aria-modal="true"
-        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
-        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
+        <div className="px-4 py-2 border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="p-1 rounded bg-blue-100 text-blue-700 shrink-0">
+            <div className="p-1 rounded bg-primary-soft text-primary-ink shrink-0">
               <Edit className="w-3.5 h-3.5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-slate-900 truncate">
+              <h3 className="text-sm font-semibold text-ink truncate">
                 Úprava údajů zařízení
               </h3>
-              <p className="text-xs text-slate-500 font-mono truncate">
+              <p className="text-xs text-muted tabular-nums truncate">
                 {getDeviceStatusLabel(device.status)}
                 {isAssigned && assignedCustomer && (
-                  <span className="text-slate-700 font-sans font-medium"> • {assignedCustomer.name}</span>
+                  <span className="text-ink-secondary font-sans font-medium">; {assignedCustomer.name}</span>
                 )}
               </p>
             </div>
@@ -323,7 +323,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           <button
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+            className="p-2 rounded-lg text-muted hover:text-ink-secondary hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -331,13 +331,13 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
         {/* Form Body */}
         <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-4 pt-2 text-xs text-destructive">{message}</p>)}
+          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-4 pt-2 text-xs text-danger">{message}</p>)}
           <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Název a typ zařízení */}
           <div>
-            <label className="block text-slate-700 font-semibold mb-1">
-              Název zařízení <span className="text-rose-500">*</span>
+            <label className="block text-ink-secondary font-semibold mb-1">
+              Název zařízení <span className="text-danger">*</span>
             </label>
             <input
               type="text"
@@ -345,15 +345,15 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               name="name" aria-invalid={!!validation.errors.name} value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-900 text-xs font-semibold shadow-2xs"
+              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs font-semibold shadow-2xs"
             />
           </div>
 
 
             {/* Typ zařízení (Creatable Combobox) */}
             <div className="relative" ref={typeDropdownRef}>
-              <label className="block text-slate-700 font-semibold mb-1">
-                Typ zařízení <span className="text-rose-500">*</span>
+              <label className="block text-ink-secondary font-semibold mb-1">
+                Typ zařízení <span className="text-danger">*</span>
               </label>
               <div className="relative">
                 <input
@@ -367,12 +367,12 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   onFocus={() => setIsTypeDropdownOpen(true)}
                   onKeyDown={handleTypeKeyDown}
                   placeholder="Vyberte nebo napište nový typ..."
-                  className="w-full py-2 pl-3 pr-8 bg-white border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-800 text-xs shadow-2xs"
+                  className="w-full py-2 pl-3 pr-8 bg-surface border border-rule-strong rounded focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs shadow-2xs"
                 />
                 <button
                   type="button"
                   onClick={() => setIsTypeDropdownOpen(!isTypeDropdownOpen)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-600 p-0.5"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink-secondary p-0.5"
                 >
                   <ChevronDown className="w-4 h-4" />
                 </button>
@@ -380,14 +380,14 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
               {/* Dropdown menu */}
               {isTypeDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white shadow-lg ring-1 ring-black/5 rounded-md z-50 overflow-hidden">
-                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 scrollbar-thin scrollbar-thumb-slate-300 hover:scrollbar-thumb-slate-400">
+                <div className="absolute left-0 right-0 top-full mt-1 bg-surface shadow-lg ring-1 ring-black/5 rounded-md z-50 overflow-hidden">
+                  <div className="max-h-56 overflow-y-auto divide-y divide-rule scrollbar-thin scrollbar-thumb-slate-300 hover:scrollbar-thumb-slate-400">
                     {filteredTypes.map((t) => {
                       const isSelected = t.toLowerCase() === typeInput.toLowerCase();
                       const isUsed = devices.some(d => d.type?.toLowerCase() === t.toLowerCase());
                       return (
                         <div key={t} className={`group flex items-center justify-between w-full text-left transition-colors ${
-                          isSelected ? 'bg-blue-50 text-blue-800' : 'text-slate-700 hover:bg-slate-50'
+                          isSelected ? 'bg-primary-soft text-primary-ink' : 'text-ink-secondary hover:bg-surface-subtle'
                         }`}>
                           <button
                             type="button"
@@ -395,7 +395,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                             className="flex-1 px-3 py-2 text-xs flex items-center gap-2"
                           >
                             <span className={isSelected ? 'font-semibold' : ''}>{t}</span>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
+                            {isSelected && <Check className="w-3.5 h-3.5 text-primary-ink shrink-0" />}
                           </button>
                           <button
                             type="button"
@@ -410,7 +410,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                                 setTypeInput('');
                               }
                             }}
-                            className={`p-2 opacity-0 group-hover:opacity-100 transition-all focus:opacity-100 ${isUsed ? 'text-slate-700 cursor-not-allowed' : 'text-slate-600 hover:text-rose-500'}`}
+                            className={`p-2 opacity-0 group-hover:opacity-100 transition-colors focus:opacity-100 ${isUsed ? 'text-ink-secondary cursor-not-allowed' : 'text-ink-secondary hover:text-danger'}`}
                             title={isUsed ? 'Kategorii nelze smazat, protože ji využívá existující zařízení.' : 'Odebrat typ'}
                           >
                             <X className="w-3.5 h-3.5" />
@@ -419,7 +419,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       );
                     })}
                     {filteredTypes.length === 0 && !isCustomType && (
-                      <div className="px-3 py-1.5 text-xs text-slate-600 text-center">
+                      <div className="px-3 py-1.5 text-xs text-ink-secondary text-center">
                         Žádný odpovídající typ nenalezen
                       </div>
                     )}
@@ -430,11 +430,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCreateCustomType(typeInput.trim())}
-                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/80 flex items-center gap-2 border-t border-slate-200 bg-blue-50/70 transition-colors"
+                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-primary-ink hover:bg-primary-soft/80 flex items-center gap-2 border-t border-rule bg-primary-soft/70 transition-colors"
                     >
-                      <Plus className="w-3.5 h-3.5 text-primary shrink-0" />
+                      <Plus className="w-3.5 h-3.5 text-primary-ink shrink-0" />
                       <span>
-                        Vytvořit typ: <strong className="text-blue-900 font-bold">{typeInput.trim()}</strong>
+                        Vytvořit typ: <strong className="text-primary-ink font-bold">{typeInput.trim()}</strong>
                       </span>
                     </button>
                   )}
@@ -450,10 +450,10 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                           inputEl.focus();
                         }
                       }}
-                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-blue-700 hover:bg-slate-50 flex items-center gap-2 border-t border-slate-200 transition-colors"
+                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-ink-secondary hover:text-primary-ink hover:bg-surface-subtle flex items-center gap-2 border-t border-rule transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5 shrink-0" />
-                      <span>Vytvořit novou kategorii...</span>
+                      <span>Vytvořit novou kategorii…</span>
                     </button>
                   )}
                 </div>
@@ -463,14 +463,14 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
           {/* 4. NÁJEMNÍ SEKCE (Zobrazena pouze pokud je zařízení pronajato) */}
           {isAssigned ? (
-            <div className="pt-3 border-t border-slate-200 space-y-2.5 bg-slate-50/60 p-3.5 rounded-lg border">
-              <div className="flex items-center justify-between pb-1 border-b border-slate-200">
-                <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
-                  <HardDrive className="w-3.5 h-3.5 text-primary" />
+            <div className="pt-3 border-t border-rule space-y-2.5 bg-surface-subtle/60 p-3.5 rounded-lg border">
+              <div className="flex items-center justify-between pb-1 border-b border-rule">
+                <span className="font-bold text-ink flex items-center gap-1.5 text-xs">
+                  <HardDrive className="w-3.5 h-3.5 text-primary-ink" />
                   Parametry aktivního pronájmu
                 </span>
                 {assignedCustomer && (
-                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-sm">
+                  <span className="text-xs font-semibold text-success bg-success-soft/80 px-2 py-0.5 rounded-sm">
                     {assignedCustomer.name}
                   </span>
                 )}
@@ -479,8 +479,8 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               {/* Řádek: Měsíční nájem bez DPH (Kč) * & Den splatnosti v měsíci (1–28) * */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">
-                    Měsíční nájem bez DPH (Kč) <span className="text-rose-500">*</span>
+                  <label className="block text-ink-secondary font-semibold mb-1">
+                    Měsíční nájem bez DPH (Kč) <span className="text-danger">*</span>
                   </label>
                   <div className="relative">
                     <input
@@ -491,19 +491,19 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       name="monthlyPrice" aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
                       onChange={handleMonthlyRentChange}
 
-                      className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-900 font-mono text-xs font-bold shadow-2xs"
+                      className="w-full pl-3 pr-8 py-2 bg-surface border border-rule-strong rounded focus:border-primary focus:ring-1 focus:ring-primary text-ink tabular-nums text-xs font-bold shadow-2xs"
                     />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 font-medium select-none">
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-secondary font-medium select-none">
                       Kč
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">
-                    Den splatnosti v měsíci (1–28) <span className="text-rose-500">*</span>
+                  <label className="block text-ink-secondary font-semibold mb-1">
+                    Den splatnosti v měsíci (1–28) <span className="text-danger">*</span>
                   </label>
-                  <div className="relative flex rounded border border-slate-300 bg-white focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 overflow-hidden shadow-2xs">
+                  <div className="relative flex rounded border border-rule-strong bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden shadow-2xs">
                     <input
                       type="number"
                       required
@@ -513,21 +513,21 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       value={dueDay}
                       onChange={handleDueDayChange}
                       onBlur={handleDueDayBlur}
-                      className="flex-1 pl-3 pr-2 py-2 bg-transparent border-0 focus:outline-hidden font-mono font-bold text-slate-900 min-w-0"
+                      className="flex-1 pl-3 pr-2 py-2 bg-transparent border-0 focus:outline-hidden tabular-nums font-bold text-ink min-w-0"
                     />
-                    <span className="inline-flex items-center px-3 bg-slate-100 border-l border-slate-200 text-slate-600 text-xs font-medium select-none">
+                    <span className="inline-flex items-center px-3 bg-surface-raised border-l border-rule text-ink-secondary text-xs font-medium select-none">
                       . den
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div><label htmlFor="rentalVs" className="block font-semibold mb-1">Variabilní symbol pronájmu</label><input id="rentalVs" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} value={variableSymbol} onChange={event=>setVariableSymbol(event.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"/><p className="text-xs text-slate-600 mt-1">Změna platí pro nové předpisy. Vystavené předpisy a doklady uchovávají původní VS.</p></div>
+              <div><label htmlFor="rentalVs" className="block font-semibold mb-1">Variabilní symbol pronájmu</label><input id="rentalVs" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} value={variableSymbol} onChange={event=>setVariableSymbol(event.target.value)} className="w-full px-2.5 py-1.5 border border-rule-strong rounded text-xs"/><p className="text-xs text-ink-secondary mt-1">Změna platí pro nové předpisy. Vystavené předpisy a doklady uchovávají původní VS.</p></div>
               {/* Řádek: Datum začátku pronájmu * & Konec pronájmu (nepovinné) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">
-                    Datum začátku pronájmu <span className="text-rose-500">*</span>
+                  <label className="block text-ink-secondary font-semibold mb-1">
+                    Datum začátku pronájmu <span className="text-danger">*</span>
                   </label>
                   <CzechDateInput
                     required
@@ -537,15 +537,15 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">
-                    Plánovaný konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
+                  <label className="block text-ink-secondary font-semibold mb-1">
+                    Plánovaný konec pronájmu <span className="text-ink-secondary font-normal">(nepovinné)</span>
                   </label>
                   <CzechDateInput
                     value={endDate}
                     onChange={setEndDate}
                     placeholder="DD. MM. YYYY"
                   />
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-muted mt-1">
                     Nevyplněno = na dobu neurčitou. Tento termín sám neukončí nájem ani nevyúčtuje předplacený měsíc. V den vrácení použijte Ukončit pronájem a zvolte závěrečné účtování.
                   </p>
                 </div>
@@ -553,11 +553,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
               {/* Místo instalace / umístění zařízení */}
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">
-                  Místo instalace / umístění zařízení <span className="text-slate-600 font-normal">(nepovinné)</span>
+                <label className="block text-ink-secondary font-semibold mb-1">
+                  Místo instalace / umístění zařízení <span className="text-ink-secondary font-normal">(nepovinné)</span>
                 </label>
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <MapPin className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     name="installationAddress"
@@ -565,17 +565,17 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    className="w-full py-2 pl-9 pr-3 bg-white border border-slate-300 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-slate-900 text-xs shadow-2xs"
+                    className="w-full py-2 pl-9 pr-3 bg-surface border border-rule-strong rounded focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs shadow-2xs"
                   />
                 </div>
               </div>
 
               {/* Řádek Předávací protokol / Dokumenty */}
               <div>
-                <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
+                <label className="block text-ink-secondary font-semibold mb-1 flex items-center justify-between">
                   <span>Předávací protokol / Dokumenty</span>
                   {attachedDocs.length > 0 && (
-                    <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
+                    <span className="text-xs text-success font-medium flex items-center gap-1">
                       <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
                     </span>
                   )}
@@ -599,9 +599,9 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             </div>
           ) : (
             /* Zařízení je na skladě */
-            <div className="pt-2 border-t border-slate-200">
-              <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg flex items-center gap-2 text-xs text-blue-800">
-                <AlertCircle className="w-4 h-4 text-primary shrink-0" />
+            <div className="pt-2 border-t border-rule">
+              <div className="p-3 bg-primary-soft/60 border border-primary rounded-lg flex items-center gap-2 text-xs text-primary-ink">
+                <AlertCircle className="w-4 h-4 text-primary-ink shrink-0" />
                 <span>
                   Zařízení je aktuálně vedeno <strong>na skladě</strong> (nemá přiřazeného zákazníka). Pokud jej chcete pronajmout zákazníkovi, použijte tlačítko <em>„Pronajmout zákazníkovi“</em> v přehledu zařízení.
                 </span>
@@ -611,17 +611,17 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           </div>
 
           {/* Pinned Footer */}
-          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+          <div className="px-3 py-2 border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit" disabled={isSaving} aria-busy={isSaving}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary-hover rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>Uložit změny</span>

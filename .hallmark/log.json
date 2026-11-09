@@ -1,0 +1,36 @@
+[
+  {
+    "mode": "redesign",
+    "depth": "full",
+    "scope": "app",
+    "theme": "Cobalt × Dusk (by request)",
+    "genre": "modern-minimal",
+    "shape": "app screen",
+    "axes": "light+dark/grotesk-sans/cool",
+    "hero": "not applicable: internal CRM",
+    "nav": "existing responsive sidebar",
+    "footer": "sidebar settings and mode preference",
+    "imagery": "existing product UI, synthetic verification captures only",
+    "photos": [],
+    "entry": "src/App.tsx",
+    "fingerprint": [
+      "rental customer ledger",
+      "semantic dual-mode tokens",
+      "responsive sidebar",
+      "period header",
+      "filter rows",
+      "tabular amounts"
+    ],
+    "sections": [
+      "period summary",
+      "customer debt ledger",
+      "unassigned payments"
+    ],
+    "signature": "customer rental debt ledger",
+    "waived": [],
+    "prompt": "Full redesign of internal Czech rental/payment CRM combining Cobalt and Dusk, with light and dark modes",
+    "verification": "33 synthetic Playwright checks passed; targeted mobile density recheck passed; Hallmark 0 Floor / 0 Reflex; lint/build passed; MCP/live business/print not verified",
+    "date": "2026-11-09",
+    "review": "fresh subagent: fix, final density finding resolved through recapture (375px first row y760, 320px y826)"
+  }
+]

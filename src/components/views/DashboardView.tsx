@@ -31,7 +31,7 @@ const getMonthNameUpper = (period: string) => {
   if (parts.length !== 2) return 'AKTUÁLNĚ';
   const m = parseInt(parts[1], 10);
   const months = ['LEDEN', 'ÚNOR', 'BŘEZEN', 'DUBEN', 'KVĚTEN', 'ČERVEN', 'ČERVENEC', 'SRPEN', 'ZÁŘÍ', 'ŘÍJEN', 'LISTOPAD', 'PROSINEC'];
-  return months[m - 1] || 'AKTUÁLNĚ';
+  return (months[m - 1] || 'AKTUÁLNĚ').toLocaleLowerCase('cs-CZ');
 };
 
 import { calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
@@ -228,8 +228,13 @@ export const DashboardView: React.FC = () => {
   }, [unassignedTransactions, pageUnassigned, pageSizeUnassigned]);
 
   return (
-    <div className="p-5 space-y-4 max-w-7xl mx-auto">
-      <button type="button" disabled={isPreparingPeriod} className="px-3 py-2 bg-primary text-white rounded text-xs font-semibold" onClick={async()=>{
+    <div className="workspace-page dashboard-page">
+      <div className="page-heading">
+        <div className="min-w-0">
+          <h2 className="page-title">Přehled plateb</h2>
+          <p className="page-description">Předpisy nájemného, nedoplatky a platby čekající na přiřazení.</p>
+        </div>
+      <button type="button" disabled={isPreparingPeriod} className="inline-flex shrink-0 items-center justify-center rounded-control bg-primary px-4 py-2.5 text-sm font-medium text-on-solid transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55" onClick={async()=>{
         setIsPreparingPeriod(true);
         try {
           const preview=await apiClient.billing.previewPeriod(selectedPeriod);
@@ -238,153 +243,155 @@ export const DashboardView: React.FC = () => {
           await billingApp.refreshFinanceData();
           billingApp.addToast(`Vytvořeno ${result.created} předpisů, z kreditu použito ${formatCurrency(Number(result.creditApplied))}.`,'success');
         }catch(error){billingApp.addToast(error instanceof Error?error.message:'Předpisy se nepodařilo připravit.','error');}finally{setIsPreparingPeriod(false);}
-      }}>{isPreparingPeriod?'Připravuji…':`Vytvořit chybějící předpisy · ${formatPeriod(selectedPeriod)}`}</button>
+      }}>{isPreparingPeriod?'Připravuji…':'Vytvořit chybějící předpisy'}</button>
+      </div>
       {/* Compact Top Header & Stat Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <section className="panel overflow-hidden" aria-label="Souhrn vybraného období">
         {/* Header Strip */}
-        <div className="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-5 py-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="text-sm font-medium text-ink">
               Období: {formatPeriod(selectedPeriod)}
             </span>
-            <span className="text-slate-400">•</span>
-            <span className="text-xs text-slate-500 font-mono">
+            <span className="text-xs text-muted tabular-nums">
               {summary.totalSchedules} předpisů u {periodCustomerCount} zákazníků
             </span>
           </div>
         </div>
 
         {/* Compact Stat Bar (5 metrics with fine vertical dividers) */}
-        <div className="grid grid-cols-2 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+        <div className="stat-grid grid-cols-2 xl:grid-cols-5">
           {/* Celkem předpisů */}
-          <div className="p-3.5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
+          <div className="stat-item min-w-0">
+            <div className="text-xs font-semibold text-muted mb-0.5">
               Předpisy
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-16" />
             ) : (
-              <div className="text-lg font-bold tracking-tight text-slate-900 tabular-nums">
+              <div className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
                 {summary.totalSchedules}
               </div>
             )}
-            <div className="text-xs text-slate-500 mt-0.5">u {periodCustomerCount} zákazníků</div>
+            <div className="text-xs text-muted mt-0.5">u {periodCustomerCount} zákazníků</div>
           </div>
 
           {/* Předepsaná částka */}
-          <div className="p-3.5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
+          <div className="stat-item min-w-0">
+            <div className="text-xs font-semibold text-muted mb-0.5">
               Předepsaná částka
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-lg font-mono font-bold tracking-tight text-slate-900 tabular-nums truncate">
+              <div className="text-2xl tabular-nums font-semibold tracking-tight text-ink tabular-nums truncate">
                 {formatCurrency(summary.scheduledAmount)}
               </div>
             )}
           </div>
 
           {/* Zaplaceno */}
-          <div className="p-3.5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-0.5">
+          <div className="stat-item min-w-0">
+            <div className="text-xs font-semibold text-success mb-0.5">
               Zaplaceno
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-lg font-mono font-bold tracking-tight text-emerald-700 tabular-nums truncate">
+              <div className="text-2xl tabular-nums font-semibold tracking-tight text-success tabular-nums truncate">
                 {formatCurrency(summary.paidAmount)}
               </div>
             )}
           </div>
 
           {/* Nezaplaceno */}
-          <div className="p-3.5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-0.5">
+          <div className="stat-item min-w-0">
+            <div className="text-xs font-semibold text-muted mb-0.5">
               Nezaplaceno ({getMonthNameUpper(selectedPeriod)})
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-lg font-mono font-bold tracking-tight text-slate-900 tabular-nums truncate">
+              <div className="text-2xl tabular-nums font-semibold tracking-tight text-ink tabular-nums truncate">
                 {formatCurrency(summary.unpaidAmount)}
               </div>
             )}
           </div>
 
           {/* Po splatnosti */}
-          <div className="p-3.5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-rose-600 mb-0.5">
+          <div className="stat-item min-w-0">
+            <div className="text-xs font-semibold text-danger mb-0.5">
               Dluhy z minulosti
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className={`text-lg font-mono font-bold tracking-tight tabular-nums truncate ${summary.overdueAmount > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+              <div className={`text-2xl tabular-nums font-semibold tracking-tight tabular-nums truncate ${summary.overdueAmount > 0 ? 'text-danger' : 'text-ink'}`}>
                 {formatCurrency(summary.overdueAmount)}
               </div>
             )}
-            <div className="text-xs text-slate-500 mt-0.5 leading-tight">kumulativně za všechny minulé měsíce</div>
+            <div className="text-xs text-muted mt-0.5 leading-tight">kumulativně za všechny minulé měsíce</div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Main Section: TABULKA „Předpisy nájemného“ */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="panel overflow-hidden">
         {/* Section Header with Quick Filters */}
-        <div className="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-slate-900">
+        <div className="section-heading flex-col items-stretch gap-4">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-base font-semibold text-ink">
               Zákazníci s předpisem nebo dluhem
             </h2>
-            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-mono font-semibold border border-slate-200">
+            <span className="px-2 py-0.5 rounded-full bg-surface-raised text-ink-secondary text-xs tabular-nums font-semibold border border-rule">
               {displayedCustomers.length}
-            </span>
-            <span className="text-slate-300 hidden sm:inline">|</span>
-            <span className="text-xs text-slate-500 hidden sm:inline">
-              Zákazníci s předpisem za období a s nedoplatky z minulých období
             </span>
           </div>
 
           {/* Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <button
+          <div className="filter-bar flex-wrap text-sm">
+            <button type="button"
               onClick={() => setFilterActionStatus('all')}
-              className={`px-3 py-1 rounded-full transition-colors font-medium border ${
+              aria-pressed={filterActionStatus === 'all'}
+              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
                 filterActionStatus === 'all'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-contrast text-on-solid border-muted'
+                  : 'bg-surface text-ink-secondary border-rule hover:bg-surface-subtle'
               }`}
             >
               Vše ({customerCounts.all})
             </button>
-            <button
+            <button type="button"
               onClick={() => setFilterActionStatus('overdue')}
-              className={`px-3 py-1 rounded-full transition-colors font-medium border ${
+              aria-pressed={filterActionStatus === 'overdue'}
+              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
                 filterActionStatus === 'overdue'
-                  ? 'bg-rose-500 text-white border-rose-500'
-                  : 'bg-white text-rose-600 border-slate-200 hover:bg-rose-50'
+                  ? 'bg-danger-solid text-on-solid border-danger-border'
+                  : 'bg-surface text-danger border-rule hover:bg-danger-soft'
               }`}
             >
               Po splatnosti ({customerCounts.overdue})
             </button>
-            <button
+            <button type="button"
               onClick={() => setFilterActionStatus('unpaid')}
-              className={`px-3 py-1 rounded-full transition-colors font-medium border ${
+              aria-pressed={filterActionStatus === 'unpaid'}
+              aria-label={`Nezaplaceno v termínu (${customerCounts.unpaid})`}
+              title="Nezaplacené předpisy, které ještě nejsou po splatnosti"
+              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
                 filterActionStatus === 'unpaid'
-                  ? 'bg-blue-500 text-white border-blue-500'
-                  : 'bg-white text-primary border-slate-200 hover:bg-blue-50'
+                  ? 'bg-primary text-on-solid border-primary'
+                  : 'bg-surface text-primary-ink border-rule hover:bg-primary-soft'
               }`}
             >
-              Nezaplaceno (v termínu) ({customerCounts.unpaid})
+              Nezaplaceno ({customerCounts.unpaid})
             </button>
-            <button
+            <button type="button"
               onClick={() => setFilterActionStatus('paid')}
-              className={`px-3 py-1 rounded-full transition-colors font-medium border ${
+              aria-pressed={filterActionStatus === 'paid'}
+              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
                 filterActionStatus === 'paid'
-                  ? 'bg-emerald-500 text-white border-emerald-500'
-                  : 'bg-white text-emerald-600 border-slate-200 hover:bg-emerald-50'
+                  ? 'bg-success-solid text-on-solid border-success-border'
+                  : 'bg-surface text-success border-rule hover:bg-success-soft'
               }`}
             >
               Uhrazeno ({customerCounts.paid})
@@ -394,22 +401,22 @@ export const DashboardView: React.FC = () => {
 
         {/* Dense Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-50/60 border-b border-slate-200">
+          <table className="data-table w-full text-left text-sm border-collapse">
+            <thead className="bg-surface-subtle/60 border-b border-rule">
               <tr>
-                <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Zákazník</th>
-                <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Zařízení</th>
-                <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 text-right">Předpis ({getMonthNameUpper(selectedPeriod)})</th>
-                <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 text-right">Dlužno celkem</th>
-                <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 text-center">Stav</th>
-                <th className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Nejstarší dluh</th>
+                <th className="px-3 py-2.5 text-xs font-semibold text-muted">Zákazník</th>
+                <th className="px-3 py-2.5 text-xs font-semibold text-muted">Zařízení</th>
+                <th className="px-3 py-2.5 text-xs font-semibold text-muted text-right">Předpis ({getMonthNameUpper(selectedPeriod)})</th>
+                <th className="px-3 py-2.5 text-xs font-semibold text-muted text-right">Dlužno celkem</th>
+                <th className="px-3 py-2.5 text-xs font-semibold text-muted text-center">Stav</th>
+                <th className="px-3 py-2.5 text-xs font-semibold text-muted">Nejstarší dluh</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-rule text-ink-secondary">
               {displayedCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-2" />
+                  <td colSpan={6} className="py-8 text-center text-muted">
+                    <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" />
                     <span className="text-sm">V tomto filtru se nenachází žádní zákazníci.</span>
                   </td>
                 </tr>
@@ -421,14 +428,21 @@ export const DashboardView: React.FC = () => {
                     <tr
                       key={row.customerId}
                       onClick={() => navigateToCustomer(row.customerId, isOverdue ? 'unpaid' : 'all')}
-                      className={`group cursor-pointer hover:bg-slate-50/80 transition-all duration-150 ${
-                        isOverdue ? 'bg-rose-50/30' : ''
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                          event.preventDefault();
+                          navigateToCustomer(row.customerId, isOverdue ? 'unpaid' : 'all');
+                        }
+                      }}
+                      className={`group cursor-pointer hover:bg-surface-subtle/80 transition-colors duration-150 ${
+                        isOverdue ? 'bg-danger-soft/30' : ''
                       }`}
                     >
                       {/* Customer */}
                       <td className="py-2 px-3 align-middle">
-                        <div className="font-semibold text-slate-900 text-xs group-hover:text-primary transition-colors">{row.customerName}</div>
-                        <div className="text-xs text-slate-400 font-mono mt-0.5">
+                        <div className="font-semibold text-ink text-xs group-hover:text-primary-ink transition-colors">{row.customerName}</div>
+                        <div className="text-xs text-muted tabular-nums mt-0.5">
                           {row.customerPhone !== '—' 
                             ? row.customerPhone.replace(/\D/g, '').length === 9 
                               ? row.customerPhone.replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')
@@ -443,60 +457,60 @@ export const DashboardView: React.FC = () => {
                       <td className="py-2 px-3 align-middle">
                         {row.deviceNames.length > 0 ? (
                           <div className="flex flex-col gap-0.5">
-                            <span className="font-medium text-slate-700 text-xs truncate max-w-[200px]">
+                            <span className="font-medium text-ink-secondary text-xs truncate max-w-[200px]">
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
-                              <span className="w-fit rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 font-medium">
+                              <span className="w-fit rounded bg-surface-raised border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium">
                                 {row.currentDeviceCount} zařízení / {row.currentPrescriptionCount} předpisy
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="text-slate-400 text-xs">—</span>
+                          <span className="text-muted text-xs">Neuvedeno</span>
                         )}
                       </td>
 
                       {/* Předpis (Current Scheduled) */}
                       <td className="py-2 px-3 text-right align-middle">
                         {row.currentScheduledAmount > 0 ? (
-                          <span className="font-mono font-bold text-slate-900 tabular-nums text-xs">
+                          <span className="tabular-nums font-bold text-ink tabular-nums text-xs">
                             {formatCurrency(row.currentScheduledAmount)}
                           </span>
                         ) : (
-                          <span className="font-mono text-slate-400 font-normal tabular-nums text-xs">0 Kč</span>
+                          <span className="tabular-nums text-muted font-normal tabular-nums text-xs">0 Kč</span>
                         )}
                       </td>
 
                       {/* Dlužno celkem */}
                       <td className="py-2 px-3 text-right align-middle">
                         {row.totalDebtAmount > 0 ? (
-                          <span className="font-mono font-bold text-rose-700 tabular-nums text-xs">
+                          <span className="tabular-nums font-bold text-danger tabular-nums text-xs">
                             {formatCurrency(row.totalDebtAmount)}
                           </span>
                         ) : (
-                          <span className="font-mono text-slate-400 font-normal tabular-nums text-xs">0 Kč</span>
+                          <span className="tabular-nums text-muted font-normal tabular-nums text-xs">0 Kč</span>
                         )}
                       </td>
 
                       {/* Status */}
                       <td className="py-2 px-3 text-center align-middle">
                         {row.badgeType === 'past_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium border border-rose-200">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-danger-soft text-danger hover:bg-danger-soft text-xs font-medium border border-danger-border">
                             Dluží z minulosti ({row.pastOverdueCount}x)
                           </button>
                         ) : row.badgeType === 'current_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-medium border border-rose-200">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-danger-soft text-danger hover:bg-danger-soft text-xs font-medium border border-danger-border">
                             Po splatnosti
                           </button>
                         ) : row.badgeType === 'in_term' ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium border border-blue-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary-soft text-primary-ink text-xs font-medium border border-primary">
                             {row.currentDueDate
                               ? `V termínu (do ${formatDueDateShort(row.currentDueDate)})`
                               : 'V termínu'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium border border-emerald-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-success-soft text-success text-xs font-medium border border-success-border">
                             Uhrazeno
                           </span>
                         )}
@@ -505,9 +519,9 @@ export const DashboardView: React.FC = () => {
                       {/* Oldest Debt */}
                       <td className="py-2 px-3 font-medium text-xs align-middle">
                         {row.oldestDebtPeriod ? (
-                          <span className="text-rose-600">{formatPeriod(row.oldestDebtPeriod)}</span>
+                          <span className="text-danger">{formatPeriod(row.oldestDebtPeriod)}</span>
                         ) : (
-                          <span className="text-slate-300">—</span>
+                          <span className="text-faint">Neuvedeno</span>
                         )}
                       </td>
                     </tr>
@@ -530,31 +544,31 @@ export const DashboardView: React.FC = () => {
       </div>
 
       {/* Section: „Platby k vyřešení a schválení párování“ */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white">
+      <div className="panel overflow-hidden">
+        <div className="section-heading flex-col items-start gap-3 sm:flex-row sm:items-center">
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-base font-semibold text-ink">
                 Platby k vyřešení a schválení párování
               </h2>
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-mono font-semibold border border-slate-200">
+              <span className="px-2 py-0.5 rounded-full bg-surface-raised text-ink-secondary text-xs tabular-nums font-semibold border border-rule">
                 {unassignedTransactions.length}
               </span>
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-muted">
               Globální přehled plateb čekajících na spárování bez ohledu na vybrané období
             </div>
           </div>
 
-          <div className="text-xs font-medium text-slate-500 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
-            K přiřazení: <strong className="text-slate-900 font-bold tabular-nums ml-1">{formatCurrency(summary.unassignedTransactionsAmount)}</strong>
+          <div className="text-xs font-medium text-muted bg-surface-subtle border border-rule px-3 py-1.5 rounded-lg">
+            K přiřazení: <strong className="text-ink font-bold tabular-nums ml-1">{formatCurrency(summary.unassignedTransactionsAmount)}</strong>
           </div>
         </div>
 
         {/* Dense Unassigned Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-50/80 border-b border-slate-200 font-semibold text-slate-500 select-none uppercase tracking-wider text-xs">
+          <table className="data-table w-full text-left text-sm border-collapse">
+            <thead className="bg-surface-subtle/80 border-b border-rule font-semibold text-muted select-none text-xs">
               <tr>
                 <th className="px-3 py-2.5">Datum</th>
                 <th className="px-3 py-2.5 text-right">Částka</th>
@@ -564,10 +578,10 @@ export const DashboardView: React.FC = () => {
                 <th className="px-3 py-2.5 text-right">Akce</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-rule text-ink-secondary">
               {isLoading ? (
                 Array.from({ length: 3 }).map((_, i) => (
-                  <tr key={`skel-tx-${i}`} className="hover:bg-slate-50/70 transition-colors">
+                  <tr key={`skel-tx-${i}`} className="hover:bg-surface-subtle/70 transition-colors">
                     <td className="py-2 px-3"><Skeleton className="h-4 w-16" /></td>
                     <td className="py-2 px-3 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
                     <td className="py-2 px-3">
@@ -595,8 +609,8 @@ export const DashboardView: React.FC = () => {
                 ))
               ) : unassignedTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500">
-                    <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-2" />
+                  <td colSpan={6} className="py-8 text-center text-muted">
+                    <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" />
                     <span className="text-sm">Všechny příchozí platby jsou kompletně spárovány.</span>
                   </td>
                 </tr>
@@ -609,23 +623,30 @@ export const DashboardView: React.FC = () => {
                     <tr
                       key={tx.id}
                       onClick={() => setPairingTransaction(tx)}
-                      className="hover:bg-slate-50/70 cursor-pointer transition-colors"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                          event.preventDefault();
+                          setPairingTransaction(tx);
+                        }
+                      }}
+                      className="hover:bg-surface-subtle/70 cursor-pointer transition-colors"
                     >
                       {/* Date */}
-                      <td className="py-2 px-3 font-mono font-medium text-slate-800 tabular-nums text-xs">
+                      <td className="py-2 px-3 tabular-nums font-medium text-ink tabular-nums text-xs">
                         {formatDate(tx.date)}
                       </td>
 
                       {/* Amount */}
-                      <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums">
+                      <td className="py-2 px-3 text-right font-semibold text-ink tabular-nums">
                         {formatCurrency(tx.amount)}
                       </td>
 
                       {/* Counter Account */}
                       <td className="py-2 px-3">
-                        <span className="font-mono font-semibold text-slate-800 block">{tx.counterAccount || 'Neznámý účet'}</span>
+                        <span className="tabular-nums font-semibold text-ink block">{tx.counterAccount || 'Neznámý účet'}</span>
                         {tx.counterAccountName && (
-                          <span className="text-xs text-slate-500 block mt-0.5">{tx.counterAccountName}</span>
+                          <span className="text-xs text-muted block mt-0.5">{tx.counterAccountName}</span>
                         )}
                       </td>
 
@@ -634,7 +655,7 @@ export const DashboardView: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <StatusBadge type="transaction" status={tx.status} size="sm" />
                           {cand && (
-                            <span className="text-xs text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 font-medium truncate max-w-xs">
+                            <span className="text-xs text-warning bg-warning-soft px-2.5 py-0.5 rounded-full border border-warning-border font-medium truncate max-w-xs">
                               {cand.customerName}
                             </span>
                           )}
@@ -643,11 +664,11 @@ export const DashboardView: React.FC = () => {
 
                       {/* VS / Message */}
                       <td className="py-2 px-3">
-                        <span className="font-mono font-semibold text-slate-700 block text-xs">
-                          {tx.vs ? `VS: ${tx.vs}` : <span className="text-slate-400 font-normal italic">Bez VS</span>}
+                        <span className="tabular-nums font-semibold text-ink-secondary block text-xs">
+                          {tx.vs ? `VS: ${tx.vs}` : <span className="text-muted font-normal italic">Bez VS</span>}
                         </span>
                         {tx.message && (
-                          <span className="text-xs text-slate-500 italic truncate max-w-xs block mt-0.5">
+                          <span className="text-xs text-muted italic truncate max-w-xs block mt-0.5">
                             "{tx.message}"
                           </span>
                         )}
@@ -655,12 +676,12 @@ export const DashboardView: React.FC = () => {
 
                       {/* Actions */}
                       <td className="py-2 px-3 text-right">
-                        <button
+                        <button type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setPairingTransaction(tx);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-xs transition-all"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ink-secondary bg-surface hover:bg-surface-subtle border border-rule-strong rounded-lg shadow-xs transition-colors"
                         >
                           <Link className="w-3.5 h-3.5" />
                           <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : 'Přiřadit'}</span>

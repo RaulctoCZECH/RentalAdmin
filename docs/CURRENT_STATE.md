@@ -1,5 +1,7 @@
 # Aktuální stav projektu
 
+**9. 11. 2026 – UI Cobalt × Dusk:** redesign na větvi `feat/hallmark-cobalt-dusk` (výchozí HEAD `fd4d6c0`), necommitnuto. Světlý/tmavý/systémový režim, sjednocené obrazovky a dialogy. Frontend lint/build prošly; 33 lokálních Playwright kontrol se syntetickým API a bez skutečných zápisů, Hallmark bez Floor/Reflex nálezů. MCP `cloudcli-browser`, živé obchodní workflow a tisk PPD/VPD v této sadě neověřeny. [Rozsah a evidence](HALLMARK_REDESIGN.md). Níže uvedený finanční/provozní verdikt se tím nemění.
+
 Nový nezávislý recheck **15. 10. 2026: NO-GO** pro finanční, funkční, UI/UX i ostrou provozní připravenost testovaného DEV. Rozhodující nález **RC-01/P0**: bankovní příjem 823 Kč po ukončení s odpuštěním vytvoří kredit 1 646 Kč; reprodukováno přes UI i API pouze v izolaci. Současná živá DB má 1 nesoulad alokací na syntetickém importu. Původní technické GO tím není znovu potvrzeno. [Nový report a podmínky](../audit/pre-production-recheck-2026-10-15/AUDIT_REPORT.md), [matice všech 48 PP](../audit/pre-production-recheck-2026-10-15/REGRESSION_MATRIX.md).
 
 - Nově prošly frontend/server TypeScript, 49/49 izolovaných testů a skutečná obnova původní zálohy; existující sada nekryje RC-01. Aplikační kód se při rechecku neměnil.
@@ -15,7 +17,7 @@ Nový nezávislý recheck **15. 10. 2026: NO-GO** pro finanční, funkční, UI/
 
 ## Repozitář a migrace
 
-- Větev `refactor/autonomous-deep-audit-and-unification`, HEAD `215a586`. Převzaté i nové změny jsou necommitnuté; v této sadě nevznikl commit ani publikace.
+- Aktuální větev `feat/hallmark-cobalt-dusk`, výchozí HEAD `fd4d6c0` (9. 11. 2026). Změny UI i předchozí konfigurace skills jsou necommitnuté; commit ani publikace neproběhly. Historické auditní snapshoty níže patří předchozím sadám.
 - Zachovat cizí rozpracované změny a nástroje mimo aplikaci. Výchozí snapshot sady je soukromě v `/tmp/release-readiness-2w6b8iqm`, dřívější v `/tmp/audit-handoff-kh80g0q9`.
 - Starší aplikované SQL včetně 0026 se neměnilo. 0027/0028 přidávají struktury pro účetní historii, doklady a přístup; 0029 kontroly celých Kč. Živý DEV má **30/30 položek journalu**. Tyto aplikované soubory dále neupravovat. Stále chybí snapshot 0026; `db:generate` nespouštět.
 

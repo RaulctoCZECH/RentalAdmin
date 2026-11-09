@@ -3,6 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      try {
+        const mode = localStorage.getItem('rental-color-mode');
+        if (mode === 'light' || mode === 'dark') document.documentElement.dataset.mode = mode;
+      } catch {}
+    </script>
     <title>Evidence pronájmů a plateb</title>
     <meta name="description" content="Profesionální interní systém pro správu pronajatých zařízení, kontrolu měsíčních plateb a párování bankovních transakcí." />
     <meta property="og:title" content="Evidence pronájmů a plateb" />
@@ -10,7 +16,7 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

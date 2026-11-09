@@ -406,7 +406,7 @@ export const DevicesView: React.FC = () => {
         : sign * (a.allocatedAt.localeCompare(b.allocatedAt) || a.id.localeCompare(b.id));
     });
     const methodFilter = (
-      <select aria-label="Filtrovat podle způsobu úhrady" value={deviceHistoryMethodFilter} onChange={(event) => setDeviceHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-white border border-slate-300 rounded-sm text-xs text-slate-700">
+      <select aria-label="Filtrovat podle způsobu úhrady" value={deviceHistoryMethodFilter} onChange={(event) => setDeviceHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
         <option value="all">Všechny způsoby úhrady</option>
         <option value="cash">Hotovost / PPD</option>
         <option value="bank">Bankovní převod / čeká</option>
@@ -427,13 +427,13 @@ export const DevicesView: React.FC = () => {
     const hasLocationDetails = isInRental || Boolean(selectedDevice.note);
 
     return (
-      <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
+      <div className="workspace-page">
         {/* Top Breadcrumbs, Back & Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="page-heading">
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); setSelectedDeviceId(null); }}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 px-2.5 py-1 rounded-sm transition-colors shadow-2xs w-fit"
+            className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink bg-surface border border-rule-strong hover:bg-surface-subtle px-2.5 py-1 rounded-sm transition-colors shadow-2xs w-fit"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Zpět na seznam zařízení</span>
@@ -444,7 +444,7 @@ export const DevicesView: React.FC = () => {
               type="button"
               title={`Interní UUID: ${selectedDevice.id} — kliknutím zkopírujete`}
               onClick={() => navigator.clipboard?.writeText(selectedDevice.id)}
-              className="text-xs text-slate-600 hover:text-blue-700 font-mono"
+              className="text-xs text-ink-secondary hover:text-primary-ink tabular-nums"
             >
               Kód: {selectedDevice.code || selectedDevice.internalCode || '—'}
             </button>
@@ -456,7 +456,7 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); restoreDevice(selectedDevice.id); }}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-success-solid hover:bg-success-solid text-on-solid rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Warehouse className="w-3.5 h-3.5" />
                   <span>Obnovit na sklad</span>
@@ -467,7 +467,7 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setAssigningDevice(selectedDevice); }}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-primary hover:bg-primary-hover text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-primary hover:bg-primary-hover text-on-solid rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <UserCheck className="w-3.5 h-3.5" />
                   <span>Přiřadit zákazníkovi</span>
@@ -475,7 +475,7 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setPurchasingDevice(selectedDevice); }}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-success-solid hover:bg-success-solid text-on-solid rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
                   <span>Odkup</span>
@@ -483,7 +483,7 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setEditingDevice(selectedDevice); }}
-                  className="flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                  className="flex items-center gap-1 px-2 py-1 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Edit className="w-3 h-3" />
                   <span>Upravit</span>
@@ -491,7 +491,7 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setArchivingDevice(selectedDevice); }}
-                  className="flex items-center gap-1 px-2 py-1 bg-white border border-amber-200 hover:bg-amber-50 text-amber-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                  className="flex items-center gap-1 px-2 py-1 bg-surface border border-warning-border hover:bg-warning-soft text-warning rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Archive className="w-3 h-3" />
                   <span>Archivovat / Vyřadit</span>
@@ -502,15 +502,15 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setTerminatingDevice(selectedDevice); }}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                  className="flex items-center gap-1 px-2.5 py-1 bg-warning-soft border border-warning-border hover:bg-warning-soft text-warning rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
-                  <Archive className="w-3.5 h-3.5 text-amber-700" />
+                  <Archive className="w-3.5 h-3.5 text-warning" />
                   <span>Ukončit pronájem (na sklad)</span>
                 </button>
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setEditingDevice(selectedDevice); }}
-                  className="flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm text-xs font-semibold transition-colors shadow-2xs"
+                  className="flex items-center gap-1 px-2 py-1 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-sm text-xs font-semibold transition-colors shadow-2xs"
                 >
                   <Edit className="w-3 h-3" />
                   <span>Upravit</span>
@@ -521,16 +521,16 @@ export const DevicesView: React.FC = () => {
         </div>
 
         {/* Device Header Card */}
-        <div className={`p-4 rounded-sm border space-y-4 ${isSold ? 'bg-emerald-50/40 border-emerald-200' : 'bg-white border-slate-200'}`}>
+        <div className={`panel p-5 sm:p-6 space-y-5 ${isSold ? 'border-success-border' : ''}`}>
           {/* Sold banner */}
           {isSold && (
-            <div className="flex items-center gap-2 px-3 py-2 bg-emerald-100 border border-emerald-300 rounded-sm text-xs">
-              <ShoppingBag className="w-4 h-4 text-emerald-700 shrink-0" />
+            <div className="flex items-center gap-2 px-3 py-2 bg-success-soft border border-success-border rounded-sm text-xs">
+              <ShoppingBag className="w-4 h-4 text-success shrink-0" />
               <div>
-                <span className="font-bold text-emerald-900">Zařízení bylo odkoupeno zákazníkem</span>
+                <span className="font-bold text-success">Zařízení bylo odkoupeno zákazníkem</span>
                 {buyerCustomer && (
-                  <span className="text-emerald-700 ml-1">
-                    — <button onClick={() => navigateToCustomer(buyerCustomer.id)} className="underline hover:no-underline font-semibold cursor-pointer">{buyerCustomer.name}</button>
+                  <span className="text-success ml-1">
+                    , <button onClick={() => navigateToCustomer(buyerCustomer.id)} className="underline hover:no-underline font-semibold cursor-pointer">{buyerCustomer.name}</button>
                     {selectedDevice.soldAt && <span className="ml-1 font-normal">dne {formatDate(selectedDevice.soldAt)}</span>}
                     {selectedDevice.soldPrice != null && <span className="ml-1 font-normal">za {formatCurrency(selectedDevice.soldPrice)}</span>}
                   </span>
@@ -538,38 +538,38 @@ export const DevicesView: React.FC = () => {
               </div>
             </div>
           )}
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-primary uppercase tracking-wider">
-                <HardDrive className="w-3.5 h-3.5" />
-                <span>{selectedDevice.type}</span>
-              </div>
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+          <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-6 border-b border-rule pb-5">
+            <div className="min-w-0 space-y-2">
+              <h2 className="page-title">
                 {selectedDevice.name}
               </h2>
+              <div className="flex items-center gap-2 text-sm text-muted">
+                <HardDrive className="w-4 h-4" aria-hidden="true" />
+                <span>{selectedDevice.type}</span>
+              </div>
             </div>
 
 
             {/* Financial Quick KPIs for this device */}
-            <div className="flex items-center gap-3 bg-slate-50 px-3 py-2 rounded-sm border border-slate-200 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
               <div>
-                <span className="text-slate-500 block text-xs uppercase font-semibold">
+                <span className="text-muted block text-xs font-semibold">
                   {isSold ? 'Kupní cena' : 'Měsíční nájem'}
                 </span>
-                <span className="text-sm font-bold font-mono tabular-nums">
+                <span className="text-sm font-bold tabular-nums">
                   {isSold ? (
-                    <span className="text-emerald-700 font-bold">
+                    <span className="text-success font-bold">
                       {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
                     </span>
                   ) : isStockDevice ? (
-                    <span className="text-slate-600 font-sans font-normal">—</span>
+                    <span className="text-ink-secondary font-sans font-normal">Neuvedeno</span>
                   ) : (
-                    <span className="text-slate-900 font-bold">{formatCurrency(selectedDevice.monthlyRent)}</span>
+                    <span className="text-ink font-bold">{formatCurrency(selectedDevice.monthlyRent)}</span>
                   )}
                 </span>
               </div>
-              <div className="border-l border-slate-200 pl-3">
-                <span className="text-slate-500 block text-xs uppercase font-semibold">
+              <div className="sm:border-l border-rule sm:pl-4">
+                <span className="text-muted block text-xs font-semibold">
                   {isSold ? 'Stav zařízení' : `Stav (${formatPeriod(selectedPeriod)})`}
                 </span>
                 <div className="mt-0.5">
@@ -587,15 +587,15 @@ export const DevicesView: React.FC = () => {
                                 scheduledAmount={currentSchedule.scheduledAmount}
                     />
                   ) : (
-                    <span className="text-slate-600 text-xs font-mono">—</span>
+                    <span className="text-ink-secondary text-xs tabular-nums">Neuvedeno</span>
                   )}
                 </div>
               </div>
-              <div className="border-l border-slate-200 pl-3">
-                <span className="text-slate-500 block text-xs uppercase font-semibold">
+              <div className="sm:border-l border-rule sm:pl-4">
+                <span className="text-muted block text-xs font-semibold">
                   {isSold ? 'Za odkup uhrazeno' : 'Celkový dluh'}
                 </span>
-                <span className={`text-sm font-bold font-mono tabular-nums ${!isSold && totalDebtOnDevice > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                <span className={`text-sm font-bold tabular-nums ${!isSold && totalDebtOnDevice > 0 ? 'text-danger' : 'text-muted'}`}>
                   {isSold ? (
                     buyoutSchedule ? formatCurrency(buyoutSchedule.paidAmount) : '—'
                   ) : (
@@ -607,15 +607,15 @@ export const DevicesView: React.FC = () => {
           </div>
 
           {/* Key Information 3-Column Grid */}
-          <div className={`grid grid-cols-1 ${hasLocationDetails ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-3.5 text-xs`}>
+          <div className={`grid grid-cols-1 ${hasLocationDetails ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-5 text-sm`}>
             {/* Customer / Sold Info Box */}
-            <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
-              <div className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+            <div className="min-w-0 space-y-3 md:border-r md:border-rule md:pr-5">
+              <div className="text-xs font-bold text-muted flex items-center justify-between">
                 <span>{isSold ? 'Odkoupeno zákazníkem' : selectedDeviceCustomer ? 'Aktuální nájemce' : 'Aktuální stav'}</span>
                 {isSold && buyerCustomer && (
                   <button
                     onClick={() => navigateToCustomer(buyerCustomer.id)}
-                    className="text-emerald-600 hover:text-emerald-800 font-semibold flex items-center gap-0.5 text-xs"
+                    className="text-success hover:text-success font-semibold flex items-center gap-0.5 text-xs"
                   >
                     Detail <ChevronRight className="w-3 h-3" />
                   </button>
@@ -623,7 +623,7 @@ export const DevicesView: React.FC = () => {
                 {!isSold && selectedDeviceCustomer && (
                   <button
                     onClick={() => navigateToCustomer(selectedDeviceCustomer.id)}
-                    className="text-primary hover:text-blue-800 font-semibold flex items-center gap-0.5 text-xs"
+                    className="text-primary-ink hover:text-primary-ink font-semibold flex items-center gap-0.5 text-xs"
                   >
                     Detail <ChevronRight className="w-3 h-3" />
                   </button>
@@ -633,24 +633,24 @@ export const DevicesView: React.FC = () => {
                 /* ── Odkoupeno ── */
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5">
-                    <ShoppingBag className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="font-bold text-slate-900 text-xs">
+                    <ShoppingBag className="w-3.5 h-3.5 text-success shrink-0" />
+                    <span className="font-bold text-ink text-xs">
                       {buyerCustomer?.name || selectedDevice.soldToCustomerId || 'Neznámý zákazník'}
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold uppercase tracking-wider">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" /> Odkoupeno
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-success-soft text-success text-xs font-bold ">
+                    Odkoupeno
                   </span>
-                  <div className="text-slate-600 font-mono tabular-nums space-y-0.5 text-xs">
+                  <div className="text-ink-secondary tabular-nums space-y-0.5 text-xs">
                     <div>
                       Kupní cena:{' '}
-                      <span className="font-bold text-emerald-700">
+                      <span className="font-bold text-success">
                         {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
                       </span>
                     </div>
                     <div>
                       Datum odkupu:{' '}
-                      <span className="font-semibold text-slate-800">
+                      <span className="font-semibold text-ink">
                         {selectedDevice.soldAt ? formatDate(selectedDevice.soldAt) : '—'}
                       </span>
                     </div>
@@ -664,13 +664,13 @@ export const DevicesView: React.FC = () => {
                 </div>
               ) : selectedDeviceCustomer ? (
                 <>
-                  <div className="font-bold text-slate-900 text-xs">
+                  <div className="font-bold text-ink text-xs">
                     {selectedDeviceCustomer.name}
                   </div>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold uppercase tracking-wider">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" /> Aktivní pronájem
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-success-soft text-success text-xs font-bold ">
+                    Aktivní pronájem
                   </span>
-                  <div className="text-slate-600 font-mono tabular-nums space-y-0.5 text-xs">
+                  <div className="text-ink-secondary tabular-nums space-y-0.5 text-xs">
                     <div>E-mail: {selectedDeviceCustomer.email || '—'}</div>
                     <div>Účet: {selectedDeviceCustomer.bankAccount || (typeof selectedDeviceCustomer.bankAccounts?.[0] === 'string' ? selectedDeviceCustomer.bankAccounts[0] : selectedDeviceCustomer.bankAccounts?.[0]?.account) || 'Neuveden'}</div>
                     <div>Kontakt: {selectedDeviceCustomer.contactPerson}</div>
@@ -679,21 +679,19 @@ export const DevicesView: React.FC = () => {
                 </>
               ) : isArchived ? (
                 <div className="py-1.5 space-y-1.5">
-                  <span className="inline-flex items-center gap-1 font-medium text-slate-700 bg-slate-200 px-2 py-0.5 rounded-sm text-xs">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                  <span className="inline-flex items-center gap-1 font-medium text-ink-secondary bg-surface-hover px-2 py-0.5 rounded-sm text-xs">
                     Vyřazeno z provozu
                   </span>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted">
                     Toto zařízení je archivováno a nelze jej dále pronajímat.
                   </p>
                 </div>
               ) : (
                 <div className="py-1.5 space-y-1.5">
-                  <span className="inline-flex items-center gap-1 font-medium text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-sm text-xs">
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
+                  <span className="inline-flex items-center gap-1 font-medium text-primary-ink bg-primary-soft/70 px-2 py-0.5 rounded-sm text-xs">
                     Aktuálně na skladě
                   </span>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted">
                     Zařízení momentálně nemá přiřazeného nájemce.
                   </p>
                 </div>
@@ -701,73 +699,73 @@ export const DevicesView: React.FC = () => {
             </div>
 
             {/* Contract & Payment Specs */}
-            <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
-              <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+            <div className="min-w-0 space-y-3">
+              <div className="text-xs font-bold text-muted ">
                 {isSold ? 'Prodejní údaje' : 'Smluvní & Platební údaje'}
               </div>
               {isSold ? (
-                <div className="grid grid-cols-2 gap-2 text-slate-700 font-mono tabular-nums text-xs">
+                <div className="grid grid-cols-2 gap-2 text-ink-secondary tabular-nums text-xs">
                   <div>
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Kupní cena</span>
-                    <span className="font-bold text-emerald-700 text-xs">
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Kupní cena</span>
+                    <span className="font-bold text-success text-xs">
                       {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Datum prodeje</span>
-                    <span className="font-bold text-slate-900">
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Datum prodeje</span>
+                    <span className="font-bold text-ink">
                       {selectedDevice.soldAt ? formatDate(selectedDevice.soldAt) : '—'}
                     </span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Kupující</span>
-                    <span className="font-bold text-slate-900">
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Kupující</span>
+                    <span className="font-bold text-ink">
                       {buyerCustomer?.name || selectedDevice.soldToCustomerId || 'Neznámý'}
                     </span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Stav platby</span>
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Stav platby</span>
                     {buyoutSchedule ? (
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         <StatusBadge type="schedule" status={getScheduleEffectiveStatus(buyoutSchedule)} period={buyoutSchedule.period} dueDate={buyoutSchedule.dueDate} scheduledAmount={buyoutSchedule.scheduledAmount} />
                         {isPayableSchedule(buyoutSchedule) && (
-                          <span className="text-xs text-slate-600">Zbývá {formatCurrency(buyoutSchedule.remainingAmount)}</span>
+                          <span className="text-xs text-ink-secondary">Zbývá {formatCurrency(buyoutSchedule.remainingAmount)}</span>
                         )}
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-600">Předpis za odkup není k dispozici</span>
+                      <span className="text-xs text-ink-secondary">Předpis za odkup není k dispozici</span>
                     )}
                   </div>
                 </div>
               ) : isStockDevice ? (
-                <div className="py-2 text-slate-600 text-xs">
-                  <p className="text-slate-500 mb-2">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
-                  <div className="space-y-1 text-slate-600 font-mono text-xs">
-                    <div>Variabilní symbol: <span className="text-slate-600 font-sans">—</span></div>
-                    <div>Měsíční nájem: <span className="text-slate-600 font-sans">—</span></div>
-                    <div>Splatnost: <span className="text-slate-600 font-sans">—</span></div>
+                <div className="py-2 text-ink-secondary text-xs">
+                  <p className="text-muted mb-2">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
+                  <div className="space-y-1 text-ink-secondary tabular-nums text-xs">
+                    <div>Variabilní symbol: <span className="text-ink-secondary font-sans">Neuvedeno</span></div>
+                    <div>Měsíční nájem: <span className="text-ink-secondary font-sans">Neuvedeno</span></div>
+                    <div>Splatnost: <span className="text-ink-secondary font-sans">Neuvedeno</span></div>
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2 text-slate-700 font-mono tabular-nums text-xs">
+                <div className="grid grid-cols-2 gap-2 text-ink-secondary tabular-nums text-xs">
                   <div>
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Variabilní symbol</span>
-                    <span className="font-bold text-blue-700 text-xs">{selectedDevice.vs || '—'}</span>
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Variabilní symbol</span>
+                    <span className="font-bold text-primary-ink text-xs">{selectedDevice.vs || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Měsíční nájem</span>
-                    <span className="font-bold text-slate-900 text-xs">{formatCurrency(selectedDevice.monthlyRent)}</span>
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Měsíční nájem</span>
+                    <span className="font-bold text-ink text-xs">{formatCurrency(selectedDevice.monthlyRent)}</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Den splatnosti</span>
-                    <span className="font-bold text-slate-800">{selectedDevice.dueDay || 15}. v měsíci</span>
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Den splatnosti</span>
+                    <span className="font-bold text-ink">{selectedDevice.dueDay || 15}. v měsíci</span>
                   </div>
                   <div>
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Začátek pronájmu</span>
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Začátek pronájmu</span>
                     <span>{formatDate(selectedDevice.startDate)}</span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-slate-600 block text-[9px] uppercase font-sans font-semibold">Konec pronájmu</span>
+                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Konec pronájmu</span>
                     <span>{selectedDevice.endDate ? formatDate(selectedDevice.endDate) : 'Na dobu neurčitou'}</span>
                   </div>
                 </div>
@@ -775,21 +773,21 @@ export const DevicesView: React.FC = () => {
             </div>
 
             {/* Location & Protocol */}
-            {hasLocationDetails && <div className="space-y-2 p-3 bg-slate-50/80 rounded-sm border border-slate-200">
-              <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+            {hasLocationDetails && <div className="min-w-0 space-y-3">
+              <div className="text-xs font-bold text-muted ">
                 Umístění & Detaily
               </div>
-              <div className="space-y-2 text-slate-700">
+              <div className="space-y-2 text-ink-secondary">
                 {/* 1. Podmíněné zobrazení lokality: VÝHRADNĚ tehdy, pokud je zařízení v aktivním pronájmu */}
                 {isInRental && (
                   <div>
-                    <span className="text-slate-600 block text-[9px] uppercase font-semibold">Lokalita zařízení</span>
-                    <span className="font-semibold text-slate-900 text-xs">{deviceLocationText}</span>
+                    <span className="text-ink-secondary block text-xs font-semibold">Lokalita zařízení</span>
+                    <span className="font-semibold text-ink text-xs">{deviceLocationText}</span>
                   </div>
                 )}
 
                 {selectedDevice.note && (
-                  <p className="text-xs text-slate-500 italic mt-1 border-t border-slate-200 pt-1">
+                  <p className="text-xs text-muted italic mt-1 border-t border-rule pt-1">
                     "{selectedDevice.note}"
                   </p>
                 )}
@@ -798,24 +796,24 @@ export const DevicesView: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-sm border border-slate-200 p-1.5 flex flex-wrap gap-1" role="tablist" aria-label="Finance zařízení">
-          <button type="button" role="tab" aria-selected={financeTab === 'schedules'} onClick={() => setFinanceTab('schedules')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'schedules' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-            Předpisy a odkup <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'schedules' ? 'bg-white/15' : 'bg-slate-100'}`}>{selectedDeviceSchedules.length}</span>
+        <div className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule pb-2" role="tablist" aria-label="Finance zařízení">
+          <button type="button" role="tab" aria-selected={financeTab === 'schedules'} onClick={() => setFinanceTab('schedules')} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === 'schedules' ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
+            Předpisy a odkup <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === 'schedules' ? 'bg-surface/15' : 'bg-surface-raised'}`}>{selectedDeviceSchedules.length}</span>
           </button>
-          <button type="button" role="tab" aria-selected={financeTab === 'payments'} onClick={() => setFinanceTab('payments')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'payments' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-            Historie plateb a úhrad <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'payments' ? 'bg-white/15' : 'bg-slate-100'}`}>{selectedDeviceAllocations.length}</span>
+          <button type="button" role="tab" aria-selected={financeTab === 'payments'} onClick={() => setFinanceTab('payments')} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === 'payments' ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
+            Historie plateb a úhrad <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === 'payments' ? 'bg-surface/15' : 'bg-surface-raised'}`}>{selectedDeviceAllocations.length}</span>
           </button>
-          <button type="button" role="tab" aria-selected={financeTab === 'rentals'} onClick={() => setFinanceTab('rentals')} className={`px-3 py-2 rounded text-xs font-bold transition-colors ${financeTab === 'rentals' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-            Historie nájmů <span className={`ml-1 px-1.5 py-0.5 rounded-full font-mono text-[9px] ${financeTab === 'rentals' ? 'bg-white/15' : 'bg-slate-100'}`}>{rentalHistory.length}</span>
+          <button type="button" role="tab" aria-selected={financeTab === 'rentals'} onClick={() => setFinanceTab('rentals')} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === 'rentals' ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
+            Historie nájmů <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === 'rentals' ? 'bg-surface/15' : 'bg-surface-raised'}`}>{rentalHistory.length}</span>
           </button>
         </div>
 
         {/* Historie měsíčních předpisů */}
         {financeTab === 'schedules' && (
-        <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
-          <div className="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+        <div className="panel overflow-hidden">
+          <div className="section-heading p-4 border-b border-rule flex flex-wrap items-center justify-between gap-2 bg-surface-subtle">
             <div>
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              <h3 className="text-sm font-semibold text-ink">
                 Historie předpisů a odkupu
               </h3>
             </div>
@@ -824,26 +822,26 @@ export const DevicesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowFutureDeviceSchedules((prev) => !prev)}
-                  className="text-xs text-primary hover:text-blue-800 font-medium hover:underline cursor-pointer"
+                  className="text-xs text-primary-ink hover:text-primary-ink font-medium hover:underline cursor-pointer"
                 >
                   {showFutureDeviceSchedules
                     ? 'Skrýt budoucí období'
                     : `Zobrazit i budoucí období (${futureUnpaidCount})`}
                 </button>
               )}
-              <span className="text-xs font-mono tabular-nums text-slate-500">
+              <span className="text-xs tabular-nums text-muted">
                 Zobrazeno: {visibleDeviceSchedules.length} z {selectedDeviceSchedules.length}
               </span>
             </div>
           </div>
 
-          <div className="px-3 py-2 border-b border-slate-200 bg-slate-50">{methodFilter}</div>
+          <div className="px-3 py-2 border-b border-rule bg-surface-subtle">{methodFilter}</div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
+            <table className="data-table w-full text-left text-xs border-collapse">
+              <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary sticky top-0 z-10 select-none">
                 <tr>
                   <SortableHeader label="Období" active={deviceScheduleSort.key === 'date'} direction={deviceScheduleSort.direction} onClick={() => toggleDeviceScheduleSort('date')} />
-                  <th className="py-2 px-3 font-mono">Faktura / VS</th>
+                  <th className="py-2 px-3 tabular-nums">Faktura / VS</th>
                   <SortableHeader label="Předepsáno" active={deviceScheduleSort.key === 'amount'} direction={deviceScheduleSort.direction} onClick={() => toggleDeviceScheduleSort('amount')} align="right" />
                   <th className="py-2 px-3 text-right">Uhrazeno</th>
                   <th className="py-2 px-3 text-right">Zbývá doplatit</th>
@@ -851,10 +849,10 @@ export const DevicesView: React.FC = () => {
                   <th className="py-2 px-3">Stav</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-800 font-mono tabular-nums">
+              <tbody className="divide-y divide-rule text-ink tabular-nums">
                 {visibleDeviceSchedules.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-500 font-sans">
+                    <td colSpan={7} className="p-6 text-center text-muted font-sans">
                       Pro toto zařízení zatím nebyly vygenerovány žádné předpisy.
                     </td>
                   </tr>
@@ -871,37 +869,37 @@ export const DevicesView: React.FC = () => {
                       <React.Fragment key={sch.id}>
                       <tr
                         onClick={() => isPaid ? setExpandedScheduleId((id) => id === sch.id ? null : sch.id) : setSelectedScheduleId(sch.id)}
-                        className={`hover:bg-slate-50 cursor-pointer transition-colors ${
-                          isFuture ? 'bg-slate-50/40' : isOverdue ? 'bg-rose-50/20' : ''
+                        className={`hover:bg-surface-subtle cursor-pointer transition-colors ${
+                          isFuture ? 'bg-surface-subtle/40' : isOverdue ? 'bg-danger-soft/20' : ''
                         }`}
                       >
-                        <td className="py-1.5 px-3 font-sans font-semibold text-slate-900">
+                        <td className="py-1.5 px-3 font-sans font-semibold text-ink">
                           <div className="flex items-center gap-1.5">
-                            {isPaid && (expandedScheduleId === sch.id ? <ChevronDown className="w-3 h-3 text-slate-500" /> : <ChevronRight className="w-3 h-3 text-slate-500" />)}
+                            {isPaid && (expandedScheduleId === sch.id ? <ChevronDown className="w-3 h-3 text-muted" /> : <ChevronRight className="w-3 h-3 text-muted" />)}
                             <span>{formatScheduleLabel(sch, formatPeriod)}</span>
                             {isFuture && (
-                              <span className="text-[9px] bg-slate-200/80 text-slate-600 px-1.5 py-0.2 rounded-sm font-sans font-normal">
+                              <span className="text-xs bg-surface-hover/80 text-ink-secondary px-1.5 py-0.2 rounded-sm font-sans font-normal">
                                 Budoucí období
                               </span>
                             )}
                           </div>
                           {scheduleCustomer && (
-                            <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(scheduleCustomer.id); }} className="mt-0.5 inline-flex max-w-44 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-600 hover:text-blue-700" title={`Nájemce: ${scheduleCustomer.name}`}>
+                            <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(scheduleCustomer.id); }} className="mt-0.5 inline-flex max-w-44 truncate rounded bg-surface-raised px-1.5 py-0.5 text-xs font-medium text-ink-secondary hover:text-primary-ink" title={`Nájemce: ${scheduleCustomer.name}`}>
                               {scheduleCustomer.name}
                             </button>
                           )}
                         </td>
-                        <td className="py-1.5 px-3 text-slate-600">{sch.invoiceNumber || sch.vs}</td>
-                        <td className="py-1.5 px-3 text-right font-mono font-bold text-slate-900">{formatCurrency(sch.scheduledAmount)}</td>
-                        <td className="py-1.5 px-3 text-right font-mono font-bold text-emerald-700">
+                        <td className="py-1.5 px-3 text-ink-secondary">{sch.invoiceNumber || sch.vs}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-bold text-ink">{formatCurrency(sch.scheduledAmount)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-bold text-success">
                           {sch.paidAmount > 0 ? formatCurrency(sch.paidAmount) : '—'}
                         </td>
-                        <td className={`py-1.5 px-3 text-right font-mono font-bold ${
-                          isOverdue ? 'text-rose-600' : isFuture ? 'text-slate-500' : isUnpaid ? 'text-slate-800' : 'text-slate-600'
+                        <td className={`py-1.5 px-3 text-right tabular-nums font-bold ${
+                          isOverdue ? 'text-danger' : isFuture ? 'text-muted' : isUnpaid ? 'text-ink' : 'text-ink-secondary'
                         }`}>
                           {formatCurrency(sch.remainingAmount)}
                         </td>
-                        <td className="py-1.5 px-3 text-slate-700">{formatDate(sch.dueDate)}</td>
+                        <td className="py-1.5 px-3 text-ink-secondary">{formatDate(sch.dueDate)}</td>
                         <td className="py-1.5 px-3 font-sans">
                           <StatusBadge
                             type="schedule"
@@ -914,16 +912,16 @@ export const DevicesView: React.FC = () => {
                         </td>
                       </tr>
                       {isPaid && expandedScheduleId === sch.id && (
-                        <tr className="bg-slate-50/80">
+                        <tr className="bg-surface-subtle/80">
                           <td colSpan={7} className="px-8 py-3 font-sans">
-                            <div className="text-xs uppercase tracking-wider font-bold text-slate-500 mb-2">Spárované bankovní transakce</div>
-                            {scheduleAllocations.length === 0 ? <div className="text-xs text-slate-500">Detail historické transakce není dostupný.</div> : (
+                            <div className="text-xs font-bold text-muted mb-2">Spárované bankovní transakce</div>
+                            {scheduleAllocations.length === 0 ? <div className="text-xs text-muted">Detail historické transakce není dostupný.</div> : (
                               <div className="space-y-1.5">{scheduleAllocations.map((allocation) => {
                                 const transaction = transactions.find((item) => item.id === allocation.bankTransactionId);
-                                return <div key={allocation.id} className="grid grid-cols-3 gap-4 max-w-2xl p-2 bg-white border border-slate-200 rounded text-xs">
-                                  <div><span className="block text-[9px] uppercase text-slate-500">Datum</span><strong className="font-mono">{formatDate(transaction?.date || allocation.allocatedAt)}</strong></div>
-                                  <div><span className="block text-[9px] uppercase text-slate-500">Částka</span><strong className="font-mono text-emerald-700">{formatCurrency(allocation.amount)}</strong></div>
-                                  <div><span className="block text-[9px] uppercase text-slate-500">Číslo transakce</span><strong className="font-mono">{allocation.receiptNumber || allocation.bankTransactionId}</strong></div>
+                                return <div key={allocation.id} className="grid grid-cols-3 gap-4 max-w-2xl p-2 bg-surface border border-rule rounded text-xs">
+                                  <div><span className="block text-xs text-muted">Datum</span><strong className="tabular-nums">{formatDate(transaction?.date || allocation.allocatedAt)}</strong></div>
+                                  <div><span className="block text-xs text-muted">Částka</span><strong className="tabular-nums text-success">{formatCurrency(allocation.amount)}</strong></div>
+                                  <div><span className="block text-xs text-muted">Číslo transakce</span><strong className="tabular-nums">{allocation.receiptNumber || allocation.bankTransactionId}</strong></div>
                                 </div>;
                               })}</div>
                             )}
@@ -942,22 +940,22 @@ export const DevicesView: React.FC = () => {
 
         {/* Historie plateb / bankovních a hotovostních alokací */}
         {financeTab === 'payments' && (
-        <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
-          <div className="p-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="panel overflow-hidden">
+          <div className="section-heading p-4 border-b border-rule flex items-center justify-between bg-surface-subtle">
             <div>
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              <h3 className="text-sm font-semibold text-ink">
                 Historie plateb a úhrad
               </h3>
             </div>
-            <span className="text-xs font-mono tabular-nums text-slate-500">
-              Celkem zaúčtováno: <strong className="text-slate-800">{formatCurrency(totalPaidOnDevice)}</strong>
+            <span className="text-xs tabular-nums text-muted">
+              Celkem zaúčtováno: <strong className="text-ink">{formatCurrency(totalPaidOnDevice)}</strong>
             </span>
           </div>
 
-          <div className="px-3 py-2 border-b border-slate-200 bg-slate-50">{methodFilter}</div>
+          <div className="px-3 py-2 border-b border-rule bg-surface-subtle">{methodFilter}</div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-700 sticky top-0 z-10 select-none">
+            <table className="data-table w-full text-left text-xs border-collapse">
+              <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary sticky top-0 z-10 select-none">
                 <tr>
                   <SortableHeader label="Datum úhrady" active={devicePaymentSort.key === 'date'} direction={devicePaymentSort.direction} onClick={() => toggleDevicePaymentSort('date')} />
                   <th className="py-2 px-3">Způsob</th>
@@ -968,10 +966,10 @@ export const DevicesView: React.FC = () => {
                   <th className="py-2 px-3 text-center w-44">Akce</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-800 font-mono tabular-nums">
+              <tbody className="divide-y divide-rule text-ink tabular-nums">
                 {visibleDeviceAllocations.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-6 text-center text-slate-500 font-sans">
+                    <td colSpan={7} className="p-6 text-center text-muted font-sans">
                       Zatím nebyly zaevidovány žádné platby pro toto zařízení.
                     </td>
                   </tr>
@@ -983,40 +981,40 @@ export const DevicesView: React.FC = () => {
                     const docNumber = alloc.receiptNumber || alloc.bankTransactionId || '—';
 
                     return (
-                      <tr key={alloc.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={alloc.id} className="hover:bg-surface-subtle transition-colors">
                         <td className="py-2 px-3">{formatDate(alloc.allocatedAt)}</td>
                         <td className="py-2 px-3 font-sans">
                           {isCash ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-sm">
-                              <Banknote className="w-3 h-3 text-emerald-600" />
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-success bg-success-soft border border-success-border px-1.5 py-0.5 rounded-sm">
+                              <Banknote className="w-3 h-3 text-success" />
                               <span>PPD (Hotovost)</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-sm">
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary-ink bg-primary-soft border border-primary px-1.5 py-0.5 rounded-sm">
                               <span>Bankovní převod</span>
                             </span>
                           )}
                         </td>
-                        <td className="py-2 px-3 font-semibold text-slate-900">
+                        <td className="py-2 px-3 font-semibold text-ink">
                           <button
                             type="button"
                             onClick={() => { const data = generateReceiptData(alloc); if(data) setGlobalReceiptData(data); }}
-                            className={`inline-flex items-center gap-1.5 font-mono font-bold hover:underline cursor-pointer group ${
-                              isCash ? 'text-emerald-700 hover:text-emerald-900' : 'text-blue-700 hover:text-blue-900'
+                            className={`inline-flex items-center gap-1.5 tabular-nums font-bold hover:underline cursor-pointer group ${
+                              isCash ? 'text-success hover:text-success' : 'text-primary-ink hover:text-primary-ink'
                             }`}
                             title={isCash ? 'Zobrazit Příjmový pokladní doklad (PPD)' : 'Zobrazit Potvrzení o bezhotovostní úhradě'}
                           >
                             <span>{docNumber}</span>
                             <Printer className={`w-3 h-3 opacity-70 group-hover:opacity-100 transition-opacity ${
-                              isCash ? 'text-emerald-500 group-hover:text-emerald-700' : 'text-blue-500 group-hover:text-blue-700'
+                              isCash ? 'text-success group-hover:text-success' : 'text-primary-ink group-hover:text-primary-ink'
                             }`} />
                           </button>
                         </td>
-                        <td className="py-2 px-3 font-sans text-slate-700">{schedule ? formatPeriod(schedule.period) : '—'}</td>
-                        <td className={`py-2 px-3 text-right font-mono font-bold ${tx?.status === 'cancelled' ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        <td className="py-2 px-3 font-sans text-ink-secondary">{schedule ? formatPeriod(schedule.period) : '—'}</td>
+                        <td className={`py-2 px-3 text-right tabular-nums font-bold ${tx?.status === 'cancelled' ? 'text-danger' : 'text-success'}`}>
                           {formatCurrency(alloc.amount)}
                         </td>
-                        <td className="py-2 px-3 font-sans text-slate-600 text-xs">
+                        <td className="py-2 px-3 font-sans text-ink-secondary text-xs">
                           {getPaymentDisplayNote(tx, alloc.note)}
                         </td>
                         <td className="py-2 px-3 text-center">
@@ -1024,7 +1022,7 @@ export const DevicesView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => { const data = generateReceiptData(alloc); if(data) setGlobalReceiptData(data); }}
-                              className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-sm transition-colors cursor-pointer"
+                              className="p-1 text-muted hover:text-success hover:bg-success-soft rounded-sm transition-colors cursor-pointer"
                               title="Náhled dokladu / Tisk a stažení PDF"
                             >
                               <Printer className="w-3.5 h-3.5" />
@@ -1033,7 +1031,7 @@ export const DevicesView: React.FC = () => {
                               type="button"
                               disabled={tx?.status === 'cancelled'}
                               onClick={() => setStornoAlloc(alloc)}
-                              className={`inline-flex items-center gap-1 px-2 py-1 border rounded-sm transition-colors cursor-pointer text-xs font-bold font-sans ${isCash ? 'text-rose-700 bg-rose-50 border-rose-200 hover:bg-rose-100' : 'text-amber-800 bg-amber-50 border-amber-200 hover:bg-amber-100'}`}
+                              className={`inline-flex items-center gap-1 px-2 py-1 border rounded-sm transition-colors cursor-pointer text-xs font-bold font-sans ${isCash ? 'text-danger bg-danger-soft border-danger-border hover:bg-danger-soft' : 'text-warning bg-warning-soft border-warning-border hover:bg-warning-soft'}`}
                               title={isCash ? 'Účetně stornovat PPD' : 'Vrátit bankovní transakci k dořešení'}
                             >
                               {isCash ? <Trash2 className="w-3 h-3" /> : <Unlink className="w-3 h-3" />}
@@ -1052,35 +1050,35 @@ export const DevicesView: React.FC = () => {
         )}
 
         {financeTab === 'rentals' && (
-          <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
-            <div className="p-3 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Historie nájemců zařízení</h3>
-              <p className="mt-0.5 text-xs text-slate-500">Auditní časová osa všech pronájmů, od nejnovějšího.</p>
+          <div className="panel overflow-hidden">
+            <div className="section-heading p-4 border-b border-rule bg-surface-subtle">
+              <h3 className="text-sm font-semibold text-ink">Historie nájemců zařízení</h3>
+              <p className="mt-0.5 text-xs text-muted">Auditní časová osa všech pronájmů, od nejnovějšího.</p>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100 border-b border-slate-200 text-slate-700">
+              <table className="data-table w-full text-left text-xs">
+                <thead className="bg-surface-raised border-b border-rule text-ink-secondary">
                   <tr><th className="py-2 px-3">Období</th><th className="py-2 px-3">Nájemce</th><th className="py-2 px-3 text-right">Sjednaný nájem</th><th className="py-2 px-3 text-center">Dokumenty (Smlouvy, Protokoly)</th><th className="py-2 px-3">Stav</th></tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-rule">
                   {isRentalHistoryLoading ? (
                     <tr><td colSpan={5} className="p-6"><Skeleton className="h-8 w-full" /></td></tr>
                   ) : rentalHistory.length === 0 ? (
-                    <tr><td colSpan={5} className="p-8 text-center text-slate-500">Zařízení zatím nemá evidovanou historii pronájmů.</td></tr>
+                    <tr><td colSpan={5} className="p-8 text-center text-muted">Zařízení zatím nemá evidovanou historii pronájmů.</td></tr>
                   ) : rentalHistory.map((rental) => {
                     const isOngoing = rental.status === 'active';
                     return (
-                    <tr key={rental.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3 font-mono text-slate-700">
-                        <div className="flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${isOngoing ? 'bg-emerald-500 ring-2 ring-emerald-100' : 'bg-slate-400'}`} /><span>{formatDate(rental.start_date)} — {rental.end_date ? formatDate(rental.end_date) : 'dosud'}</span></div>
+                    <tr key={rental.id} className="hover:bg-surface-subtle">
+                      <td className="py-2.5 px-3 tabular-nums text-ink-secondary">
+                        <div className="flex items-center gap-2"><span>{formatDate(rental.start_date)} až {rental.end_date ? formatDate(rental.end_date) : 'dosud'}</span></div>
                       </td>
-                      <td className="py-2.5 px-3"><button type="button" onClick={() => navigateToCustomer(rental.customer_id)} className="font-bold text-blue-700 hover:underline">{rental.customer_name}</button></td>
-                      <td className="py-2.5 px-3 text-right font-mono"><strong>{formatCurrency(rental.monthly_fee)}</strong><div className="text-[9px] text-slate-500">Uhrazeno celkem {formatCurrency(rental.total_paid)}</div></td>
+                      <td className="py-2.5 px-3"><button type="button" onClick={() => navigateToCustomer(rental.customer_id)} className="font-bold text-primary-ink hover:underline">{rental.customer_name}</button></td>
+                      <td className="py-2.5 px-3 text-right tabular-nums"><strong>{formatCurrency(rental.monthly_fee)}</strong><div className="text-xs text-muted">Uhrazeno celkem {formatCurrency(rental.total_paid)}</div></td>
                       <td className="py-2.5 px-3 text-center">
                         <button
                           type="button"
                           onClick={() => setActiveRentalForDocs({ id: rental.id, customerId: rental.customer_id, customerName: rental.customer_name })}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 hover:text-blue-800 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-primary-ink bg-primary-soft border border-primary rounded hover:bg-primary-soft hover:text-primary-ink transition-colors"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           Správa dokumentů
@@ -1165,54 +1163,54 @@ export const DevicesView: React.FC = () => {
 
         {/* Bezpečné odpárování účetní vazby */}
         {stornoAlloc && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div ref={stornoDialogRef} role="dialog" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden duration-150">
               <div className="p-4 space-y-3">
                 <div className="flex items-start gap-2.5">
-                  <div className="p-2.5 rounded-full bg-amber-100 text-amber-700 shrink-0">
+                  <div className="p-2.5 rounded-full bg-warning-soft text-warning shrink-0">
                     <AlertTriangle className="w-4 h-4" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-sm font-semibold text-slate-900">
+                    <h3 className="text-sm font-semibold text-ink">
                       {isCashStorno ? 'Stornovat PPD (Hotovost)?' : 'Odpárovat bankovní platbu?'}
                     </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-xs text-ink-secondary leading-relaxed">
                       {isCashStorno ? (
-                        <>Účetně se stornuje PPD ve výši <strong className="text-rose-700 font-bold">{formatCurrency(stornoAlloc.amount)}</strong>. Doklad zůstane v auditní stopě jako stornovaný.</>
+                        <>Účetně se stornuje PPD ve výši <strong className="text-danger font-bold">{formatCurrency(stornoAlloc.amount)}</strong>. Doklad zůstane v auditní stopě jako stornovaný.</>
                       ) : (
-                        <>Bankovní transakce ve výši <strong className="text-amber-800 font-bold">{formatCurrency(stornoAlloc.amount)}</strong> zůstane zachována a vrátí se do stavu <strong>K vyřešení</strong>.</>
+                        <>Bankovní transakce ve výši <strong className="text-warning font-bold">{formatCurrency(stornoAlloc.amount)}</strong> zůstane zachována a vrátí se do stavu <strong>K vyřešení</strong>.</>
                       )} Předpis se přepočítá podle zbývajících úhrad.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded text-xs space-y-1.5 font-sans">
-                  <div className="flex justify-between text-slate-600">
+                <div className="p-3 bg-surface-subtle border border-rule rounded text-xs space-y-1.5 font-sans">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>Číslo dokladu / ID:</span>
-                    <span className="font-mono font-semibold text-slate-900">{stornoAlloc.receiptNumber || stornoAlloc.bankTransactionId || '—'}</span>
+                    <span className="tabular-nums font-semibold text-ink">{stornoAlloc.receiptNumber || stornoAlloc.bankTransactionId || '—'}</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>Datum úhrady:</span>
-                    <span className="font-mono text-slate-900">{formatDate(stornoAlloc.allocatedAt)}</span>
+                    <span className="tabular-nums text-ink">{formatDate(stornoAlloc.allocatedAt)}</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>Zařízení:</span>
-                    <span className="font-semibold text-slate-900">{selectedDevice.name} ({selectedDevice.code})</span>
+                    <span className="font-semibold text-ink">{selectedDevice.name} ({selectedDevice.code})</span>
                   </div>
                   {stornoAlloc.note && (
-                    <div className="flex justify-between text-slate-600 pt-1 border-t border-slate-200">
+                    <div className="flex justify-between text-ink-secondary pt-1 border-t border-rule">
                       <span>Poznámka:</span>
-                      <span className="text-slate-800 italic">{stornoAlloc.note}</span>
+                      <span className="text-ink italic">{stornoAlloc.note}</span>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="p-3 bg-slate-100 border-t border-slate-200 flex items-center justify-end gap-2">
+              <div className="p-3 bg-surface-raised border-t border-rule flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setStornoAlloc(null)}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors shadow-2xs cursor-pointer"
                 >
                   Zrušit
                 </button>
@@ -1224,7 +1222,7 @@ export const DevicesView: React.FC = () => {
                       : await unpairBankPayment(stornoAlloc.bankTransactionId);
                     if (success) setStornoAlloc(null);
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-warning-solid hover:bg-warning-solid rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
                   {isCashStorno ? <Trash2 className="w-3.5 h-3.5" /> : <Unlink className="w-3.5 h-3.5" />}
                   <span>{isCashStorno ? 'Potvrdit storno' : 'Potvrdit odpárování'}</span>
@@ -1239,37 +1237,44 @@ export const DevicesView: React.FC = () => {
 
   // List View (Table of all Devices)
   return (
-    <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto">
+    <div className="workspace-page">
       {/* Header bar with Quick Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="page-heading">
         <div>
-          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-            <Box className="w-4 h-4 text-primary" />
+          <h2 className="page-title">
             <span>Evidence zařízení a správa skladu</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Celkem evidováno {devices.filter(d => !isArchivedStatus(d)).length} aktivních zařízení • V pronájmu {rentedCount} • Skladem {stockCount}{archivedCount > 0 ? ` • Vyřazeno ${archivedCount}` : ''}
+          <p className="page-description">
+            Zařízení, jejich nájemci a platební historie na jednom místě.
           </p>
         </div>
 
         <button
           id="btn-add-device"
           onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-xl text-sm shadow-xs transition-colors"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-solid font-medium rounded-control text-sm transition-colors shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Přidat zařízení</span>
         </button>
       </div>
 
+      <dl className="grid grid-cols-2 lg:grid-cols-4 gap-5 py-2">
+        <div className="space-y-1"><dt className="text-sm text-muted">Aktivní zařízení</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{devices.filter(d => !isArchivedStatus(d)).length}</dd></div>
+        <div className="space-y-1"><dt className="text-sm text-muted">V pronájmu</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{rentedCount}</dd></div>
+        <div className="space-y-1"><dt className="text-sm text-muted">Skladem</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{stockCount}</dd></div>
+        {archivedCount > 0 && <div className="space-y-1"><dt className="text-sm text-muted">Vyřazeno</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{archivedCount}</dd></div>}
+      </dl>
+
       {/* Quick Tabs: [Všechna zařízení] | [V pronájmu] | [Skladem] | [Vyřazená] */}
-      <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/60">
+      <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-rule pb-2">
         <button
           onClick={() => setStockTab('all')}
+          aria-pressed={stockTab === 'all'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'all'
-              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
+              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
+              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
           }`}
         >
           <Box className="w-3.5 h-3.5" />
@@ -1278,10 +1283,11 @@ export const DevicesView: React.FC = () => {
 
         <button
           onClick={() => setStockTab('rented')}
+          aria-pressed={stockTab === 'rented'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'rented'
-              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
+              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
+              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
           }`}
         >
           <Printer className="w-3.5 h-3.5" />
@@ -1290,10 +1296,11 @@ export const DevicesView: React.FC = () => {
 
         <button
           onClick={() => setStockTab('stock')}
+          aria-pressed={stockTab === 'stock'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'stock'
-              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
+              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
+              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
           }`}
         >
           <Warehouse className="w-3.5 h-3.5" />
@@ -1302,10 +1309,11 @@ export const DevicesView: React.FC = () => {
 
         <button
           onClick={() => setStockTab('archived')}
+          aria-pressed={stockTab === 'archived'}
           className={`flex items-center gap-1.5 cursor-pointer ${
             stockTab === 'archived'
-              ? 'bg-slate-900 text-white font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-all'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-all'
+              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
+              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
           }`}
         >
           <Archive className="w-3.5 h-3.5" />
@@ -1314,29 +1322,30 @@ export const DevicesView: React.FC = () => {
       </div>
 
       {/* Filters Bar - 3 Elements */}
-      <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-2.5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+      <div className="filter-bar space-y-3">
+        <div className="grid w-full min-w-0 grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
           {/* 1. Search Input */}
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
+            <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
             <input
               id="filter-device-search"
+              aria-label="Hledat zařízení"
               type="text"
               placeholder="Hledat zařízení (název, kategorie)..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full h-10 pl-9 pr-8 bg-slate-50 border rounded-lg focus:bg-white focus:outline-hidden text-xs transition-colors ${
+              className={`w-full h-10 pl-9 pr-8 bg-surface-subtle border rounded-lg focus:bg-surface focus:outline-hidden text-xs transition-colors ${
                 searchTerm
-                  ? 'border-blue-500 text-blue-900 font-semibold bg-blue-50/20'
-                  : 'border-slate-200 text-slate-800 focus:border-blue-500'
+                  ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
+                  : 'border-rule text-ink focus:border-primary'
               }`}
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-2.5 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
-                title="Zrušit vyhledávání"
+                className="absolute right-2.5 top-2.5 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover/60 rounded-full transition-colors"
+                title="Zrušit vyhledávání" aria-label="Zrušit vyhledávání"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -1346,9 +1355,10 @@ export const DevicesView: React.FC = () => {
           {/* 2. Customer Filter (Smart Combobox / Autocomplete) */}
           <div className="relative" ref={customerDropdownRef}>
             <div className="relative">
-              <User className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
+              <User className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
               <input
                 id="filter-device-customer"
+              aria-label="Filtrovat podle zákazníka"
                 type="text"
                 placeholder="Filtrovat dle zákazníka..."
                 value={
@@ -1367,10 +1377,10 @@ export const DevicesView: React.FC = () => {
                 onFocus={() => {
                   setIsCustomerDropdownOpen(true);
                 }}
-                className={`w-full h-10 pl-9 pr-8 bg-slate-50 border rounded-lg focus:bg-white focus:outline-hidden text-xs transition-colors ${
+                className={`w-full h-10 pl-9 pr-8 bg-surface-subtle border rounded-lg focus:bg-surface focus:outline-hidden text-xs transition-colors ${
                   filterCustomer
-                    ? 'border-blue-500 text-blue-900 font-semibold bg-blue-50/20'
-                    : 'border-slate-200 text-slate-800 focus:border-blue-500'
+                    ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
+                    : 'border-rule text-ink focus:border-primary'
                 }`}
               />
               {filterCustomer ? (
@@ -1382,19 +1392,19 @@ export const DevicesView: React.FC = () => {
                     setCustomerSearchInput('');
                     setIsCustomerDropdownOpen(false);
                   }}
-                  className="absolute right-2.5 top-2.5 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
+                  className="absolute right-2.5 top-2.5 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover/60 rounded-full transition-colors"
                   title="Zrušit filtr zákazníka"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-3 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-ink-secondary absolute right-3 top-3 pointer-events-none" />
               )}
             </div>
 
             {/* Floating Dropdown */}
             {isCustomerDropdownOpen && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white shadow-lg ring-1 ring-black/5 rounded-md z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-surface shadow-lg ring-1 ring-rule rounded-md z-50 max-h-64 overflow-y-auto divide-y divide-rule">
                 <div className="py-1">
                   <button
                     type="button"
@@ -1403,12 +1413,12 @@ export const DevicesView: React.FC = () => {
                       setCustomerSearchInput('');
                       setIsCustomerDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
-                      !filterCustomer ? 'bg-blue-50/60 text-blue-700 font-semibold' : 'text-slate-700'
+                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-surface-subtle transition-colors ${
+                      !filterCustomer ? 'bg-primary-soft/60 text-primary-ink font-semibold' : 'text-ink-secondary'
                     }`}
                   >
                     <span>Všichni zákazníci</span>
-                    {!filterCustomer && <CheckCircle2 className="w-3.5 h-3.5 text-primary" />}
+                    {!filterCustomer && <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink" />}
                   </button>
 
                   <button
@@ -1418,21 +1428,21 @@ export const DevicesView: React.FC = () => {
                       setCustomerSearchInput('');
                       setIsCustomerDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
-                      filterCustomer === '__UNASSIGNED__' ? 'bg-blue-50/60 text-blue-700 font-semibold' : 'text-slate-700'
+                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-surface-subtle transition-colors ${
+                      filterCustomer === '__UNASSIGNED__' ? 'bg-primary-soft/60 text-primary-ink font-semibold' : 'text-ink-secondary'
                     }`}
                   >
                     <span className="flex items-center gap-1.5">
-                      <Box className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                      <Box className="w-3.5 h-3.5 text-ink-secondary shrink-0" />
                       <span>Pouze skladem (bez zákazníka)</span>
                     </span>
-                    {filterCustomer === '__UNASSIGNED__' && <CheckCircle2 className="w-3.5 h-3.5 text-primary" />}
+                    {filterCustomer === '__UNASSIGNED__' && <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink" />}
                   </button>
                 </div>
 
                 <div className="py-1">
                   {filteredCustomerOptions.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-slate-600 italic">
+                    <div className="px-3 py-2 text-xs text-ink-secondary italic">
                       Žádný zákazník nenalezen
                     </div>
                   ) : (
@@ -1447,19 +1457,19 @@ export const DevicesView: React.FC = () => {
                             setCustomerSearchInput('');
                             setIsCustomerDropdownOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 ${
-                            isSelected ? 'bg-blue-50/80 text-blue-900 font-semibold' : 'text-slate-800'
+                          className={`w-full text-left px-3 py-2 text-xs hover:bg-surface-subtle transition-colors flex items-center justify-between gap-2 ${
+                            isSelected ? 'bg-primary-soft/80 text-primary-ink font-semibold' : 'text-ink'
                           }`}
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="font-semibold text-slate-900 truncate">{c.name}</div>
-                            <div className="text-xs text-slate-500 font-mono truncate mt-0.5">
+                            <div className="font-semibold text-ink truncate">{c.name}</div>
+                            <div className="text-xs text-muted tabular-nums truncate mt-0.5">
                               {c.phone ? `${c.phone}` : ''}
-                              {c.phone && c.email ? ' • ' : ''}
+                              {c.phone && c.email ? '; ' : ''}
                               {c.email || ''}
                             </div>
                           </div>
-                          {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0" />}
+                          {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink shrink-0" />}
                         </button>
                       );
                     })
@@ -1472,9 +1482,10 @@ export const DevicesView: React.FC = () => {
           {/* 3. Device Type Filter (Smart Combobox / Autocomplete) */}
           <div className="relative" ref={typeDropdownRef}>
             <div className="relative">
-              <Layers className="w-4 h-4 text-slate-600 absolute left-3 top-3 pointer-events-none" />
+              <Layers className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
               <input
                 id="filter-device-type"
+              aria-label="Filtrovat podle typu zařízení"
                 type="text"
                 placeholder="Typ zařízení..."
                 value={
@@ -1491,10 +1502,10 @@ export const DevicesView: React.FC = () => {
                 onFocus={() => {
                   setIsTypeDropdownOpen(true);
                 }}
-                className={`w-full h-10 pl-9 pr-8 bg-slate-50 border rounded-lg focus:bg-white focus:outline-hidden text-xs transition-colors ${
+                className={`w-full h-10 pl-9 pr-8 bg-surface-subtle border rounded-lg focus:bg-surface focus:outline-hidden text-xs transition-colors ${
                   filterType
-                    ? 'border-blue-500 text-blue-900 font-semibold bg-blue-50/20'
-                    : 'border-slate-200 text-slate-800 focus:border-blue-500'
+                    ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
+                    : 'border-rule text-ink focus:border-primary'
                 }`}
               />
               {filterType ? (
@@ -1506,19 +1517,19 @@ export const DevicesView: React.FC = () => {
                     setTypeSearchInput('');
                     setIsTypeDropdownOpen(false);
                   }}
-                  className="absolute right-2.5 top-2.5 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-200/60 rounded-full transition-colors"
-                  title="Zrušit filtr typu"
+                  className="absolute right-2.5 top-2.5 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover/60 rounded-full transition-colors"
+                  title="Zrušit filtr typu" aria-label="Zrušit filtr typu"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-600 absolute right-3 top-3 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-ink-secondary absolute right-3 top-3 pointer-events-none" />
               )}
             </div>
 
             {/* Floating Dropdown */}
             {isTypeDropdownOpen && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white shadow-lg ring-1 ring-black/5 rounded-md z-50 max-h-64 overflow-y-auto divide-y divide-slate-100">
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-surface shadow-lg ring-1 ring-rule rounded-md z-50 max-h-64 overflow-y-auto divide-y divide-rule">
                 <div className="py-1">
                   <button
                     type="button"
@@ -1527,18 +1538,18 @@ export const DevicesView: React.FC = () => {
                       setTypeSearchInput('');
                       setIsTypeDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors ${
-                      !filterType ? 'bg-blue-50/60 text-blue-700 font-semibold' : 'text-slate-700'
+                    className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-surface-subtle transition-colors ${
+                      !filterType ? 'bg-primary-soft/60 text-primary-ink font-semibold' : 'text-ink-secondary'
                     }`}
                   >
                     <span>Všechny typy zařízení</span>
-                    {!filterType && <CheckCircle2 className="w-3.5 h-3.5 text-primary" />}
+                    {!filterType && <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink" />}
                   </button>
                 </div>
 
                 <div className="py-1">
                   {filteredTypeOptions.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-slate-600 italic">
+                    <div className="px-3 py-2 text-xs text-ink-secondary italic">
                       Žádný typ nenalezen
                     </div>
                   ) : (
@@ -1554,14 +1565,14 @@ export const DevicesView: React.FC = () => {
                             setTypeSearchInput('');
                             setIsTypeDropdownOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 text-xs hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 ${
-                            isSelected ? 'bg-blue-50/80 text-blue-900 font-semibold' : 'text-slate-800'
+                          className={`w-full text-left px-3 py-2 text-xs hover:bg-surface-subtle transition-colors flex items-center justify-between gap-2 ${
+                            isSelected ? 'bg-primary-soft/80 text-primary-ink font-semibold' : 'text-ink'
                           }`}
                         >
-                          <div className="font-medium text-slate-900">{t}</div>
+                          <div className="font-medium text-ink">{t}</div>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs text-slate-600 font-mono">{countForType} ks</span>
-                            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-primary shrink-0" />}
+                            <span className="text-xs text-ink-secondary tabular-nums">{countForType} ks</span>
+                            {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink shrink-0" />}
                           </div>
                         </button>
                       );
@@ -1574,13 +1585,13 @@ export const DevicesView: React.FC = () => {
         </div>
 
         {hasActiveFilters && (
-          <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs">
-            <span className="text-slate-500 text-xs">
+          <div className="flex items-center justify-between pt-2 border-t border-rule text-xs">
+            <span className="text-muted text-xs">
               Nalezeno {filteredDevices.length} z {devices.length} zařízení
             </span>
             <button
               onClick={handleResetFilters}
-              className="flex items-center gap-1 text-slate-600 hover:text-primary font-semibold text-xs"
+              className="flex items-center gap-1 text-ink-secondary hover:text-primary-ink font-semibold text-xs"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Resetovat filtry</span>
@@ -1590,23 +1601,23 @@ export const DevicesView: React.FC = () => {
       </div>
 
       {/* Main Devices Table */}
-      <div className="bg-white rounded-sm border border-slate-200 overflow-hidden">
+      <div className="panel overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-slate-50/60 border-b border-slate-200">
+          <table className="data-table w-full text-left text-xs border-collapse">
+            <thead className="bg-surface-subtle/60 border-b border-rule">
               <tr>
-                <SortableHeader label="Zařízení" active={deviceSort?.key === 'name'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('name')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
-                <SortableHeader label="Typ" active={deviceSort?.key === 'type'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('type')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
-                <SortableHeader label="Zákazník" active={deviceSort?.key === 'customer'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('customer')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
-                <SortableHeader label="Měsíční nájem" active={deviceSort?.key === 'rent'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('rent')} align="right" paddingClassName="px-4 py-2.5" className="text-xs font-semibold uppercase tracking-wider text-slate-500" />
-                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Splatnost</th>
-                <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Stav</th>
+                <SortableHeader label="Zařízení" active={deviceSort?.key === 'name'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('name')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
+                <SortableHeader label="Typ" active={deviceSort?.key === 'type'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('type')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
+                <SortableHeader label="Zákazník" active={deviceSort?.key === 'customer'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('customer')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
+                <SortableHeader label="Měsíční nájem" active={deviceSort?.key === 'rent'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('rent')} align="right" paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
+                <th className="px-4 py-2.5 text-xs font-semibold text-muted">Splatnost</th>
+                <th className="px-4 py-2.5 text-xs font-semibold text-muted">Stav</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-800">
+            <tbody className="divide-y divide-rule text-ink">
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={`skel-${i}`} className="hover:bg-slate-50 transition-colors">
+                  <tr key={`skel-${i}`} className="hover:bg-surface-subtle transition-colors">
                     <td className="py-2.5 px-4">
                       <div className="space-y-1.5">
                         <Skeleton className="h-4 w-32" />
@@ -1626,7 +1637,7 @@ export const DevicesView: React.FC = () => {
                 ))
               ) : filteredDevices.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500 font-sans">
+                  <td colSpan={6} className="py-8 text-center text-muted font-sans">
                     <EmptyState onCreate={() => setIsAddModalOpen(true)}>Nenalezena žádná zařízení vyhovující zadaným filtrům.</EmptyState>
                   </td>
                 </tr>
@@ -1641,61 +1652,61 @@ export const DevicesView: React.FC = () => {
                     <tr
                       key={d.id}
                       onClick={() => setSelectedDeviceId(d.id)}
-                      className={`group cursor-pointer border-b border-slate-100 transition-colors ${
+                      className={`group cursor-pointer border-b border-rule transition-colors ${
                         isArchived
-                          ? 'hover:bg-rose-50/50 opacity-70'
-                          : 'hover:bg-slate-50/80'
+                          ? 'hover:bg-danger-soft/50 opacity-70'
+                          : 'hover:bg-surface-subtle/80'
                       }`}
                     >
                       {/* Zařízení */}
-                      <td className="py-2.5 px-4 font-semibold text-slate-900 group-hover:text-blue-700">
+                      <td className="py-2.5 px-4 font-semibold text-ink group-hover:text-primary-ink">
                         <button type="button" onClick={event => { event.stopPropagation(); setSelectedDeviceId(d.id); }} className="text-left focus:underline">{d.name}</button>
                         {!isStock && !isArchived && (
-                          <div className="text-xs text-slate-600 font-mono font-normal mt-0.5">
+                          <div className="text-xs text-ink-secondary tabular-nums font-normal mt-0.5">
                             <span>VS: {d.vs || '—'}</span>
                           </div>
                         )}
                       </td>
 
                       {/* Typ */}
-                      <td className="py-2.5 px-4 text-slate-600 font-medium">
+                      <td className="py-2.5 px-4 text-ink-secondary font-medium">
                         {d.type}
                       </td>
 
                       {/* Zákazník */}
                       <td className="py-2.5 px-4 font-medium">
                         {isArchived ? (
-                          <span className="text-rose-600 text-xs font-semibold">
+                          <span className="text-danger text-xs font-semibold">
                             {d.archiveReason === 'sold_to_customer' ? 'Prodáno' :
                              d.archiveReason === 'scrapped_damage' ? 'Vyřazeno – poškození' :
                              d.archiveReason === 'lost' ? 'Ztráta' : 'Vyřazeno'}
                           </span>
                         ) : isRented && cust ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(cust.id); }} className="text-slate-900 hover:text-blue-700 hover:underline font-semibold">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(cust.id); }} className="text-ink hover:text-primary-ink hover:underline font-semibold">
                             {cust.name}
                           </button>
                         ) : isStock ? (
-                          <span className="text-slate-500 font-sans font-normal">Volné k pronájmu</span>
+                          <span className="text-muted font-sans font-normal">Volné k pronájmu</span>
                         ) : (
-                          <span className="text-slate-500 font-sans font-normal">—</span>
+                          <span className="text-muted font-sans font-normal">Neuvedeno</span>
                         )}
                       </td>
 
                       {/* Měsíční nájem */}
-                      <td className="py-2.5 px-4 text-right font-medium text-slate-900 tabular-nums">
+                      <td className="py-2.5 px-4 text-right font-medium text-ink tabular-nums">
                         {!isRented || isArchived ? (
-                          <span className="text-slate-400 font-sans font-normal">—</span>
+                          <span className="text-muted font-sans font-normal">Neuvedeno</span>
                         ) : (
                           <span className="font-bold">{formatCurrency(d.monthlyRent)}</span>
                         )}
                       </td>
 
                       {/* Splatnost v měsíci */}
-                      <td className="py-2.5 px-4 font-mono tabular-nums">
+                      <td className="py-2.5 px-4 tabular-nums">
                         {!isRented || isArchived ? (
-                          <span className="text-slate-600 font-sans font-normal">—</span>
+                          <span className="text-ink-secondary font-sans font-normal">Neuvedeno</span>
                         ) : (
-                          <span className="text-slate-700">{d.dueDay || d.paymentDay || 15}. den</span>
+                          <span className="text-ink-secondary">{d.dueDay || d.paymentDay || 15}. den</span>
                         )}
                       </td>
 
@@ -1712,7 +1723,7 @@ export const DevicesView: React.FC = () => {
                               d.status === 'Aktivní' ? 'V pronájmu' : d.status
                             }
                           />
-                          <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all ml-auto" />
+                          <ChevronRight className="w-4 h-4 text-faint group-hover:text-ink-secondary group-hover:translate-x-0.5 transition-colors ml-auto" />
                         </div>
                       </td>
                     </tr>

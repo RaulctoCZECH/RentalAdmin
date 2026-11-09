@@ -47,3 +47,17 @@ Deník je append-only a roste; čti z něj jen to, co úkol potřebuje.
 
 ## Bezpečnost záznamů
 Do kódu, dokumentace, WORKLOGu ani výstupů nezapisuj hesla, přístupové tokeny, obsah `.env`, osobní údaje zákazníků ani interní uvažování. Nečti ani nevypisuj hodnoty z `.env`.
+
+## Agent skills
+
+### Issue tracker
+
+Úkoly a specifikace evidujeme v GitHub Issues. Před prací s issues čti `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Používáme pět výchozích triage štítků. Před triage čti `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Projekt používá single-context: společný slovník a ADR. Před průzkumem domény čti `docs/agents/domain.md`.

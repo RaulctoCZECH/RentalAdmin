@@ -61,29 +61,29 @@ const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addT
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-label="Změna hesla" aria-modal="true" className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-800">Změna hesla</h3>
-          <button onClick={confirmClose} aria-label="Zavřít dialog" className="text-slate-600 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
+    <div className="fixed inset-0 z-[100] bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div ref={modalRef} role="dialog" aria-label="Změna hesla" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="px-4 py-2 border-b border-rule flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-ink">Změna hesla</h3>
+          <button onClick={confirmClose} aria-label="Zavřít dialog" className="text-ink-secondary hover:text-ink-secondary"><X className="w-3.5 h-3.5" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-3 space-y-2 text-sm">
-          {error && <p role="alert" className="text-rose-800 bg-rose-50 p-2 rounded">{error}</p>}
+          {error && <p role="alert" className="text-danger bg-danger-soft p-2 rounded">{error}</p>}
           <div>
-            <label className="block text-slate-700 mb-1 font-medium text-xs">Současné heslo</label>
-            <input type="password" required value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
+            <label htmlFor="profile-password-0" className="block text-ink-secondary mb-1 font-medium text-xs">Současné heslo</label>
+            <input id="profile-password-0" type="password" required value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} className="w-full px-3 py-1.5 border border-rule-strong rounded focus:border-primary focus:outline-none" />
           </div>
           <div>
-            <label className="block text-slate-700 mb-1 font-medium text-xs">Nové heslo</label>
-            <input type="password" required value={newPwd} onChange={e => setNewPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
+            <label htmlFor="profile-password-1" className="block text-ink-secondary mb-1 font-medium text-xs">Nové heslo</label>
+            <input id="profile-password-1" type="password" required value={newPwd} onChange={e => setNewPwd(e.target.value)} className="w-full px-3 py-1.5 border border-rule-strong rounded focus:border-primary focus:outline-none" />
           </div>
           <div>
-            <label className="block text-slate-700 mb-1 font-medium text-xs">Potvrzení nového hesla</label>
-            <input type="password" required value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} className="w-full px-3 py-1.5 border border-slate-300 rounded focus:border-blue-500 focus:outline-none" />
+            <label htmlFor="profile-password-2" className="block text-ink-secondary mb-1 font-medium text-xs">Potvrzení nového hesla</label>
+            <input id="profile-password-2" type="password" required value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} className="w-full px-3 py-1.5 border border-rule-strong rounded focus:border-primary focus:outline-none" />
           </div>
           <div className="pt-2 flex justify-end">
-            <button type="button" onClick={confirmClose} className="px-3 py-1.5 text-slate-600 hover:bg-slate-50 border border-slate-200 rounded mr-2">Zrušit</button>
-            <button type="submit" disabled={isSaving} className="px-3 py-1.5 bg-primary text-white rounded hover:bg-primary-hover font-medium disabled:opacity-50">{isSaving ? 'Ukládám…' : 'Uložit nové heslo'}</button>
+            <button type="button" onClick={confirmClose} className="px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle border border-rule rounded mr-2">Zrušit</button>
+            <button type="submit" disabled={isSaving} className="px-3 py-1.5 bg-primary text-on-solid rounded hover:bg-primary-hover font-medium disabled:opacity-50">{isSaving ? 'Ukládám…' : 'Uložit nové heslo'}</button>
           </div>
         </form>
       </div>
@@ -191,15 +191,15 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
   return (
     <>
-    <header className="min-h-13 bg-white/80 backdrop-blur-md border-b border-slate-200 px-3 sm:px-5 py-2 sm:py-0 flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between sticky top-0 z-30 select-none">
+    <header className="app-header border-b border-rule flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between sticky top-0 z-30 select-none">
       {/* Title & Subtitle */}
-      <div className="flex items-baseline gap-2.5 min-w-0">
-        <button type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden p-2 rounded border border-slate-300"><Menu className="w-4 h-4" /></button>
-        <h1 className="text-sm font-bold text-slate-900 tracking-tight leading-none truncate">
+      <div className="flex items-center gap-3 min-w-0">
+        <button type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden p-2 rounded border border-rule-strong"><Menu className="w-4 h-4" /></button>
+        <h1 className="text-base font-semibold text-ink tracking-tight leading-tight truncate">
           {title}
         </h1>
-        <span className="text-slate-300 hidden xl:inline">/</span>
-        <span className="text-xs text-slate-500 hidden xl:inline truncate">{subtitle}</span>
+
+        <span className="text-xs text-muted hidden 2xl:inline truncate">{subtitle}</span>
       </div>
 
       {/* Center / Right controls */}
@@ -207,7 +207,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
         {/* Global Search with Live Dropdown */}
         <div ref={searchRef} className="relative flex-1 lg:flex-none min-w-0">
           <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-slate-600 absolute left-2.5 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-ink-secondary absolute left-2.5 pointer-events-none" />
             <input
               id="global-search-input"
               aria-label="Hledat zařízení, zákazníka, telefon nebo variabilní symbol"
@@ -219,7 +219,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                 setIsSearchOpen(true);
               }}
               onFocus={() => setIsSearchOpen(true)}
-              className="w-full lg:w-56 xl:w-72 pl-8 pr-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-sm focus:bg-white focus:border-slate-400 focus:outline-hidden transition-all placeholder:text-slate-600"
+              className="w-full lg:w-48 xl:w-64 pl-9 pr-8 py-2 text-sm bg-surface-subtle border border-rule rounded-lg focus:bg-surface focus:border-rule-strong focus:outline-hidden transition-colors placeholder:text-ink-secondary"
             />
             {globalSearchQuery && (
               <button
@@ -227,31 +227,32 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   setGlobalSearchQuery('');
                   setIsSearchOpen(false);
                 }}
-                className="absolute right-2 text-xs text-slate-600 hover:text-slate-600 font-bold px-1"
+                aria-label="Vymazat hledání"
+                className="absolute right-2 text-xs text-ink-secondary hover:text-ink-secondary font-bold px-1"
               >
-                ✕
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
 
           {/* Search Dropdown Overlay */}
           {isSearchOpen && searchResults && (
-            <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-[min(24rem,calc(100vw-2rem))] max-h-[420px] overflow-y-auto bg-white border border-slate-200 rounded-sm shadow-lg py-1 z-50">
-              <div className="px-3 py-1 text-xs font-semibold text-slate-600 uppercase tracking-wider border-b border-slate-100 flex items-center justify-between">
+            <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-[min(24rem,calc(100%_-_2rem))] max-h-[420px] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50">
+              <div className="px-3 py-1 text-xs font-semibold text-ink-secondary border-b border-rule flex items-center justify-between">
                 <span>Nalezeno pro "{globalSearchQuery}"</span>
-                <span className="font-mono text-slate-600">{searchResults.total} výsledků</span>
+                <span className="tabular-nums text-ink-secondary">{searchResults.total} výsledků</span>
               </div>
 
               {searchResults.total === 0 ? (
-                <div className="px-4 py-4 text-center text-xs text-slate-500">
+                <div className="px-4 py-4 text-center text-xs text-muted">
                   Nebyly nalezeny žádné odpovídající položky.
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-rule">
                   {/* Customers */}
                   {searchResults.customers.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                      <div className="px-2 py-0.5 text-xs font-bold text-ink-secondary flex items-center gap-1.5">
                         <Users className="w-3 h-3" /> Zákazníci
                       </div>
                       {searchResults.customers.map((c) => (
@@ -262,17 +263,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-slate-50 flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle flex items-center justify-between group"
                         >
                           <div>
-                            <div className="text-xs font-semibold text-slate-900 group-hover:text-primary">
+                            <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
                               {c.name}
                             </div>
-                            <div className="text-xs text-slate-500 font-mono">
-                              {c.email} • {c.city}
+                            <div className="text-xs text-muted tabular-nums">
+                              {c.email}; {c.city}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-slate-700 group-hover:text-blue-500" />
+                          <ArrowRight className="w-3 h-3 text-ink-secondary group-hover:text-primary-ink" />
                         </button>
                       ))}
                     </div>
@@ -281,7 +282,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   {/* Devices */}
                   {searchResults.devices.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                      <div className="px-2 py-0.5 text-xs font-bold text-ink-secondary flex items-center gap-1.5">
                         <HardDrive className="w-3 h-3" /> Zařízení
                       </div>
                       {searchResults.devices.map((d) => (
@@ -292,17 +293,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-slate-50 flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle flex items-center justify-between group"
                         >
                           <div>
-                            <div className="text-xs font-semibold text-slate-900 group-hover:text-primary">
+                            <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
                               {d.name}
                             </div>
-                            <div className="text-xs text-slate-500 font-mono">
+                            <div className="text-xs text-muted tabular-nums">
                               {d.vs ? `VS: ${d.vs}` : 'Skladem'}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-slate-700 group-hover:text-blue-500" />
+                          <ArrowRight className="w-3 h-3 text-ink-secondary group-hover:text-primary-ink" />
                         </button>
                       ))}
                     </div>
@@ -311,7 +312,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   {/* Schedules / Invoices */}
                   {searchResults.schedules.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                      <div className="px-2 py-0.5 text-xs font-bold text-ink-secondary flex items-center gap-1.5">
                         <CalendarDays className="w-3 h-3" /> Předpisy & Faktury
                       </div>
                       {searchResults.schedules.map((s) => (
@@ -322,17 +323,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-slate-50 flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle flex items-center justify-between group"
                         >
                           <div>
-                            <div className="text-xs font-semibold text-slate-900 group-hover:text-primary">
+                            <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
                               {s.invoiceNumber || s.id} ({formatPeriod(s.period)})
                             </div>
-                            <div className="text-xs text-slate-500 font-mono">
-                              VS: {s.vs} • Částka: {formatCurrency(s.scheduledAmount)}
+                            <div className="text-xs text-muted tabular-nums">
+                              VS: {s.vs}; Částka: {formatCurrency(s.scheduledAmount)}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-slate-700 group-hover:text-blue-500" />
+                          <ArrowRight className="w-3 h-3 text-ink-secondary group-hover:text-primary-ink" />
                         </button>
                       ))}
                     </div>
@@ -347,17 +348,20 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
         <div ref={periodMenuRef} className="relative">
           <button
             id="period-selector-btn"
+            type="button"
+            aria-expanded={isPeriodMenuOpen}
+            aria-label={`Zúčtovací období: ${formatPeriod(selectedPeriod)}`}
             onClick={() => setIsPeriodMenuOpen(!isPeriodMenuOpen)}
-            className="flex items-center gap-2 px-2.5 py-1 bg-white hover:bg-slate-50 border border-slate-200 rounded-sm text-xs font-medium text-slate-700 transition-colors shadow-2xs"
+            className="flex items-center gap-2 px-2.5 py-1 bg-surface hover:bg-surface-subtle border border-rule rounded-sm text-xs font-medium text-ink-secondary transition-colors shadow-2xs"
           >
-            <Calendar className="w-3.5 h-3.5 text-slate-500" />
-            <span className="font-semibold text-slate-900">{formatPeriod(selectedPeriod)}</span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
+            <Calendar className="w-3.5 h-3.5 text-muted" />
+            <span className="font-semibold text-ink">{formatPeriod(selectedPeriod)}</span>
+            <ChevronDown className="w-3 h-3 text-muted" />
           </button>
 
           {isPeriodMenuOpen && (
-            <div className="absolute right-0 mt-1 w-44 bg-white border border-slate-200 rounded-sm shadow-lg py-1 z-40">
-              <div className="px-3 py-1 text-xs font-semibold uppercase text-slate-400 tracking-wider">
+            <div className="absolute right-0 mt-1 w-44 bg-surface border border-rule rounded-sm shadow-lg py-1 z-40">
+              <div className="px-3 py-1 text-xs font-semibold text-muted ">
                 Zúčtovací období
               </div>
               {availablePeriods.map((period) => (
@@ -371,12 +375,12 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   }}
                   className={`w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between transition-colors ${
                     selectedPeriod === period
-                      ? 'bg-slate-50 text-slate-900 font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
+                      ? 'bg-surface-subtle text-ink font-semibold'
+                      : 'text-ink-secondary hover:bg-surface-subtle'
                   }`}
                 >
                   <span>{formatPeriod(period)}</span>
-                  {selectedPeriod === period && <CheckCircle2 className="w-3.5 h-3.5 text-primary" />}
+                  {selectedPeriod === period && <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink" />}
                 </button>
               ))}
             </div>
@@ -384,44 +388,47 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
         </div>
 
         {/* User Badge */}
-        <div className="relative pl-2.5 border-l border-slate-200" ref={profileMenuRef}>
+        <div className="relative pl-2.5 border-l border-rule" ref={profileMenuRef}>
           <button
+            type="button"
+            aria-label="Uživatelský účet"
+            aria-expanded={isProfileMenuOpen}
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-            className="flex items-center gap-2 px-1.5 py-1 rounded-full hover:bg-slate-100 transition-colors"
+            className="flex items-center gap-2 px-1.5 py-1 rounded-full hover:bg-surface-raised transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700 font-bold text-xs uppercase">
+            <div className="w-7 h-7 rounded-full bg-primary-soft border border-primary flex items-center justify-center text-primary-ink font-bold text-xs ">
               {user ? user.email.substring(0, 2) : 'U'}
             </div>
-            <div className="hidden xl:flex items-center gap-1">
-              <span className="text-xs font-semibold text-slate-800">{user?.fullName || user?.email || 'Uživatel'}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-600" />
+            <div className="hidden 2xl:flex items-center gap-1">
+              <span className="text-xs font-semibold text-ink">{user?.fullName || user?.email || 'Uživatel'}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-ink-secondary" />
             </div>
           </button>
 
           {isProfileMenuOpen && (
-            <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-md shadow-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
-              <div className="px-4 py-3 border-b border-slate-100">
-                <div className="text-sm font-bold text-slate-800 truncate">{user?.email}</div>
-                <div className="text-xs text-slate-500 mt-0.5">{user?.role === 'admin' ? 'Správce systému' : 'Uživatel'}</div>
+            <div className="absolute right-0 mt-2 w-56 bg-surface border border-rule rounded-md shadow-popover py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="px-4 py-3 border-b border-rule">
+                <div className="text-sm font-bold text-ink truncate">{user?.email}</div>
+                <div className="text-xs text-muted mt-0.5">{user?.role === 'admin' ? 'Správce systému' : 'Uživatel'}</div>
               </div>
               <div className="py-1">
                 <button
                   onClick={() => { setIsPasswordModalOpen(true); setIsProfileMenuOpen(false); }}
-                  className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                  className="w-full text-left px-4 py-2 text-sm text-ink-secondary hover:bg-surface-subtle flex items-center gap-2"
                 >
-                  <Lock className="w-4 h-4 text-slate-600" />
+                  <Lock className="w-4 h-4 text-ink-secondary" />
                   Můj účet (změna hesla)
                 </button>
               </div>
-              <div className="border-t border-slate-100 py-1">
+              <div className="border-t border-rule py-1">
                 <button
                   onClick={async () => {
                     setIsProfileMenuOpen(false);
                     await logout();
                   }}
-                  className="w-full text-left px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-medium"
+                  className="w-full text-left px-4 py-2 text-sm text-danger hover:bg-danger-soft flex items-center gap-2 font-medium"
                 >
-                  <LogOut className="w-4 h-4 text-rose-500" />
+                  <LogOut className="w-4 h-4 text-danger" />
                   Odhlásit se
                 </button>
               </div>
