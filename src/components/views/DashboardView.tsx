@@ -35,6 +35,7 @@ const getMonthNameUpper = (period: string) => {
 };
 
 import { calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
+import { czechCount, czechCountGenitive } from '../../utils/formatters';
 
 export const DashboardView: React.FC = () => {
   const confirmBilling = useConfirmation();
@@ -209,6 +210,15 @@ export const DashboardView: React.FC = () => {
     };
   }, [aggregatedCustomers]);
 
+  const filteredDebt = useMemo(() => {
+    let overdueAmount = 0;
+    let inTermAmount = 0;
+    aggregatedCustomers.forEach((row) => {
+      if (row.overallStatus === 'overdue') overdueAmount += row.overdueDebtAmount;
+      if (row.overallStatus === 'unpaid') inTermAmount += row.inTermDebtAmount;
+    });
+    return { overdueAmount, inTermAmount };
+  }, [aggregatedCustomers]);
 
   const paginatedActionableCustomers = useMemo(() => {
     const start = (pageActionable - 1) * pageSizeActionable;
@@ -221,6 +231,11 @@ export const DashboardView: React.FC = () => {
       .filter((t) => t.status === 'requires_confirmation' || t.status === 'unassigned' || t.status === 'partially_allocated')
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [transactions]);
+
+  const unassignedListedAmount = useMemo(
+    () => unassignedTransactions.reduce((sum, transaction) => sum + transaction.amount, 0),
+    [unassignedTransactions],
+  );
 
   const paginatedUnassignedTransactions = useMemo(() => {
     const start = (pageUnassigned - 1) * pageSizeUnassigned;
@@ -254,7 +269,10 @@ export const DashboardView: React.FC = () => {
               Období: {formatPeriod(selectedPeriod)}
             </span>
             <span className="text-xs text-ink-secondary tabular-nums">
-              {summary.totalSchedules} {summary.totalSchedules === 1 ? 'předpis' : summary.totalSchedules >= 2 && summary.totalSchedules <= 4 ? 'předpisy' : 'předpisů'} u {periodCustomerCount} {periodCustomerCount === 1 ? 'zákazníka' : 'zákazníků'}
+              {czechCount(summary.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u {czechCountGenitive(periodCustomerCount, 'zákazníka', 'zákazníků')}
+            </span>
+            <span className="text-xs text-ink-secondary tabular-nums">
+              zaplaceno {formatCurrency(summary.paidAmount)} na předpisy tohoto období
             </span>
           </div>
           {filterActionStatus !== 'all' && (
@@ -275,28 +293,28 @@ export const DashboardView: React.FC = () => {
               id: 'all' as const,
               label: 'Předepsáno v období',
               value: formatCurrency(summary.scheduledAmount),
-              sub: `${customerCounts.all} ${customerCounts.all === 1 ? 'zákazník' : customerCounts.all >= 2 && customerCounts.all <= 4 ? 'zákazníci' : 'zákazníků'} (${summary.totalSchedules} ${summary.totalSchedules === 1 ? 'předpis' : summary.totalSchedules >= 2 && summary.totalSchedules <= 4 ? 'předpisy' : 'předpisů'})`,
+              sub: `${czechCount(summary.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodCustomerCount, 'zákazníka', 'zákazníků')}`,
               tone: 'text-ink',
             },
             {
               id: 'overdue' as const,
               label: 'Po splatnosti',
-              value: formatCurrency(summary.overdueAmount),
-              sub: `${customerCounts.overdue} ${customerCounts.overdue === 1 ? 'zákazník' : customerCounts.overdue >= 2 && customerCounts.overdue <= 4 ? 'zákazníci' : 'zákazníků'} s dluhem`,
-              tone: summary.overdueAmount > 0 ? 'text-danger' : 'text-ink',
+              value: formatCurrency(filteredDebt.overdueAmount),
+              sub: czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků'),
+              tone: filteredDebt.overdueAmount > 0 ? 'text-danger' : 'text-ink',
             },
             {
               id: 'unpaid' as const,
-              label: `V termínu (${getMonthNameUpper(selectedPeriod)})`,
-              value: formatCurrency(summary.unpaidAmount),
-              sub: `${customerCounts.unpaid} ${customerCounts.unpaid === 1 ? 'zákazník' : customerCounts.unpaid >= 2 && customerCounts.unpaid <= 4 ? 'zákazníci' : 'zákazníků'} k úhradě`,
-              tone: summary.unpaidAmount > 0 ? 'text-warning' : 'text-ink',
+              label: 'V termínu',
+              value: formatCurrency(filteredDebt.inTermAmount),
+              sub: czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků'),
+              tone: filteredDebt.inTermAmount > 0 ? 'text-warning' : 'text-ink',
             },
             {
               id: 'paid' as const,
-              label: 'Uhrazeno',
-              value: formatCurrency(summary.paidAmount),
-              sub: `${customerCounts.paid} ${customerCounts.paid === 1 ? 'zákazník' : customerCounts.paid >= 2 && customerCounts.paid <= 4 ? 'zákazníci' : 'zákazníků'} vyrovnáno`,
+              label: 'Bez dluhu',
+              value: String(customerCounts.paid),
+              sub: 'v tomto přehledu',
               tone: 'text-success',
             },
           ]).map((tile) => (
@@ -305,7 +323,7 @@ export const DashboardView: React.FC = () => {
               type="button"
               aria-pressed={filterActionStatus === tile.id}
               onClick={() => setFilterActionStatus(tile.id)}
-              className={`min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${
+              className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${
                 filterActionStatus === tile.id
                   ? 'border-primary bg-primary-soft'
                   : 'border-transparent hover:bg-surface-hover'
@@ -319,7 +337,7 @@ export const DashboardView: React.FC = () => {
                   {tile.value}
                 </strong>
               )}
-              <span className="block text-xs text-ink-secondary tabular-nums mt-0.5 truncate">{tile.sub}</span>
+              <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">{tile.sub}</span>
             </button>
           ))}
 
@@ -327,18 +345,18 @@ export const DashboardView: React.FC = () => {
           <button
             type="button"
             onClick={() => document.getElementById('unassigned-transactions-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            className="col-span-2 lg:col-span-1 min-w-0 px-3.5 py-2.5 text-left border-b-2 border-transparent hover:bg-surface-hover transition-colors cursor-pointer"
+            className="kpi-tile col-span-2 lg:col-span-1 min-w-0 px-3.5 py-2.5 text-left border-b-2 border-transparent hover:bg-surface-hover transition-colors cursor-pointer"
           >
             <span className="block text-xs font-medium text-muted">Platby k přiřazení</span>
             {isLoading ? (
               <Skeleton className="h-5 w-24 mt-0.5" />
             ) : (
               <strong className={`block text-xl font-semibold tracking-tight tabular-nums truncate mt-0.5 ${unassignedTransactions.length > 0 ? 'text-primary-ink' : 'text-ink'}`}>
-                {formatCurrency(summary.unassignedTransactionsAmount)}
+                {formatCurrency(unassignedListedAmount)}
               </strong>
             )}
-            <span className="block text-xs text-ink-secondary tabular-nums mt-0.5 truncate">
-              {unassignedTransactions.length} {unassignedTransactions.length === 1 ? 'nespárovaná platba' : unassignedTransactions.length >= 2 && unassignedTransactions.length <= 4 ? 'nespárované platby' : 'nespárovaných plateb'}
+            <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">
+              {czechCount(unassignedTransactions.length, 'platba k dořešení', 'platby k dořešení', 'plateb k dořešení')}
             </span>
           </button>
         </div>
@@ -360,7 +378,7 @@ export const DashboardView: React.FC = () => {
           </div>
         </div>
 
-        {/* Dense Table */}
+        <p className="scroll-hint">Tabulku lze posouvat do strany. Dluh a stav jsou ve sloupcích vpravo.</p>
         <div className="overflow-x-auto">
           <table className="data-table w-full text-left text-sm border-collapse">
             <thead className="bg-surface-subtle/60 border-b border-rule">
@@ -418,12 +436,12 @@ export const DashboardView: React.FC = () => {
                       <td className="py-2.5 px-3.5 align-middle">
                         {row.deviceNames.length > 0 ? (
                           <div className="flex flex-col gap-0.5">
-                            <span className="font-medium text-ink text-xs truncate max-w-[220px]">
+                            <span className="font-medium text-ink text-xs">
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
                               <span className="w-fit rounded bg-surface-raised border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium tabular-nums">
-                                {row.currentDeviceCount} zařízení / {row.currentPrescriptionCount} předpisy
+                                {czechCount(row.currentDeviceCount, 'zařízení', 'zařízení', 'zařízení')} / {czechCount(row.currentPrescriptionCount, 'předpis', 'předpisy', 'předpisů')}
                               </span>
                             )}
                           </div>
@@ -517,16 +535,16 @@ export const DashboardView: React.FC = () => {
               </span>
             </div>
             <div className="text-xs text-muted">
-              Globální přehled plateb čekajících na spárování bez ohledu na vybrané období
+              Platby bez páru, ke schválení a částečně spárované, bez ohledu na období
             </div>
           </div>
 
           <div className="text-xs font-medium text-muted bg-surface-subtle border border-rule px-3 py-1.5 rounded-lg">
-            K přiřazení: <strong className="text-ink font-bold tabular-nums ml-1">{formatCurrency(summary.unassignedTransactionsAmount)}</strong>
+            Součet v seznamu: <strong className="text-ink font-bold tabular-nums ml-1">{formatCurrency(unassignedListedAmount)}</strong>
           </div>
         </div>
 
-        {/* Dense Unassigned Table */}
+        <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
           <table className="data-table w-full text-left text-sm border-collapse">
             <thead className="bg-surface-subtle/80 border-b border-rule font-semibold text-muted select-none text-xs">
