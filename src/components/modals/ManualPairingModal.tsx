@@ -8,6 +8,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { czechCount } from '../../utils/formatters';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 export const ManualPairingModal: React.FC = () => {
@@ -410,7 +411,7 @@ export const ManualPairingModal: React.FC = () => {
                                 </div>
                                 {unpaidSchedules.length > 0 && (
                                   <span className="bg-danger-soft text-danger border border-danger-border px-2 py-0.5 rounded-full text-xs font-bold">
-                                    {unpaidSchedules.length} dluhů
+                                    {czechCount(unpaidSchedules.length, 'dluh', 'dluhy', 'dluhů')}
                                   </span>
                                 )}
                               </div>
@@ -427,7 +428,7 @@ export const ManualPairingModal: React.FC = () => {
 
                                   </>
                                 )}
-                                <span>{devices.filter(d => d.customerId === c.id && d.status === 'rented').length} aktivních zařízení</span>
+                                <span>{czechCount(devices.filter(d => d.customerId === c.id && d.status === 'rented').length, 'aktivní zařízení', 'aktivní zařízení', 'aktivních zařízení')}</span>
                               </div>
                             </button>
                           );

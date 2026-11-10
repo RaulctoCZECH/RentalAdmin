@@ -17,6 +17,7 @@ import { TablePagination } from '../common/TablePagination';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
+import { czechCount } from '../../utils/formatters';
 
 type PaymentsTab = 'all' | 'pending' | 'paired' | 'partial' | 'cancelled';
 type PeriodScope = 'selected' | 'all';
@@ -146,8 +147,8 @@ export const PaymentsView: React.FC = () => {
           </h2>
           <p className="page-description">
             {periodScope === 'selected'
-              ? `V období ${formatPeriod(selectedPeriod)}: ${counts.all} ${counts.all === 1 ? 'platba' : counts.all < 5 ? 'platby' : 'plateb'} (${counts.paired} spárováno); celkem k vyřízení: ${counts.pending}`
-              : `Celkem evidováno ${counts.globalTotal} plateb; k vyřízení ${counts.pending}; spárováno ${counts.globalPaired}`}
+              ? `V období ${formatPeriod(selectedPeriod)}: ${czechCount(counts.all, 'platba', 'platby', 'plateb')} (${counts.paired} spárováno); celkem k vyřízení: ${counts.pending}`
+              : `Celkem ${czechCount(counts.globalTotal, 'platba', 'platby', 'plateb')} v evidenci; k vyřízení ${counts.pending}; spárováno ${counts.globalPaired}`}
           </p>
         </div>
         <button type="button"
