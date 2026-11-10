@@ -13,6 +13,7 @@ import {
   Layers, CheckCircle2, AlertCircle, Loader2, X
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { czechCount, czechPluralForm } from '../../utils/formatters';
 
 export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ isOpen = false, onClose = () => {} }) => {
   const sidebarRef = useRef<HTMLElement>(null);
@@ -29,7 +30,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
   const location = useLocation();
   const summary = getPeriodSummary(selectedPeriod);
 
-  const navItems: { path: string; label: string; icon: React.FC<{ className?: string }>; badge?: number; badgeType?: 'rose' | 'amber' }[] = [
+  const navItems: { path: string; label: string; icon: React.FC<{ className?: string }>; badge?: number; badgeType?: 'rose' | 'amber'; badgeLabel?: string }[] = [
     {
       path: '/dashboard',
       label: 'Přehled',
@@ -51,6 +52,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
       icon: CreditCard,
       badge: summary.unassignedTransactionsCount > 0 ? summary.unassignedTransactionsCount : undefined,
       badgeType: 'amber',
+      badgeLabel: czechCount(summary.unassignedTransactionsCount, 'platba nepřiřazená nebo ke schválení', 'platby nepřiřazené nebo ke schválení', 'plateb nepřiřazených nebo ke schválení'),
     },
     {
       path: '/import',
@@ -101,6 +103,8 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
               </div>
               {item.badge !== undefined && item.badge > 0 && (
                 <span
+                  title={item.badgeLabel}
+                  aria-label={item.badgeLabel}
                   className={`text-xs px-1.5 py-0.2 rounded-full tabular-nums font-semibold ${
                     item.badgeType === 'rose'
                       ? 'bg-danger-soft text-danger border border-danger-border'
@@ -111,7 +115,10 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
                 </span>
               )}
               {item.path === '/dashboard' && summary.overdueCount > 0 && (
-                <span className="text-xs text-danger tabular-nums" aria-label={`${summary.overdueCount} po splatnosti`}>{summary.overdueCount}</span>
+                <span className="shrink-0 text-right text-xs leading-tight text-danger tabular-nums" aria-label={czechCount(summary.overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
+                  <span className="block font-semibold">{summary.overdueCount}</span>
+                  <span className="block font-medium">{czechPluralForm(summary.overdueCount, 'předpis', 'předpisy', 'předpisů')}</span>
+                </span>
               )}
             </Link>
           );
