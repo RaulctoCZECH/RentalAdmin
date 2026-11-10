@@ -140,12 +140,14 @@ export const PaymentsView: React.FC = () => {
   return (
     <div className="workspace-page">
       {/* Header bar with Quick Action */}
-      <div className="page-heading">
+      <div className="page-heading page-toolbar">
         <div>
           <h2 className="page-title">
             <span>Platby</span>
           </h2>
-          <p className="page-description">
+          <p className="page-description" title={periodScope === 'selected'
+              ? `V období ${formatPeriod(selectedPeriod)}: ${czechCount(counts.all, 'platba', 'platby', 'plateb')} (${counts.paired} spárováno); celkem k vyřízení: ${counts.pending}`
+              : `Celkem ${czechCount(counts.globalTotal, 'platba', 'platby', 'plateb')} v evidenci; k vyřízení ${counts.pending}; spárováno ${counts.globalPaired}`}>
             {periodScope === 'selected'
               ? `V období ${formatPeriod(selectedPeriod)}: ${czechCount(counts.all, 'platba', 'platby', 'plateb')} (${counts.paired} spárováno); celkem k vyřízení: ${counts.pending}`
               : `Celkem ${czechCount(counts.globalTotal, 'platba', 'platby', 'plateb')} v evidenci; k vyřízení ${counts.pending}; spárováno ${counts.globalPaired}`}
@@ -153,7 +155,7 @@ export const PaymentsView: React.FC = () => {
         </div>
         <button type="button"
           onClick={() => setIsCashModalOpen(true)}
-          className="bg-primary hover:bg-primary-hover text-on-solid font-semibold px-3 py-1.5 rounded-control text-xs transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          className="page-action"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Příjem hotovosti</span>
@@ -161,90 +163,34 @@ export const PaymentsView: React.FC = () => {
       </div>
 
       {/* Interactive KPI Filter Tiles */}
-      <div className="panel overflow-hidden stat-grid" role="group" aria-label="Rychlé filtry transakcí">
-        <button
-          type="button"
-          onClick={() => setActiveTab('all')}
-          aria-pressed={activeTab === 'all'}
-          className={`stat-item text-left transition-colors cursor-pointer ${
-            activeTab === 'all' ? 'bg-primary-soft/45' : 'hover:bg-surface-subtle'
-          }`}
-        >
-          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
-            <span>{periodScope === 'all' ? 'Všechny platby' : 'Platby v období'}</span>
-            {activeTab === 'all' && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
-          </span>
-          <div className="text-xl font-semibold text-ink tabular-nums">{counts.all}</div>
-          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.allAmount)}</span>
+      <div className="panel overflow-hidden" role="group" aria-label="Rychlé filtry transakcí">
+        <div className="kpi-strip kpi-strip--5">
+        <button type="button" onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className="kpi-tile">
+          <span className="kpi-label">{periodScope === 'all' ? 'Všechny platby' : 'Platby v období'}</span>
+          <span className="kpi-value text-ink">{counts.all}</span>
+          <span className="kpi-sub">{formatCurrency(counts.allAmount)}</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab(activeTab === 'pending' ? 'all' : 'pending')}
-          aria-pressed={activeTab === 'pending'}
-          className={`stat-item text-left transition-colors cursor-pointer ${
-            activeTab === 'pending' ? 'bg-warning-soft/55' : 'hover:bg-surface-subtle'
-          }`}
-        >
-          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
-            <span>K vyřízení</span>
-            {activeTab === 'pending' && <span className="w-2 h-2 rounded-full bg-warning-solid shrink-0" />}
-          </span>
-          <div className={`text-xl font-semibold tabular-nums ${counts.pending > 0 ? 'text-warning' : 'text-ink'}`}>
-            {counts.pending}
-          </div>
-          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.pendingAmount)}</span>
+        <button type="button" onClick={() => setActiveTab(activeTab === 'pending' ? 'all' : 'pending')} aria-pressed={activeTab === 'pending'} className="kpi-tile">
+          <span className="kpi-label">K vyřízení</span>
+          <span className={`kpi-value ${counts.pending > 0 ? 'text-warning' : 'text-ink'}`}>{counts.pending}</span>
+          <span className="kpi-sub">{formatCurrency(counts.pendingAmount)}</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab(activeTab === 'paired' ? 'all' : 'paired')}
-          aria-pressed={activeTab === 'paired'}
-          className={`stat-item text-left transition-colors cursor-pointer ${
-            activeTab === 'paired' ? 'bg-success-soft/55' : 'hover:bg-surface-subtle'
-          }`}
-        >
-          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
-            <span>Spárováno</span>
-            {activeTab === 'paired' && <span className="w-2 h-2 rounded-full bg-success-solid shrink-0" />}
-          </span>
-          <div className="text-xl font-semibold text-success tabular-nums">{counts.paired}</div>
-          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.pairedAmount)}</span>
+        <button type="button" onClick={() => setActiveTab(activeTab === 'paired' ? 'all' : 'paired')} aria-pressed={activeTab === 'paired'} className="kpi-tile">
+          <span className="kpi-label">Spárováno</span>
+          <span className="kpi-value text-success">{counts.paired}</span>
+          <span className="kpi-sub">{formatCurrency(counts.pairedAmount)}</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab(activeTab === 'partial' ? 'all' : 'partial')}
-          aria-pressed={activeTab === 'partial'}
-          className={`stat-item text-left transition-colors cursor-pointer ${
-            activeTab === 'partial' ? 'bg-primary-soft/45' : 'hover:bg-surface-subtle'
-          }`}
-        >
-          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
-            <span>Částečně</span>
-            {activeTab === 'partial' && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
-          </span>
-          <div className="text-xl font-semibold text-primary-ink tabular-nums">{counts.partial}</div>
-          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.partialAmount)}</span>
+        <button type="button" onClick={() => setActiveTab(activeTab === 'partial' ? 'all' : 'partial')} aria-pressed={activeTab === 'partial'} className="kpi-tile">
+          <span className="kpi-label">Částečně</span>
+          <span className="kpi-value text-primary-ink">{counts.partial}</span>
+          <span className="kpi-sub">{formatCurrency(counts.partialAmount)}</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab(activeTab === 'cancelled' ? 'all' : 'cancelled')}
-          aria-pressed={activeTab === 'cancelled'}
-          className={`stat-item text-left transition-colors cursor-pointer ${
-            activeTab === 'cancelled' ? 'bg-danger-soft/55' : 'hover:bg-surface-subtle'
-          }`}
-        >
-          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
-            <span>Stornované platby</span>
-            {activeTab === 'cancelled' && <span className="w-2 h-2 rounded-full bg-danger-solid shrink-0" />}
-          </span>
-          <div className={`text-xl font-semibold tabular-nums ${counts.cancelled > 0 ? 'text-danger' : 'text-ink'}`}>
-            {counts.cancelled}
-          </div>
-          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.cancelledAmount)}</span>
+        <button type="button" onClick={() => setActiveTab(activeTab === 'cancelled' ? 'all' : 'cancelled')} aria-pressed={activeTab === 'cancelled'} className="kpi-tile">
+          <span className="kpi-label">Stornované platby</span>
+          <span className={`kpi-value ${counts.cancelled > 0 ? 'text-danger' : 'text-ink'}`}>{counts.cancelled}</span>
+          <span className="kpi-sub">{formatCurrency(counts.cancelledAmount)}</span>
         </button>
+        </div>
       </div>
 
       {/* Main Panel: Unified Filter Toolbar + Table + Pagination */}
@@ -342,7 +288,7 @@ export const PaymentsView: React.FC = () => {
 
           {/* Active filter status & reset */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-rule text-xs text-ink-secondary" aria-live="polite">
-            <span>Rozsah: {periodScope === 'all' ? 'všechna období' : formatPeriod(selectedPeriod)}; Stav: {activeTab === 'all' ? 'všechny' : activeTab === 'cancelled' ? 'stornované' : activeTab === 'pending' ? 'k vyřízení' : activeTab === 'paired' ? 'spárované' : 'částečné'}; Způsob: {filterMethod === 'all' ? 'všechny' : filterMethod === 'cash' ? 'hotovost' : 'banka'}{searchTerm ? `; Hledání: ${searchTerm}` : ''}</span>
+            <span>Rozsah: {activeTab === 'pending' || periodScope === 'all' ? 'všechna období' : formatPeriod(selectedPeriod)}; Stav: {activeTab === 'all' ? 'všechny' : activeTab === 'cancelled' ? 'stornované' : activeTab === 'pending' ? 'k vyřízení' : activeTab === 'paired' ? 'spárované' : 'částečné'}; Způsob: {filterMethod === 'all' ? 'všechny' : filterMethod === 'cash' ? 'hotovost' : 'banka'}{searchTerm ? `; Hledání: ${searchTerm}` : ''}</span>
             <button type="button" onClick={()=>{setSearchTerm('');setFilterMethod('all');setActiveTab('all');setPeriodScope('all');}} className="text-primary-ink font-medium hover:underline cursor-pointer">Zrušit všechny filtry</button>
           </div>
         </div>

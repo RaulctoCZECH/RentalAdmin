@@ -8,7 +8,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { czechCount } from '../../utils/formatters';
+import { czechCount, wholeCrownsError } from '../../utils/formatters';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 export const ManualPairingModal: React.FC = () => {
@@ -38,6 +38,7 @@ export const ManualPairingModal: React.FC = () => {
   // Multi-schedule allocation selections: map of scheduleId -> amount
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
   const [allocationNote, setAllocationNote] = useState<string>('');
+  const [crownError, setCrownError] = useState('');
 
   // "Pamatovat si tento bankovní účet" state
   const [rememberAccount, setRememberAccount] = useState<boolean>(false);
@@ -117,7 +118,7 @@ export const ManualPairingModal: React.FC = () => {
   // Kredit smí vzniknout jen z přeplatku nad plně uhrazené předpisy.
   const isCreditWithPartial = hasPartialSchedule && unallocatedRemainder > EPS;
   const isOverAllocated = unallocatedRemainder < -EPS;
-  const isAllocationInvalid = isCreditWithPartial || isOverAllocated;
+  const isAllocationInvalid = isCreditWithPartial || isOverAllocated || Boolean(crownError);
 
   const handleAutoFifo = () => {
     let remain = pairingTransaction.amount;
@@ -129,6 +130,7 @@ export const ManualPairingModal: React.FC = () => {
       remain -= alloc;
     }
     confirmClose.markDirty();
+    setCrownError('');
     setAllocationsMap(next);
   };
 
@@ -155,7 +157,15 @@ export const ManualPairingModal: React.FC = () => {
     });
   };
 
-  const handleAmountChange = (scheduleId: string, amount: number, maxAllowed?: number) => {
+  const handleAmountChange = (scheduleId: string, raw: string, maxAllowed?: number) => {
+    const rejected = wholeCrownsError(raw);
+    if (rejected) {
+      setCrownError(rejected);
+      confirmClose.markDirty();
+      return;
+    }
+    setCrownError('');
+    const amount = raw === '' ? 0 : Number(raw);
     const maxVal = maxAllowed !== undefined ? maxAllowed : 999999;
     const capped = Math.max(0, Math.min(amount, maxVal));
 
@@ -300,7 +310,7 @@ export const ManualPairingModal: React.FC = () => {
                           <span className="font-bold text-ink text-xs">{c.name}</span>
                           {unpaidSchedules.length > 0 && (
                             <span className="bg-danger-soft text-danger border border-danger-border px-1.5 rounded text-xs font-bold">
-                              {unpaidSchedules.length} dluhů
+                              {czechCount(unpaidSchedules.length, 'dluh', 'dluhy', 'dluhů')}
                             </span>
                           )}
                           {isSmartMatch && topCandidate?.confidence === 'HIGH' && <span className="bg-success-soft text-success text-xs font-bold px-1.5 py-0.5 rounded ">Vysoká shoda</span>}
@@ -514,7 +524,7 @@ export const ManualPairingModal: React.FC = () => {
                                   value={allocatedAmt}
                                   aria-label="Upravit částku úhrady"
                                   title="Upravit částku úhrady"
-                                  onChange={(e) => handleAmountChange(sch.id, Number(e.target.value), sch.remainingAmount)}
+                                  onChange={(e) => handleAmountChange(sch.id, e.target.value, sch.remainingAmount)}
                                   className="w-full text-right py-0.5 px-1.5 bg-surface border border-success-border rounded tabular-nums font-bold text-success text-xs focus:border-success-border focus:ring-1 focus:ring-success-border"
                                 />
                               ) : (
@@ -586,6 +596,9 @@ export const ManualPairingModal: React.FC = () => {
                   ) : (
                     <div><span>{rawZ > EPS ? 'Přeplatek do kreditu' : 'Zbývá rozdělit'}</span><strong className={rawZ > EPS ? 'text-primary-ink' : 'text-success'}>{formatCurrency(Math.max(0, rawZ))}</strong></div>
                   )}
+                  {crownError && (
+                    <span className="basis-full font-sans font-medium text-xs text-warning">{crownError}</span>
+                  )}
                   {isCreditWithPartial && (
                     <span className="basis-full font-sans font-medium text-xs text-warning">
                       Kredit lze vytvořit jen když jsou všechny vybrané předpisy uhrazeny celé. Zbytek platby přiřaďte na předpis.
@@ -612,6 +625,7 @@ export const ManualPairingModal: React.FC = () => {
                   if (availableSchedules.length > 0 && totalAllocated === 0) return 'Spárovat platbu';
                   if (availableSchedules.length === 0) return `Připsat ${formatCurrency(pairingTransaction.amount)} na kredit`;
 
+                  if (crownError) return 'Upravte částku';
                   if (isAllocationInvalid) return 'Upravte rozdělení platby';
                   if (hasPartialSchedule) return `Spárovat ${formatCurrency(pairingTransaction.amount)}`;
                   if (unallocatedRemainder <= EPS) return `Spárovat ${formatCurrency(pairingTransaction.amount)}`;

@@ -10,7 +10,6 @@ import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { Skeleton } from '../ui/Skeleton';
 import { apiClient } from '../../api/client';
-import type { PeriodSummary } from '../../api/client';
 import type { PaymentSchedule } from '../../types';
 
 const formatDueDateShort = (dateStr?: string | null) => {
@@ -75,30 +74,20 @@ export const DashboardView: React.FC = () => {
     setPageUnassigned(1);
   }, [transactions.length]);
 
-  const [summary, setSummary] = useState<PeriodSummary>({
-    totalSchedules: 0,
-    scheduledAmount: 0,
-    paidAmount: 0,
-    remainingAmount: 0,
-    unpaidAmount: 0,
-    paidCount: 0,
-    partialCount: 0,
-    unpaidCount: 0,
-    overdueAmount: 0,
-    overdueCount: 0,
-    unassignedTransactionsCount: 0,
-    unassignedTransactionsAmount: 0,
-  });
-
-  useEffect(() => {
-    apiClient.finance.getPeriodSummary(selectedPeriod)
-      .then(data => setSummary(data))
-      .catch(() => undefined);
-  }, [selectedPeriod, schedules]);
-
-  const periodCustomerCount = useMemo(() => new Set(
-    schedules.filter((schedule) => schedule.status !== 'cancelled' && getScheduleAccountingPeriod(schedule) === selectedPeriod).map((schedule) => schedule.customerId)
-  ).size, [schedules, selectedPeriod]);
+  const periodPrescription = useMemo(() => {
+    let scheduledAmount = 0;
+    let paidAmount = 0;
+    let totalSchedules = 0;
+    const customerIds = new Set<string>();
+    for (const schedule of schedules) {
+      if (schedule.status === 'cancelled' || getScheduleAccountingPeriod(schedule) !== selectedPeriod) continue;
+      scheduledAmount += schedule.scheduledAmount;
+      paidAmount += schedule.paidAmount;
+      totalSchedules += 1;
+      customerIds.add(schedule.customerId);
+    }
+    return { scheduledAmount, paidAmount, totalSchedules, customerCount: customerIds.size };
+  }, [schedules, selectedPeriod]);
 
   // All schedules relevant for selectedPeriod + overdue carry-overs from past
   const allPeriodSchedules = useMemo(() => {
@@ -244,12 +233,12 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="workspace-page dashboard-page">
-      <div className="page-heading">
+      <div className="page-heading page-toolbar">
         <div className="min-w-0">
           <h2 className="page-title">Přehled plateb</h2>
-          <p className="page-description tabular-nums">Zaplaceno {formatCurrency(summary.paidAmount)} na předpisy tohoto období</p>
+          <p className="page-description tabular-nums" title={`Zaplaceno ${formatCurrency(periodPrescription.paidAmount)} na předpisy tohoto období`}>Zaplaceno {formatCurrency(periodPrescription.paidAmount)} na předpisy tohoto období</p>
         </div>
-      <button type="button" disabled={isPreparingPeriod} className="inline-flex shrink-0 items-center justify-center rounded-control bg-primary px-3 py-1.5 text-xs font-semibold text-on-solid transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55" onClick={async()=>{
+      <button type="button" disabled={isPreparingPeriod} className="page-action" onClick={async()=>{
         setIsPreparingPeriod(true);
         try {
           const preview=await apiClient.billing.previewPeriod(selectedPeriod);
@@ -262,27 +251,27 @@ export const DashboardView: React.FC = () => {
       </div>
       {/* Compact Top Header & Interactive KPI Tiles */}
       <section className="panel overflow-hidden" aria-label="Souhrn a filtry vybraného období">
-        <div className="grid grid-cols-2 lg:grid-cols-5 divide-x divide-y lg:divide-y-0 divide-rule" role="group" aria-label="Filtrovat přehled podle stavu">
+        <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat přehled podle stavu">
           {([
             {
               id: 'all' as const,
               label: 'Předepsáno v období',
-              value: formatCurrency(summary.scheduledAmount),
-              sub: `${czechCount(summary.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodCustomerCount, 'zákazníka', 'zákazníků')}`,
+              value: formatCurrency(periodPrescription.scheduledAmount),
+              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}`,
               tone: 'text-ink',
             },
             {
               id: 'overdue' as const,
               label: 'Po splatnosti',
               value: formatCurrency(filteredDebt.overdueAmount),
-              sub: czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků'),
+              sub: `${czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků')} · jen starší dluh`,
               tone: filteredDebt.overdueAmount > 0 ? 'text-danger' : 'text-ink',
             },
             {
               id: 'unpaid' as const,
               label: 'V termínu',
               value: formatCurrency(filteredDebt.inTermAmount),
-              sub: czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků'),
+              sub: `${czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků')} · bez staršího dluhu`,
               tone: 'text-ink',
             },
             {
@@ -298,21 +287,15 @@ export const DashboardView: React.FC = () => {
               type="button"
               aria-pressed={filterActionStatus === tile.id}
               onClick={() => setFilterActionStatus(tile.id)}
-              className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${
-                filterActionStatus === tile.id
-                  ? 'border-primary bg-primary-soft/40'
-                  : 'border-transparent hover:bg-surface-hover'
-              }`}
+              className="kpi-tile"
             >
-              <span className="block text-xs font-medium text-muted">{tile.label}</span>
+              <span className="kpi-label">{tile.label}</span>
               {isLoading ? (
-                <Skeleton className="h-5 w-24 mt-0.5" />
+                <Skeleton className="h-5 w-24" />
               ) : (
-                <strong className={`block text-xl font-semibold tracking-tight tabular-nums truncate mt-0.5 ${tile.tone}`}>
-                  {tile.value}
-                </strong>
+                <strong className={`kpi-value ${tile.tone}`}>{tile.value}</strong>
               )}
-              <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">{tile.sub}</span>
+              <span className="kpi-sub" title={tile.sub}>{tile.sub}</span>
             </button>
           ))}
 
@@ -320,17 +303,15 @@ export const DashboardView: React.FC = () => {
           <button
             type="button"
             onClick={() => document.getElementById('unassigned-transactions-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            className="kpi-tile col-span-2 lg:col-span-1 min-w-0 px-3.5 py-2.5 text-left border-b-2 border-transparent hover:bg-surface-hover transition-colors cursor-pointer"
+            className="kpi-tile col-span-2 lg:col-span-1"
           >
-            <span className="block text-xs font-medium text-muted">Platby k přiřazení</span>
+            <span className="kpi-label">Platby k přiřazení</span>
             {isLoading ? (
-              <Skeleton className="h-5 w-24 mt-0.5" />
+              <Skeleton className="h-5 w-24" />
             ) : (
-              <strong className="block text-xl font-semibold tracking-tight tabular-nums truncate mt-0.5 text-ink">
-                {formatCurrency(unassignedListedAmount)}
-              </strong>
+              <strong className="kpi-value text-ink">{formatCurrency(unassignedListedAmount)}</strong>
             )}
-            <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">
+            <span className="kpi-sub" title={czechCount(unassignedTransactions.length, 'platba k dořešení', 'platby k dořešení', 'plateb k dořešení')}>
               {czechCount(unassignedTransactions.length, 'platba k dořešení', 'platby k dořešení', 'plateb k dořešení')}
             </span>
           </button>
@@ -457,11 +438,11 @@ export const DashboardView: React.FC = () => {
                       {/* Status */}
                       <td className="py-2.5 px-3.5 text-center align-middle">
                         {row.badgeType === 'past_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="text-xs font-medium text-danger tabular-nums hover:underline">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex min-h-6 items-center text-xs font-medium text-danger tabular-nums hover:underline">
                             Dluží z minulosti, {row.pastOverdueCount}×
                           </button>
                         ) : row.badgeType === 'current_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="text-xs font-medium text-danger hover:underline">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex min-h-6 items-center text-xs font-medium text-danger hover:underline">
                             Po splatnosti
                           </button>
                         ) : row.badgeType === 'in_term' ? (

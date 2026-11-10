@@ -172,7 +172,7 @@ export const BankImportView: React.FC = () => {
 
   return (
     <div className="workspace-page">
-      <div className="page-heading">
+      <div className="page-heading page-toolbar">
         <div>
           <h2 className="page-title">Import bankovního výpisu</h2>
           <p className="page-description">

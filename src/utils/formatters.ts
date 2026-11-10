@@ -14,6 +14,13 @@ export function formatPeriod(value: string) {
 export function formatCurrency(value: number, currency = 'Kč') {
   return `${new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value)} ${currency}`;
 }
+
+/** Prázdný vstup je v pořádku. Desetinná nebo jiná necelá částka vrátí českou hlášku. */
+export function wholeCrownsError(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return /^\d+$/.test(trimmed) ? null : 'Zadejte částku v celých korunách.';
+}
 export function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} kB`;

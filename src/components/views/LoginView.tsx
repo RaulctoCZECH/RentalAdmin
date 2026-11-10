@@ -18,6 +18,13 @@ export const LoginView: React.FC = () => {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (loading) return;
+    if (requires2fa) {
+      if (!code.trim()) { setError('Zadejte ověřovací nebo obnovovací kód.'); return; }
+    } else if (!email.trim()) {
+      setError('Zadejte e-mail nebo uživatelské jméno.'); return;
+    } else if (!password) {
+      setError('Zadejte heslo.'); return;
+    }
     setError(''); setLoading(true);
     try {
       if (requires2fa) {
@@ -56,14 +63,14 @@ export const LoginView: React.FC = () => {
           <h1 className="text-ink">{requires2fa ? 'Dvoufázové ověření' : 'Přihlášení'}</h1>
           <p className="text-muted text-sm mt-3">{requires2fa ? 'Zadejte kód z aplikace nebo jednorázový obnovovací kód.' : 'Interní systém správy pronájmů a plateb.'}</p>
         </div>
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form noValidate onSubmit={handleSubmit} className="space-y-5">
           {error && <p role="alert" className="p-3 bg-danger-soft border border-danger-border rounded-lg text-danger text-sm flex gap-2"><AlertCircle aria-hidden="true" className="w-4 h-4 shrink-0" />{error}</p>}
           {requires2fa ? <div>
             <label htmlFor="login-code" className="block text-sm text-ink-secondary mb-2 font-medium">Ověřovací nebo obnovovací kód</label>
-            <input id="login-code" required autoFocus autoComplete="one-time-code" maxLength={40} value={code} onChange={event => setCode(event.target.value.trim())} className={fieldClass} />
+            <input id="login-code" autoFocus autoComplete="one-time-code" maxLength={40} aria-invalid={Boolean(error)} value={code} onChange={event => setCode(event.target.value.trim())} className={fieldClass} />
           </div> : <>
-            <div><label htmlFor="login-email" className="block text-sm text-ink-secondary mb-2 font-medium">E-mail nebo uživatel</label><input id="login-email" required autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} className={fieldClass} /></div>
-            <div><label htmlFor="login-password" className="block text-sm text-ink-secondary mb-2 font-medium">Heslo</label><input id="login-password" type="password" required autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} className={fieldClass} /></div>
+            <div><label htmlFor="login-email" className="block text-sm text-ink-secondary mb-2 font-medium">E-mail nebo uživatel</label><input id="login-email" autoComplete="username" aria-invalid={Boolean(error) && !email.trim()} value={email} onChange={event => setEmail(event.target.value)} className={fieldClass} /></div>
+            <div><label htmlFor="login-password" className="block text-sm text-ink-secondary mb-2 font-medium">Heslo</label><input id="login-password" type="password" autoComplete="current-password" aria-invalid={Boolean(error) && !password} value={password} onChange={event => setPassword(event.target.value)} className={fieldClass} /></div>
           </>}
           <button type="submit" disabled={loading} className="w-full py-2.5 rounded-lg font-medium bg-primary hover:bg-primary-hover text-on-solid inline-flex items-center justify-center gap-2">{loading && <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin" />}{requires2fa ? 'Ověřit' : 'Přihlásit se'}</button>
           {requires2fa && <button type="button" onClick={() => { setTempToken(''); setCode(''); setError(''); }} className="w-full text-sm text-ink-secondary hover:text-ink">Zpět na přihlášení</button>}

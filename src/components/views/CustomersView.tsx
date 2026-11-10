@@ -159,7 +159,8 @@ export const CustomersView: React.FC = () => {
   const selectedCustomer = selectedCustomerInStore ?? fetchedCustomer ?? undefined;
 
 
-  const [customerTab, setCustomerTab] = useState<'all' | 'debt' | 'overdue' | 'unpaid' | 'paid' | 'active' | 'archived'>('all');
+  const [customerTab, setCustomerTab] = useState<'all' | 'debt' | 'overdue' | 'unpaid' | 'paid'>('all');
+  const [filterStatus, setFilterStatus] = useState('');
 
   // Archivovaní zákazníci se v globálním stavu nenačítají; načtou se při otevření záložky Archiv.
   const [archivedCustomers, setArchivedCustomers] = useState<Customer[]>([]);
@@ -167,7 +168,7 @@ export const CustomersView: React.FC = () => {
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState(false);
   useEffect(() => {
-    if (customerTab !== 'archived') return;
+    if (filterStatus !== 'archived') return;
     let active = true;
     setArchiveLoading(true);
     setArchiveError(false);
@@ -176,12 +177,12 @@ export const CustomersView: React.FC = () => {
       .catch(() => { if (active) setArchiveError(true); })
       .finally(() => { if (active) setArchiveLoading(false); });
     return () => { active = false; };
-  }, [customerTab, archiveVersion]);
+  }, [filterStatus, archiveVersion]);
 
   const archiveCustomer = async (customer: Customer) => {
     const confirmed = await confirm({
       title: 'Archivovat zákazníka?',
-      message: `${customer.name} zmizí ze seznamu aktivních zákazníků. Doklady a historie zůstanou zachovány a zákazníka lze obnovit v záložce Archiv.`,
+      message: `${customer.name} zmizí ze seznamu aktivních zákazníků. Doklady a historie zůstanou zachovány a zákazníka lze obnovit filtrem Archiv.`,
       confirmLabel: 'Archivovat',
     });
     if (!confirmed) return;
@@ -209,9 +210,7 @@ export const CustomersView: React.FC = () => {
     }
   };
 
-  // List view filters
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
 
   // List view pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -391,7 +390,7 @@ export const CustomersView: React.FC = () => {
 
   // Filtered customer list
   const filteredCustomers = useMemo(() => {
-    const source = customerTab === 'archived'
+    const source = filterStatus === 'archived'
       ? [...customers, ...archivedCustomers.filter((archived) => !customers.some((c) => c.id === archived.id))]
       : customers;
     return source.filter((c) => {
@@ -400,12 +399,15 @@ export const CustomersView: React.FC = () => {
           ...c.bankAccounts.map(account => typeof account === 'string' ? account : account.account))) return false;
       }
 
-      if (filterStatus) {
+      if (filterStatus === 'archived') {
+        if (!c.isArchived) return false;
+      } else if (filterStatus) {
+        if (c.isArchived) return false;
         const custStatus = c.status || 'active';
         if (filterStatus === 'active' && custStatus !== 'active') return false;
         if (filterStatus === 'inactive' && custStatus !== 'inactive') return false;
         if (filterStatus === 'paused' && custStatus !== 'paused') return false;
-      }
+      } else if (c.isArchived) return false;
 
       const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
       if (customerTab === 'debt' && debtInfo.totalDebtAmount === 0) return false;
@@ -413,8 +415,6 @@ export const CustomersView: React.FC = () => {
       if (customerTab === 'overdue' && financialStatus !== 'overdue') return false;
       if (customerTab === 'unpaid' && financialStatus !== 'unpaid') return false;
       if (customerTab === 'paid' && debtInfo.totalDebtAmount > 0) return false;
-      if (customerTab === 'active' && (c.status !== 'active' || c.isArchived)) return false;
-      if (customerTab === 'archived' && !c.isArchived) return false;
 
       return true;
     });
@@ -2148,7 +2148,7 @@ export const CustomersView: React.FC = () => {
   return (
     <div className="workspace-page">
       {/* Title Bar */}
-      <div className="page-heading">
+      <div className="page-heading page-toolbar">
         <div>
           <h2 className="page-title">
             <span>Zákazníci</span>
@@ -2161,27 +2161,29 @@ export const CustomersView: React.FC = () => {
             setCustomerToEdit(null);
             setIsEditModalOpen(true);
           }}
-          className="bg-primary hover:bg-primary-hover text-on-solid font-semibold px-3 py-1.5 rounded-control text-xs transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
+          className="page-action"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Přidat zákazníka</span>
         </button>
       </div>
 
-      <div className="panel grid grid-cols-2 lg:grid-cols-5 overflow-hidden divide-x divide-rule" aria-label="Rychlé finanční filtry">
+      <div className="panel overflow-hidden" aria-label="Rychlé finanční filtry">
+        <div className="kpi-strip kpi-strip--5">
         {([
           ['all', 'Zákazníků celkem', customers.length, 'v evidenci', 'text-ink'],
           ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, 'text-danger'],
           ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-ink'],
           ['paid', 'Bez dluhu', paidCount, 'bez pohledávky', 'text-ink'],
-          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků')} k úhradě`, 'text-ink'],
+          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků')} · starší dluh i období`, 'text-ink'],
         ] as const).map(([id, label, value, description, tone]) => (
-          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft/40' : 'border-transparent hover:bg-surface-hover'}`}>
-            <span className="block text-xs text-muted font-medium">{label}</span>
-            <strong className={`block text-xl tabular-nums mt-0.5 ${tone}`}>{value}</strong>
-            <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">{description}</span>
+          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className="kpi-tile">
+            <span className="kpi-label">{label}</span>
+            <strong className={`kpi-value ${tone}`}>{value}</strong>
+            <span className="kpi-sub" title={description}>{description}</span>
           </button>
         ))}
+        </div>
       </div>
 
       {/* Main Customers Panel: Unified Filter Toolbar + Table + Pagination */}
@@ -2189,15 +2191,7 @@ export const CustomersView: React.FC = () => {
         {/* Compact Unified Filter Toolbar */}
         <div className="p-3 border-b border-rule bg-surface-subtle/40 space-y-2.5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <label className="flex items-center gap-2 text-xs text-muted shrink-0">
-              Evidence
-              <select aria-label="Rozsah evidence zákazníků" value={customerTab === 'archived' ? 'archived' : customerTab === 'active' ? 'active' : 'all'} onChange={event => setCustomerTab(event.target.value as 'all' | 'active' | 'archived')} className="form-control">
-                <option value="all">Všichni zákazníci</option><option value="active">Aktivní zákazníci</option><option value="archived">Archiv</option>
-              </select>
-            </label>
-
-            {/* Search Input & Status Filter Dropdown */}
-            <div className="grid w-full lg:w-auto lg:min-w-[440px] xl:min-w-[520px] grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+            <div className="grid w-full grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
               {/* 1. Search Input */}
               <div className="relative sm:col-span-3">
                 <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-2.5 pointer-events-none" />
@@ -2233,17 +2227,22 @@ export const CustomersView: React.FC = () => {
                   id="filter-customer-status"
                   aria-label="Filtrovat podle stavu zákazníka"
                   value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setFilterStatus(value);
+                    if (value === 'archived') setCustomerTab('all');
+                  }}
                   className={`w-full h-8.5 pl-8 pr-7 bg-surface border rounded-control focus:bg-surface focus:outline-hidden text-xs transition-colors cursor-pointer appearance-none ${
                     filterStatus
                       ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
                       : 'border-rule-strong text-ink focus:border-primary'
                   }`}
                 >
-                  <option value="">Všechny stavy (Aktivní i Neaktivní)</option>
-                  <option value="active">Pouze Aktivní</option>
-                  <option value="inactive">Pouze Neaktivní</option>
-                  <option value="paused">Pouze Pozastaveno</option>
+                  <option value="">Všechny stavy</option>
+                  <option value="active">Aktivní</option>
+                  <option value="inactive">Neaktivní</option>
+                  <option value="paused">Pozastaveno</option>
+                  <option value="archived">Archiv</option>
                 </select>
                 <ChevronDown className="w-3.5 h-3.5 text-muted absolute right-2.5 top-2.5 pointer-events-none" />
               </div>
@@ -2255,10 +2254,10 @@ export const CustomersView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-rule text-xs">
               <div className="text-muted">
                 Aktivní filtry: {searchTerm && <span className="font-medium text-ink-secondary">„{searchTerm}“ </span>}
-                {filterStatus && <span className="font-medium text-ink-secondary">Stav: {filterStatus === 'active' ? 'Aktivní' : filterStatus === 'inactive' ? 'Neaktivní' : 'Pozastaveno'} </span>}
+                {filterStatus && <span className="font-medium text-ink-secondary">Stav: {filterStatus === 'active' ? 'Aktivní' : filterStatus === 'inactive' ? 'Neaktivní' : filterStatus === 'paused' ? 'Pozastaveno' : 'Archiv'} </span>}
                 {customerTab !== 'all' && (
                   <span className="font-medium text-ink-secondary">
-                    Záložka: {customerTab === 'debt' ? `Pouze dlužníci (${overdueCount} po splatnosti + ${inTermCount} v termínu)` : customerTab === 'archived' ? 'Archiv' : customerTab === 'overdue' ? 'Po splatnosti' : customerTab === 'unpaid' ? 'V termínu' : customerTab === 'paid' ? 'Bez dluhu' : 'Aktivní'}
+                    {customerTab === 'debt' ? 'Pohledávky' : customerTab === 'overdue' ? 'Po splatnosti' : customerTab === 'unpaid' ? 'V termínu' : 'Bez dluhu'}
                   </span>
                 )}
               </div>
@@ -2289,9 +2288,9 @@ export const CustomersView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink">
-              {customerTab === 'archived' && archiveError ? (
+              {filterStatus === 'archived' && archiveError ? (
                 <tr><td colSpan={5}><ErrorState message="Archivované zákazníky se nepodařilo načíst." onRetry={() => setArchiveVersion((value) => value + 1)} /></td></tr>
-              ) : isLoading || (customerTab === 'archived' && archiveLoading) ? (
+              ) : isLoading || (filterStatus === 'archived' && archiveLoading) ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`skel-${i}`} className="hover:bg-surface-subtle transition-colors">
                     <td className="py-2.5 px-4 align-middle">

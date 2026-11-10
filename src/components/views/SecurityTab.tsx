@@ -16,6 +16,7 @@ export const SecurityTab: React.FC = () => {
   const [success, setSuccess] = useState(false);
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [message, setMessage] = useState('');
@@ -55,31 +56,39 @@ export const SecurityTab: React.FC = () => {
   };
 
   return (
-    <div className="panel form-panel">
+    <div id="account-security" className="panel form-panel">
       <h3 className="text-base font-semibold text-ink flex items-center gap-2 mb-4">
         <Shield className="w-5 h-5 text-primary-ink" /> Zabezpečení účtu
       </h3>
       {error && <p role="alert" className="p-3 mb-4 rounded border border-danger-border bg-danger-soft text-danger">{error}</p>}
       {message && <p role="status" className="p-3 mb-4 rounded bg-success-soft text-success">{message}</p>}
-      <form className="space-y-3 mb-6" onSubmit={async event => {
-        event.preventDefault(); setError(''); setLoading(true);
-        try { const response = await api.post<{ user: NonNullable<typeof user> }>('/auth/profile', { fullName }); setUser(response.user); setMessage('Jméno pro nové doklady bylo uloženo.'); }
+      <form noValidate className="space-y-3 mb-6" onSubmit={async event => {
+        event.preventDefault();
+        if (fullName.trim().length < 2) { setError('Zadejte jméno alespoň o 2 znacích.'); setMessage(''); return; }
+        setError(''); setLoading(true);
+        try { const response = await api.post<{ user: NonNullable<typeof user> }>('/auth/profile', { fullName: fullName.trim() }); setUser(response.user); setMessage('Jméno pro nové doklady bylo uloženo.'); }
         catch (cause) { setError(getErrorMessage(cause)); } finally { setLoading(false); }
       }}>
         <label htmlFor="profile-name" className="block text-sm font-semibold">Jméno pokladníka na nových dokladech</label>
-        <input id="profile-name" required minLength={2} maxLength={100} value={fullName} onChange={event => setFullName(event.target.value)} className="w-full px-3 py-2 border border-rule-strong rounded" />
+        <input id="profile-name" maxLength={100} value={fullName} onChange={event => setFullName(event.target.value)} className="w-full px-3 py-2 border border-rule-strong rounded" />
         <Button type="submit" isLoading={loading}>Uložit jméno</Button>
       </form>
       <div className="space-y-3 mb-6">
         <label htmlFor="security-password" className="block text-sm font-semibold">Současné heslo pro změnu zabezpečení</label>
         <input id="security-password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} className="w-full px-3 py-2 border border-rule-strong rounded" />
-        <form className="space-y-3" onSubmit={async event => {
-          event.preventDefault(); setError(''); setLoading(true);
-          try { await api.post('/auth/password', { currentPassword: password, newPassword }); setPassword(''); setNewPassword(''); setMessage('Heslo bylo změněno. Ostatní relace byly odhlášeny.'); }
+        <form noValidate className="space-y-3" onSubmit={async event => {
+          event.preventDefault();
+          if (!password) { setMessage(''); setError('Zadejte současné heslo.'); return; }
+          if (newPassword.length < 12) { setMessage(''); setError('Heslo musí mít alespoň 12 znaků.'); return; }
+          if (newPassword !== confirmPassword) { setMessage(''); setError('Nová hesla se neshodují.'); return; }
+          setError(''); setLoading(true);
+          try { await api.post('/auth/password', { currentPassword: password, newPassword }); setPassword(''); setNewPassword(''); setConfirmPassword(''); setMessage('Heslo bylo změněno. Ostatní relace byly odhlášeny.'); }
           catch (cause) { setError(getErrorMessage(cause)); } finally { setLoading(false); }
         }}>
           <label htmlFor="security-new-password" className="block text-sm font-semibold">Nové heslo (alespoň 12 znaků)</label>
-          <input id="security-new-password" type="password" autoComplete="new-password" required minLength={12} value={newPassword} onChange={event => setNewPassword(event.target.value)} className="w-full px-3 py-2 border border-rule-strong rounded" />
+          <input id="security-new-password" type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} className="w-full px-3 py-2 border border-rule-strong rounded" />
+          <label htmlFor="security-confirm-password" className="block text-sm font-semibold">Potvrzení nového hesla</label>
+          <input id="security-confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} className="w-full px-3 py-2 border border-rule-strong rounded" />
           <Button type="submit" disabled={!password} isLoading={loading}>Změnit heslo</Button>
         </form>
       </div>

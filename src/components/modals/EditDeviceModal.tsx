@@ -1,7 +1,7 @@
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
-import { formatFileSize, getDeviceStatusLabel } from '../../utils/formatters';
+import { formatFileSize, getDeviceStatusLabel, wholeCrownsError } from '../../utils/formatters';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -193,8 +193,29 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   };
 
   const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    if (!name.trim()) {
+      setFormError('Zadejte název zařízení.');
+      return;
+    }
+    if (!type.trim()) {
+      setFormError('Vyberte typ zařízení.');
+      return;
+    }
+    if (isAssigned) {
+      const rentError = wholeCrownsError(String(monthlyRent));
+      if (monthlyRent === '' || rentError) {
+        setFormError(rentError || 'Zadejte měsíční nájem v celých korunách.');
+        return;
+      }
+      if (!startDate) {
+        setFormError('Zadejte datum začátku pronájmu.');
+        return;
+      }
+    }
 
     const finalType = type;
 
@@ -274,19 +295,20 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          {formError && <p role="alert" className="px-5 pt-2.5 text-xs text-danger">{formError}</p>}
           {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2.5 text-xs text-danger">{message}</p>)}
           <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {/* Název a typ zařízení */}
           <div>
-            <label className="block text-ink-secondary font-semibold mb-1">
+            <label htmlFor="edit-device-name" className="block text-ink-secondary font-semibold mb-1">
               Název zařízení <span className="text-danger">*</span>
             </label>
             <input
+              id="edit-device-name"
               type="text"
-              required
-              name="name" aria-invalid={!!validation.errors.name} value={name}
+              name="name" aria-invalid={!!validation.errors.name || formError === 'Zadejte název zařízení.'} value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
               className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs font-semibold"
@@ -438,7 +460,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             <div className="p-3.5 bg-surface-subtle border border-rule rounded-lg flex items-center gap-2.5 text-xs text-ink-secondary">
               <AlertCircle className="w-4 h-4 text-primary-ink shrink-0" />
               <span>
-                Zařízení je aktuálně vedeno <strong className="text-ink">na skladě</strong> (nemá přiřazeného zákazníka). Pokud jej chcete pronajmout zákazníkovi, použijte tlačítko <em>„Pronajmout zákazníkovi“</em> v přehledu zařízení.
+                Zařízení je aktuálně vedeno <strong className="text-ink">na skladě</strong> (nemá přiřazeného zákazníka). Pokud jej chcete pronajmout, použijte tlačítko <em>„Přiřadit zákazníkovi“</em> v detailu zařízení.
               </span>
             </div>
           )}
