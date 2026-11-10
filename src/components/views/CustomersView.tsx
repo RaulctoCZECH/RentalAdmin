@@ -1,4 +1,5 @@
 import { matchesSearch } from '../../utils/search';
+import { czechCount } from '../../utils/formatters';
 import { isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
@@ -243,13 +244,13 @@ export const CustomersView: React.FC = () => {
       const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
       totalRec += debtInfo.totalDebtAmount;
       overdueRec += debtInfo.overdueDebtAmount;
-      inTermRec += debtInfo.inTermDebtAmount;
       if (debtInfo.overallStatus === 'overdue') {
         debt += 1;
         overdue += 1;
       } else if (debtInfo.overallStatus === 'unpaid') {
         debt += 1;
         inTerm += 1;
+        inTermRec += debtInfo.inTermDebtAmount;
       } else {
         paid += 1;
       }
@@ -1021,10 +1022,10 @@ export const CustomersView: React.FC = () => {
               </span>
               <span className="text-xs text-muted tabular-nums block">
                 {totalDebt > 0
-                  ? `Po spl.: ${formatCurrency(overdueDebt)}, v termínu: ${formatCurrency(inTermDebt)}`
+                  ? `Po splatnosti ${formatCurrency(overdueDebt)}, v termínu ${formatCurrency(inTermDebt)}`
                   : 'Žádné neuhrazené předpisy'}
               </span>
-              {!selectedCustomer.isArchived && totalDebt > 0 && <button type="button" onClick={() => { setCashModalInitialScheduleId(null); setIsCashModalOpen(true); }} className="mt-2 inline-flex items-center gap-1.5 rounded-control bg-primary px-3 py-2 text-xs font-semibold text-on-solid hover:bg-primary-hover transition-colors"><Banknote className="w-3.5 h-3.5" />Vyrovnat dluh (PPD)</button>}
+              {!selectedCustomer.isArchived && totalDebt > 0 && <button type="button" onClick={() => { setCashModalInitialScheduleId(null); setIsCashModalOpen(true); }} className="mt-2 inline-flex items-center gap-1.5 rounded-control border border-rule-strong bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle transition-colors"><Banknote className="w-3.5 h-3.5" />Vyrovnat dluh (PPD)</button>}
             </div>
 
             <div className="p-4 space-y-1">
@@ -1033,7 +1034,7 @@ export const CustomersView: React.FC = () => {
                 {formatCurrency(totalMonthlyRent)}
               </span>
               <span className="text-xs text-muted tabular-nums block">
-                {activeCustomerDevices.length} aktivních zařízení
+                {czechCount(activeCustomerDevices.length, 'aktivní zařízení', 'aktivní zařízení', 'aktivních zařízení')}
               </span>
             </div>
 
@@ -1056,7 +1057,7 @@ export const CustomersView: React.FC = () => {
           <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">
             <span>Předpis {formatPeriod(selectedPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong></span>
             <span>Poslední platba: <strong className="text-ink">{lastAllocation ? `${formatCurrency(lastAllocation.amount)} (${formatDate(lastAllocation.allocatedAt)})` : 'Dosud žádná platba'}</strong></span>
-            {nextUnpaidSchedule && <span>Nejbližší splatnost: {formatDate(nextUnpaidSchedule.dueDate)}</span>}
+            {nextUnpaidSchedule && <span>{nextUnpaidSchedule.dueDate < today ? 'Nejstarší neuhrazená splatnost' : 'Nejbližší splatnost'}: {formatDate(nextUnpaidSchedule.dueDate)}</span>}
           </div>
         </div>
 
@@ -1152,8 +1153,10 @@ export const CustomersView: React.FC = () => {
 
           {/* Active Devices Table */}
           {deviceTab === 'active' && (
+            <>
+            <p className="scroll-hint">Tabulku lze posouvat do strany. Ukončení pronájmu zůstává vpravo.</p>
             <div className="overflow-x-auto">
-              <table className="data-table w-full text-left text-xs border-collapse">
+              <table className="data-table table-sticky-end w-full text-left text-xs border-collapse">
                 <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary sticky top-0 z-10 select-none">
                   <tr>
                     <th className="py-2 px-3">Zařízení</th>
@@ -1162,7 +1165,7 @@ export const CustomersView: React.FC = () => {
                     <th className="py-2 px-3 text-right">Měsíční nájem</th>
                     <th className="py-2 px-3">Stav</th>
                     <th className="py-2 px-3">Platba za {formatPeriod(selectedPeriod)}</th>
-                    <th className="py-2 px-3 text-center w-36">Akce</th>
+                    <th className="py-2 px-3 text-center">Akce</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule text-ink">
@@ -1215,7 +1218,7 @@ export const CustomersView: React.FC = () => {
                               <span className="text-ink-secondary text-xs">Bez předpisu</span>
                             )}
                           </td>
-                          <td className="py-1.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          <td className="py-1.5 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               onClick={() => setTerminatingDevice(d)}
@@ -1233,6 +1236,7 @@ export const CustomersView: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {/* Terminated Devices Table */}
@@ -2170,12 +2174,12 @@ export const CustomersView: React.FC = () => {
       <div className="panel grid grid-cols-2 lg:grid-cols-5 overflow-hidden divide-x divide-rule" aria-label="Rychlé finanční filtry">
         {([
           ['all', 'Zákazníků celkem', customers.length, 'Aktivní evidence v CRM', 'text-ink'],
-          ['overdue', 'Po splatnosti', overdueCount, formatCurrency(overdueReceivablesAmount), 'text-danger'],
-          ['unpaid', 'V termínu', inTermCount, formatCurrency(inTermReceivablesAmount), 'text-warning'],
-          ['paid', 'Uhrazeno', paidCount, 'Vyrovnané splatné závazky', 'text-success'],
-          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${debtCount} ${debtCount === 1 ? 'zákazník' : debtCount >= 2 && debtCount <= 4 ? 'zákazníci' : 'zákazníků'} k úhradě`, 'text-ink'],
+          ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, 'text-danger'],
+          ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-warning'],
+          ['paid', 'Bez dluhu', paidCount, 'nemají pohledávku k úhradě', 'text-success'],
+          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků')} k úhradě`, 'text-ink'],
         ] as const).map(([id, label, value, description, tone]) => (
-          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft' : 'border-transparent hover:bg-surface-hover'}`}>
+          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft' : 'border-transparent hover:bg-surface-hover'}`}>
             <span className="block text-xs text-muted font-medium">{label}</span>
             <strong className={`block text-xl tabular-nums mt-0.5 ${tone}`}>{value}</strong>
             <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">{description}</span>
@@ -2257,7 +2261,7 @@ export const CustomersView: React.FC = () => {
                 {filterStatus && <span className="font-medium text-ink-secondary">Stav: {filterStatus === 'active' ? 'Aktivní' : filterStatus === 'inactive' ? 'Neaktivní' : 'Pozastaveno'} </span>}
                 {customerTab !== 'all' && (
                   <span className="font-medium text-ink-secondary">
-                    Záložka: {customerTab === 'debt' ? `Pouze dlužníci (${overdueCount} po splatnosti + ${inTermCount} v termínu)` : customerTab === 'archived' ? 'Archiv' : customerTab === 'overdue' ? 'Po splatnosti' : customerTab === 'unpaid' ? 'V termínu' : customerTab === 'paid' ? 'Uhrazeno' : 'Aktivní'}
+                    Záložka: {customerTab === 'debt' ? `Pouze dlužníci (${overdueCount} po splatnosti + ${inTermCount} v termínu)` : customerTab === 'archived' ? 'Archiv' : customerTab === 'overdue' ? 'Po splatnosti' : customerTab === 'unpaid' ? 'V termínu' : customerTab === 'paid' ? 'Bez dluhu' : 'Aktivní'}
                   </span>
                 )}
               </div>
