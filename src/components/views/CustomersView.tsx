@@ -910,7 +910,7 @@ export const CustomersView: React.FC = () => {
         <div className="page-heading">
           <Link
             to="/customers"
-            className="self-start flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink bg-surface border border-rule-strong hover:bg-surface-subtle px-3 py-1.5 rounded transition-colors shadow-2xs"
+            className="self-start inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-ink"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Zpět na seznam zákazníků</span>
@@ -925,7 +925,7 @@ export const CustomersView: React.FC = () => {
                 setCustomerToEdit(selectedCustomer);
                 setIsEditModalOpen(true);
               }}
-              className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
+              className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded-control font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
             >
               <Edit className="w-3.5 h-3.5 text-muted" />
               <span>Upravit údaje</span>
@@ -934,9 +934,9 @@ export const CustomersView: React.FC = () => {
             {/* Přiřadit zařízení ze skladu */}
             <button
               onClick={() => setIsAssignModalOpen(true)}
-              className="px-3 py-1.5 bg-primary-soft border border-primary hover:bg-primary-soft text-primary-ink hover:text-primary-ink rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
+              className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded-control font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
             >
-              <Plus className="w-3.5 h-3.5 text-primary-ink" />
+              <Plus className="w-3.5 h-3.5 text-muted" />
               <span>Přiřadit zařízení ze skladu</span>
             </button>
 
@@ -944,7 +944,7 @@ export const CustomersView: React.FC = () => {
             {Number(selectedCustomer.creditBalance) > 0 && (
               <button
                 onClick={() => setIsRefundModalOpen(true)}
-                className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
+                className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded-control font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
               >
                 <Banknote className="w-4 h-4 text-success" />
                 <span>Vrátit přeplatek (VPD)</span>
@@ -957,7 +957,7 @@ export const CustomersView: React.FC = () => {
                 setCashModalInitialScheduleId(null);
                 setIsCashModalOpen(true);
               }}
-              className="px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
+              className="px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded-control font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
             >
               <Banknote className="w-4 h-4" />
               <span>Přijmout hotovost</span>
@@ -966,7 +966,7 @@ export const CustomersView: React.FC = () => {
             {/* Archivovat zákazníka */}
             <button
               onClick={() => archiveCustomer(selectedCustomer)}
-              className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
+              className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded-control font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
             >
               <Archive className="w-3.5 h-3.5 text-muted" />
               <span>Archivovat</span>
@@ -2151,11 +2151,8 @@ export const CustomersView: React.FC = () => {
       <div className="page-heading">
         <div>
           <h2 className="page-title">
-            <span>Přehled zákazníků a nájemců</span>
+            <span>Zákazníci</span>
           </h2>
-          <p className="page-description">
-            Kontakty, pronájmy a úhrady každého zákazníka přehledně pohromadě.
-          </p>
         </div>
 
         <button
@@ -2173,10 +2170,10 @@ export const CustomersView: React.FC = () => {
 
       <div className="panel grid grid-cols-2 lg:grid-cols-5 overflow-hidden divide-x divide-rule" aria-label="Rychlé finanční filtry">
         {([
-          ['all', 'Zákazníků celkem', customers.length, 'Aktivní evidence v CRM', 'text-ink'],
+          ['all', 'Zákazníků celkem', customers.length, 'v evidenci', 'text-ink'],
           ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, 'text-danger'],
-          ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-warning'],
-          ['paid', 'Bez dluhu', paidCount, 'nemají pohledávku k úhradě', 'text-success'],
+          ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-ink'],
+          ['paid', 'Bez dluhu', paidCount, 'bez pohledávky', 'text-ink'],
           ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků')} k úhradě`, 'text-ink'],
         ] as const).map(([id, label, value, description, tone]) => (
           <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft/40' : 'border-transparent hover:bg-surface-hover'}`}>

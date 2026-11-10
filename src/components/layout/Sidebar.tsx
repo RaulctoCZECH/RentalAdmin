@@ -10,7 +10,7 @@ import {
   CreditCard,
   FileSpreadsheet,
   Settings,
-  Layers, CheckCircle2, AlertCircle, Loader2, X
+  Layers, AlertCircle, Loader2, X
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { czechCount } from '../../utils/formatters';
@@ -22,7 +22,6 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
   const {
     getPeriodSummary,
     selectedPeriod,
-    currentUser,
     loadError,
     isLoading,
   } = useApp();
@@ -77,7 +76,6 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
           <div className="brand-mark shrink-0"><Layers className="w-5 h-5" aria-hidden="true" /></div>
           <div className="min-w-0">
             <div className="text-sm font-semibold text-ink leading-tight">Správa pronájmů</div>
-            <div className="text-xs text-muted mt-1">Interní systém</div>
           </div>
         </Link>
         <button type="button" aria-label="Zavřít menu" onClick={onClose} className="lg:hidden p-1 text-muted"><X className="w-4 h-4" aria-hidden="true" /></button>
@@ -137,17 +135,15 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
           <span>Nastavení</span>
         </Link>
 
-        <ThemeSwitcher />
-        <div className="px-2.5 pt-2 pb-1 text-xs text-muted">
-          {currentUser?.role === 'admin' ? (
+        <ThemeSwitcher compact />
+        {(loadError || isLoading) && (
+          <div className="px-2.5 pt-2 pb-1 text-xs text-muted">
             <span className="flex items-center gap-1.5 text-muted">
-              {loadError ? <AlertCircle className="w-3.5 h-3.5 text-danger" aria-hidden="true" /> : isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
-              {loadError ? 'Data nejsou dostupná' : isLoading ? 'Načítání dat…' : 'Data jsou načtena'}
+              {loadError ? <AlertCircle className="w-3.5 h-3.5 text-danger" aria-hidden="true" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+              {loadError ? 'Data nejsou dostupná' : 'Načítání dat…'}
             </span>
-          ) : (
-            <span className="text-muted ">v1.0.4-rc</span>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </aside>
     </>

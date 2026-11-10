@@ -353,7 +353,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
             aria-expanded={isPeriodMenuOpen}
             aria-label={`Zúčtovací období: ${formatPeriod(selectedPeriod)}`}
             onClick={() => setIsPeriodMenuOpen(!isPeriodMenuOpen)}
-            className="flex items-center gap-2 px-2.5 py-1 bg-surface hover:bg-surface-subtle border border-rule rounded-sm text-xs font-medium text-ink-secondary transition-colors shadow-2xs"
+            className="flex items-center gap-2 px-2.5 py-1 bg-surface hover:bg-surface-subtle border border-rule rounded-control text-xs font-medium text-ink-secondary transition-colors shadow-2xs"
           >
             <Calendar className="w-3.5 h-3.5 text-muted" />
             <span className="font-semibold text-ink">{formatPeriod(selectedPeriod)}</span>

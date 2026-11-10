@@ -242,3 +242,10 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Ověření:** `npm run lint` → 0 chyb. Náhled na `http://localhost:3000`: přehled má text 14 px, primární tlačítko 30 px se zaoblením 6 px, dlaždici 85 px; zařízení má dlaždici 68 px a tlačítko Přidat zařízení 30 px / 6 px. Serverové testy nespuštěny.
 - **Zbývá / rizika:** Světlá nebezpečná barva `#c2183d` zůstává. Větev `fix/ui-readability-polish` není sloučená.
 
+### 2026-11-10 · Grok (Cursor) · Úklid vizuálního šumu
+- **Úkol:** Odstranit opakované texty a soupeřící barvy, aby obrazovky působily jako pracovní nástroj.
+- **Změněné soubory:** `src/components/views/DashboardView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/DevicesView.tsx`, `src/components/views/PaymentsView.tsx`, `src/components/layout/Sidebar.tsx`, `src/components/layout/Header.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Z přehledu zmizel opakovaný pruh období. Pod nadpisem zůstává jen zaplacená částka. Barevné je jen číslo po splatnosti a text stavu v tabulce, bez rámečků. Menu nemá podtitul ani hlášku „Data jsou načtena“. Přepínač vzhledu v menu je jen ikonami. Nadpisy zařízení, zákazníků a plateb jsou krátké. Na kartě zákazníka je jedno vyplněné modré tlačítko, ostatní akce jsou obrysové a návrat je textový odkaz.
+- **Ověření:** `npm run lint` → 0 chyb. Náhled `http://localhost:3000/dashboard` a `/devices`: stav v řádku je text bez výplně, období v hlavičce má zaoblení 6 px, přepínač vzhledu 30 px. Serverové testy nespuštěny. Do dat se nezapisovalo.
+- **Zbývá / rizika:** Nadpis v liště a nadpis stránky se u přehledu stále liší („Přehled a párování“ a „Přehled plateb“). Větev není sloučená.
+

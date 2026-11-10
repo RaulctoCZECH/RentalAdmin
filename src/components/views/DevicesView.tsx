@@ -1294,11 +1294,8 @@ export const DevicesView: React.FC = () => {
       <div className="page-heading">
         <div>
           <h2 className="page-title">
-            <span>Evidence zařízení a správa skladu</span>
+            <span>Zařízení</span>
           </h2>
-          <p className="page-description">
-            Zařízení, jejich nájemci a platební historie na jednom místě.
-          </p>
         </div>
 
         <button

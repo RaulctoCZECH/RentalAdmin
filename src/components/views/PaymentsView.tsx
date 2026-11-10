@@ -143,7 +143,7 @@ export const PaymentsView: React.FC = () => {
       <div className="page-heading">
         <div>
           <h2 className="page-title">
-            <span>Transakce a pokladna</span>
+            <span>Platby</span>
           </h2>
           <p className="page-description">
             {periodScope === 'selected'
