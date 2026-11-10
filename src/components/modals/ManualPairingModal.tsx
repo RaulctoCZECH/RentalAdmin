@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { czechCount, wholeCrownsError } from '../../utils/formatters';
+import { matchesSearch } from '../../utils/search';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 export const ManualPairingModal: React.FC = () => {
@@ -39,6 +40,7 @@ export const ManualPairingModal: React.FC = () => {
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
   const [allocationNote, setAllocationNote] = useState<string>('');
   const [crownError, setCrownError] = useState('');
+  const [amountErrors, setAmountErrors] = useState<Record<string, string>>({});
 
   // "Pamatovat si tento bankovní účet" state
   const [rememberAccount, setRememberAccount] = useState<boolean>(false);
@@ -60,14 +62,23 @@ export const ManualPairingModal: React.FC = () => {
 
         setAllocationsMap({});
         setAllocationNote('');
+        setAmountErrors({});
+        setCrownError('');
       } else {
         setSelectedCustomerId('');
         setCustomerSearchQuery('');
         setAllocationsMap({});
         setAllocationNote('');
+        setAmountErrors({});
+        setCrownError('');
       }
     }
   }, [pairingTransaction]);
+
+  const existingAllocated = (pairingTransaction?.allocations ?? []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const creditFromPayment = pairingTransaction?.creditAmount ?? 0;
+  const hasCreditHistory = creditFromPayment > 0.005;
+  const availableToAssign = !pairingTransaction || hasCreditHistory ? 0 : Math.max(0, pairingTransaction.amount - existingAllocated);
 
   // All unpaid/partially paid schedules matching customer
   const availableSchedules = useMemo(() => {
@@ -81,13 +92,13 @@ export const ManualPairingModal: React.FC = () => {
   const fifoAutoApplied = useRef(false);
   useEffect(() => {
     if (!pairingTransaction) { fifoAutoApplied.current = false; return; }
+    if (hasCreditHistory) return;
     // Only auto-apply when customer came from topCandidate (pre-selected) and allocations are empty
     if (!topCandidate || !selectedCustomerId || fifoAutoApplied.current) return;
     if (availableSchedules.length === 0) return;
 
     fifoAutoApplied.current = true;
-    // Build FIFO allocation map
-    let remain = pairingTransaction.amount;
+    let remain = availableToAssign;
     const next: { [scheduleId: string]: number } = {};
     for (const sch of availableSchedules) {
       if (remain <= 0) break;
@@ -96,7 +107,7 @@ export const ManualPairingModal: React.FC = () => {
       remain -= alloc;
     }
     setAllocationsMap(next);
-  }, [pairingTransaction, topCandidate, selectedCustomerId, availableSchedules]);
+  }, [availableToAssign, hasCreditHistory, pairingTransaction, topCandidate, selectedCustomerId, availableSchedules]);
 
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
@@ -110,7 +121,7 @@ export const ManualPairingModal: React.FC = () => {
   // Calculate sum of currently allocated amounts
   const totalAllocated: number = (Object.values(allocationsMap) as number[]).reduce((sum, v) => sum + (Number(v) || 0), 0);
   const EPS = 0.005;
-  const unallocatedRemainder = pairingTransaction.amount - totalAllocated;
+  const unallocatedRemainder = availableToAssign - totalAllocated;
   const hasPartialSchedule = availableSchedules.some((s) => {
     const a = allocationsMap[s.id] || 0;
     return a > 0 && a < s.remainingAmount - EPS;
@@ -118,10 +129,10 @@ export const ManualPairingModal: React.FC = () => {
   // Kredit smí vzniknout jen z přeplatku nad plně uhrazené předpisy.
   const isCreditWithPartial = hasPartialSchedule && unallocatedRemainder > EPS;
   const isOverAllocated = unallocatedRemainder < -EPS;
-  const isAllocationInvalid = isCreditWithPartial || isOverAllocated || Boolean(crownError);
+  const isAllocationInvalid = hasCreditHistory || isCreditWithPartial || isOverAllocated || Boolean(crownError) || Object.keys(amountErrors).length > 0;
 
   const handleAutoFifo = () => {
-    let remain = pairingTransaction.amount;
+    let remain = availableToAssign;
     const next: { [scheduleId: string]: number } = {};
     for (const sch of availableSchedules) {
       if (remain <= 0) break;
@@ -145,7 +156,7 @@ export const ManualPairingModal: React.FC = () => {
         delete next[scheduleId];
       } else {
         const currentSum = (Object.values(next) as number[]).reduce((s, v) => s + (Number(v) || 0), 0);
-        const unallocated = Math.max(0, pairingTransaction.amount - currentSum);
+        const unallocated = Math.max(0, availableToAssign - currentSum);
         const alloc = Math.min(unallocated, sch.remainingAmount);
         if (alloc <= EPS) {
           addToast('Platba je již celá rozdělena. Nejdřív odškrtněte jiný předpis.', 'error');
@@ -160,10 +171,18 @@ export const ManualPairingModal: React.FC = () => {
   const handleAmountChange = (scheduleId: string, raw: string, maxAllowed?: number) => {
     const rejected = wholeCrownsError(raw);
     if (rejected) {
+      setAmountErrors((prev) => ({ ...prev, [scheduleId]: rejected }));
       setCrownError(rejected);
       confirmClose.markDirty();
+      requestAnimationFrame(() => document.getElementById(`pairing-amount-${scheduleId}`)?.focus());
       return;
     }
+    setAmountErrors((prev) => {
+      if (!prev[scheduleId]) return prev;
+      const next = { ...prev };
+      delete next[scheduleId];
+      return next;
+    });
     setCrownError('');
     const amount = raw === '' ? 0 : Number(raw);
     const maxVal = maxAllowed !== undefined ? maxAllowed : 999999;
@@ -183,7 +202,12 @@ export const ManualPairingModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isAllocationInvalid) return;
+    const firstErrorId = Object.keys(amountErrors)[0];
+    if (firstErrorId) {
+      document.getElementById(`pairing-amount-${firstErrorId}`)?.focus();
+      return;
+    }
+    if (isAllocationInvalid || hasCreditHistory) return;
 
     const validAllocations = (Object.entries(allocationsMap) as [string, number][])
       .filter(([_, amt]) => Number(amt) > 0)
@@ -255,8 +279,16 @@ export const ManualPairingModal: React.FC = () => {
                 <div className="text-ink font-medium text-sm tabular-nums">{formatDate(pairingTransaction.date)}</div>
               </div>
               <div>
-                <div className="text-muted text-xs font-bold mb-0.5">Částka</div>
+                <div className="text-muted text-xs font-bold mb-0.5">Původní částka</div>
                 <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
+              </div>
+              <div>
+                <div className="text-muted text-xs font-bold mb-0.5">Již přiřazeno</div>
+                <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(existingAllocated)}</div>
+              </div>
+              <div>
+                <div className="text-muted text-xs font-bold mb-0.5">Dostupné</div>
+                <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(availableToAssign)}</div>
               </div>
               <div className="col-span-full sm:col-span-2 min-w-0 break-words">
                 <div className="text-muted text-xs font-bold mb-0.5">Protiúčet</div>
@@ -290,8 +322,13 @@ export const ManualPairingModal: React.FC = () => {
           </div>
         </section>
 
-            <>
+            <fieldset disabled={hasCreditHistory} className="min-w-0 space-y-4 border-0 p-0">
               <h4 className="font-semibold text-ink">Návrh spárování</h4>
+              {hasCreditHistory && (
+                <div role="status" className="p-3 border border-warning-border bg-warning-soft text-ink rounded-lg">
+                  Platba už byla převedena do kreditu ({formatCurrency(creditFromPayment)}). Další přiřazení server nepřijme, dokud platbu neodpárujete. Nový návrh se proto nenabízí.
+                </div>
+              )}
               {/* Banner doporučené shody */}
               {selectedCustomerId ? (() => {
                 const c = customers.find(x => x.id === selectedCustomerId);
@@ -362,6 +399,8 @@ export const ManualPairingModal: React.FC = () => {
                       id="manual-pairing-customer-search"
                       type="text"
                       aria-label="Vyhledat zákazníka podle jména nebo VS"
+                      aria-expanded={isCustomerDropdownOpen}
+                      aria-controls="pairing-customer-results"
                       placeholder="Vyhledat zákazníka podle jména nebo VS"
                       value={customerSearchQuery}
                       data-initial-focus={!topCandidate || undefined}
@@ -384,14 +423,23 @@ export const ManualPairingModal: React.FC = () => {
                   </div>
                   {isCustomerDropdownOpen && (
                     <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover divide-y divide-rule">
+                      <div id="pairing-customer-results" role="group" aria-label="Nalezení zákazníci">
                       {(() => {
-                         let filtered = customers.filter(c => c.name.toLowerCase().includes(customerSearchQuery.toLowerCase()) || (c.vs && c.vs.includes(customerSearchQuery)));
+                         let filtered = customers.filter(c => matchesSearch(customerSearchQuery, c.name, c.vs));
                          const candidateCustomer = topCandidate && !customerSearchQuery
                            ? customers.find(c => c.id === topCandidate.customerId)
                            : undefined;
                          if (candidateCustomer) {
                            filtered = filtered.filter(c => c.id !== candidateCustomer.id);
                            filtered.unshift(candidateCustomer);
+                         }
+                         if (filtered.length === 0) {
+                           return (
+                             <div className="p-3 text-xs text-ink-secondary space-y-2">
+                               <p>Žádný zákazník neodpovídá hledání „{customerSearchQuery}“.</p>
+                               <button type="button" className="font-semibold text-primary-ink underline" onClick={() => setCustomerSearchQuery('')}>Vymazat hledání</button>
+                             </div>
+                           );
                          }
 
                          return filtered.map((c) => {
@@ -443,6 +491,7 @@ export const ManualPairingModal: React.FC = () => {
                             </button>
                           );
                         })})()}
+                      </div>
                     </FloatingDropdown>
                   )}
                 </div>
@@ -473,7 +522,7 @@ export const ManualPairingModal: React.FC = () => {
                         : (
                           <div className="bg-primary-soft border border-primary text-primary-ink rounded-lg p-3 flex flex-col gap-1 items-center text-center">
                             <span className="font-semibold text-sm">Zákazník nemá žádné otevřené závazky.</span>
-                            <span>Celá částka bude připsána na jeho kreditní účet pro budoucí zúčtování.</span>
+                            <span>Dostupný zůstatek {formatCurrency(availableToAssign)} bude připsán na kredit zákazníka.</span>
                           </div>
                         )}
                     </div>
@@ -517,16 +566,21 @@ export const ManualPairingModal: React.FC = () => {
                             </div>
                             <div className="text-right" onClick={(e) => e.stopPropagation()}>
                               {isAllocated ? (
+                                <>
                                 <input
+                                  id={`pairing-amount-${sch.id}`}
                                   type="number"
                                   min="1"
-                                  max={sch.remainingAmount}
+                                  max={Math.min(sch.remainingAmount, availableToAssign)}
                                   value={allocatedAmt}
-                                  aria-label="Upravit částku úhrady"
-                                  title="Upravit částku úhrady"
+                                  aria-invalid={amountErrors[sch.id] ? true : undefined}
+                                  aria-describedby={amountErrors[sch.id] ? `pairing-amount-error-${sch.id}` : undefined}
+                                  aria-label={`Částka na předpis ${dev?.name || dev?.code || 'zařízení'}, ${formatPeriod(sch.period)}, Kč`}
                                   onChange={(e) => handleAmountChange(sch.id, e.target.value, sch.remainingAmount)}
                                   className="w-full text-right py-0.5 px-1.5 bg-surface border border-success-border rounded tabular-nums font-bold text-success text-xs focus:border-success-border focus:ring-1 focus:ring-success-border"
                                 />
+                                {amountErrors[sch.id] && <span id={`pairing-amount-error-${sch.id}`} className="block text-left text-danger font-medium">{amountErrors[sch.id]}</span>}
+                                </>
                               ) : (
                                 <span className="text-muted text-xs tabular-nums">Neuvedeno</span>
                               )}
@@ -575,7 +629,7 @@ export const ManualPairingModal: React.FC = () => {
                   placeholder="Např. Ruční ověření platebního dokladu"
                 />
               </div>
-            </>
+            </fieldset>
 
           </div>
 
@@ -585,8 +639,8 @@ export const ManualPairingModal: React.FC = () => {
               const rawZ = unallocatedRemainder;
               return (
                 <div aria-live="polite" aria-atomic="true" className="payment-balance-strip payment-balance-inline tabular-nums">
-                  <div><span>Částka platby</span><strong className="text-ink">{formatCurrency(pairingTransaction.amount)}</strong></div>
-                  <div><span>Na předpisy</span><strong className="text-ink">{formatCurrency(totalAllocated)}</strong></div>
+                  <div><span>Dostupné</span><strong className="text-ink">{formatCurrency(availableToAssign)}</strong></div>
+                  <div><span>Nově na předpisy</span><strong className="text-ink">{formatCurrency(totalAllocated)}</strong></div>
                   {isOverAllocated ? (
                     <div><span>Přečerpáno</span><strong className="text-warning">{formatCurrency(Math.abs(rawZ))}</strong></div>
                   ) : isCreditWithPartial ? (
@@ -621,15 +675,14 @@ export const ManualPairingModal: React.FC = () => {
                 className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover active:bg-primary-hover rounded transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isSubmitting ? 'Párování...' : (() => {
+                  if (hasCreditHistory) return 'Nejdřív odpárovat platbu';
                   if (!selectedCustomerId) return 'Spárovat platbu';
                   if (availableSchedules.length > 0 && totalAllocated === 0) return 'Spárovat platbu';
-                  if (availableSchedules.length === 0) return `Připsat ${formatCurrency(pairingTransaction.amount)} na kredit`;
+                  if (availableSchedules.length === 0) return `Připsat ${formatCurrency(availableToAssign)} na kredit`;
 
                   if (crownError) return 'Upravte částku';
                   if (isAllocationInvalid) return 'Upravte rozdělení platby';
-                  if (hasPartialSchedule) return `Spárovat ${formatCurrency(pairingTransaction.amount)}`;
-                  if (unallocatedRemainder <= EPS) return `Spárovat ${formatCurrency(pairingTransaction.amount)}`;
-                  return `Spárovat ${formatCurrency(pairingTransaction.amount)}`;
+                  return `Spárovat ${formatCurrency(totalAllocated)}`;
                 })()}
               </button>
             </div>

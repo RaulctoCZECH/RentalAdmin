@@ -68,7 +68,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       case 'customers':
         return { title: 'Zákazníci & Účty', subtitle: 'Přehled odběratelů a přidružených bankovních účtů' };
       case 'payments':
-        return { title: 'Transakce & Pokladna', subtitle: 'Bankovní výpisy a hotovostní doklady' };
+        return { title: 'Platby', subtitle: 'Bankovní převody a hotovostní doklady' };
       case 'bank_import':
         return { title: 'Import banky', subtitle: 'Nahrání a párování výpisů z banky' };
       case 'settings':

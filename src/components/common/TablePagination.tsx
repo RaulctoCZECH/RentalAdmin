@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface TablePaginationProps {
@@ -46,6 +46,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   };
 
   const pageNumbers = getPageNumbers();
+  const pageSizeLabelId = useId();
 
   return (
     <div
@@ -65,12 +66,14 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
       {/* Center: Page Size Selector */}
       {onPageSizeChange && (
         <div className="flex items-center gap-1.5 select-none">
-          <span className="text-xs text-muted font-medium">Zobrazit:</span>
-          <div className="inline-flex items-center bg-surface border border-rule rounded-lg p-0.5 shadow-2xs gap-0.5">
+          <span className="text-xs text-muted font-medium" id={pageSizeLabelId}>Zobrazit:</span>
+          <div className="inline-flex items-center bg-surface border border-rule rounded-lg p-0.5 shadow-2xs gap-0.5" role="group" aria-labelledby={pageSizeLabelId}>
             {pageSizeOptions.map((opt) => (
               <button
                 key={opt}
                 type="button"
+                aria-pressed={pageSize === opt}
+                aria-label={`${opt} ${itemLabel} na stránku`}
                 onClick={() => {
                   onPageSizeChange(opt);
                   onPageChange(1); // reset to page 1 when page size changes
@@ -89,7 +92,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
       )}
 
       {/* Right: Page Navigation */}
-      <div className="flex items-center gap-1 self-end sm:self-auto select-none">
+      <div className="flex items-center gap-1 self-end sm:self-auto select-none" role="group" aria-label="Stránky">
         {/* Previous Page Button */}
         <button
           type="button"
@@ -124,6 +127,8 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 key={pageNum}
                 type="button"
                 onClick={() => onPageChange(pageNum)}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={`Stránka ${pageNum}`}
                 className={`min-w-[28px] h-[28px] flex items-center justify-center transition-colors cursor-pointer focus:outline-none ${
                   isActive
                     ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'

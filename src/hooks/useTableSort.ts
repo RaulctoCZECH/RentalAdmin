@@ -9,16 +9,24 @@ export interface TableSort<K extends string> {
 export type SortValue = string | number | null | undefined;
 
 /** Řazení hlavních tabulek: 1. klik vzestupně, 2. klik sestupně, 3. klik zpět na výchozí pořadí. */
-export function useTableSort<K extends string>() {
-  const [sort, setSort] = useState<TableSort<K> | null>(null);
+export function useTableSort<K extends string>(initial: TableSort<K> | null = null) {
+  const [sort, setSort] = useState<TableSort<K> | null>(initial);
+  const initialKey = initial?.key;
+  const initialDirection = initial?.direction;
 
   const toggle = useCallback((key: K) => {
     setSort((current) => {
       if (!current || current.key !== key) return { key, direction: 'asc' };
       if (current.direction === 'asc') return { key, direction: 'desc' };
+      if (initialKey !== undefined && initialDirection !== undefined) {
+        if (current.key === initialKey && current.direction === initialDirection) {
+          return { key, direction: initialDirection === 'desc' ? 'asc' : 'desc' };
+        }
+        return { key: initialKey, direction: initialDirection };
+      }
       return null;
     });
-  }, []);
+  }, [initialDirection, initialKey]);
 
   return { sort, toggle };
 }

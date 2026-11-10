@@ -284,7 +284,7 @@ try {
       return { searchFocus, dialogFocus };
     });
   } else {
-  for (const [path, content] of [['/dashboard', 'Ukázková firma Alfa'], ['/devices', 'Ukázková multifunkční tiskárna'], ['/customers', 'Ukázková firma Alfa'], ['/payments', 'Transakce a pokladna'], ['/import', 'GPC'], ['/settings', 'Nastavení systému'], ['/devices/hallmark-device-1', 'Ukázková multifunkční tiskárna'], ['/customers/hallmark-customer-1', 'Ukázková firma Alfa']]) {
+  for (const [path, content] of [['/dashboard', 'Ukázková firma Alfa'], ['/devices', 'Ukázková multifunkční tiskárna'], ['/customers', 'Ukázková firma Alfa'], ['/payments', 'Platby'], ['/import', 'GPC'], ['/settings', 'Nastavení systému'], ['/devices/hallmark-device-1', 'Ukázková multifunkční tiskárna'], ['/customers/hallmark-customer-1', 'Ukázková firma Alfa']]) {
     await check(`desktop route ${path}`, async () => {
       await page.goto(`${baseURL}${path}`, { waitUntil: 'domcontentloaded' }); await ready();
       await page.locator('#main-content').getByText(content, { exact: false }).first().waitFor({ timeout: 12000 });
