@@ -1321,9 +1321,9 @@ export const DevicesView: React.FC = () => {
             { id: 'archived', label: 'Vyřazeno / Archiv', count: archivedCount, detail: 'mimo provoz' },
           ] as const).map(item => (
             <button key={item.id} type="button" onClick={() => setStockTab(item.id)} aria-pressed={stockTab === item.id}
-              className={`text-left px-3.5 py-2.5 flex flex-col gap-1 border-b-2 transition-colors cursor-pointer ${stockTab === item.id ? 'border-primary bg-primary-soft text-primary-ink' : 'border-transparent text-ink hover:bg-surface-hover'}`}>
+              className={`kpi-tile text-left px-3.5 py-2.5 flex flex-col gap-1 border-b-2 transition-colors cursor-pointer ${stockTab === item.id ? 'border-primary bg-primary-soft text-primary-ink' : 'border-transparent text-ink hover:bg-surface-hover'}`}>
               <span className="text-xs font-medium text-muted">{item.label}</span>
-              <span className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="text-xl font-semibold tabular-nums">{item.count}</span>
                 <span className="text-xs text-ink-secondary tabular-nums">{item.detail}</span>
               </span>
