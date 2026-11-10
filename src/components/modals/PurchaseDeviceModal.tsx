@@ -217,7 +217,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-label="Prodej a odkup zařízení" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="dialog-heading   border-b border-rule flex items-center justify-between shrink-0 bg-surface-subtle">
           <div className="flex items-center gap-2.5">
@@ -264,7 +264,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
             {/* Zákazník Toggle */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-rule pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-2">
                 <h4 className="font-semibold text-xs text-ink">Údaje kupujícího</h4>
                 <div className="flex items-center bg-surface-subtle border border-rule p-0.5 rounded-md">
                   <button
@@ -286,12 +286,13 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
               {!isCreatingNewCustomer ? (
                 <div>
-                  <label className="block font-semibold text-ink-secondary mb-1">
+                  <label htmlFor="purchase-device-customer" className="block font-semibold text-ink-secondary mb-1">
                     Vyhledat zákazníka <span className="text-danger">*</span>
                   </label>
                   <div className="relative" ref={customerDropdownRef} data-no-dirty>
                     <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
+                      id="purchase-device-customer"
                       type="text"
                       value={customerSearchInput ?? ''}
                       onChange={(e) => handleCustomerInputChange(e.target.value)}

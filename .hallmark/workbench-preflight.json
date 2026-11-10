@@ -1,0 +1,22 @@
+{
+  "theme": "Cobalt × Dusk by request",
+  "scope": "app",
+  "preserved": [
+    "API handlers and calculations",
+    "Czech locale",
+    "theme switcher",
+    "existing data states"
+  ],
+  "introduced": [
+    "customer 7:3 workspace",
+    "KPI filters",
+    "assignment and cash drawers",
+    "category combobox"
+  ],
+  "sources": [
+    "design.md:1",
+    "src/tokens.css:1",
+    "docs/DESIGN_RULES.md:1"
+  ],
+  "verification": "local synthetic only; cloudcli-browser unavailable"
+}

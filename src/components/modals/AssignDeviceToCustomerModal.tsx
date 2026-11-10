@@ -1,3 +1,4 @@
+import './modal-workspace.css';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import { todayInPrague, monthsBetween } from '../../../server/src/shared/dates';
 import { getErrorMessage } from '../../utils/errors';
@@ -283,8 +284,8 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-label="Přiřadit zařízení ze skladu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs workspace-drawer-overlay">
+      <div ref={modalRef} role="dialog" aria-label="Přiřadit zařízení ze skladu" aria-modal="true" className="workspace-drawer bg-surface shadow-popover border-l border-rule flex flex-col overflow-hidden">
         {/* Header */}
         <div className="dialog-heading   border-b border-rule flex items-center justify-between shrink-0 bg-surface-subtle">
           <div className="flex items-center gap-2.5">
@@ -324,11 +325,12 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
             <>
               {/* Select device from stock */}
               <div>
-                <label className="block text-ink-secondary font-semibold mb-1.5">
+                <label htmlFor="assign-to-cust-device-select" className="block text-ink-secondary font-semibold mb-1.5">
                   Výběr volného zařízení ze skladu <span className="text-danger">*</span>
                 </label>
-                <input aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => setDeviceQuery(e.target.value)} className="w-full px-3 py-2 mb-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink" />
+                <input id="assign-to-cust-device-query" aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => setDeviceQuery(e.target.value)} className="w-full px-3 py-2 mb-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink" />
                 <select
+                  id="assign-to-cust-device-select"
                   required
                   value={selectedDeviceId ?? ''}
                   onChange={(e) => handleDeviceChange(e.target.value)}
@@ -365,10 +367,11 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Start date */}
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="assign-to-cust-start-date" className="block text-ink-secondary font-semibold mb-1">
                     Datum začátku pronájmu <span className="text-danger">*</span>
                   </label>
                   <CzechDateInput
+                    id="assign-to-cust-start-date"
                     required
                     value={startDate ?? ''}
                     onChange={(value) => { if (value !== startDate) setConfirmBackfill(false); setStartDate(value); }}
@@ -384,10 +387,11 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
                 {/* End date */}
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="assign-to-cust-end-date" className="block text-ink-secondary font-semibold mb-1">
                     Konec pronájmu <span className="text-muted font-normal">(nepovinné)</span>
                   </label>
                   <CzechDateInput
+                    id="assign-to-cust-end-date"
                     value={endDate ?? ''}
                     onChange={setEndDate}
                     placeholder="DD. MM. YYYY (neurčito)"
@@ -396,11 +400,12 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
                 {/* Monthly Rent */}
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="assign-to-cust-monthly-rent" className="block text-ink-secondary font-semibold mb-1">
                     Měsíční nájem bez DPH (Kč) <span className="text-danger">*</span>
                   </label>
                   <div className="relative">
                     <input
+                      id="assign-to-cust-monthly-rent"
                       type="number"
                       required
                       min={0}
@@ -416,11 +421,12 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
                 {/* Due Day */}
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="assign-to-cust-due-day" className="block text-ink-secondary font-semibold mb-1">
                     Den splatnosti v měsíci (1–28) <span className="text-danger">*</span>
                   </label>
                   <div className="relative">
                     <input
+                      id="assign-to-cust-due-day"
                       type="number"
                       required
                       min={1}
@@ -438,7 +444,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                 {/* VS */}
                 <div className="col-span-full p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-ink font-semibold text-xs">
+                    <label htmlFor="assign-to-cust-vs" className="text-ink font-semibold text-xs">
                       Variabilní symbol (VS) <span className="text-danger">*</span>
                     </label>
                     <button
@@ -450,6 +456,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     </button>
                   </div>
                   <input
+                    id="assign-to-cust-vs"
                     type="text"
                     required
                     maxLength={10}
@@ -496,7 +503,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {/* Poměrná část */}
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
                         firstMonthMode === 'prorated'
                           ? 'border-primary bg-primary-soft/50 shadow-2xs'
                           : 'border-rule bg-surface hover:border-rule-strong'
@@ -525,7 +532,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                       </label>
 
                       {/* Celý první měsíc */}
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
                         firstMonthMode === 'full'
                           ? 'border-primary bg-primary-soft/50 shadow-2xs'
                           : 'border-rule bg-surface hover:border-rule-strong'
@@ -554,7 +561,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                       </label>
 
                       {/* První měsíc zdarma */}
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
                         firstMonthMode === 'free'
                           ? 'border-primary bg-primary-soft/50 shadow-2xs'
                           : 'border-rule bg-surface hover:border-rule-strong'
@@ -609,10 +616,11 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
               {/* Location */}
               <div>
-                <label className="block text-ink-secondary font-semibold mb-1">
+                <label htmlFor="assign-to-cust-location" className="block text-ink-secondary font-semibold mb-1">
                   Místo instalace u klienta ({customer.name})
                 </label>
                 <input
+                  id="assign-to-cust-location"
                   type="text"
                   placeholder={`např. ${[customer.street, customer.city].filter(Boolean).join(', ') || customer.address || 'Kancelář, Pobočka...'}`}
                   value={location ?? ''}
@@ -658,6 +666,10 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
           {/* Footer */}
           {submitError && <p role="alert" className="px-5 py-2 text-xs text-danger bg-danger-soft border-t border-danger-border">{submitError}</p>}
+          <div className="payment-balance-strip tabular-nums">
+            <div><span>Měsíční nájem</span><strong>{formatCurrency(Number(monthlyRent) || 0)}</strong></div>
+            {isProratedNeeded && <div><span>První měsíc</span><strong>{firstMonthMode === 'free' ? 'Zdarma' : firstMonthMode === 'full' ? 'Celý měsíc' : 'Poměrná část'}</strong></div>}
+          </div>
           <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
             <button
               type="button"

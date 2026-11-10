@@ -6,7 +6,6 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Search,
-  Users,
   HardDrive,
   ArrowLeft,
   AlertCircle,
@@ -159,7 +158,7 @@ export const CustomersView: React.FC = () => {
   const selectedCustomer = selectedCustomerInStore ?? fetchedCustomer ?? undefined;
 
 
-  const [customerTab, setCustomerTab] = useState<'all' | 'debt' | 'active' | 'archived'>('all');
+  const [customerTab, setCustomerTab] = useState<'all' | 'debt' | 'overdue' | 'unpaid' | 'paid' | 'active' | 'archived'>('all');
 
   // Archivovaní zákazníci se v globálním stavu nenačítají; načtou se při otevření záložky Archiv.
   const [archivedCustomers, setArchivedCustomers] = useState<Customer[]>([]);
@@ -243,14 +242,14 @@ export const CustomersView: React.FC = () => {
     customers.forEach((c) => {
       const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
       totalRec += debtInfo.totalDebtAmount;
+      overdueRec += debtInfo.overdueDebtAmount;
+      inTermRec += debtInfo.inTermDebtAmount;
       if (debtInfo.overallStatus === 'overdue') {
         debt += 1;
         overdue += 1;
-        overdueRec += debtInfo.totalDebtAmount;
       } else if (debtInfo.overallStatus === 'unpaid') {
         debt += 1;
         inTerm += 1;
-        inTermRec += debtInfo.totalDebtAmount;
       } else {
         paid += 1;
       }
@@ -292,9 +291,9 @@ export const CustomersView: React.FC = () => {
 
   // Tab state is stored in URL ?tab= so it survives F5 and can be shared via URL.
   const rawTab = searchParams.get('tab');
-  const financeTab: 'schedules' | 'payments' | 'credit' =
-    rawTab === 'payments' || rawTab === 'credit' ? rawTab : 'schedules';
-  const setFinanceTab = (tab: 'schedules' | 'payments' | 'credit') => {
+  const financeTab: 'rentals' | 'schedules' | 'payments' | 'credit' =
+    rawTab === 'payments' || rawTab === 'credit' || rawTab === 'schedules' ? rawTab : 'rentals';
+  const setFinanceTab = (tab: 'rentals' | 'schedules' | 'payments' | 'credit') => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('tab', tab);
@@ -407,18 +406,18 @@ export const CustomersView: React.FC = () => {
         if (filterStatus === 'paused' && custStatus !== 'paused') return false;
       }
 
-      const custSchedules = schedules.filter((s) => s.customerId === c.id);
-      const totalDebt = custSchedules
-        .filter(isCurrentDebtSchedule)
-        .reduce((sum, s) => sum + s.remainingAmount, 0);
-
-      if (customerTab === 'debt' && totalDebt === 0) return false;
+      const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
+      if (customerTab === 'debt' && debtInfo.totalDebtAmount === 0) return false;
+      const financialStatus = debtInfo.overallStatus;
+      if (customerTab === 'overdue' && financialStatus !== 'overdue') return false;
+      if (customerTab === 'unpaid' && financialStatus !== 'unpaid') return false;
+      if (customerTab === 'paid' && debtInfo.totalDebtAmount > 0) return false;
       if (customerTab === 'active' && (c.status !== 'active' || c.isArchived)) return false;
       if (customerTab === 'archived' && !c.isArchived) return false;
 
       return true;
     });
-  }, [customers, archivedCustomers, schedules, searchTerm, filterStatus, customerTab]);
+  }, [customers, archivedCustomers, schedules, searchTerm, filterStatus, customerTab, selectedPeriod]);
 
   const { sort: customerSort, toggle: toggleCustomerSort } = useTableSort<'name' | 'devices' | 'debt'>();
 
@@ -944,9 +943,9 @@ export const CustomersView: React.FC = () => {
             {Number(selectedCustomer.creditBalance) > 0 && (
               <button
                 onClick={() => setIsRefundModalOpen(true)}
-                className="px-3.5 py-1.5 bg-primary hover:bg-primary text-on-solid rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
+                className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary hover:text-ink rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-2xs"
               >
-                <Banknote className="w-4 h-4" />
+                <Banknote className="w-4 h-4 text-success" />
                 <span>Vrátit přeplatek (VPD)</span>
               </button>
             )}
@@ -957,7 +956,7 @@ export const CustomersView: React.FC = () => {
                 setCashModalInitialScheduleId(null);
                 setIsCashModalOpen(true);
               }}
-              className="px-3.5 py-1.5 bg-success-solid hover:bg-success-solid text-on-solid rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
+              className="px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
             >
               <Banknote className="w-4 h-4" />
               <span>Přijmout hotovost</span>
@@ -992,6 +991,8 @@ export const CustomersView: React.FC = () => {
           </div>
         )}
 
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] gap-5 items-start">
+        <div className="min-w-0 space-y-5">
         {/* A & B: Customer Identity Header + Financial Summary KPI Strip */}
         <div className="panel overflow-hidden">
           <div className="px-5 py-4 border-b border-rule flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface">
@@ -1005,23 +1006,27 @@ export const CustomersView: React.FC = () => {
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
-                {selectedCustomer.phone && (
-                  <span className="font-medium text-ink-secondary">{selectedCustomer.phone}</span>
-                )}
-                {selectedCustomer.email && (
-                  <span className="text-ink-secondary">{selectedCustomer.email}</span>
-                )}
-                {selectedCustomer.ic && (
-                  <span>IČO: <strong className="font-semibold text-ink-secondary">{selectedCustomer.ic}</strong></span>
-                )}
+              <div className="text-xs text-muted tabular-nums">
                 <span>ID: {selectedCustomer.id}</span>
               </div>
             </div>
           </div>
 
-          {/* B. Five primary customer financial KPIs */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 lg:divide-x divide-rule bg-surface text-sm">
+          {/* Tři hlavní finanční údaje */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-rule bg-surface text-sm">
+            <div className="p-4 space-y-1">
+              <span className="text-muted block text-xs font-medium">Celkový dluh (k úhradě)</span>
+              <span className={`text-xl font-semibold tabular-nums block ${overdueDebt > 0 ? 'text-danger' : totalDebt > 0 ? 'text-ink' : 'text-success'}`}>
+                {formatCurrency(totalDebt)}
+              </span>
+              <span className="text-xs text-muted tabular-nums block">
+                {totalDebt > 0
+                  ? `Po spl.: ${formatCurrency(overdueDebt)}, v termínu: ${formatCurrency(inTermDebt)}`
+                  : 'Žádné neuhrazené předpisy'}
+              </span>
+              {!selectedCustomer.isArchived && totalDebt > 0 && <button type="button" onClick={() => { setCashModalInitialScheduleId(null); setIsCashModalOpen(true); }} className="mt-2 inline-flex items-center gap-1.5 rounded-control bg-primary px-3 py-2 text-xs font-semibold text-on-solid hover:bg-primary-hover transition-colors"><Banknote className="w-3.5 h-3.5" />Vyrovnat dluh (PPD)</button>}
+            </div>
+
             <div className="p-4 space-y-1">
               <span className="text-muted block text-xs font-medium">Aktivní pronájmy a nájem</span>
               <span className="text-xl font-semibold text-primary-ink tabular-nums block">
@@ -1033,40 +1038,6 @@ export const CustomersView: React.FC = () => {
             </div>
 
             <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">Celkový dluh (k úhradě)</span>
-              <span className={`text-xl font-semibold tabular-nums block ${overdueDebt > 0 ? 'text-danger' : totalDebt > 0 ? 'text-ink' : 'text-success'}`}>
-                {formatCurrency(totalDebt)}
-              </span>
-              <span className="text-xs text-muted tabular-nums block">
-                {totalDebt > 0
-                  ? `Po spl.: ${formatCurrency(overdueDebt)}, v termínu: ${formatCurrency(inTermDebt)}`
-                  : 'Žádné neuhrazené předpisy'}
-              </span>
-            </div>
-
-            <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">Předpis ({formatPeriod(selectedPeriod)})</span>
-              <span className="text-xl font-semibold text-ink tabular-nums block">
-                {formatCurrency(currentPeriodScheduled)}
-              </span>
-              <span className="text-xs text-muted tabular-nums block">
-                {nextUnpaidSchedule
-                  ? `Nejbližší splatnost: ${formatDate(nextUnpaidSchedule.dueDate)}`
-                  : 'Všechny předpisy vyrovnány'}
-              </span>
-            </div>
-
-            <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">Poslední platba</span>
-              <span className="text-xl font-semibold text-ink tabular-nums block">
-                {lastAllocation ? formatCurrency(lastAllocation.amount) : '—'}
-              </span>
-              <span className="text-xs text-muted tabular-nums block">
-                {lastAllocation ? `Přijato dne ${formatDate(lastAllocation.allocatedAt)}` : 'Dosud žádná platba'}
-              </span>
-            </div>
-
-            <div className="p-4 space-y-1 col-span-2 lg:col-span-1">
               <span className="text-muted block text-xs font-medium">Zůstatek kreditu (přeplatky)</span>
               <span className={`text-xl font-semibold tabular-nums block ${Number(selectedCustomer.creditBalance) > 0 ? 'text-success' : 'text-muted'}`}>
                 {Number(selectedCustomer.creditBalance) > 0 ? '+' : ''}{formatCurrency(Number(selectedCustomer.creditBalance || 0))}
@@ -1082,264 +1053,47 @@ export const CustomersView: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
-
-        {/* C & D: 3 Balanced Columns: Kontaktní údaje, Dokumenty a smlouvy, Bankovní účty */}
-        <div className="panel overflow-hidden">
-          <div className="grid grid-cols-1 xl:grid-cols-3 divide-y xl:divide-y-0 xl:divide-x divide-rule text-sm">
-            {/* Box 1: KONTAKTNÍ ÚDAJE & ADRESA */}
-            <div className="p-4 sm:p-5 min-w-0 flex flex-col justify-between space-y-3">
-              <div className="space-y-3">
-                <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
-                  <Building className="w-3.5 h-3.5 text-muted" />
-                  <span>Kontaktní údaje a adresa</span>
-                </div>
-
-                <div className="space-y-2 text-ink">
-                  {/* Adresa sídla */}
-                  <div className="flex items-start gap-2">
-                    <MapPin className="w-3.5 h-3.5 text-muted mt-0.5 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-semibold text-ink text-xs leading-snug">
-                        {selectedCustomer.street || [selectedCustomer.city, selectedCustomer.zip].filter(Boolean).join(', ') || 'Adresa sídla neuvedena'}
-                      </div>
-                      {selectedCustomer.city && selectedCustomer.street && (
-                        <div className="text-muted text-xs leading-snug">
-                          {[selectedCustomer.city, selectedCustomer.zip].filter(Boolean).join(', ')}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Kontaktní osoba */}
-                  {selectedCustomer.contactPerson && (
-                    <div className="flex items-center gap-2 text-ink">
-                      <User className="w-3.5 h-3.5 text-muted shrink-0" />
-                      <span className="font-medium text-ink text-xs truncate">
-                        {selectedCustomer.contactPerson}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Telefon */}
-                  {selectedCustomer.phone && (
-                    <div className="flex items-center gap-2 text-ink tabular-nums font-semibold text-xs">
-                      <Phone className="w-3.5 h-3.5 text-muted shrink-0" />
-                      <span>{selectedCustomer.phone}</span>
-                    </div>
-                  )}
-
-                  {/* E-mail */}
-                  {selectedCustomer.email && (
-                    <div className="flex items-center gap-2 text-ink-secondary tabular-nums text-xs truncate">
-                      <Mail className="w-3.5 h-3.5 text-muted shrink-0" />
-                      <a
-                        href={`mailto:${selectedCustomer.email}`}
-                        className="text-primary-ink hover:underline truncate"
-                      >
-                        {selectedCustomer.email}
-                      </a>
-                    </div>
-                  )}
-
-                  {/* Interní poznámka */}
-                  {selectedCustomer.note && (
-                    <div className="text-xs text-ink-secondary bg-surface-subtle p-2 rounded-md border border-rule mt-1">
-                      {selectedCustomer.note}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Kompaktní spodní patičkový řádek */}
-              <div className="pt-2.5 border-t border-rule flex items-center justify-between text-xs text-muted gap-3">
-                <div>
-                  Zákazníkem od: <strong className="tabular-nums text-ink-secondary">{formatDate(selectedCustomer.createdDate || selectedCustomer.createdAt)}</strong>
-                </div>
-                {selectedCustomer.importedAt && (
-                  <div className="text-xs text-muted">
-                    Import: <span className="tabular-nums">{formatDate(selectedCustomer.importedAt)}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Box 2: DOKUMENTY A SMLOUVY */}
-            <div className="p-4 sm:p-5 min-w-0 flex flex-col justify-between space-y-3">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-muted" />
-                    <span>Dokumenty a smlouvy</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary text-xs tabular-nums font-semibold">
-                      {customerDocs.length}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsDocumentsModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
-                  >
-                    <FileText className="w-3.5 h-3.5 text-muted" />
-                    Správa dokumentů
-                  </button>
-                </div>
-
-                <div className="divide-y divide-rule max-h-48 overflow-y-auto pr-1 thin-scrollbar">
-                  {customerDocs.length === 0 ? (
-                    <div className="py-5 px-3 text-center bg-surface-subtle/50 rounded-md border border-dashed border-rule text-muted">
-                      <FileText className="w-4 h-4 text-muted mx-auto mb-1" />
-                      <p className="text-xs">Zatím nebyly nahrány žádné smlouvy ani předávací protokoly.</p>
-                    </div>
-                  ) : (
-                    [...customerDocs]
-                      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
-                      .slice(0, 5)
-                      .map((doc) => {
-                        const rental = doc.rentalId ? customerRentals.find((r) => r.id === doc.rentalId) : undefined;
-                        return (
-                          <div
-                            key={doc.id}
-                            className="flex items-center justify-between gap-2.5 py-2 text-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <FileText className="w-3.5 h-3.5 text-muted shrink-0" />
-                              <div className="min-w-0 flex-1">
-                                <div className="font-semibold text-ink text-xs truncate max-w-full" title={doc.fileName}>
-                                  {doc.fileName}
-                                </div>
-                                <div className="flex items-center gap-1.5 text-xs text-muted mt-0.5">
-                                  <span className="shrink-0 font-medium text-ink-secondary">{formatDocumentType(doc.documentType)}</span>
-                                  <span className="sr-only">, </span>
-                                  <span className="shrink-0 tabular-nums">{formatDate(doc.createdAt)}</span>
-                                  {rental?.equipmentName && (
-                                    <>
-                                      <span className="sr-only">, </span>
-                                      <span className="bg-surface-raised border border-rule text-ink-secondary px-1.5 py-0.5 rounded text-xs truncate max-w-[120px]" title={rental.equipmentName}>
-                                        {rental.equipmentName}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <a
-                              href={doc.fileUrl}
-                              download={doc.fileName}
-                              className="p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md transition-colors shrink-0"
-                              title="Stáhnout dokument"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </a>
-                          </div>
-                        );
-                      })
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-2.5 border-t border-rule text-xs text-muted flex items-center justify-between gap-2">
-                <span>Všechny dokumenty a nahrávání ve správě dokumentů.</span>
-                {customerDocs.length > 5 && <span className="tabular-nums shrink-0">+{customerDocs.length - 5} dalších</span>}
-              </div>
-            </div>
-
-            {/* Box 3: BANKOVNÍ ÚČTY PRO PÁROVÁNÍ */}
-            <div className="p-4 sm:p-5 min-w-0 flex flex-col justify-between space-y-3">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
-                    <CreditCard className="w-3.5 h-3.5 text-muted" />
-                    <span>Bankovní účty pro párování</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary text-xs tabular-nums font-semibold">
-                      {allCustomerAccounts.length}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => (showAddAccount && editingAccountId === null ? closeAccountForm() : startAddAccount())}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
-                  >
-                    {showAddAccount && editingAccountId === null ? 'Zavřít' : '+ Přidat účet'}
-                  </button>
-                </div>
-
-                {showAddAccount && (
-                  <form noValidate onSubmit={submitAccountForm} className="p-2.5 bg-surface-subtle border border-rule-strong rounded-md space-y-2">
-                    <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
-                      <label className="space-y-0.5">
-                        <span className="block text-xs font-medium text-ink-secondary">Číslo účtu *</span>
-                        <input required autoFocus inputMode="numeric" pattern="(\d{1,6}-)?\d{2,10}" title="Např. 123456789 nebo 19-123456789" value={accountDraft.account} onChange={(event) => setAccountDraft((draft) => ({ ...draft, account: event.target.value }))} placeholder="123456789" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface tabular-nums font-semibold focus:border-primary focus:outline-hidden" />
-                      </label>
-                      <label className="space-y-0.5">
-                        <span className="block text-xs font-medium text-ink-secondary">Kód banky *</span>
-                        <input required inputMode="numeric" pattern="\d{4}" maxLength={4} title="4 číslice, např. 0100" value={accountDraft.bankCode} onChange={(event) => setAccountDraft((draft) => ({ ...draft, bankCode: event.target.value }))} placeholder="0100" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface tabular-nums font-semibold focus:border-primary focus:outline-hidden" />
-                      </label>
-                    </div>
-                    <div className="flex items-end gap-1.5">
-                      <label className="min-w-0 flex-1 space-y-0.5">
-                        <span className="block text-xs font-medium text-ink-secondary">Majitel účtu *</span>
-                        <input required value={accountDraft.owner} onChange={(event) => setAccountDraft((draft) => ({ ...draft, owner: event.target.value }))} placeholder="Jméno nebo název majitele" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface focus:border-primary focus:outline-hidden" />
-                      </label>
-                      <button type="button" onClick={closeAccountForm} className="px-2.5 py-1 bg-surface border border-rule-strong text-ink-secondary rounded text-xs font-medium hover:bg-surface-subtle transition-colors">Zrušit</button>
-                      <button disabled={isAccountSaving} className="px-2.5 py-1 bg-primary hover:bg-primary-hover text-on-solid rounded text-xs font-semibold disabled:opacity-50 transition-colors">{editingAccountId ? 'Uložit' : 'Přidat'}</button>
-                    </div>
-                  </form>
-                )}
-
-                <div className="divide-y divide-rule max-h-48 overflow-y-auto pr-1 thin-scrollbar">
-                  {allCustomerAccounts.length === 0 ? (
-                    <div className="py-5 px-3 text-center bg-surface-subtle/50 rounded-md border border-dashed border-rule text-muted text-xs">
-                      Nejsou evidovány žádné bankovní účty.
-                    </div>
-                  ) : (
-                    allCustomerAccounts.map((acc, idx) => (
-                      <div
-                        key={acc.id || `acc-${idx}`}
-                        className="w-full flex items-center gap-2.5 py-2 text-xs text-ink"
-                      >
-                        <CreditCard className="w-3.5 h-3.5 text-muted shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1">
-                            <span className="tabular-nums font-semibold text-ink text-xs">{acc.number}</span>
-                            <span className="text-muted">/</span>
-                            <span className={`tabular-nums font-semibold text-xs ${acc.bankCode ? 'text-ink' : 'text-warning'}`}>{acc.bankCode || 'chybí kód'}</span>
-                          </div>
-                          <div className="text-ink-secondary text-xs truncate" title={acc.payerName}>
-                            <span className="text-muted">Majitel: </span>{acc.payerName || <span className="text-warning">neuveden</span>}
-                          </div>
-                          <div className={`inline-flex items-center gap-1 text-xs font-medium ${acc.verificationSource === 'automatic' ? 'text-success' : 'text-muted'}`}>
-                            {acc.verificationSource === 'automatic' && <ShieldCheck className="w-2.5 h-2.5" />}
-                            {acc.verificationSource === 'automatic' ? 'Automaticky ověřeno' : 'Přidáno ručně'}
-                          </div>
-                        </div>
-                        {acc.removable && (
-                          <div className="flex items-center shrink-0">
-                            <button type="button" title="Upravit účet" onClick={() => startEditAccount(acc)} className="p-1 text-muted hover:text-ink hover:bg-surface-subtle rounded transition-colors">
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                            <button type="button" title="Odebrat účet z párování" onClick={async () => {
-                              if (await confirm({ title: 'Odebrat bankovní účet?', message: `Účet ${acc.accountNumber} se přestane používat pro párování plateb.`, confirmLabel: 'Odebrat účet' })) await removeAssociatedAccount(selectedCustomer.id, acc.id);
-                            }} className="p-1 text-muted hover:text-danger hover:bg-danger-soft rounded transition-colors">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-2.5 border-t border-rule text-xs text-muted">
-                Párovací motor automaticky rozpoznává platby od všech těchto účtů.
-              </div>
-            </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">
+            <span>Předpis {formatPeriod(selectedPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong></span>
+            <span>Poslední platba: <strong className="text-ink">{lastAllocation ? `${formatCurrency(lastAllocation.amount)} (${formatDate(lastAllocation.allocatedAt)})` : 'Dosud žádná platba'}</strong></span>
+            {nextUnpaidSchedule && <span>Nejbližší splatnost: {formatDate(nextUnpaidSchedule.dueDate)}</span>}
           </div>
         </div>
 
-        {/* Section: Pronajatá zařízení zákazníka (S přepínáním Aktivní / Ukončené) */}
+        <div
+          className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule pb-2"
+          role="tablist"
+          aria-label="Finance zákazníka"
+          onKeyDown={(e) => {
+            const tabIds = ['rentals', 'schedules', 'payments', 'credit'] as const;
+            const currentIdx = tabIds.indexOf(financeTab);
+            let nextIdx = -1;
+            if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % tabIds.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + tabIds.length) % tabIds.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = tabIds.length - 1;
+            if (nextIdx !== -1) {
+              e.preventDefault();
+              setFinanceTab(tabIds[nextIdx]);
+              const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+              buttons[nextIdx]?.focus();
+            }
+          }}
+        >
+          {([
+            ['rentals', 'Aktivní pronájmy', activeCustomerDevices.length],
+            ['schedules', 'Předpisy a odkup', customerSchedules.length],
+            ['payments', 'Platby a pokladna', customerAllocations.length],
+            ['credit', 'Kreditní kniha', null],
+          ] as const).map(([id, label, count]) => (
+            <button key={id} type="button" role="tab" tabIndex={financeTab === id ? 0 : -1} aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === id ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
+              {label} {count !== null && <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === id ? 'bg-surface/15' : 'bg-surface-raised'}`}>{count}</span>}
+            </button>
+          ))}
+        </div>
+
+        {/* Pronájmy sdílejí pracovní prostor s finanční historií. */}
+        {financeTab === 'rentals' && (
         <div className="panel overflow-hidden">
           {/* Header with Tab Switcher */}
           <div className="section-heading p-4 border-b border-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-surface-subtle">
@@ -1564,24 +1318,13 @@ export const CustomersView: React.FC = () => {
           )}
         </div>
 
+        )}
         {!selectedCustomer.isArchived && Number(selectedCustomer.creditBalance)>0 && customerSchedules.some(schedule=>schedule.status!=='cancelled'&&schedule.remainingAmount>0) && <button type="button" disabled={isApplyingCredit} className="px-3 py-2 rounded border border-success-border bg-success-soft text-success text-xs font-semibold" onClick={async()=>{
           const debts=customerSchedules.filter(schedule=>schedule.status!=='cancelled'&&schedule.remainingAmount>0);
           const amount=Math.min(Number(selectedCustomer.creditBalance),debts.reduce((sum,schedule)=>sum+schedule.remainingAmount,0));
           if(!await confirm({title:'Použít kredit na dluh?',message:`Z kreditu bude použito až ${formatCurrency(amount)} na nejstarší neuhrazené předpisy podle splatnosti. Nevznikne nová platba.`,confirmLabel:'Použít kredit'}))return;
           setIsApplyingCredit(true);try{await batchMarkSchedulesPaid(debts.map(schedule=>schedule.id),'Zápočet kreditu na nejstarší dluh',true);setDetailAttempt(value=>value+1);}catch{/* Error is shown by the finance action. */}finally{setIsApplyingCredit(false);}
         }}>{isApplyingCredit?'Započítávám…':'Použít kredit na nejstarší dluh'}</button>}
-        <div className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule pb-2" role="tablist" aria-label="Finance zákazníka">
-          {([
-            ['schedules', 'Předpisy a odkup', customerSchedules.length],
-            ['payments', 'Platby a pokladna', customerAllocations.length],
-            ['credit', 'Kreditní kniha', null],
-          ] as const).map(([id, label, count]) => (
-            <button key={id} type="button" role="tab" aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === id ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
-              {label} {count !== null && <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === id ? 'bg-surface/15' : 'bg-surface-raised'}`}>{count}</span>}
-            </button>
-          ))}
-        </div>
-
         {/* Section: Historie platebních předpisů */}
         {financeTab === 'schedules' && (
         <div className="panel overflow-hidden">
@@ -2009,6 +1752,266 @@ export const CustomersView: React.FC = () => {
 
 
 
+        </div>
+        <aside className="min-w-0" aria-label="Vizitka zákazníka">
+        {/* C & D: 3 Balanced Columns: Kontaktní údaje, Dokumenty a smlouvy, Bankovní účty */}
+        <div className="panel overflow-hidden">
+          <div className="grid grid-cols-1 divide-y divide-rule text-sm">
+            {/* Box 1: KONTAKTNÍ ÚDAJE & ADRESA */}
+            <div className="p-4 sm:p-5 min-w-0 flex flex-col justify-between space-y-3">
+              <div className="space-y-3">
+                <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                  <Building className="w-3.5 h-3.5 text-muted" />
+                  <span>Kontaktní údaje a adresa</span>
+                </div>
+
+                <div className="space-y-2 text-ink">
+                  {selectedCustomer.ic && <div className="text-xs text-ink-secondary tabular-nums">IČO: <strong className="text-ink">{selectedCustomer.ic}</strong></div>}
+                  {/* Adresa sídla */}
+                  <div className="flex items-start gap-2">
+                    <MapPin className="w-3.5 h-3.5 text-muted mt-0.5 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-ink text-xs leading-snug">
+                        {selectedCustomer.street || [selectedCustomer.city, selectedCustomer.zip].filter(Boolean).join(', ') || 'Adresa sídla neuvedena'}
+                      </div>
+                      {selectedCustomer.city && selectedCustomer.street && (
+                        <div className="text-muted text-xs leading-snug">
+                          {[selectedCustomer.city, selectedCustomer.zip].filter(Boolean).join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Kontaktní osoba */}
+                  {selectedCustomer.contactPerson && (
+                    <div className="flex items-center gap-2 text-ink">
+                      <User className="w-3.5 h-3.5 text-muted shrink-0" />
+                      <span className="font-medium text-ink text-xs truncate">
+                        {selectedCustomer.contactPerson}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Telefon */}
+                  {selectedCustomer.phone && (
+                    <div className="flex items-center gap-2 text-ink tabular-nums font-semibold text-xs">
+                      <Phone className="w-3.5 h-3.5 text-muted shrink-0" />
+                      <span>{selectedCustomer.phone}</span>
+                    </div>
+                  )}
+
+                  {/* E-mail */}
+                  {selectedCustomer.email && (
+                    <div className="flex items-center gap-2 text-ink-secondary tabular-nums text-xs truncate">
+                      <Mail className="w-3.5 h-3.5 text-muted shrink-0" />
+                      <a
+                        href={`mailto:${selectedCustomer.email}`}
+                        className="text-primary-ink hover:underline truncate"
+                      >
+                        {selectedCustomer.email}
+                      </a>
+                    </div>
+                  )}
+
+                  {/* Interní poznámka */}
+                  {selectedCustomer.note && (
+                    <div className="text-xs text-ink-secondary bg-surface-subtle p-2 rounded-md border border-rule mt-1">
+                      {selectedCustomer.note}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Kompaktní spodní patičkový řádek */}
+              <div className="pt-2.5 border-t border-rule flex items-center justify-between text-xs text-muted gap-3">
+                <div>
+                  Zákazníkem od: <strong className="tabular-nums text-ink-secondary">{formatDate(selectedCustomer.createdDate || selectedCustomer.createdAt)}</strong>
+                </div>
+                {selectedCustomer.importedAt && (
+                  <div className="text-xs text-muted">
+                    Import: <span className="tabular-nums">{formatDate(selectedCustomer.importedAt)}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Box 2: DOKUMENTY A SMLOUVY */}
+            <div className="p-4 sm:p-5 min-w-0 flex flex-col justify-between space-y-3">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-muted" />
+                    <span>Dokumenty a smlouvy</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary text-xs tabular-nums font-semibold">
+                      {customerDocs.length}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsDocumentsModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-muted" />
+                    Správa dokumentů
+                  </button>
+                </div>
+
+                <div className="divide-y divide-rule max-h-48 overflow-y-auto pr-1 thin-scrollbar">
+                  {customerDocs.length === 0 ? (
+                    <div className="py-5 px-3 text-center bg-surface-subtle/50 rounded-md border border-dashed border-rule text-muted">
+                      <FileText className="w-4 h-4 text-muted mx-auto mb-1" />
+                      <p className="text-xs">Zatím nebyly nahrány žádné smlouvy ani předávací protokoly.</p>
+                    </div>
+                  ) : (
+                    [...customerDocs]
+                      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+                      .slice(0, 5)
+                      .map((doc) => {
+                        const rental = doc.rentalId ? customerRentals.find((r) => r.id === doc.rentalId) : undefined;
+                        return (
+                          <div
+                            key={doc.id}
+                            className="flex items-center justify-between gap-2.5 py-2 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <FileText className="w-3.5 h-3.5 text-muted shrink-0" />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-semibold text-ink text-xs truncate max-w-full" title={doc.fileName}>
+                                  {doc.fileName}
+                                </div>
+                                <div className="flex items-center gap-1.5 text-xs text-muted mt-0.5">
+                                  <span className="shrink-0 font-medium text-ink-secondary">{formatDocumentType(doc.documentType)}</span>
+                                  <span className="sr-only">, </span>
+                                  <span className="shrink-0 tabular-nums">{formatDate(doc.createdAt)}</span>
+                                  {rental?.equipmentName && (
+                                    <>
+                                      <span className="sr-only">, </span>
+                                      <span className="bg-surface-raised border border-rule text-ink-secondary px-1.5 py-0.5 rounded text-xs truncate max-w-[120px]" title={rental.equipmentName}>
+                                        {rental.equipmentName}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <a
+                              href={doc.fileUrl}
+                              download={doc.fileName}
+                              className="p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md transition-colors shrink-0"
+                              title="Stáhnout dokument"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        );
+                      })
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-rule text-xs text-muted flex items-center justify-between gap-2">
+                <span>Všechny dokumenty a nahrávání ve správě dokumentů.</span>
+                {customerDocs.length > 5 && <span className="tabular-nums shrink-0">+{customerDocs.length - 5} dalších</span>}
+              </div>
+            </div>
+
+            {/* Box 3: BANKOVNÍ ÚČTY PRO PÁROVÁNÍ */}
+            <div className="p-4 sm:p-5 min-w-0 flex flex-col justify-between space-y-3">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-muted" />
+                    <span>Bankovní účty pro párování</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary text-xs tabular-nums font-semibold">
+                      {allCustomerAccounts.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => (showAddAccount && editingAccountId === null ? closeAccountForm() : startAddAccount())}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
+                  >
+                    {showAddAccount && editingAccountId === null ? 'Zavřít' : '+ Přidat účet'}
+                  </button>
+                </div>
+
+                {showAddAccount && (
+                  <form noValidate onSubmit={submitAccountForm} className="p-2.5 bg-surface-subtle border border-rule-strong rounded-md space-y-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
+                      <label className="space-y-0.5">
+                        <span className="block text-xs font-medium text-ink-secondary">Číslo účtu *</span>
+                        <input required autoFocus inputMode="numeric" pattern="(\d{1,6}-)?\d{2,10}" title="Např. 123456789 nebo 19-123456789" value={accountDraft.account} onChange={(event) => setAccountDraft((draft) => ({ ...draft, account: event.target.value }))} placeholder="123456789" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface tabular-nums font-semibold focus:border-primary focus:outline-hidden" />
+                      </label>
+                      <label className="space-y-0.5">
+                        <span className="block text-xs font-medium text-ink-secondary">Kód banky *</span>
+                        <input required inputMode="numeric" pattern="\d{4}" maxLength={4} title="4 číslice, např. 0100" value={accountDraft.bankCode} onChange={(event) => setAccountDraft((draft) => ({ ...draft, bankCode: event.target.value }))} placeholder="0100" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface tabular-nums font-semibold focus:border-primary focus:outline-hidden" />
+                      </label>
+                    </div>
+                    <div className="flex items-end gap-1.5">
+                      <label className="min-w-0 flex-1 space-y-0.5">
+                        <span className="block text-xs font-medium text-ink-secondary">Majitel účtu *</span>
+                        <input required value={accountDraft.owner} onChange={(event) => setAccountDraft((draft) => ({ ...draft, owner: event.target.value }))} placeholder="Jméno nebo název majitele" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface focus:border-primary focus:outline-hidden" />
+                      </label>
+                      <button type="button" onClick={closeAccountForm} className="px-2.5 py-1 bg-surface border border-rule-strong text-ink-secondary rounded text-xs font-medium hover:bg-surface-subtle transition-colors">Zrušit</button>
+                      <button disabled={isAccountSaving} className="px-2.5 py-1 bg-primary hover:bg-primary-hover text-on-solid rounded text-xs font-semibold disabled:opacity-50 transition-colors">{editingAccountId ? 'Uložit' : 'Přidat'}</button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="divide-y divide-rule max-h-48 overflow-y-auto pr-1 thin-scrollbar">
+                  {allCustomerAccounts.length === 0 ? (
+                    <div className="py-5 px-3 text-center bg-surface-subtle/50 rounded-md border border-dashed border-rule text-muted text-xs">
+                      Nejsou evidovány žádné bankovní účty.
+                    </div>
+                  ) : (
+                    allCustomerAccounts.map((acc, idx) => (
+                      <div
+                        key={acc.id || `acc-${idx}`}
+                        className="w-full flex items-center gap-2.5 py-2 text-xs text-ink"
+                      >
+                        <CreditCard className="w-3.5 h-3.5 text-muted shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1">
+                            <span className="tabular-nums font-semibold text-ink text-xs">{acc.number}</span>
+                            <span className="text-muted">/</span>
+                            <span className={`tabular-nums font-semibold text-xs ${acc.bankCode ? 'text-ink' : 'text-warning'}`}>{acc.bankCode || 'chybí kód'}</span>
+                          </div>
+                          <div className="text-ink-secondary text-xs truncate" title={acc.payerName}>
+                            <span className="text-muted">Majitel: </span>{acc.payerName || <span className="text-warning">neuveden</span>}
+                          </div>
+                          <div className={`inline-flex items-center gap-1 text-xs font-medium ${acc.verificationSource === 'automatic' ? 'text-success' : 'text-muted'}`}>
+                            {acc.verificationSource === 'automatic' && <ShieldCheck className="w-2.5 h-2.5" />}
+                            {acc.verificationSource === 'automatic' ? 'Automaticky ověřeno' : 'Přidáno ručně'}
+                          </div>
+                        </div>
+                        {acc.removable && (
+                          <div className="flex items-center shrink-0">
+                            <button type="button" title="Upravit účet" onClick={() => startEditAccount(acc)} className="p-1 text-muted hover:text-ink hover:bg-surface-subtle rounded transition-colors">
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button type="button" title="Odebrat účet z párování" onClick={async () => {
+                              if (await confirm({ title: 'Odebrat bankovní účet?', message: `Účet ${acc.accountNumber} se přestane používat pro párování plateb.`, confirmLabel: 'Odebrat účet' })) await removeAssociatedAccount(selectedCustomer.id, acc.id);
+                            }} className="p-1 text-muted hover:text-danger hover:bg-danger-soft rounded transition-colors">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-rule text-xs text-muted">
+                Párovací motor automaticky rozpoznává platby od všech těchto účtů.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        </aside>
+        </div>
         {/* Edit Customer Modal */}
         {isEditModalOpen && (
           <EditCustomerModal
@@ -2157,114 +2160,40 @@ export const CustomersView: React.FC = () => {
             setCustomerToEdit(null);
             setIsEditModalOpen(true);
           }}
-          className="bg-primary hover:bg-primary-hover text-on-solid font-medium px-3.5 py-2 rounded-control text-xs sm:text-sm transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
+          className="bg-primary hover:bg-primary-hover text-on-solid font-semibold px-3 py-1.5 rounded-control text-xs transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Přidat zákazníka</span>
         </button>
       </div>
 
-      {/* Compact KPI Summary Strip */}
-      <dl className="panel grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 sm:divide-x divide-rule overflow-hidden">
-        <div className="px-4 py-3 space-y-0.5 min-w-0">
-          <dt className="text-xs font-medium text-muted truncate">Zákazníků celkem</dt>
-          <dd className="text-xl font-semibold tabular-nums text-ink">{customers.length}</dd>
-          <span className="block text-xs text-ink-secondary truncate">aktivní evidence v CRM</span>
-        </div>
-
-        <div className="px-4 py-3 space-y-0.5 min-w-0">
-          <dt className="text-xs font-medium text-muted truncate">Po splatnosti</dt>
-          <dd className="text-xl font-semibold tabular-nums text-danger">{overdueCount}</dd>
-          <span className="block text-xs text-ink-secondary tabular-nums truncate">
-            {overdueCount > 0 ? `dluh ${formatCurrency(overdueReceivablesAmount)}` : 'žádné po splatnosti'}
-          </span>
-        </div>
-
-        <div className="px-4 py-3 space-y-0.5 min-w-0">
-          <dt className="text-xs font-medium text-muted truncate">V termínu</dt>
-          <dd className="text-xl font-semibold tabular-nums text-ink">{inTermCount}</dd>
-          <span className="block text-xs text-ink-secondary tabular-nums truncate">
-            {inTermCount > 0 ? `předpisy ${formatCurrency(inTermReceivablesAmount)}` : 'otevřený běžný předpis'}
-          </span>
-        </div>
-
-        <div className="px-4 py-3 space-y-0.5 min-w-0">
-          <dt className="text-xs font-medium text-muted truncate">Uhrazeno</dt>
-          <dd className="text-xl font-semibold tabular-nums text-success">{paidCount}</dd>
-          <span className="block text-xs text-ink-secondary truncate">vyrovnané splatné závazky</span>
-        </div>
-
-        <div className="px-4 py-3 space-y-0.5 min-w-0 col-span-2 lg:col-span-1 bg-surface-subtle/40">
-          <dt className="text-xs font-medium text-muted truncate">Pohledávky celkem</dt>
-          <dd className={`text-xl font-semibold tabular-nums ${overdueReceivablesAmount > 0 ? 'text-danger' : totalReceivablesAmount > 0 ? 'text-ink' : 'text-success'}`}>
-            {formatCurrency(totalReceivablesAmount)}
-          </dd>
-          <span className="block text-xs text-ink-secondary tabular-nums truncate" title="Součet zákazníků po splatnosti a zákazníků s otevřeným předpisem v termínu">
-            dlužníci celkem: {debtCount} ({overdueCount} po spl. + {inTermCount} v termínu)
-          </span>
-        </div>
-      </dl>
+      <div className="panel grid grid-cols-2 lg:grid-cols-5 overflow-hidden divide-x divide-rule" aria-label="Rychlé finanční filtry">
+        {([
+          ['all', 'Zákazníků celkem', customers.length, 'Aktivní evidence v CRM', 'text-ink'],
+          ['overdue', 'Po splatnosti', overdueCount, formatCurrency(overdueReceivablesAmount), 'text-danger'],
+          ['unpaid', 'V termínu', inTermCount, formatCurrency(inTermReceivablesAmount), 'text-warning'],
+          ['paid', 'Uhrazeno', paidCount, 'Vyrovnané splatné závazky', 'text-success'],
+          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${debtCount} ${debtCount === 1 ? 'zákazník' : debtCount >= 2 && debtCount <= 4 ? 'zákazníci' : 'zákazníků'} k úhradě`, 'text-ink'],
+        ] as const).map(([id, label, value, description, tone]) => (
+          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft' : 'border-transparent hover:bg-surface-hover'}`}>
+            <span className="block text-xs text-muted font-medium">{label}</span>
+            <strong className={`block text-xl tabular-nums mt-0.5 ${tone}`}>{value}</strong>
+            <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">{description}</span>
+          </button>
+        ))}
+      </div>
 
       {/* Main Customers Panel: Unified Filter Toolbar + Table + Pagination */}
       <div className="panel overflow-hidden">
         {/* Compact Unified Filter Toolbar */}
         <div className="p-3 border-b border-rule bg-surface-subtle/40 space-y-2.5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            {/* Quick Tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap p-0.5 bg-surface-subtle border border-rule rounded-control">
-              <button
-                onClick={() => setCustomerTab('all')}
-                aria-pressed={customerTab === 'all'}
-                className={`flex items-center gap-1.5 cursor-pointer px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${
-                  customerTab === 'all'
-                    ? 'bg-surface text-ink font-semibold shadow-2xs'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5 text-primary-ink" />
-                <span>Všichni ({customers.length})</span>
-              </button>
-
-              <button
-                onClick={() => setCustomerTab('debt')}
-                aria-pressed={customerTab === 'debt'}
-                title="Zahrnuje zákazníky po splatnosti i s otevřeným předpisem v řádném termínu splatnosti"
-                className={`flex items-center gap-1.5 cursor-pointer px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${
-                  customerTab === 'debt'
-                    ? 'bg-surface text-ink font-semibold shadow-2xs'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60'
-                }`}
-              >
-                <AlertCircle className="w-3.5 h-3.5 text-danger" />
-                <span>Pouze dlužníci ({debtCount})</span>
-              </button>
-
-              <button
-                onClick={() => setCustomerTab('active')}
-                aria-pressed={customerTab === 'active'}
-                className={`flex items-center gap-1.5 cursor-pointer px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${
-                  customerTab === 'active'
-                    ? 'bg-surface text-ink font-semibold shadow-2xs'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-                <span>Aktivní</span>
-              </button>
-
-              <button
-                onClick={() => setCustomerTab('archived')}
-                aria-pressed={customerTab === 'archived'}
-                className={`flex items-center gap-1.5 cursor-pointer px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors ${
-                  customerTab === 'archived'
-                    ? 'bg-surface text-ink font-semibold shadow-2xs'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60'
-                }`}
-              >
-                <Archive className="w-3.5 h-3.5 text-muted" />
-                <span>Archiv</span>
-              </button>
-            </div>
+            <label className="flex items-center gap-2 text-xs text-muted shrink-0">
+              Evidence
+              <select aria-label="Rozsah evidence zákazníků" value={customerTab === 'archived' ? 'archived' : customerTab === 'active' ? 'active' : 'all'} onChange={event => setCustomerTab(event.target.value as 'all' | 'active' | 'archived')} className="form-control">
+                <option value="all">Všichni zákazníci</option><option value="active">Aktivní zákazníci</option><option value="archived">Archiv</option>
+              </select>
+            </label>
 
             {/* Search Input & Status Filter Dropdown */}
             <div className="grid w-full lg:w-auto lg:min-w-[440px] xl:min-w-[520px] grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
@@ -2328,7 +2257,7 @@ export const CustomersView: React.FC = () => {
                 {filterStatus && <span className="font-medium text-ink-secondary">Stav: {filterStatus === 'active' ? 'Aktivní' : filterStatus === 'inactive' ? 'Neaktivní' : 'Pozastaveno'} </span>}
                 {customerTab !== 'all' && (
                   <span className="font-medium text-ink-secondary">
-                    Záložka: {customerTab === 'debt' ? `Pouze dlužníci (${overdueCount} po splatnosti + ${inTermCount} v termínu)` : customerTab === 'archived' ? 'Archiv' : 'Aktivní'}
+                    Záložka: {customerTab === 'debt' ? `Pouze dlužníci (${overdueCount} po splatnosti + ${inTermCount} v termínu)` : customerTab === 'archived' ? 'Archiv' : customerTab === 'overdue' ? 'Po splatnosti' : customerTab === 'unpaid' ? 'V termínu' : customerTab === 'paid' ? 'Uhrazeno' : 'Aktivní'}
                   </span>
                 )}
               </div>
@@ -2473,6 +2402,7 @@ export const CustomersView: React.FC = () => {
                               <span>Vše uhrazeno</span>
                             </div>
                           )}
+                          {!c.isArchived && debtInfo.totalDebtAmount > 0 && <button type="button" className="inline-flex items-center gap-1 rounded-control border border-rule-strong bg-surface px-2 py-1.5 text-xs text-primary-ink hover:bg-primary-soft transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 focus-visible:opacity-100" onClick={event => { event.stopPropagation(); const payable = custSchedules.filter(isCurrentDebtSchedule).sort((a, b) => a.dueDate.localeCompare(b.dueDate)); setCashModalInitialScheduleId(payable[0]?.id ?? null); setIsCashModalOpen(true); }}><Banknote className="w-3.5 h-3.5" />Přijmout platbu</button>}
                           <ChevronRight className="w-4 h-4 text-faint group-hover:text-ink-secondary group-hover:translate-x-0.5 transition-colors" />
                         </div>
                       </td>

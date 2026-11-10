@@ -234,7 +234,7 @@ export const DashboardView: React.FC = () => {
           <h2 className="page-title">Přehled plateb</h2>
           <p className="page-description">Předpisy nájemného, nedoplatky a platby čekající na přiřazení.</p>
         </div>
-      <button type="button" disabled={isPreparingPeriod} className="inline-flex shrink-0 items-center justify-center rounded-control bg-primary px-4 py-2.5 text-sm font-medium text-on-solid transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55" onClick={async()=>{
+      <button type="button" disabled={isPreparingPeriod} className="inline-flex shrink-0 items-center justify-center rounded-control bg-primary px-3 py-1.5 text-xs font-semibold text-on-solid transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55" onClick={async()=>{
         setIsPreparingPeriod(true);
         try {
           const preview=await apiClient.billing.previewPeriod(selectedPeriod);
@@ -245,104 +245,110 @@ export const DashboardView: React.FC = () => {
         }catch(error){billingApp.addToast(error instanceof Error?error.message:'Předpisy se nepodařilo připravit.','error');}finally{setIsPreparingPeriod(false);}
       }}>{isPreparingPeriod?'Připravuji…':'Vytvořit chybějící předpisy'}</button>
       </div>
-      {/* Compact Top Header & Stat Bar */}
-      <section className="panel overflow-hidden" aria-label="Souhrn vybraného období">
+      {/* Compact Top Header & Interactive KPI Tiles */}
+      <section className="panel overflow-hidden" aria-label="Souhrn a filtry vybraného období">
         {/* Header Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-surface-subtle/40 px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-surface-subtle/40 px-3.5 py-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="text-sm font-semibold text-ink">
               Období: {formatPeriod(selectedPeriod)}
             </span>
             <span className="text-xs text-ink-secondary tabular-nums">
-              {summary.totalSchedules} předpisů u {periodCustomerCount} zákazníků
+              {summary.totalSchedules} {summary.totalSchedules === 1 ? 'předpis' : summary.totalSchedules >= 2 && summary.totalSchedules <= 4 ? 'předpisy' : 'předpisů'} u {periodCustomerCount} {periodCustomerCount === 1 ? 'zákazníka' : 'zákazníků'}
             </span>
           </div>
+          {filterActionStatus !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setFilterActionStatus('all')}
+              className="text-xs font-medium text-primary-ink hover:underline cursor-pointer"
+            >
+              Zrušit filtr ({customerCounts.all})
+            </button>
+          )}
         </div>
 
-        {/* Compact Stat Bar (5 metrics with fine vertical dividers) */}
-        <div className="stat-grid grid-cols-2 xl:grid-cols-5">
-          {/* Celkem předpisů */}
-          <div className="stat-item min-w-0">
-            <div className="text-xs font-medium text-muted mb-0.5">
-              Předpisy
-            </div>
-            {isLoading ? (
-              <Skeleton className="h-5 w-16" />
-            ) : (
-              <div className="text-xl font-semibold tracking-tight text-ink tabular-nums">
-                {summary.totalSchedules}
-              </div>
-            )}
-            <div className="text-xs text-ink-secondary mt-0.5">u {periodCustomerCount} zákazníků</div>
-          </div>
+        {/* Interactive KPI Tiles (4 status filters + 1 jump to unassigned payments) */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 divide-x divide-y lg:divide-y-0 divide-rule" role="group" aria-label="Filtrovat přehled podle stavu">
+          {([
+            {
+              id: 'all' as const,
+              label: 'Předepsáno v období',
+              value: formatCurrency(summary.scheduledAmount),
+              sub: `${customerCounts.all} ${customerCounts.all === 1 ? 'zákazník' : customerCounts.all >= 2 && customerCounts.all <= 4 ? 'zákazníci' : 'zákazníků'} (${summary.totalSchedules} ${summary.totalSchedules === 1 ? 'předpis' : summary.totalSchedules >= 2 && summary.totalSchedules <= 4 ? 'předpisy' : 'předpisů'})`,
+              tone: 'text-ink',
+            },
+            {
+              id: 'overdue' as const,
+              label: 'Po splatnosti',
+              value: formatCurrency(summary.overdueAmount),
+              sub: `${customerCounts.overdue} ${customerCounts.overdue === 1 ? 'zákazník' : customerCounts.overdue >= 2 && customerCounts.overdue <= 4 ? 'zákazníci' : 'zákazníků'} s dluhem`,
+              tone: summary.overdueAmount > 0 ? 'text-danger' : 'text-ink',
+            },
+            {
+              id: 'unpaid' as const,
+              label: `V termínu (${getMonthNameUpper(selectedPeriod)})`,
+              value: formatCurrency(summary.unpaidAmount),
+              sub: `${customerCounts.unpaid} ${customerCounts.unpaid === 1 ? 'zákazník' : customerCounts.unpaid >= 2 && customerCounts.unpaid <= 4 ? 'zákazníci' : 'zákazníků'} k úhradě`,
+              tone: summary.unpaidAmount > 0 ? 'text-warning' : 'text-ink',
+            },
+            {
+              id: 'paid' as const,
+              label: 'Uhrazeno',
+              value: formatCurrency(summary.paidAmount),
+              sub: `${customerCounts.paid} ${customerCounts.paid === 1 ? 'zákazník' : customerCounts.paid >= 2 && customerCounts.paid <= 4 ? 'zákazníci' : 'zákazníků'} vyrovnáno`,
+              tone: 'text-success',
+            },
+          ]).map((tile) => (
+            <button
+              key={tile.id}
+              type="button"
+              aria-pressed={filterActionStatus === tile.id}
+              onClick={() => setFilterActionStatus(tile.id)}
+              className={`min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${
+                filterActionStatus === tile.id
+                  ? 'border-primary bg-primary-soft'
+                  : 'border-transparent hover:bg-surface-hover'
+              }`}
+            >
+              <span className="block text-xs font-medium text-muted">{tile.label}</span>
+              {isLoading ? (
+                <Skeleton className="h-5 w-24 mt-0.5" />
+              ) : (
+                <strong className={`block text-xl font-semibold tracking-tight tabular-nums truncate mt-0.5 ${tile.tone}`}>
+                  {tile.value}
+                </strong>
+              )}
+              <span className="block text-xs text-ink-secondary tabular-nums mt-0.5 truncate">{tile.sub}</span>
+            </button>
+          ))}
 
-          {/* Předepsaná částka */}
-          <div className="stat-item min-w-0">
-            <div className="text-xs font-medium text-muted mb-0.5">
-              Předepsaná částka
-            </div>
+          {/* 5th Tile: Unassigned Bank Payments */}
+          <button
+            type="button"
+            onClick={() => document.getElementById('unassigned-transactions-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="col-span-2 lg:col-span-1 min-w-0 px-3.5 py-2.5 text-left border-b-2 border-transparent hover:bg-surface-hover transition-colors cursor-pointer"
+          >
+            <span className="block text-xs font-medium text-muted">Platby k přiřazení</span>
             {isLoading ? (
-              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-5 w-24 mt-0.5" />
             ) : (
-              <div className="text-xl tabular-nums font-semibold tracking-tight text-ink truncate">
-                {formatCurrency(summary.scheduledAmount)}
-              </div>
+              <strong className={`block text-xl font-semibold tracking-tight tabular-nums truncate mt-0.5 ${unassignedTransactions.length > 0 ? 'text-primary-ink' : 'text-ink'}`}>
+                {formatCurrency(summary.unassignedTransactionsAmount)}
+              </strong>
             )}
-            <div className="hidden sm:block text-xs text-ink-secondary mt-0.5">běžný předpis období</div>
-          </div>
-
-          {/* Zaplaceno */}
-          <div className="stat-item min-w-0">
-            <div className="text-xs font-medium text-muted mb-0.5">
-              Zaplaceno
-            </div>
-            {isLoading ? (
-              <Skeleton className="h-5 w-24" />
-            ) : (
-              <div className="text-xl tabular-nums font-semibold tracking-tight text-success truncate">
-                {formatCurrency(summary.paidAmount)}
-              </div>
-            )}
-            <div className="hidden sm:block text-xs text-ink-secondary mt-0.5">uhrazeno v období</div>
-          </div>
-
-          {/* Nezaplaceno */}
-          <div className="stat-item min-w-0">
-            <div className="text-xs font-medium text-muted mb-0.5">
-              Nezaplaceno ({getMonthNameUpper(selectedPeriod)})
-            </div>
-            {isLoading ? (
-              <Skeleton className="h-5 w-24" />
-            ) : (
-              <div className="text-xl tabular-nums font-semibold tracking-tight text-ink truncate">
-                {formatCurrency(summary.unpaidAmount)}
-              </div>
-            )}
-            <div className="hidden sm:block text-xs text-ink-secondary mt-0.5">zbývá vyrovnat za období</div>
-          </div>
-
-          {/* Po splatnosti */}
-          <div className="stat-item min-w-0">
-            <div className="text-xs font-medium text-muted mb-0.5">
-              Dluhy z minulosti
-            </div>
-            {isLoading ? (
-              <Skeleton className="h-5 w-24" />
-            ) : (
-              <div className={`text-xl tabular-nums font-semibold tracking-tight truncate ${summary.overdueAmount > 0 ? 'text-danger' : 'text-ink'}`}>
-                {formatCurrency(summary.overdueAmount)}
-              </div>
-            )}
-            <div className="text-xs text-ink-secondary mt-0.5 leading-tight">kumulativně za minulé měsíce</div>
-          </div>
+            <span className="block text-xs text-ink-secondary tabular-nums mt-0.5 truncate">
+              {unassignedTransactions.length} {unassignedTransactions.length === 1 ? 'nespárovaná platba' : unassignedTransactions.length >= 2 && unassignedTransactions.length <= 4 ? 'nespárované platby' : 'nespárovaných plateb'}
+            </span>
+          </button>
         </div>
       </section>
 
       {/* Main Section: TABULKA „Předpisy nájemného“ */}
       <div className="panel overflow-hidden">
-        {/* Section Header with Quick Filters */}
-        <div className="section-heading flex-col items-stretch gap-3 bg-surface-subtle/40">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Section Header */}
+        <div className="section-heading bg-surface-subtle/40">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-ink">
                 Zákazníci s předpisem nebo dluhem
@@ -351,56 +357,6 @@ export const DashboardView: React.FC = () => {
                 {displayedCustomers.length}
               </span>
             </div>
-          </div>
-
-          {/* Filter Pills */}
-          <div className="filter-bar flex-wrap text-xs sm:text-sm">
-            <button type="button"
-              onClick={() => setFilterActionStatus('all')}
-              aria-pressed={filterActionStatus === 'all'}
-              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
-                filterActionStatus === 'all'
-                  ? 'bg-contrast text-on-solid border-muted'
-                  : 'bg-surface text-ink-secondary border-rule hover:bg-surface-subtle'
-              }`}
-            >
-              Vše ({customerCounts.all})
-            </button>
-            <button type="button"
-              onClick={() => setFilterActionStatus('overdue')}
-              aria-pressed={filterActionStatus === 'overdue'}
-              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
-                filterActionStatus === 'overdue'
-                  ? 'bg-danger-solid text-on-solid border-danger-border'
-                  : 'bg-surface text-danger border-rule hover:bg-danger-soft'
-              }`}
-            >
-              Po splatnosti ({customerCounts.overdue})
-            </button>
-            <button type="button"
-              onClick={() => setFilterActionStatus('unpaid')}
-              aria-pressed={filterActionStatus === 'unpaid'}
-              aria-label={`Nezaplaceno v termínu (${customerCounts.unpaid})`}
-              title="Nezaplacené předpisy, které ještě nejsou po splatnosti"
-              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
-                filterActionStatus === 'unpaid'
-                  ? 'bg-primary text-on-solid border-primary'
-                  : 'bg-surface text-primary-ink border-rule hover:bg-primary-soft'
-              }`}
-            >
-              Nezaplaceno ({customerCounts.unpaid})
-            </button>
-            <button type="button"
-              onClick={() => setFilterActionStatus('paid')}
-              aria-pressed={filterActionStatus === 'paid'}
-              className={`px-3 py-2 rounded-control transition-colors font-medium border ${
-                filterActionStatus === 'paid'
-                  ? 'bg-success-solid text-on-solid border-success-border'
-                  : 'bg-surface text-success border-rule hover:bg-success-soft'
-              }`}
-            >
-              Uhrazeno ({customerCounts.paid})
-            </button>
           </div>
         </div>
 
@@ -549,7 +505,7 @@ export const DashboardView: React.FC = () => {
       </div>
 
       {/* Section: „Platby k vyřešení a schválení párování“ */}
-      <div className="panel overflow-hidden">
+      <div id="unassigned-transactions-panel" className="panel overflow-hidden">
         <div className="section-heading flex-col items-start gap-3 sm:flex-row sm:items-center">
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center gap-2">

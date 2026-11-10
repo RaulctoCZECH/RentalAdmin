@@ -220,7 +220,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                 setIsSearchOpen(true);
               }}
               onFocus={() => setIsSearchOpen(true)}
-              className="w-full lg:w-48 xl:w-64 pl-9 pr-8 py-2 text-sm bg-surface-subtle border border-rule rounded-lg focus:bg-surface focus:border-rule-strong focus:outline-hidden transition-colors placeholder:text-ink-secondary"
+              className="w-full lg:w-48 xl:w-60 pl-8 pr-7 py-1.5 text-xs bg-surface-subtle border border-rule rounded-md focus:bg-surface focus:border-rule-strong focus:outline-hidden transition-colors placeholder:text-ink-secondary"
             />
             {globalSearchQuery && (
               <button

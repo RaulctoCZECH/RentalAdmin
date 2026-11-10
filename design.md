@@ -17,10 +17,10 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 - success: zaplaceno/aktivní; warning: čeká/částečně; danger: dluh/storno/chyba; info: informace.
 - Každý stav má soft, border a solid variantu. Barvu doprovází text a případně významová ikona.
 - Písmo: IBM Plex Sans, self-hosted s českými znaky, systémová záloha. Částky mají tabulkové číslice.
-- Pole a tlačítka: radius 8 px, panely 14 px. Bez dekorativních gradientů a teček.
+- Pole a tlačítka: radius 6 px, panely 10 px. Bez dekorativních gradientů a teček.
 
 ## Komponenty
-- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem 1760 px. Hlavička používá shodný `app-header-inner`; shell a navigace drží hrany viewportu i na QHD.
+- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem 1320 px. Hlavička používá shodný `app-header-inner`; shell a navigace drží hrany viewportu i na QHD.
 - page-heading: název obrazovky, krátký popis a existující primární akce.
 - panel/section-heading/filter-bar: obsah, hlavička sekce a filtry.
 - Tabulky: klidné vodorovné linky, čitelné řádky, částky vpravo, první sloupec na mobilu přichycený.
@@ -38,4 +38,10 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 
 ## Výběr kategorií
 
-`DeviceTypeSelect` sdílí přidání i úprava zařízení. Nativní výběr nabízí všechny možnosti; správa je samostatně rozbalitelná. Ve výběru nejsou mazací akce. Používanou kategorii nelze odebrat, ostatní odebrání vyžaduje potvrzení. Změny se ukládají ihned v daném prohlížeči a jsou nezávislé na uložení zařízení. Opětovné přidání názvu obnoví i dříve skrytou možnost.
+`DeviceTypeSelect` sdílí přidání i úprava zařízení. Combobox nabídne všechny možnosti při otevření, filtruje při psaní a nabídne explicitní vytvoření chybějící kategorie. Výběr podporuje šipky, Enter a Escape. Přidání zařízení neobsahuje rozbalenou správu; úprava zachovává samostatnou správu s potvrzením odebrání a ochranou používaných kategorií. Kategorie se ukládají ihned v prohlížeči, nezávisle na uložení zařízení.
+
+## Pracovní rozložení
+
+- Detail zákazníka má na širokém displeji poměr 7:3. Hlavní sloupec obsahuje tři finanční souhrny a pracovní záložky; kontextový panel kontakty, dokumenty a bankovní účty. Na mobilu se sloupce skládají.
+- KPI zákazníků a zařízení přímo filtrují tabulky. Rychlé akce jsou dostupné na hover, při fokusu a trvale na dotykových rozměrech.
+- Přiřazení a hotovost používají pravý panel s jedním posuvným tělem a pevnou patičkou. Párování odděluje bankovní zdroj a návrh přiřazení; finanční patičky zobrazují aktuální bilanci.

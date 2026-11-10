@@ -21,7 +21,7 @@ test('schedule badges show red overdue text and paid buyouts are never labelled 
   const { StatusBadge } = await import('../../src/components/common/StatusBadge.js');
   const overdue = renderToStaticMarkup(createElement(StatusBadge, { type: 'schedule', status: 'unpaid', dueDate: '2000-01-01' }));
   assert.match(overdue, /Po splatnosti/);
-  assert.match(overdue, /text-rose-700/);
+  assert.match(overdue, /text-(danger|rose-700)/);
   const paid = renderToStaticMarkup(createElement(StatusBadge, { type: 'schedule', status: 'paid', period: 'ODKUP', dueDate: '2000-01-01' }));
   assert.match(paid, /Zaplaceno/);
   assert.doesNotMatch(paid, /Předplaceno|Po splatnosti/);

@@ -1,15 +1,45 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronsUpDown, Plus } from 'lucide-react';
+import { FloatingDropdown } from './FloatingDropdown';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { useApp } from '../../context/AppContext';
 import { useConfirmation } from './ConfirmDialog';
 
 /** Selection and shared category settings deliberately have separate controls. */
-export function DeviceTypeSelect({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+export function DeviceTypeSelect({ id, value, onChange, showManagement = true }: { id: string; value: string; onChange: (value: string) => void; showManagement?: boolean }) {
   const { deviceTypes, devices, addDeviceType, removeDeviceType } = useApp();
   const confirm = useConfirmation();
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState('');
   const choices = value && !deviceTypes.includes(value) ? [value, ...deviceTypes] : deviceTypes;
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useOnClickOutside(anchorRef, () => setOpen(false), open, [menuRef]);
+  useOnEscape(() => setOpen(false), open);
+  const filtered = choices.filter(t => t.toLocaleLowerCase('cs').includes(query.trim().toLocaleLowerCase('cs')));
+  const canCreate = !!query.trim() && !choices.some(t => t.toLocaleLowerCase('cs') === query.trim().toLocaleLowerCase('cs'));
+  const optionCount = filtered.length + Number(canCreate);
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open, id]);
+  const choose = (type: string) => {
+    onChange(type);
+    setOpen(false);
+    setQuery('');
+  };
+  const chooseIndex = (index: number) => {
+    if (index < filtered.length) choose(filtered[index]);
+    else if (canCreate) {
+      const name = query.trim();
+      addDeviceType(name);
+      choose(name);
+      setMessage(`Kategorie „${name}“ byla vytvořena a vybrána.`);
+    }
+  };
   const duplicate = deviceTypes.some(t => t.toLocaleLowerCase('cs') === draft.trim().toLocaleLowerCase('cs'));
   const add = () => {
     if (!draft.trim() || duplicate) return;
@@ -28,10 +58,33 @@ export function DeviceTypeSelect({ id, value, onChange }: { id: string; value: s
   };
   return <div className="min-w-0">
     <label htmlFor={id} className="block font-semibold text-ink-secondary mb-1">Typ zařízení *</label>
-    <select id={id} name="deviceType" required value={value} onChange={e => onChange(e.target.value)} className="w-full min-w-0 px-3 py-2 bg-surface border border-rule-strong rounded-md text-ink">
-      <option value="" disabled>Vyberte kategorii</option>
-      {choices.map(type => <option key={type} value={type}>{type}</option>)}
-    </select>
+    <div ref={anchorRef} className="relative">
+      <input id={id} name="deviceType" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-options`} aria-activedescendant={open && optionCount ? `${id}-option-${active}` : undefined}
+        required autoComplete="off" value={open ? query : value} placeholder={value || 'Vyberte nebo vytvořte kategorii'}
+        onFocus={() => { setOpen(true); setQuery(''); setActive(0); }}
+        onClick={() => { if (!open) { setOpen(true); setQuery(''); setActive(0); } }}
+        onChange={e => { setQuery(e.target.value); setOpen(true); setActive(0); }}
+        onBlur={e => { if (!menuRef.current?.contains(e.relatedTarget)) setOpen(false); }}
+        onKeyDown={e => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault(); setOpen(true);
+            setActive(i => optionCount ? (i + (e.key === 'ArrowDown' ? 1 : -1) + optionCount) % optionCount : 0);
+          } else if (e.key === 'Enter' && open) { e.preventDefault(); if (optionCount) chooseIndex(active); }
+        }} className="w-full min-w-0 pl-3 pr-10 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
+      <ChevronsUpDown size={16} aria-hidden="true" className="absolute right-3 top-3 pointer-events-none text-muted" />
+      {open && <FloatingDropdown anchorRef={anchorRef} menuRef={menuRef} className="bg-surface border border-rule-strong rounded-lg shadow-popover" maxHeight={280}>
+        <div id={`${id}-options`} role="listbox" aria-label="Kategorie zařízení">
+          {filtered.map((type, index) => <div key={type} id={`${id}-option-${index}`} role="option" aria-selected={value === type}
+            onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => choose(type)}
+            className={`flex items-center justify-between gap-2 px-3 py-3 cursor-pointer ${active === index ? 'bg-primary-soft text-primary-ink' : 'text-ink hover:bg-surface-subtle'}`}>
+            {type}{value === type && <Check size={16} aria-hidden="true" />}
+          </div>)}
+          {canCreate && <div id={`${id}-option-${filtered.length}`} role="option" aria-selected={false} onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(filtered.length)} onClick={() => chooseIndex(filtered.length)} className={`flex items-center gap-2 px-3 py-3 cursor-pointer text-primary-ink border-t border-rule ${active === filtered.length ? 'bg-primary-soft' : 'hover:bg-surface-subtle'}`}><Plus size={16} aria-hidden="true" />Vytvořit kategorii „{query.trim()}“</div>}
+          {!optionCount && <p className="px-3 py-3 text-muted">Napište název nové kategorie.</p>}
+        </div>
+      </FloatingDropdown>}
+    </div>
+    {showManagement && <>
     <button type="button" aria-expanded={expanded} aria-controls={`${id}-management`} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-[44px] text-primary-ink font-medium text-left">{expanded ? 'Zavřít správu kategorií' : 'Spravovat kategorie'}</button>
     <div id={`${id}-management`} hidden={!expanded} className="mt-1 p-3 border border-rule rounded-md space-y-3">
       <p className="text-ink-secondary">Kategorie se ukládají ihned v tomto prohlížeči, nezávisle na uložení zařízení.</p>
@@ -48,6 +101,7 @@ export function DeviceTypeSelect({ id, value, onChange }: { id: string; value: s
         </li>)}
       </ul>
     </div>
+    </>}
     <p role="status" className="text-ink-secondary">{message}</p>
   </div>;
 }
