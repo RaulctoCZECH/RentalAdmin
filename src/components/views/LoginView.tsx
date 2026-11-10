@@ -1,6 +1,6 @@
 import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import React, { useState } from 'react';
-import { Lock, KeyRound, Loader2, AlertCircle, Info, Layers, HardDrive, Users, CreditCard } from 'lucide-react';
+import { Loader2, AlertCircle, Info, Layers, HardDrive, Users, CreditCard } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
 import type { AuthLoginResponse, AuthSuccessResponse } from '../../api/client';
@@ -53,7 +53,6 @@ export const LoginView: React.FC = () => {
       </div>
       <div className="auth-form">
         <div className="mb-8">
-          <div className="inline-flex p-3 rounded-xl border border-rule bg-surface mb-5 text-primary-ink">{requires2fa ? <KeyRound aria-hidden="true" /> : <Lock aria-hidden="true" />}</div>
           <h1 className="text-ink">{requires2fa ? 'Dvoufázové ověření' : 'Přihlášení'}</h1>
           <p className="text-muted text-sm mt-3">{requires2fa ? 'Zadejte kód z aplikace nebo jednorázový obnovovací kód.' : 'Interní systém správy pronájmů a plateb.'}</p>
         </div>
