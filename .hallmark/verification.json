@@ -1,0 +1,590 @@
+{
+  "scope": "Local Playwright on synthetic intercepted API; cloudcli-browser unavailable. Main suite plus targeted rechecks and later review-batch checks.",
+  "sourceReports": [
+    "/tmp/rental-hallmark-ui/report.json",
+    "/tmp/rental-hallmark-focus-check/report.json",
+    "/tmp/rental-hallmark-theme-check/report.json",
+    "/tmp/rental-hallmark-full-ui/report.json",
+    "/tmp/rental-hallmark-full-ui/density-report.json"
+  ],
+  "checks": [
+    {
+      "name": "desktop route /dashboard",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "desktop route /devices",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "desktop route /customers",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "desktop route /payments",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "desktop route /import",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "desktop route /settings",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "desktop route /devices/hallmark-device-1",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "desktop route /customers/hallmark-customer-1",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "global search and customer navigation",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "theme light/dark/system and reload persistence",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "light semantic token contrast",
+      "status": "pass",
+      "details": [
+        {
+          "pair": "ink/surface",
+          "ratio": 15.23,
+          "minimum": 4.5
+        },
+        {
+          "pair": "muted/surface",
+          "ratio": 5.82,
+          "minimum": 4.5
+        },
+        {
+          "pair": "ink-secondary/surface",
+          "ratio": 7.87,
+          "minimum": 4.5
+        },
+        {
+          "pair": "primary-ink/primary-soft",
+          "ratio": 5.94,
+          "minimum": 4.5
+        },
+        {
+          "pair": "on-solid/primary",
+          "ratio": 5.68,
+          "minimum": 4.5
+        },
+        {
+          "pair": "success/success-soft",
+          "ratio": 6.28,
+          "minimum": 4.5
+        },
+        {
+          "pair": "danger/danger-soft",
+          "ratio": 5.67,
+          "minimum": 4.5
+        },
+        {
+          "pair": "warning/warning-soft",
+          "ratio": 6.27,
+          "minimum": 4.5
+        },
+        {
+          "pair": "field-border/surface",
+          "ratio": 3.4,
+          "minimum": 3
+        },
+        {
+          "pair": "focus/surface",
+          "ratio": 5.82,
+          "minimum": 3
+        }
+      ],
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "dark semantic token contrast",
+      "status": "pass",
+      "details": [
+        {
+          "pair": "ink/surface",
+          "ratio": 14.09,
+          "minimum": 4.5
+        },
+        {
+          "pair": "muted/surface",
+          "ratio": 7.09,
+          "minimum": 4.5
+        },
+        {
+          "pair": "ink-secondary/surface",
+          "ratio": 10.04,
+          "minimum": 4.5
+        },
+        {
+          "pair": "primary-ink/primary-soft",
+          "ratio": 6.64,
+          "minimum": 4.5
+        },
+        {
+          "pair": "on-solid/primary",
+          "ratio": 5.68,
+          "minimum": 4.5
+        },
+        {
+          "pair": "success/success-soft",
+          "ratio": 8.1,
+          "minimum": 4.5
+        },
+        {
+          "pair": "danger/danger-soft",
+          "ratio": 7.85,
+          "minimum": 4.5
+        },
+        {
+          "pair": "warning/warning-soft",
+          "ratio": 8.07,
+          "minimum": 4.5
+        },
+        {
+          "pair": "field-border/surface",
+          "ratio": 3.87,
+          "minimum": 3
+        },
+        {
+          "pair": "focus/surface",
+          "ratio": 9.19,
+          "minimum": 3
+        }
+      ],
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "device category filter and clear",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "AddDevice dialog and dirty close guard",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "short viewport dialog and portaled category menu",
+      "status": "pass",
+      "details": {
+        "top": 255.21875,
+        "bottom": 324.0625,
+        "height": 560,
+        "portal": true,
+        "unobscured": true
+      },
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile navigation opens, navigates and closes",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /dashboard",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /devices",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /customers",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /payments",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /import",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /settings",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /devices/hallmark-device-1",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "mobile no page overflow /customers/hallmark-customer-1",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "320px header, primary actions, sidebar theme controls stay visible",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-ui/report.json"
+    },
+    {
+      "name": "keyboard focus remains visible on search and dialog input",
+      "status": "pass",
+      "details": {
+        "searchFocus": {
+          "visible": true,
+          "width": "2px",
+          "style": "solid",
+          "color": "rgb(36, 91, 214)"
+        },
+        "dialogFocus": {
+          "visible": true,
+          "width": "2px",
+          "style": "solid",
+          "color": "rgb(36, 91, 214)"
+        }
+      },
+      "source": "/tmp/rental-hallmark-focus-check/report.json"
+    },
+    {
+      "name": "no API writes or runtime errors",
+      "status": "pass",
+      "source": "/tmp/rental-hallmark-full-ui/density-report.json"
+    },
+    {
+      "name": "stored dark preference is applied before first animation frame",
+      "status": "pass",
+      "details": {
+        "firstFrameMode": "dark"
+      },
+      "source": "/tmp/rental-hallmark-theme-check/report.json"
+    },
+    {
+      "name": "system mode tracks both OS colour scheme changes",
+      "status": "pass",
+      "details": {
+        "light": "rgb(244, 246, 250)",
+        "dark": "rgb(19, 23, 31)"
+      },
+      "source": "/tmp/rental-hallmark-theme-check/report.json"
+    },
+    {
+      "name": "review batch mobile header and primary action bounds",
+      "status": "pass",
+      "details": {
+        "viewportWidth": 375,
+        "clippedControls": 0
+      },
+      "source": "/tmp/rental-hallmark-full-ui/report.json"
+    },
+    {
+      "name": "dark actual dialog validation alert contrast",
+      "status": "pass",
+      "details": {
+        "foreground": "rgb(255, 173, 185)",
+        "background": "rgb(28, 34, 45)",
+        "ratio": 9.06
+      },
+      "source": "/tmp/rental-hallmark-full-ui/report.json"
+    },
+    {
+      "name": "dashboard 375px density and filter visibility",
+      "status": "pass",
+      "details": {
+        "viewportWidth": 375,
+        "firstCustomerY": 760.15625,
+        "firstCustomerBottom": 817.15625,
+        "filterRows": 2,
+        "filters": [
+          {
+            "text": "Vše (2)",
+            "left": 33,
+            "right": 178.5,
+            "top": 611.8125,
+            "bottom": 655.8125,
+            "visible": true
+          },
+          {
+            "text": "Po splatnosti (1)",
+            "left": 186.5,
+            "right": 332,
+            "top": 611.8125,
+            "bottom": 655.8125,
+            "visible": true
+          },
+          {
+            "text": "Nezaplaceno (0)",
+            "left": 33,
+            "right": 178.5,
+            "top": 663.8125,
+            "bottom": 707.8125,
+            "visible": true
+          },
+          {
+            "text": "Uhrazeno (1)",
+            "left": 186.5,
+            "right": 332,
+            "top": 663.8125,
+            "bottom": 707.8125,
+            "visible": true
+          }
+        ]
+      },
+      "source": "/tmp/rental-hallmark-full-ui/density-report.json"
+    },
+    {
+      "name": "dashboard 320px density and filter visibility",
+      "status": "pass",
+      "details": {
+        "viewportWidth": 320,
+        "firstCustomerY": 826.40625,
+        "firstCustomerBottom": 883.40625,
+        "filterRows": 2,
+        "filters": [
+          {
+            "text": "Vše (2)",
+            "left": 33,
+            "right": 151,
+            "top": 678.0625,
+            "bottom": 722.0625,
+            "visible": true
+          },
+          {
+            "text": "Po splatnosti (1)",
+            "left": 159,
+            "right": 277,
+            "top": 678.0625,
+            "bottom": 722.0625,
+            "visible": true
+          },
+          {
+            "text": "Nezaplaceno (0)",
+            "left": 33,
+            "right": 151,
+            "top": 730.0625,
+            "bottom": 774.0625,
+            "visible": true
+          },
+          {
+            "text": "Uhrazeno (1)",
+            "left": 159,
+            "right": 277,
+            "top": 730.0625,
+            "bottom": 774.0625,
+            "visible": true
+          }
+        ]
+      },
+      "source": "/tmp/rental-hallmark-full-ui/density-report.json"
+    }
+  ],
+  "earlierInfrastructureFailures": [
+    {
+      "source": "/tmp/rental-hallmark-ui/report.json",
+      "name": "keyboard focus remains visible on search and dialog input",
+      "status": "fail",
+      "error": "page.goto: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3000/devices\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    }
+  ],
+  "passed": 33,
+  "failed": 0,
+  "apiWrites": 0,
+  "realCustomerDataUsed": false,
+  "hallmark": {
+    "static": "0 Floor, 0 Reflex; tracked links 8/8, fields 7/7, handlers 400/400",
+    "render": "5 screenshots of actual unauthenticated login at desktop/mobile sizes, 0 Floor; full CRM verified separately via synthetic Playwright fixtures",
+    "review": "fresh subagent finish review; final mobile density finding resolved by recapture",
+    "limits": [
+      "cloudcli-browser unavailable",
+      "live backend and business writes not exercised",
+      "PPD/VPD print not rechecked",
+      "not every modal/state or browser engine exercised"
+    ]
+  },
+  "density": {
+    "scope": "Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification",
+    "baseURL": "http://127.0.0.1:3000",
+    "period": "2026-11",
+    "checks": [
+      {
+        "name": "dashboard 375px density and filter visibility",
+        "status": "pass",
+        "details": {
+          "viewportWidth": 375,
+          "firstCustomerY": 760.15625,
+          "firstCustomerBottom": 817.15625,
+          "filterRows": 2,
+          "filters": [
+            {
+              "text": "Vše (2)",
+              "left": 33,
+              "right": 178.5,
+              "top": 611.8125,
+              "bottom": 655.8125,
+              "visible": true
+            },
+            {
+              "text": "Po splatnosti (1)",
+              "left": 186.5,
+              "right": 332,
+              "top": 611.8125,
+              "bottom": 655.8125,
+              "visible": true
+            },
+            {
+              "text": "Nezaplaceno (0)",
+              "left": 33,
+              "right": 178.5,
+              "top": 663.8125,
+              "bottom": 707.8125,
+              "visible": true
+            },
+            {
+              "text": "Uhrazeno (1)",
+              "left": 186.5,
+              "right": 332,
+              "top": 663.8125,
+              "bottom": 707.8125,
+              "visible": true
+            }
+          ]
+        }
+      },
+      {
+        "name": "dashboard 320px density and filter visibility",
+        "status": "pass",
+        "details": {
+          "viewportWidth": 320,
+          "firstCustomerY": 826.40625,
+          "firstCustomerBottom": 883.40625,
+          "filterRows": 2,
+          "filters": [
+            {
+              "text": "Vše (2)",
+              "left": 33,
+              "right": 151,
+              "top": 678.0625,
+              "bottom": 722.0625,
+              "visible": true
+            },
+            {
+              "text": "Po splatnosti (1)",
+              "left": 159,
+              "right": 277,
+              "top": 678.0625,
+              "bottom": 722.0625,
+              "visible": true
+            },
+            {
+              "text": "Nezaplaceno (0)",
+              "left": 33,
+              "right": 151,
+              "top": 730.0625,
+              "bottom": 774.0625,
+              "visible": true
+            },
+            {
+              "text": "Uhrazeno (1)",
+              "left": 159,
+              "right": 277,
+              "top": 730.0625,
+              "bottom": 774.0625,
+              "visible": true
+            }
+          ]
+        }
+      },
+      {
+        "name": "no API writes or runtime errors",
+        "status": "pass"
+      }
+    ],
+    "requests": [
+      "GET /auth/me",
+      "GET /customers",
+      "GET /equipment",
+      "GET /rentals",
+      "GET /finance/schedules",
+      "GET /finance/transactions",
+      "GET /finance/allocations",
+      "GET /billing/periods",
+      "GET /settings",
+      "GET /finance/period-summary/2026-11",
+      "GET /auth/me",
+      "GET /customers",
+      "GET /equipment",
+      "GET /rentals",
+      "GET /finance/schedules",
+      "GET /finance/transactions",
+      "GET /finance/allocations",
+      "GET /billing/periods",
+      "GET /settings",
+      "GET /finance/period-summary/2026-11",
+      "GET /auth/me",
+      "GET /customers",
+      "GET /equipment",
+      "GET /rentals",
+      "GET /finance/schedules",
+      "GET /finance/transactions",
+      "GET /finance/allocations",
+      "GET /billing/periods",
+      "GET /settings",
+      "GET /finance/period-summary/2026-11"
+    ],
+    "blockedWrites": [],
+    "unknownGets": [],
+    "browserErrors": [],
+    "screenshots": [
+      "/tmp/rental-hallmark-full-ui/dashboard-light-viewport.png",
+      "/tmp/rental-hallmark-full-ui/dashboard-light-full.png",
+      "/tmp/rental-hallmark-full-ui/dashboard-dark-viewport.png",
+      "/tmp/rental-hallmark-full-ui/dashboard-dark-full.png",
+      "/tmp/rental-hallmark-full-ui/dashboard-mobile-viewport.png",
+      "/tmp/rental-hallmark-full-ui/dashboard-mobile-full.png",
+      "/tmp/rental-hallmark-full-ui/dashboard-320px-viewport.png",
+      "/tmp/rental-hallmark-full-ui/dashboard-320px-full.png"
+    ],
+    "captureMode": "expanded-scroll-container",
+    "captureDimensions": {
+      "dashboard-light-full": {
+        "mainHeight": 928,
+        "documentHeight": 1000,
+        "viewportHeight": 1000
+      },
+      "dashboard-dark-full": {
+        "mainHeight": 928,
+        "documentHeight": 1000,
+        "viewportHeight": 1000
+      },
+      "dashboard-mobile-full": {
+        "mainHeight": 1329,
+        "documentHeight": 1444,
+        "viewportHeight": 844
+      },
+      "dashboard-320px-full": {
+        "mainHeight": 1414,
+        "documentHeight": 1529,
+        "viewportHeight": 844
+      }
+    },
+    "passed": 3,
+    "failed": 0
+  }
+}

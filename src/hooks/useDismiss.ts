@@ -121,7 +121,7 @@ export function useFocusTrap<T extends HTMLElement>(
       const scopes = [container, ...Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-owner]')).filter(menu => container.id && menu.dataset.dialogOwner === container.id)];
       const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
 
-      const autoFocusEl = container.querySelector<HTMLElement>('[autofocus]');
+      const autoFocusEl = container.querySelector<HTMLElement>('[autofocus], [data-initial-focus="true"]');
       if (autoFocusEl && (autoFocusEl.offsetParent !== null || getComputedStyle(autoFocusEl).display !== 'none')) {
         autoFocusEl.focus();
       } else if (focusable.length > 0) {

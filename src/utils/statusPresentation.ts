@@ -1,10 +1,10 @@
 export const statusTones = {
-  green: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  red: 'border-rose-200 bg-rose-50 text-rose-700',
-  amber: 'border-amber-200 bg-amber-50 text-amber-800',
-  gray: 'border-slate-300 bg-slate-100 text-slate-700',
+  green: 'border-success-border bg-success-soft text-success',
+  red: 'border-danger-border bg-danger-soft text-danger',
+  amber: 'border-warning-border bg-warning-soft text-warning',
+  gray: 'border-rule-strong bg-surface-raised text-ink-secondary',
 } as const;
-export const statusDots = { green: 'bg-emerald-500', red: 'bg-rose-500', amber: 'bg-amber-500', gray: 'bg-slate-500' } as const;
+export const statusDots = { green: 'bg-success-solid', red: 'bg-danger-solid', amber: 'bg-warning-solid', gray: 'bg-muted' } as const;
 type Presentation = { label: string; tone: keyof typeof statusTones };
 export const statusPresentation: Record<string, Record<string, Presentation>> = {
   schedule: {

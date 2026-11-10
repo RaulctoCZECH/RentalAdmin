@@ -7,7 +7,7 @@ interface SkeletonProps {
 export const Skeleton: React.FC<SkeletonProps> = ({ className = '' }) => {
   return (
     <div
-      className={`animate-pulse bg-slate-800/40 border border-slate-700/20 rounded-md ${className}`}
+      className={`animate-pulse bg-overlay/40 border border-muted/20 rounded-md ${className}`}
     />
   );
 };

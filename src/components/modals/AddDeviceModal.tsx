@@ -1,3 +1,4 @@
+import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { normalizeSearch } from '../../utils/search';
 import { FloatingDropdown } from '../common/FloatingDropdown';
@@ -9,11 +10,9 @@ import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
-  Plus,
   HardDrive,
   RefreshCw,
   CheckCircle2,
-  ChevronDown,
   Check,
   Warehouse,
   Box,
@@ -33,7 +32,7 @@ interface AddDeviceModalProps {
 }
 
 export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose }) => {
-  const { customers, devices, deviceTypes, addDeviceType, removeDeviceType, addDevice, navigateToDevice, addToast } = useApp();
+  const { customers, devices, deviceTypes, addDevice, navigateToDevice } = useApp();
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, () => { resetForm(); onClose(); }, isOpen);
@@ -41,10 +40,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [type, setType] = useState<string>(deviceTypes[0] || 'Multifunkční tiskárna');
-  const [typeInput, setTypeInput] = useState<string>(deviceTypes[0] || 'Multifunkční tiskárna');
-  const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
-  const typeDropdownRef = useRef<HTMLDivElement>(null);
-  const typeMenuRef = useRef<HTMLDivElement>(null);
 
   const [serialNumber, setSerialNumber] = useState('');
   const [customerId, setCustomerId] = useState(''); // Default: Skladem / unassigned
@@ -101,14 +96,13 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     }
   };
 
-  useOnClickOutside(typeDropdownRef, () => setIsTypeDropdownOpen(false), isTypeDropdownOpen, [typeMenuRef]);
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
-  useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef, typeMenuRef]);
+  useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef]);
   useOnEscape(() => {
-    setIsTypeDropdownOpen(false);
+
     setIsCustomerDropdownOpen(false);
-  }, isTypeDropdownOpen || isCustomerDropdownOpen);
-  useOnEscape(confirmClose, isOpen && !isTypeDropdownOpen && !isCustomerDropdownOpen);
+  }, isCustomerDropdownOpen);
+  useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
 
   // Format phone helper for display
 
@@ -131,53 +125,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       return matchName || matchPhone;
     });
   }, [customers, customerSearchInput, customerId]);
-
-  // Filtered device types based on typed search
-  const filteredTypes = useMemo(() => {
-    if (!typeInput.trim()) return deviceTypes;
-    const q = typeInput.toLowerCase().trim();
-    return deviceTypes.filter((t) => t.toLowerCase().includes(q));
-  }, [deviceTypes, typeInput]);
-
-  // Is typed input a new custom type?
-  const isCustomType = useMemo(() => {
-    const trimmed = typeInput.trim();
-    if (!trimmed) return false;
-    return !deviceTypes.some((t) => t.toLowerCase() === trimmed.toLowerCase());
-  }, [deviceTypes, typeInput]);
-
-  const handleSelectType = (selectedType: string) => {
-    setType(selectedType);
-    setTypeInput(selectedType);
-    setIsTypeDropdownOpen(false);
-  };
-
-  const handleCreateCustomType = (newTypeName: string) => {
-    const trimmed = newTypeName.trim();
-    if (!trimmed) return;
-    addDeviceType(trimmed);
-    setType(trimmed);
-    setTypeInput(trimmed);
-    setIsTypeDropdownOpen(false);
-  };
-
-  const handleTypeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-    const amountCheck = equipmentSchema.shape.monthlyPrice.safeParse(monthlyRent);
-    if (!amountCheck.success) { addToast(amountCheck.error.issues[0].message, 'error'); return; }
-      if (isCustomType && typeInput.trim()) {
-        handleCreateCustomType(typeInput.trim());
-      } else if (filteredTypes.length > 0) {
-        handleSelectType(filteredTypes[0]);
-      } else if (typeInput.trim()) {
-        handleCreateCustomType(typeInput.trim());
-      }
-    } else if (e.key === 'Escape' && isTypeDropdownOpen) {
-      e.stopPropagation();
-      setIsTypeDropdownOpen(false);
-    }
-  };
 
   const generateContractVs = (forCustId?: string) => {
     const targetCustId = forCustId !== undefined ? forCustId : customerId;
@@ -319,7 +266,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setName('');
     setCode('');
     setType(deviceTypes[0] || 'Multifunkční tiskárna');
-    setTypeInput(deviceTypes[0] || 'Multifunkční tiskárna');
+
     setSerialNumber('');
     setCustomerId('');
     setCustomerSearchInput('');
@@ -348,11 +295,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     e.preventDefault();
     if (!name.trim() || submitLock.current) return;
 
-    const trimmedTypeInput = typeInput.trim();
-    const finalType = trimmedTypeInput || type || 'Ostatní zařízení';
-    if (trimmedTypeInput && isCustomType) {
-      addDeviceType(trimmedTypeInput);
-    }
+    const finalType = type || 'Ostatní zařízení';
 
     const isAssigned = Boolean(customerId && customerId.trim() !== '');
     // Devices in stock have NO VS. Rented devices receive the customer's VS.
@@ -403,22 +346,24 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div
         ref={modalRef}
         role="dialog" aria-label="Přidat zařízení"
         aria-modal="true"
-        className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         {/* Header */}
-        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
-          <div className="flex items-center gap-2">
-            <HardDrive className="w-3.5 h-3.5 text-primary" />
+        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
+              <HardDrive className="w-4 h-4" />
+            </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-base font-semibold text-ink tracking-tight">
                 Přidat nové zařízení
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Zaevidování techniky na sklad nebo přímo k zákazníkovi
               </p>
             </div>
@@ -426,7 +371,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
           <button
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -434,12 +379,12 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
         {/* Form */}
         <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-4 pt-2 text-xs text-destructive">{message}</p>)}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs min-h-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2 text-xs text-danger">{message}</p>)}
+          <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Název a typ zařízení */}
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label className="block font-semibold text-ink-secondary mb-1">
               Název zařízení *
             </label>
             <input
@@ -448,142 +393,25 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
               name="name" aria-invalid={!!validation.errors.name} value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full py-1.5 px-3 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 font-medium text-slate-900"
+              className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary font-medium text-ink"
             />
           </div>
 
-            {/* 2. Typ zařízení (Dynamický výběr / Creatable Select) */}
-            <div className="relative" ref={typeDropdownRef}>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block font-semibold text-slate-700">
-                  Typ zařízení *
-                </label>
-              </div>
-              <div className="relative">
-                <input
-                  type="text"
-                  required
-                  placeholder="Vyberte nebo zadejte vlastní typ..."
-                  value={typeInput}
-                  onChange={(e) => {
-                    setTypeInput(e.target.value);
-                    setType(e.target.value);
-                    if (!isTypeDropdownOpen) setIsTypeDropdownOpen(true);
-                  }}
-                  onFocus={() => setIsTypeDropdownOpen(true)}
-                  onClick={() => setIsTypeDropdownOpen(true)}
-                  onKeyDown={handleTypeKeyDown}
-                  className="w-full py-1.5 pl-3 pr-8 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 font-medium text-slate-900"
-                />
-                <button
-                  type="button"
-                  onClick={() => setIsTypeDropdownOpen((prev) => !prev)}
-                  tabIndex={-1}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-600 p-1 transition-colors"
-                >
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isTypeDropdownOpen ? 'rotate-180' : ''}`} />
-                </button>
-              </div>
+            <DeviceTypeSelect id="device-type-input" value={type} onChange={value => { setType(value); confirmClose.markDirty(); }} />
 
-              {/* Rozbalovací menu */}
-              {isTypeDropdownOpen && (
-                <FloatingDropdown anchorRef={typeDropdownRef} menuRef={typeMenuRef} className="bg-white shadow-lg ring-1 ring-black/5 rounded-md">
-                  <div className="divide-y divide-slate-100 scrollbar-thin scrollbar-thumb-slate-300 hover:scrollbar-thumb-slate-400">
-                    {filteredTypes.map((t) => {
-                      const isSelected = t.toLowerCase() === type.toLowerCase();
-                      const isUsed = devices.some(d => d.type?.toLowerCase() === t.toLowerCase());
-                      return (
-                        <div key={t} className={`group flex items-center justify-between w-full text-left transition-colors ${
-                          isSelected ? 'bg-blue-50 text-blue-800' : 'text-slate-700 hover:bg-slate-50'
-                        }`}>
-                          <button
-                            type="button"
-                            onClick={() => handleSelectType(t)}
-                            className="flex-1 px-3 py-2 text-xs flex items-center gap-2"
-                          >
-                            <span className={isSelected ? 'font-semibold' : ''}>{t}</span>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isUsed) {
-                                addToast('Kategorii nelze smazat, protože ji využívá existující zařízení.', 'error');
-                                return;
-                              }
-                              removeDeviceType(t);
-                              if (isSelected) {
-                                setType('');
-                                setTypeInput('');
-                              }
-                            }}
-                            className={`p-2 opacity-0 group-hover:opacity-100 transition-all focus:opacity-100 ${isUsed ? 'text-slate-700 cursor-not-allowed' : 'text-slate-600 hover:text-rose-500'}`}
-                            title={isUsed ? 'Kategorii nelze smazat, protože ji využívá existující zařízení.' : 'Odebrat typ'}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                    {filteredTypes.length === 0 && !isCustomType && (
-                      <div className="px-3 py-1.5 text-xs text-slate-600 text-center">
-                        Žádný odpovídající typ nenalezen
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Možnost dynamického vytvoření nového typu pokud hodnota není v seznamu */}
-                  {isCustomType && typeInput.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => handleCreateCustomType(typeInput.trim())}
-                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/80 flex items-center gap-2 border-t border-slate-200 bg-blue-50/70 transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <span>
-                        Vytvořit typ: <strong className="text-blue-900 font-bold">{typeInput.trim()}</strong>
-                      </span>
-                    </button>
-                  )}
-                  {/* Pevná volba pro přidání typu - když uživatel nehledá konkrétní, jen klikne */}
-                  {(!isCustomType || !typeInput.trim()) && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        // Focus the input to let them type
-                        const inputEl = document.getElementById('device-type-input');
-                        if (inputEl) {
-                          inputEl.focus();
-                          // Clear the current search to show an empty field ready for new type
-                          if (!type) {
-                            setTypeInput('');
-                          }
-                        }
-                      }}
-                      className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-blue-700 hover:bg-slate-50 flex items-center gap-2 border-t border-slate-200 transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5 shrink-0" />
-                      <span>Vytvořit novou kategorii...</span>
-                    </button>
-                  )}
-                </FloatingDropdown>
-              )}
-            </div>
 
 
 
             {/* 5. Zákazník (chytrý vyhledávač / autocomplete) */}
             <div className="col-span-full">
-              <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
-                <span>Přiřazení zákazníkovi <span className="text-slate-600 font-normal">(nepovinné)</span></span>
+              <label className="block font-semibold text-ink-secondary mb-1 flex items-center justify-between">
+                <span>Přiřazení zákazníkovi <span className="text-ink-secondary font-normal">(nepovinné)</span></span>
                 {!customerId ? (
-                  <span className="text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                  <span className="text-xs font-semibold text-primary-ink bg-primary-soft px-2 py-0.5 rounded border border-primary">
                     Akce: Naskladnění do skladu
                   </span>
                 ) : (
-                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                  <span className="text-xs font-semibold text-success bg-success-soft px-2 py-0.5 rounded border border-success-border">
                     Akce: Přímý pronájem
                   </span>
                 )}
@@ -591,7 +419,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
               {/* Kontejner pole pro vyhledání zákazníka jako relative s refem pro outside click */}
               <div className="relative" ref={customerDropdownRef} data-no-dirty>
-                <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={customerSearchInput}
@@ -600,10 +428,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   onClick={() => setIsCustomerDropdownOpen(true)}
                   onKeyDown={handleCustomerKeyDown}
                   placeholder="Začněte psát jméno nebo telefon zákazníka..."
-                  className={`w-full py-2 pl-9 pr-9 bg-white border rounded focus:ring-1 focus:ring-blue-500 font-medium text-xs transition-colors ${
+                  className={`w-full py-2 pl-9 pr-9 bg-surface border rounded focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
                     customerId
-                      ? 'border-emerald-500 bg-emerald-50/15 text-slate-900 font-semibold'
-                      : 'border-slate-300 text-slate-900'
+                      ? 'border-success-border bg-success-soft/15 text-ink font-semibold'
+                      : 'border-rule-strong text-ink'
                   }`}
                 />
                 {(customerSearchInput || customerId) && (
@@ -611,7 +439,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     type="button"
                     onClick={handleClearCustomer}
                     title="Zrušit výběr (ponechat na sklad)"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-raised rounded-full transition-colors"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -619,21 +447,21 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
                 {/* Našeptávač ve vrstvě nad scrollovatelným tělem i patičkou modálu */}
                 {isCustomerDropdownOpen && (
-                  <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-white border border-slate-200 rounded-lg shadow-xl">
-                    <div className="divide-y divide-slate-100">
+                  <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover">
+                    <div className="divide-y divide-rule">
                       {/* Možnost naskladnění do skladu */}
                       <button
                         type="button"
                         onClick={handleClearCustomer}
                         className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors ${
-                          !customerId ? 'bg-blue-50 text-blue-800 font-medium' : 'text-slate-600 hover:bg-slate-50'
+                          !customerId ? 'bg-primary-soft text-primary-ink font-medium' : 'text-ink-secondary hover:bg-surface-subtle'
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          <Warehouse className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          <Warehouse className="w-3.5 h-3.5 text-muted shrink-0" />
                           <span>— Naskladnit do skladu (zařízení bude volné bez VS) —</span>
                         </div>
-                        {!customerId && <Check className="w-3.5 h-3.5 text-primary shrink-0" />}
+                        {!customerId && <Check className="w-3.5 h-3.5 text-primary-ink shrink-0" />}
                       </button>
 
                       {filteredCustomers.map((c) => {
@@ -647,22 +475,22 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                             onClick={() => handleSelectCustomer(c)}
                             className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${
                               isSelected
-                                ? 'bg-emerald-50 text-emerald-950 font-semibold'
-                                : 'text-slate-700 hover:bg-slate-50'
+                                ? 'bg-success-soft text-success font-semibold'
+                                : 'text-ink-secondary hover:bg-surface-subtle'
                             }`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
-                              <User className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-600' : 'text-slate-600'}`} />
+                              <User className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-success' : 'text-ink-secondary'}`} />
                               <span className="truncate">{c.name}</span>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               {formattedPhone && (
-                                <span className="text-xs text-slate-500 font-mono">
+                                <span className="text-xs text-muted tabular-nums">
                                   ({formattedPhone})
                                 </span>
                               )}
                               {isSelected && (
-                                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <Check className="w-3.5 h-3.5 text-success shrink-0" />
                               )}
                             </div>
                           </button>
@@ -670,7 +498,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       })}
 
                       {filteredCustomers.length === 0 && (
-                        <div className="px-3 py-2 text-xs text-slate-500 text-center">
+                        <div className="px-3 py-2 text-xs text-muted text-center">
                           Nenalezen žádný zákazník pro „{customerSearchInput}“
                         </div>
                       )}
@@ -680,15 +508,15 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               </div>
 
               {!customerId ? (
-                <div className="text-xs text-slate-600 mt-2 bg-slate-50 p-2.5 rounded border border-slate-200 flex items-start gap-2">
-                  <Warehouse className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                <div className="text-xs text-ink-secondary mt-2 bg-surface-subtle p-2.5 rounded border border-rule flex items-start gap-2">
+                  <Warehouse className="w-4 h-4 text-muted shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    <strong className="text-slate-800 font-semibold">Naskladnění:</strong> Zařízení bude uloženo do centrálního skladu. Nemá žádný variabilní symbol ani běžící měsíční nájem. Variabilní symbol se přiřadí až při podpisu pronájmu se zákazníkem.
+                    <strong className="text-ink font-semibold">Naskladnění:</strong> Zařízení bude uloženo do centrálního skladu. Nemá žádný variabilní symbol ani běžící měsíční nájem. Variabilní symbol se přiřadí až při podpisu pronájmu se zákazníkem.
                   </p>
                 </div>
               ) : (
-                <p className="text-xs text-emerald-700 mt-1.5 flex items-center gap-1.5 font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <p className="text-xs text-success mt-1.5 flex items-center gap-1.5 font-medium">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
                   <span>Zařízení bude přímo aktivováno a přiřazeno vybranému zákazníkovi.</span>
                 </p>
               )}
@@ -697,17 +525,17 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             {/* Smluvní a platební parametry - pouze pokud je vybrán zákazník */}
             {customerId && (
               <>
-                <div className="col-span-full"><label htmlFor="add-first-month" className="block font-semibold mb-1">Účtování prvního měsíce</label><select id="add-first-month" value={firstMonthMode} onChange={event=>setFirstMonthMode(event.target.value as typeof firstMonthMode)} className="w-full border border-slate-300 rounded p-2 text-xs"><option value="prorated">Poměrná část</option><option value="full">Celý první měsíc</option><option value="free">První měsíc zdarma</option></select><p className="text-xs text-slate-600 mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p><label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců</label></div>
+                <div className="col-span-full"><label htmlFor="add-first-month" className="block font-semibold mb-1">Účtování prvního měsíce</label><select id="add-first-month" value={firstMonthMode} onChange={event=>setFirstMonthMode(event.target.value as typeof firstMonthMode)} className="w-full border border-rule-strong rounded p-2 text-xs"><option value="prorated">Poměrná část</option><option value="full">Celý první měsíc</option><option value="free">První měsíc zdarma</option></select><p className="text-xs text-ink-secondary mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p><label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců</label></div>
                 {/* Variabilní symbol pro platby - zobrazen VÝHRADNĚ při přiřazení zákazníkovi */}
-                <div className="col-span-full p-3 bg-blue-50/70 border border-blue-200 rounded-lg space-y-2">
+                <div className="col-span-full p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <label className="block font-semibold text-slate-800 text-xs">
+                    <label className="block font-semibold text-ink text-xs">
                       Variabilní symbol smlouvy (VS) *
                     </label>
                     <button
                       type="button"
                       onClick={handleGenerateVsClick}
-                      className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-1.5 transition-colors"
+                      className="text-xs text-primary-ink hover:text-primary font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3" />
                       <span>Vygenerovat nový číselný VS</span>
@@ -715,15 +543,15 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </div>
 
                   {isExistingVs ? (
-                    <div className="flex items-center gap-1.5 text-xs text-blue-800 bg-blue-100/60 px-2.5 py-1.5 rounded">
-                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
+                    <div className="flex items-center gap-1.5 text-xs text-ink-secondary bg-surface border border-rule px-2.5 py-1.5 rounded-md">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink shrink-0" />
                       <span>
-                        Automaticky použit stávající VS zákazníka: <strong>{vs}</strong> (zákazník hradí všechny pronájmy pod jedním VS).
+                        Automaticky použit stávající VS zákazníka: <strong className="text-ink tabular-nums">{vs}</strong> (zákazník hradí všechny pronájmy pod jedním VS).
                       </span>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-100/60 px-2.5 py-1.5 rounded">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <div className="flex items-center gap-1.5 text-xs text-success bg-success-soft/50 border border-success-border px-2.5 py-1.5 rounded-md">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
                       <span>
                         Vygenerován nový unikátní číselný VS
                       </span>
@@ -740,13 +568,13 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       setVs(e.target.value.replace(/\D/g, ''));
                       setIsExistingVs(false);
                     }}
-                    className="w-full py-2 px-3 bg-white border border-blue-300 rounded focus:ring-2 focus:ring-blue-500 font-mono font-bold text-sm text-blue-900"
+                    className="w-full py-2 px-3 bg-surface border border-rule-strong rounded-md focus:ring-1 focus:ring-primary focus:border-primary tabular-nums font-bold text-sm text-ink"
                   />
                 </div>
 
                 {/* Měsíční nájem (Kč) */}
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-secondary mb-1">
                     Měsíční nájem bez DPH (Kč) *
                   </label>
                   <input
@@ -757,16 +585,16 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     name="monthlyPrice" aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
                     onChange={handleMonthlyRentChange}
 
-                    className="w-full py-1.5 px-3 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 font-mono font-bold text-slate-900"
+                    className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary tabular-nums font-bold text-ink"
                   />
                 </div>
 
                 {/* Den splatnosti v měsíci */}
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-secondary mb-1">
                     Den splatnosti v měsíci (1–28) *
                   </label>
-                  <div className="flex rounded border border-slate-300 bg-white focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 overflow-hidden">
+                  <div className="flex rounded border border-rule-strong bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
                     <input
                       type="number"
                       required
@@ -776,9 +604,9 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       value={dueDay}
                       onChange={handleDueDayChange}
                       onBlur={handleDueDayBlur}
-                      className="flex-1 py-1.5 px-3 bg-transparent border-0 focus:outline-hidden font-mono font-bold text-slate-900 min-w-0"
+                      className="flex-1 py-1.5 px-3 bg-transparent border-0 focus:outline-hidden tabular-nums font-bold text-ink min-w-0"
                     />
-                    <span className="inline-flex items-center px-3 bg-slate-100 border-l border-slate-200 text-slate-600 text-xs font-medium select-none">
+                    <span className="inline-flex items-center px-3 bg-surface-raised border-l border-rule text-ink-secondary text-xs font-medium select-none">
                       . den
                     </span>
                   </div>
@@ -786,7 +614,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
                 {/* Datum začátku pronájmu */}
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-ink-secondary mb-1">
                     Datum začátku pronájmu *
                   </label>
                   <CzechDateInput
@@ -798,26 +626,26 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
                 {/* Konec pronájmu (nepovinné) */}
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
+                  <label className="block font-semibold text-ink-secondary mb-1">
+                    Konec pronájmu <span className="text-ink-secondary font-normal">(nepovinné)</span>
                   </label>
                   <CzechDateInput
                     value={endDate}
                     onChange={setEndDate}
                     placeholder="DD. MM. YYYY"
                   />
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-muted mt-1">
                     Nevyplněno = na dobu neurčitou
                   </p>
                 </div>
 
                 {/* 1. Místo instalace / umístění zařízení */}
                 <div className="col-span-full">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Místo instalace / umístění zařízení <span className="text-slate-600 font-normal">(nepovinné)</span>
+                  <label className="block font-semibold text-ink-secondary mb-1">
+                    Místo instalace / umístění zařízení <span className="text-ink-secondary font-normal">(nepovinné)</span>
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <MapPin className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       name="installationAddress"
@@ -825,19 +653,19 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
-                      className="w-full py-2 pl-9 pr-3 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 text-slate-900 text-xs"
+                      className="w-full py-2 pl-9 pr-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary text-ink text-xs"
                     />
                   </div>
                 </div>
 
                 {/* 2. Nahrání předávacího protokolu */}
                 <div className="col-span-full">
-                  <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
+                  <label className="block font-semibold text-ink-secondary mb-1 flex items-center justify-between">
                     <span>
                       Předávací protokol / Dokumenty (PDF, foto)
                     </span>
                     {attachedDocs.length > 0 && (
-                      <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
+                      <span className="text-xs text-success font-medium flex items-center gap-1">
                         <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
                       </span>
                     )}
@@ -863,17 +691,17 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
+          <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             <button
               type="submit" disabled={isSubmitting} aria-busy={isSubmitting}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-primary rounded hover:bg-primary-hover transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary rounded-md hover:bg-primary-hover transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
             >
               {customerId ? (
                 <Check className="w-3.5 h-3.5" />

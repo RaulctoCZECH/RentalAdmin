@@ -403,19 +403,19 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-label="Přiřazení zařízení zákazníkovi" aria-modal="true" className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div ref={modalRef} role="dialog" aria-label="Přiřazení zařízení zákazníkovi" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between shrink-0 bg-blue-50/70">
-          <div className="flex items-center gap-2">
-            <div className="p-1 rounded bg-blue-100 text-blue-700">
-              <UserCheck className="w-3.5 h-3.5" />
+        <div className="dialog-heading   border-b border-rule flex items-center justify-between shrink-0 bg-surface-subtle">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
+              <UserCheck className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-base font-semibold text-ink tracking-tight">
                 Přiřazení zařízení zákazníkovi (Nový pronájem)
               </h3>
-              <p className="text-xs text-slate-500 font-mono">
+              <p className="text-xs text-muted tabular-nums">
                 {device.name}
               </p>
             </div>
@@ -424,7 +424,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             type="button"
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[32px] min-h-[32px] inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -432,37 +432,37 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
         {/* Form body */}
         <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-4 pt-2 text-xs text-destructive">{message}</p>)}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs min-h-0">
+          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2.5 text-xs text-danger">{message}</p>)}
+          <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
           {/* Device Summary Card */}
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <HardDrive className="w-4 h-4 text-slate-500" />
-              <div>
-                <span className="font-bold text-slate-900">{device.name}</span>
-                <div className="text-xs text-slate-500 font-mono">
+          <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <HardDrive className="w-4 h-4 text-muted shrink-0" />
+              <div className="min-w-0">
+                <span className="font-semibold text-ink text-sm block truncate">{device.name}</span>
+                <div className="text-xs text-muted tabular-nums">
                   Typ: {device.type}
                 </div>
               </div>
             </div>
-            <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded font-medium text-xs">
+            <span className="px-2 py-0.5 bg-surface-raised border border-rule text-ink-secondary rounded-md font-medium text-xs shrink-0">
               Skladové zařízení
             </span>
           </div>
 
           {/* 1. VÝBĚR ZÁKAZNÍKA (Combobox s našeptávačem) */}
           <div>
-            <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
+            <label className="block font-semibold text-ink-secondary mb-1.5 flex items-center justify-between">
               <span>
-                Výběr zákazníka (Nájemce) <span className="text-rose-500">*</span>
+                Výběr zákazníka (Nájemce) <span className="text-danger">*</span>
               </span>
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Akce: Přímý pronájem
+              <span className="text-xs font-medium text-ink-secondary bg-surface-subtle px-2 py-0.5 rounded border border-rule">
+                Přímý pronájem
               </span>
             </label>
 
             <div className="relative" ref={customerDropdownRef}>
-              <Search className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={customerSearchInput ?? ''}
@@ -471,10 +471,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 onClick={() => setIsCustomerDropdownOpen(true)}
                 onKeyDown={handleCustomerKeyDown}
                 placeholder="Začněte psát jméno nebo telefon zákazníka..."
-                className={`w-full py-2 pl-9 pr-9 bg-white border rounded focus:ring-1 focus:ring-blue-500 font-medium text-xs transition-colors ${
+                className={`w-full py-2 pl-9 pr-9 bg-surface border rounded-md focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
                   customerId
-                    ? 'border-emerald-500 bg-emerald-50/15 text-slate-900 font-semibold'
-                    : 'border-slate-300 text-slate-900'
+                    ? 'border-primary bg-primary-soft/20 text-ink font-semibold'
+                    : 'border-rule-strong text-ink'
                 }`}
               />
               {(customerSearchInput || customerId) && (
@@ -482,15 +482,15 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   type="button"
                   onClick={handleClearCustomer}
                   title="Vymazat výběr"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink hover:bg-surface-raised rounded-full transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
 
               {isCustomerDropdownOpen && (
-                <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-white border border-slate-200 rounded-lg shadow-xl">
-                  <div className="divide-y divide-slate-100">
+                <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover">
+                  <div className="divide-y divide-rule">
                     {filteredCustomers.map((c) => {
                       const isSelected = c.id === customerId;
                       const formattedPhone = formatPhone(c.phone);
@@ -502,22 +502,22 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                           onClick={() => handleSelectCustomer(c)}
                           className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${
                             isSelected
-                              ? 'bg-emerald-50 text-emerald-950 font-semibold'
-                              : 'text-slate-700 hover:bg-slate-50'
+                              ? 'bg-primary-soft/60 text-primary-ink font-semibold'
+                              : 'text-ink-secondary hover:bg-surface-subtle'
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <User className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-600' : 'text-slate-600'}`} />
+                            <User className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-primary-ink' : 'text-ink-secondary'}`} />
                             <span className="truncate">{c.name}</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             {formattedPhone && (
-                              <span className="text-xs text-slate-500 font-mono">
+                              <span className="text-xs text-muted tabular-nums">
                                 ({formattedPhone})
                               </span>
                             )}
                             {isSelected && (
-                              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <Check className="w-3.5 h-3.5 text-primary-ink shrink-0" />
                             )}
                           </div>
                         </button>
@@ -525,7 +525,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                     })}
 
                     {filteredCustomers.length === 0 && (
-                      <div className="px-3 py-2 text-xs text-slate-500 text-center">
+                      <div className="px-3 py-2 text-xs text-muted text-center">
                         Nenalezen žádný zákazník pro „{customerSearchInput}“
                       </div>
                     )}
@@ -535,36 +535,49 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             </div>
 
             {customerId ? (
-              <p className="text-xs text-emerald-700 mt-1.5 flex items-center gap-1.5 font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>✓ Zařízení bude přímo aktivováno a přiřazeno vybranému zákazníkovi.</span>
+              <p className="text-xs text-success mt-1.5 flex items-center gap-1.5 font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+                <span>Zařízení bude přímo aktivováno a přiřazeno vybranému zákazníkovi.</span>
               </p>
             ) : (
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-muted mt-1">
                 Vyberte zákazníka ze seznamu pro přiřazení pronájmu.
               </p>
             )}
           </div>
 
-          {/* 2. MODRÝ INFORMAČNÍ BLOK VARIABILNÍHO SYMBOLU (VS) - ihned pod výběrem zákazníka */}
+          {/* 2. VARIABILNÍ SYMBOL SMLOUVY (VS) */}
           {customerId && (
-            <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-lg space-y-2">
+            <div className="p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-2.5">
               <div className="flex items-center justify-between">
-                <label className="block font-semibold text-slate-800 text-xs">
-                  Variabilní symbol smlouvy (VS) <span className="text-rose-500">*</span>
+                <label className="block font-semibold text-ink text-xs">
+                  Variabilní symbol smlouvy (VS) <span className="text-danger">*</span>
                 </label>
                 <button
                   type="button"
                   onClick={handleGenerateVsClick}
-                  className="text-xs text-primary hover:text-blue-800 font-semibold flex items-center gap-1.5 transition-colors"
+                  className="text-xs text-primary-ink hover:underline font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>↻ Vygenerovat nový číselný VS</span>
+                  <span>Vygenerovat nový číselný VS</span>
                 </button>
               </div>
 
+              <input
+                type="text"
+                required
+                maxLength={10}
+                placeholder="Např. 1012708244"
+                value={vs ?? ''}
+                onChange={(e) => {
+                  setVs(e.target.value.replace(/\D/g, ''));
+                  setIsExistingVs(false);
+                }}
+                className="w-full py-2 px-3 bg-surface border border-rule-strong rounded-md focus:ring-1 focus:ring-primary focus:border-primary tabular-nums font-semibold text-sm text-ink"
+              />
+
               {isExistingVs && (
-                <label className="flex items-start gap-2 text-xs text-blue-900 bg-blue-100/60 px-3 py-2 rounded cursor-pointer">
+                <label className="flex items-start gap-2 text-xs text-ink-secondary bg-surface px-3 py-2 rounded-md border border-rule cursor-pointer">
                   <input
                     type="checkbox"
                     checked={useCustomerVs}
@@ -581,43 +594,30 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                         setIsExistingVs(false);
                       }
                     }}
-                    className="rounded text-primary focus:ring-blue-500 w-4 h-4 mt-0.5"
+                    className="rounded text-primary-ink focus:ring-primary w-3.5 h-3.5 mt-0.5"
                   />
                   <span className="leading-snug">
-                    Použít stávající VS zákazníka: <strong>{customers.find(c => c.id === customerId)?.variableSymbol || devices.find((d) => d.customerId === customerId && d.vs)?.vs}</strong> (zákazník hradí všechny pronájmy pod jedním VS).
+                    Použít stávající VS zákazníka: <strong className="text-ink tabular-nums">{customers.find(c => c.id === customerId)?.variableSymbol || devices.find((d) => d.customerId === customerId && d.vs)?.vs}</strong> (zákazník hradí všechny pronájmy pod jedním VS).
                   </span>
                 </label>
               )}
               {!isExistingVs && (
-                <div className="flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-100/60 px-2.5 py-1.5 rounded">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <div className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
                   <span>
-                    ✓ Bude vygenerován nový unikátní číselný VS
+                    Bude vygenerován nový unikátní číselný VS
                   </span>
                 </div>
               )}
-
-              <input
-                type="text"
-                required
-                maxLength={10}
-                placeholder="Např. 1012708244"
-                value={vs ?? ''}
-                onChange={(e) => {
-                  setVs(e.target.value.replace(/\D/g, ''));
-                  setIsExistingVs(false);
-                }}
-                className="w-full py-2 px-3 bg-white border border-blue-300 rounded focus:ring-2 focus:ring-blue-500 font-mono font-bold text-sm text-blue-900"
-              />
             </div>
           )}
 
           {/* Cena, splatnost a období pronájmu */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {/* 1. řádek: Měsíční nájem bez DPH (Kč) * */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Měsíční nájem bez DPH (Kč) <span className="text-rose-500">*</span>
+              <label className="block font-semibold text-ink-secondary mb-1">
+                Měsíční nájem bez DPH (Kč) <span className="text-danger">*</span>
               </label>
               <div className="relative">
                 <input
@@ -627,19 +627,19 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   step="1"
                   value={monthlyRent ?? ''}
                   onChange={handleMonthlyRentChange}
-                  className={`w-full py-1.5 pl-3 pr-8 bg-white border ${fieldErrors.monthlyPrice ? 'border-rose-500' : 'border-slate-300'} rounded focus:ring-1 focus:ring-blue-500 font-mono font-bold text-slate-900 text-xs`}
+                  className={`w-full py-2 pl-3 pr-8 bg-surface border ${fieldErrors.monthlyPrice ? 'border-danger-border' : 'border-rule-strong'} rounded-md focus:ring-1 focus:ring-primary tabular-nums font-semibold text-ink text-xs`}
                 />
-                <span className="absolute right-3 top-1.5 text-slate-600 font-medium select-none text-xs">Kč</span>
+                <span className="absolute right-3 top-2 text-ink-secondary font-medium select-none text-xs">Kč</span>
               </div>
-              {fieldErrors.monthlyPrice && <div className="text-rose-500 text-xs mt-1">{fieldErrors.monthlyPrice}</div>}
+              {fieldErrors.monthlyPrice && <div className="text-danger text-xs mt-1">{fieldErrors.monthlyPrice}</div>}
             </div>
 
             {/* 1. řádek: Den splatnosti v měsíci (1–28) * */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Den splatnosti v měsíci (1–28) <span className="text-rose-500">*</span>
+              <label className="block font-semibold text-ink-secondary mb-1">
+                Den splatnosti v měsíci (1–28) <span className="text-danger">*</span>
               </label>
-              <div className={`flex rounded border ${fieldErrors.billingDayInMonth ? 'border-rose-500' : 'border-slate-300'} bg-white focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 overflow-hidden`}>
+              <div className={`flex rounded-md border ${fieldErrors.billingDayInMonth ? 'border-danger-border' : 'border-rule-strong'} bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden`}>
                 <input
                   type="number"
                   required
@@ -649,29 +649,29 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   value={dueDay ?? ''}
                   onChange={handleDueDayChange}
                   onBlur={handleDueDayBlur}
-                  className="flex-1 py-1.5 px-3 bg-transparent border-0 focus:outline-hidden font-mono font-bold text-slate-900 min-w-0 text-xs"
+                  className="flex-1 py-2 px-3 bg-transparent border-0 focus:outline-hidden tabular-nums font-semibold text-ink min-w-0 text-xs"
                 />
-                <span className="inline-flex items-center px-3 bg-slate-100 border-l border-slate-200 text-slate-600 text-xs font-medium select-none">
+                <span className="inline-flex items-center px-3 bg-surface-subtle border-l border-rule text-ink-secondary text-xs font-medium select-none">
                   . den
                 </span>
               </div>
-              {fieldErrors.billingDayInMonth && <div className="text-rose-500 text-xs mt-1">{fieldErrors.billingDayInMonth}</div>}
+              {fieldErrors.billingDayInMonth && <div className="text-danger text-xs mt-1">{fieldErrors.billingDayInMonth}</div>}
             </div>
 
             {/* 2. řádek: Datum začátku pronájmu * */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Datum začátku pronájmu <span className="text-rose-500">*</span>
+              <label className="block font-semibold text-ink-secondary mb-1">
+                Datum začátku pronájmu <span className="text-danger">*</span>
               </label>
               <CzechDateInput
                 required
                 value={startDate ?? ''}
                 onChange={(value) => { if (value !== startDate) setConfirmBackfill(false); setStartDate(value); }}
-                className={fieldErrors.startDate ? 'border-rose-500 ring-rose-500' : ''}
+                className={fieldErrors.startDate ? 'border-danger-border ring-danger-border' : ''}
               />
-              {fieldErrors.startDate && <div className="text-rose-500 text-xs mt-1">{fieldErrors.startDate}</div>}
+              {fieldErrors.startDate && <div className="text-danger text-xs mt-1">{fieldErrors.startDate}</div>}
               {monthsBack > 1 && (
-                <div role="status" className="mt-1.5 p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-900">
+                <div role="status" className="mt-1.5 p-2.5 bg-warning-soft/60 border border-warning-border rounded-md text-xs text-warning">
                   Začátek je o {monthsBack} měsíců v minulosti: vznikne asi {monthsBack + 1} předpisů
                   po {formatCurrency(Number(monthlyRent) || 0)} (celkem asi {formatCurrency((Number(monthlyRent) || 0) * (monthsBack + 1))}), podle režimu prvního měsíce a data konce. Starší předpisy mohou být ihned po splatnosti.
                   {needsBackfillConfirmation && (
@@ -686,19 +686,19 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
             {/* 2. řádek: Konec pronájmu (nepovinné) */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Konec pronájmu <span className="text-slate-600 font-normal">(nepovinné)</span>
+              <label className="block font-semibold text-ink-secondary mb-1">
+                Konec pronájmu <span className="text-muted font-normal">(nepovinné)</span>
               </label>
               <CzechDateInput
                 value={endDate ?? ''}
                 onChange={setEndDate}
                 placeholder="DD. MM. YYYY"
-                className={fieldErrors.endDate ? 'border-rose-500 ring-rose-500' : ''}
+                className={fieldErrors.endDate ? 'border-danger-border ring-danger-border' : ''}
               />
               {fieldErrors.endDate ? (
-                <div className="text-rose-500 text-xs mt-1">{fieldErrors.endDate}</div>
+                <div className="text-danger text-xs mt-1">{fieldErrors.endDate}</div>
               ) : (
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-muted mt-1">
                   Nevyplněno = na dobu neurčitou
                 </p>
               )}
@@ -706,11 +706,11 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
             {/* 3. řádek: Místo instalace / umístění zařízení (nepovinné) */}
             <div className="col-span-full">
-              <label className="block font-semibold text-slate-700 mb-1">
-                Místo instalace / umístění zařízení <span className="text-slate-600 font-normal">(nepovinné)</span>
+              <label className="block font-semibold text-ink-secondary mb-1">
+                Místo instalace / umístění zařízení <span className="text-muted font-normal">(nepovinné)</span>
               </label>
               <div className="relative">
-                <MapPin className="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <MapPin className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   name="installationAddress"
@@ -725,7 +725,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   })()}
                   value={location ?? ''}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full py-2 pl-9 pr-3 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 text-slate-900 text-xs"
+                  className="w-full py-2 pl-9 pr-3 bg-surface border border-rule-strong rounded-md focus:ring-1 focus:ring-primary text-ink text-xs"
                 />
               </div>
             </div>
@@ -739,20 +739,20 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             const parsedRent = Number(monthlyRent);
 
             return (
-              <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
+              <div className="border border-rule rounded-lg p-3.5 bg-surface-subtle space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <Calculator className="w-4 h-4 text-primary shrink-0" />
-                  <span className="font-bold text-slate-900 text-xs">
+                  <Calculator className="w-4 h-4 text-primary-ink shrink-0" />
+                  <span className="font-semibold text-ink text-xs">
                     Účtování prvního měsíce (pronájem začíná {sd}. den v měsíci)
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {/* Poměrná část */}
-                  <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                  <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     firstMonthMode === 'prorated'
-                      ? 'border-blue-500 bg-blue-50/70 shadow-2xs'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-primary bg-primary-soft/50 shadow-2xs'
+                      : 'border-rule bg-surface hover:border-rule-strong'
                   }`}>
                     <div>
                       <input
@@ -763,13 +763,13 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                         onChange={() => setFirstMonthMode('prorated')}
                         className="sr-only"
                       />
-                      <span className="block font-bold text-slate-900 leading-tight">
+                      <span className="block font-semibold text-ink leading-tight">
                         Poměrná část
                       </span>
-                      <span className="block text-xs text-slate-600 mt-1">
+                      <span className="block text-xs text-ink-secondary mt-1">
                         {remainingDays} z {totalDays} dní
                         {parsedRent > 0 && (
-                          <span className="block font-bold font-mono text-slate-800 mt-0.5">
+                          <span className="block font-semibold tabular-nums text-ink mt-1">
                             {(Math.round(parsedRent * remainingDays / totalDays)).toLocaleString('cs-CZ')} Kč
                           </span>
                         )}
@@ -778,10 +778,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   </label>
 
                   {/* Celý první měsíc */}
-                  <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                  <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     firstMonthMode === 'full'
-                      ? 'border-blue-500 bg-blue-50/70 shadow-2xs'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-primary bg-primary-soft/50 shadow-2xs'
+                      : 'border-rule bg-surface hover:border-rule-strong'
                   }`}>
                     <div>
                       <input
@@ -792,13 +792,13 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                         onChange={() => setFirstMonthMode('full')}
                         className="sr-only"
                       />
-                      <span className="block font-bold text-slate-900 leading-tight">
+                      <span className="block font-semibold text-ink leading-tight">
                         Celý první měsíc
                       </span>
-                      <span className="block text-xs text-slate-600 mt-1">
+                      <span className="block text-xs text-ink-secondary mt-1">
                         Plná měsíční částka
                         {parsedRent > 0 && (
-                          <span className="block font-bold font-mono text-slate-800 mt-0.5">
+                          <span className="block font-semibold tabular-nums text-ink mt-1">
                             {formatCurrency(parsedRent)}
                           </span>
                         )}
@@ -807,10 +807,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   </label>
 
                   {/* První měsíc zdarma */}
-                  <label className={`p-3.5 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                  <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     firstMonthMode === 'free'
-                      ? 'border-blue-500 bg-blue-50/70 shadow-2xs'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
+                      ? 'border-primary bg-primary-soft/50 shadow-2xs'
+                      : 'border-rule bg-surface hover:border-rule-strong'
                   }`}>
                     <div>
                       <input
@@ -821,10 +821,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                         onChange={() => setFirstMonthMode('free')}
                         className="sr-only"
                       />
-                      <span className="block font-bold text-slate-900 leading-tight">
+                      <span className="block font-semibold text-ink leading-tight">
                         První měsíc zdarma
                       </span>
-                      <span className="block text-xs text-slate-600 mt-1">
+                      <span className="block text-xs text-ink-secondary mt-1">
                         Fakturace začíná až 1. dnem následujícího měsíce
                       </span>
                     </div>
@@ -833,25 +833,21 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
                 {/* Náhled prvního předpisu */}
                 {previewFirstInvoice && (
-                  <div className={`mt-2.5 p-2.5 rounded-md border text-xs flex items-start gap-2 ${
-                    previewFirstInvoice.isFree
-                      ? 'bg-slate-100 border-slate-200 text-slate-600'
-                      : 'bg-blue-50 border-blue-200 text-blue-800'
-                  }`}>
-                    <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <div className="p-2.5 rounded-md border border-rule bg-surface text-xs text-ink-secondary flex items-start gap-2">
+                    <Info className="w-3.5 h-3.5 text-primary-ink shrink-0 mt-0.5" />
                     <div>
                       {previewFirstInvoice.isFree ? (
                         <span>
-                          <strong>Žádný předpis</strong> pro {sm}/{sy}. První předpis (plný:{' '}
-                          {parsedRent > 0 && <><strong>{formatCurrency(parsedRent)}</strong>, </>}
-                          splatnost: <strong>{previewFirstInvoice.dueDate}</strong>) bude vystaven na {
+                          <strong className="text-ink">Žádný předpis</strong> pro {sm}/{sy}. První předpis (plný:{' '}
+                          {parsedRent > 0 && <><strong className="text-ink tabular-nums">{formatCurrency(parsedRent)}</strong>, </>}
+                          splatnost: <strong className="text-ink tabular-nums">{previewFirstInvoice.dueDate}</strong>) bude vystaven na {
                             sm === 12 ? 1 : sm + 1}/{sm === 12 ? sy + 1 : sy}.
                         </span>
                       ) : (
                         <span>
                           První předpis:{' '}
-                          {parsedRent > 0 && <><strong>{formatCurrency(previewFirstInvoice.amount)}</strong>, </>}
-                          splatnost: <strong>{previewFirstInvoice.dueDate}</strong>
+                          {parsedRent > 0 && <><strong className="text-ink tabular-nums">{formatCurrency(previewFirstInvoice.amount)}</strong>, </>}
+                          splatnost: <strong className="text-ink tabular-nums">{previewFirstInvoice.dueDate}</strong>
                           {previewFirstInvoice.isProrated && (
                             <> ({remainingDays} z {totalDays} dní = {Math.round((remainingDays / totalDays) * 100)} %)</>
                           )}.
@@ -866,12 +862,12 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
           {/* 4. NAHRÁVÁNÍ DOKUMENTŮ A PROTOKOLŮ */}
           <div>
-            <label className="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
+            <label className="block font-semibold text-ink-secondary mb-1.5 flex items-center justify-between">
               <span>
                 Předávací protokol / Dokumenty (PDF, foto)
               </span>
               {attachedDocs.length > 0 && (
-                <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
+                <span className="text-xs text-success font-medium flex items-center gap-1">
                   <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
                 </span>
               )}
@@ -895,21 +891,21 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
           </div>
 
           {/* 5. TLAČÍTKO V PATIČCE */}
-          <div className="px-3 py-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0 gap-2">
+          <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0 gap-3">
             <button
               type="button"
               onClick={confirmClose}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
               Zrušit
             </button>
             {submitError && (
-              <span className="flex-1 text-xs text-rose-600 font-medium">{submitError}</span>
+              <span className="flex-1 text-xs text-danger font-medium">{submitError}</span>
             )}
             <button
               type="submit"
               disabled={!customerId}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded-md transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Uložit a aktivovat pronájem</span>

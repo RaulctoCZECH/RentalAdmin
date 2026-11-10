@@ -1,0 +1,862 @@
+{
+  "startedAt": "2026-11-09T23:10:09.773Z",
+  "harnessHashes": {
+    "hallmark-ui-check.mjs": "fc1269b706dc7666b03ae77618feed6e11108e450555e75efcdd228e3174e9d2",
+    "hallmark-coverage.mjs": "e299e689301c1c68573408cf1db1f61ce5c6f7f75b73c84c55e889c4cf0574a7"
+  },
+  "mode": "coverage",
+  "matrix": [
+    {
+      "name": "light 1440x900 modal customer-documents",
+      "status": "seen",
+      "evidence": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 1440x900 modal pairing",
+      "status": "seen",
+      "evidence": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "light 1440x900 modal schedule-detail",
+      "status": "seen",
+      "evidence": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 375x844 modal customer-documents",
+      "status": "seen",
+      "evidence": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 375x844 modal pairing",
+      "status": "seen",
+      "evidence": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "light 375x844 modal schedule-detail",
+      "status": "seen",
+      "evidence": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 390x560 modal customer-documents",
+      "status": "seen",
+      "evidence": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 390x560 modal pairing",
+      "status": "seen",
+      "evidence": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "light 390x560 modal schedule-detail",
+      "status": "seen",
+      "evidence": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 1440x900 modal customer-documents",
+      "status": "seen",
+      "evidence": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 1440x900 modal pairing",
+      "status": "seen",
+      "evidence": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "dark 1440x900 modal schedule-detail",
+      "status": "seen",
+      "evidence": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 375x844 modal customer-documents",
+      "status": "seen",
+      "evidence": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 375x844 modal pairing",
+      "status": "seen",
+      "evidence": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "dark 375x844 modal schedule-detail",
+      "status": "seen",
+      "evidence": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 390x560 modal customer-documents",
+      "status": "seen",
+      "evidence": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 390x560 modal pairing",
+      "status": "seen",
+      "evidence": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "dark 390x560 modal schedule-detail",
+      "status": "seen",
+      "evidence": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "documents populated/error/upload",
+      "status": "skipped",
+      "reason": "Only empty document lists are fulfilled; upload intentionally not exercised."
+    },
+    {
+      "name": "termination buyout toggle",
+      "status": "skipped",
+      "reason": "Termination dialog opening only; buyout mode inside termination not yet exercised."
+    },
+    {
+      "name": "device category filter",
+      "status": "skipped",
+      "reason": "Existing default suite contains this assertion; coverage interactions do not repeat it."
+    },
+    {
+      "name": "print-preview",
+      "status": "skipped",
+      "reason": "No receipt fixture wired yet; print dialog and print media not verified."
+    },
+    {
+      "name": "global search navigates and clears query",
+      "status": "seen"
+    },
+    {
+      "name": "payments tabs change selected state and rows",
+      "status": "seen"
+    },
+    {
+      "name": "dirty guard preserves unsaved input",
+      "status": "seen"
+    },
+    {
+      "name": "short viewport portal menu bounds and hit test",
+      "status": "seen",
+      "evidence": {
+        "top": 261.375,
+        "bottom": 341.375,
+        "height": 560,
+        "portal": true,
+        "hit": true
+      }
+    },
+    {
+      "name": "menu forced upward opening",
+      "status": "skipped",
+      "reason": "Bounds and hit test covered; no assertion yet forcing trigger near bottom and proving menu bottom <= trigger top."
+    }
+  ],
+  "scope": "Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification",
+  "baseURL": "http://127.0.0.1:3000",
+  "period": "2026-11",
+  "checks": [
+    {
+      "name": "light 1440x900 modal customer-documents",
+      "status": "pass",
+      "details": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 1440x900 modal pairing",
+      "status": "pass",
+      "details": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "light 1440x900 modal schedule-detail",
+      "status": "pass",
+      "details": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 375x844 modal customer-documents",
+      "status": "pass",
+      "details": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 375x844 modal pairing",
+      "status": "pass",
+      "details": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "light 375x844 modal schedule-detail",
+      "status": "pass",
+      "details": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 390x560 modal customer-documents",
+      "status": "pass",
+      "details": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "light 390x560 modal pairing",
+      "status": "pass",
+      "details": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "light 390x560 modal schedule-detail",
+      "status": "pass",
+      "details": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 1440x900 modal customer-documents",
+      "status": "pass",
+      "details": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 1440x900 modal pairing",
+      "status": "pass",
+      "details": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "dark 1440x900 modal schedule-detail",
+      "status": "pass",
+      "details": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 375x844 modal customer-documents",
+      "status": "pass",
+      "details": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 375x844 modal pairing",
+      "status": "pass",
+      "details": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "dark 375x844 modal schedule-detail",
+      "status": "pass",
+      "details": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 390x560 modal customer-documents",
+      "status": "pass",
+      "details": {
+        "title": "Dokumenty zákazníka",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-customer-documents.png",
+        "focusRestored": true,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "dark 390x560 modal pairing",
+      "status": "pass",
+      "details": {
+        "title": "Párování bankovní platby",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-pairing.png",
+        "focusRestored": true,
+        "dropdownWasOpen": true
+      }
+    },
+    {
+      "name": "dark 390x560 modal schedule-detail",
+      "status": "pass",
+      "details": {
+        "title": "Detail předpisu",
+        "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-schedule-detail.png",
+        "focusRestored": false,
+        "dropdownWasOpen": false
+      }
+    },
+    {
+      "name": "global search navigates and clears query",
+      "status": "pass"
+    },
+    {
+      "name": "payments tabs change selected state and rows",
+      "status": "pass"
+    },
+    {
+      "name": "dirty guard preserves unsaved input",
+      "status": "pass"
+    },
+    {
+      "name": "short viewport portal menu bounds and hit test",
+      "status": "pass",
+      "details": {
+        "top": 261.375,
+        "bottom": 341.375,
+        "height": 560,
+        "portal": true,
+        "hit": true
+      }
+    },
+    {
+      "name": "no API writes or runtime errors",
+      "status": "pass"
+    }
+  ],
+  "requests": [
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings"
+  ],
+  "blockedWrites": [],
+  "unknownGets": [],
+  "browserErrors": [],
+  "screenshots": [
+    "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-customer-documents.png",
+    "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-pairing.png",
+    "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-schedule-detail.png",
+    "/tmp/hallmark-fixes-regression-final/light-375-844-modal-customer-documents.png",
+    "/tmp/hallmark-fixes-regression-final/light-375-844-modal-pairing.png",
+    "/tmp/hallmark-fixes-regression-final/light-375-844-modal-schedule-detail.png",
+    "/tmp/hallmark-fixes-regression-final/light-390-560-modal-customer-documents.png",
+    "/tmp/hallmark-fixes-regression-final/light-390-560-modal-pairing.png",
+    "/tmp/hallmark-fixes-regression-final/light-390-560-modal-schedule-detail.png",
+    "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-customer-documents.png",
+    "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-pairing.png",
+    "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-schedule-detail.png",
+    "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-customer-documents.png",
+    "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-pairing.png",
+    "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-schedule-detail.png",
+    "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-customer-documents.png",
+    "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-pairing.png",
+    "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-schedule-detail.png",
+    "/tmp/hallmark-fixes-regression-final/dirty-guard.png",
+    "/tmp/hallmark-fixes-regression-final/menu-short-viewport.png"
+  ],
+  "coverageScope": "interactions",
+  "caseFilter": null,
+  "modalBounds": [
+    {
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "name": "customer-documents",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-customer-documents.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "name": "pairing",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-pairing.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "name": "schedule-detail",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-1440-900-modal-schedule-detail.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 375,
+      "height": 844,
+      "name": "customer-documents",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-customer-documents.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 375,
+      "height": 844,
+      "name": "pairing",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-pairing.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 375,
+      "height": 844,
+      "name": "schedule-detail",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-375-844-modal-schedule-detail.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "height": 560,
+      "name": "customer-documents",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-customer-documents.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "height": 560,
+      "name": "pairing",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-pairing.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "height": 560,
+      "name": "schedule-detail",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/light-390-560-modal-schedule-detail.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "name": "customer-documents",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-customer-documents.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "name": "pairing",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-pairing.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "name": "schedule-detail",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-1440-900-modal-schedule-detail.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "height": 844,
+      "name": "customer-documents",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-customer-documents.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "height": 844,
+      "name": "pairing",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-pairing.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "height": 844,
+      "name": "schedule-detail",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-375-844-modal-schedule-detail.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "height": 560,
+      "name": "customer-documents",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-customer-documents.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "height": 560,
+      "name": "pairing",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-pairing.png",
+      "clippedControls": []
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "height": 560,
+      "name": "schedule-detail",
+      "screenshot": "/tmp/hallmark-fixes-regression-final/dark-390-560-modal-schedule-detail.png",
+      "clippedControls": []
+    }
+  ],
+  "finishedAt": "2026-11-09T23:10:47.468Z",
+  "coverageComplete": false,
+  "passed": 23,
+  "failed": 0
+}

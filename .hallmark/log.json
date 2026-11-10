@@ -1,0 +1,71 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "theme": "Cobalt × Dusk (locked)",
+  "genre": "modern-minimal",
+  "shape": "app screen",
+  "axes": "light+dark/grotesk-sans/cool",
+  "hero": "not applicable: internal CRM",
+  "nav": "viewport anchored sidebar, aligned header",
+  "footer": "existing modal action bars",
+  "imagery": "actual synthetic browser captures",
+  "photos": [],
+  "entry": "src/App.tsx",
+  "fingerprint": [
+   "native category selection",
+   "separate category management",
+   "compact payment allocation",
+   "viewport anchored sidebar",
+   "1760px content cap",
+   "responsive modal footer"
+  ],
+  "sections": [
+   "category selection and management",
+   "cash posting",
+   "bank payment allocation",
+   "QHD shell"
+  ],
+  "signature": "rental and payment ledger",
+  "waived": [],
+  "prompt": "Refine category add/remove, payment posting, excessive decoration/spacing and 2560×1440 display",
+  "verification": "Independent SHIP for targeted workflows; lint/build/static Hallmark/default27 pass; local Chromium and synthetic APIs; no actual financial submits",
+  "evidence": ".hallmark/workflow-audit/summary.json",
+  "date": "2026-11-10"
+ },
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "theme": "Cobalt × Dusk (by request)",
+  "genre": "modern-minimal",
+  "shape": "app screen",
+  "axes": "light+dark/grotesk-sans/cool",
+  "hero": "not applicable: internal CRM",
+  "nav": "existing responsive sidebar",
+  "footer": "sidebar settings and mode preference",
+  "imagery": "existing product UI, synthetic verification captures only",
+  "photos": [],
+  "entry": "src/App.tsx",
+  "fingerprint": [
+   "rental customer ledger",
+   "semantic dual-mode tokens",
+   "responsive sidebar",
+   "period header",
+   "filter rows",
+   "tabular amounts"
+  ],
+  "sections": [
+   "period summary",
+   "customer debt ledger",
+   "unassigned payments"
+  ],
+  "signature": "customer rental debt ledger",
+  "waived": [],
+  "prompt": "Full redesign of internal Czech rental/payment CRM combining Cobalt and Dusk, with light and dark modes",
+  "verification": "33 synthetic Playwright checks passed; targeted mobile density recheck passed; Hallmark 0 Floor / 0 Reflex; lint/build passed; MCP/live business/print not verified",
+  "date": "2026-11-09",
+  "review": "fresh subagent: fix, final density finding resolved through recapture (375px first row y760, 320px y826)"
+ }
+]

@@ -1,0 +1,106 @@
+[
+  {
+    "name": "light 375 schedule",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Odpis / Storno pohledávky",
+        "left": 238,
+        "right": 450,
+        "clipRight": 363
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/light-375-schedule.png"
+  },
+  {
+    "name": "light 375 documents",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Bez vazby (obecný dokument zákazníka)Pronájem hallmark [1. 10. 2026 – dosud]",
+        "left": 191,
+        "right": 474,
+        "clipRight": 362
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/light-375-documents.png"
+  },
+  {
+    "name": "light 390 schedule",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Odpis / Storno pohledávky",
+        "left": 238,
+        "right": 450,
+        "clipRight": 378
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/light-390-schedule.png"
+  },
+  {
+    "name": "light 390 documents",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Bez vazby (obecný dokument zákazníka)Pronájem hallmark [1. 10. 2026 – dosud]",
+        "left": 191,
+        "right": 474,
+        "clipRight": 377
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/light-390-documents.png"
+  },
+  {
+    "name": "dark 375 schedule",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Odpis / Storno pohledávky",
+        "left": 238,
+        "right": 450,
+        "clipRight": 363
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/dark-375-schedule.png"
+  },
+  {
+    "name": "dark 375 documents",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Bez vazby (obecný dokument zákazníka)Pronájem hallmark [1. 10. 2026 – dosud]",
+        "left": 191,
+        "right": 474,
+        "clipRight": 362
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/dark-375-documents.png"
+  },
+  {
+    "name": "dark 390 schedule",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Odpis / Storno pohledávky",
+        "left": 238,
+        "right": 450,
+        "clipRight": 378
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/dark-390-schedule.png"
+  },
+  {
+    "name": "dark 390 documents",
+    "status": "fail",
+    "clipped": [
+      {
+        "label": "Bez vazby (obecný dokument zákazníka)Pronájem hallmark [1. 10. 2026 – dosud]",
+        "left": 191,
+        "right": 474,
+        "clipRight": 377
+      }
+    ],
+    "screenshot": "/tmp/hallmark-final-review/targets/dark-390-documents.png"
+  }
+]

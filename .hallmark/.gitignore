@@ -1,0 +1,7 @@
+# Generated captures and inventories remain local.
+before/
+shots/
+before.json
+before.txt
+before-ui/
+compare.html

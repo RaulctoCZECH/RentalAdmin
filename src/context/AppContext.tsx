@@ -295,11 +295,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (t) set.add(t);
     });
     return Array.from(set).filter(t => !hiddenDeviceTypes.some(ht => ht.toLowerCase() === t.toLowerCase()));
-  }, [devices, customDeviceTypes]);
+  }, [devices, customDeviceTypes, hiddenDeviceTypes]);
 
   const addDeviceType = (newType: string) => {
     const trimmed = newType.trim();
     if (!trimmed) return;
+    // Re-adding a removed category restores it instead of leaving a hidden selection.
+    setHiddenDeviceTypes((prev) => {
+      const next = prev.filter((type) => type.toLowerCase() !== trimmed.toLowerCase());
+      try { localStorage.setItem('app_hidden_device_types', JSON.stringify(next)); } catch { /* The current tab still updates. */ }
+      return next;
+    });
     setCustomDeviceTypes((prev) => {
       if (prev.some((t) => t.toLowerCase() === trimmed.toLowerCase())) return prev;
       const next = [...prev, trimmed];

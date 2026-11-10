@@ -1,132 +1,59 @@
 # Pravidla návrhu UI
 
-Platí pro `src/`. Dokument má dvě části: **A. Současné konvence** (zjištěno v kódu 12. 10. 2026, platí a nemění se bez důvodu) a **B. Doporučené změny** (zatím neplatí; zavádět postupně při úpravě dotčených míst, ne plošným přepisem). Nový branding se nezavádí.
+Platí pro `src/`. Aktualizováno 9. 11. 2026 při uživatelem schváleném redesignu Cobalt × Dusk. Společný vizuální systém je v [design.md](../design.md); autoritativní hodnoty barev, písma a měřítek jsou v [src/tokens.css](../src/tokens.css). Starší popis přímých Tailwind barev a velmi drobného písma byl tímto redesignem nahrazen.
 
-Odkazy na soubory jsou orientační; při pochybnosti platí kód.
+## Vizuální systém
 
----
+- Používej sémantické tokeny, nikoli pevné barvy nebo Tailwind palety `slate`, `blue`, `emerald` apod. Povrchy, text, akce a stavy mají vlastní role v `tokens.css`.
+- Stejná obrazovka musí fungovat ve světlém i tmavém režimu. `ThemeProvider` a `ThemeSwitcher` podporují také systémovou volbu, synchronizaci mezi záložkami a uložení preference. Inicializace v `index.html` čte volbu před prvním vykreslením.
+- Stav není sdělen jen barvou: používej český text a významovou ikonu přes `StatusBadge`/`statusPresentation`. Zelená znamená uhrazeno/aktivní, červená dluh/storno/chybu, jantarová čekání/částečné plnění, neutrální sklad/archivaci/odpuštění.
+- Písmo IBM Plex Sans je lokálně v `public/fonts/` včetně licence a českých znaků. Částky a identifikátory používají `tabular-nums`; pro štítky nepoužívej monospace, verzálky ani prostrkání.
+- Stránky skládají `workspace-page`, `page-heading`, `page-title`, `page-description`, `panel`, `section-heading`, `filter-bar`, `data-table`, případně `stat-grid` a `stat-item`. Jejich pravidla jsou v `src/index.css`.
+- Akce a pole mají společné velikosti, rozeznatelné okraje a okamžitý `focus-visible`. Nepoužívej `transition-all` nebo animace rozměrů. Respektuj omezení pohybu.
+- Upravuj rozvržení uvnitř vlastníka komponenty. Zachovej routy, handlery, identifikátory, test hooky, formulářová pole, API a doménové výpočty.
 
-# A. Současné konvence
+## Komponenty a formuláře
 
-## A1. Barvy
-
-Tokeny jsou v `src/index.css` (`@theme`):
-
-| Token | Hodnota | Použití |
-| --- | --- | --- |
-| `primary` / `primary-hover` | `#2563eb` / `#1d4ed8` | Hlavní akce, aktivní navigace, fokus (`:focus-visible` obrys 2 px) |
-| `secondary` | `#475569` | Sekundární text a prvky |
-| `destructive` / `-hover` | `#e11d48` / `#be123c` | Destruktivní akce, chybové rámy |
-| `surface`, `foreground` | `#ffffff`, `#0f172a` | Plochy a hlavní text |
-| `border` / `border-hover` | `#cbd5e1` / `#94a3b8` | Okraje, scrollbar |
-
-Tailwind palety `slate` (neutrální), `emerald`, `rose`, `amber`, `blue` se používají přímo vedle tokenů.
-
-**Význam barev stavů** je v jednom místě, `src/utils/statusPresentation.ts` (`statusTones`, `statusDots`, `statusPresentation`), a používají ho `StatusBadge` a `Badge`:
-
-| Tón | Význam |
+| Potřeba | Použít |
 | --- | --- |
-| zelená (`emerald`) | zaplaceno, předplaceno, spárováno, v pronájmu, aktivní |
-| červená (`rose`) | po splatnosti, storno, chyba |
-| jantarová (`amber`) | čeká na úhradu, částečně, k potvrzení, budoucí období |
-| šedá (`slate`) | skladem, vyřazeno, odpuštěno, neaktivní |
+| Tlačítko | `components/ui/Button`, existující přímo vykreslené akce musí respektovat stejné tokeny a stavy |
+| Stav domény | `StatusBadge`, `Badge`, `utils/statusPresentation` |
+| Načítání / chyba / prázdno | `LoadingState`, `ErrorState`, `EmptyState`, `Skeleton` |
+| Potvrzení | `useConfirmation()` z `ConfirmDialog`, nikoli nativní confirm/alert/prompt |
+| Rozbalovací výběr v dialogu | `FloatingDropdown`, portál zahrnout do `useDismiss` |
+| Datum | `CzechDateInput` |
+| Soubory | `FileDropzone` a sdílená `documentPolicy` |
+| Stránkování a řazení | `TablePagination`, `SortableHeader`, `useTableSort` |
+| Režim vzhledu | `ThemeProvider`, `ThemeSwitcher` |
 
-Barva nikdy nenese význam sama: vždy je s ní text štítku (`StatusBadge` přidává i tečku s `aria-hidden`).
+- UI je česky. Datum, období, Kč a telefon formátuj přes `utils/formatters.ts`. Částky zadávej a zobrazuj pouze v celých Kč podle `CURRENT_STATE.md`.
+- Každé pole má viditelný label a programový název; chybu svazuj přes `aria-invalid` a `aria-describedby`. Validaci provádí `useBlurValidation` a sdílená schémata.
+- Rozepsaná data chrání `useDirtyForm`, `dirtyRegistry` a `NavigationGuard`; nedatová pole jako hledání používej s `data-no-dirty`. Změna portálového výběru musí označit formulář jako změněný.
+- Během ukládání zablokuj opakované odeslání, zachovej čitelný popis akce. Finanční zápisy potvrzuje server, ne optimistická změna.
+- Ponech existující loading/empty/error stavy; nově navržený stav nesmí předstírat úspěch bez odpovědi API.
 
-Částky: zelená = aktivní/uhrazeno, červená = stornováno/po splatnosti (viz `LIVE_UI_AUDIT_FIX_REPORT.md`).
+## Navigace, dialogy a mobil
 
-## A2. Typografie
+- Existující levé menu obsahuje přehled, zařízení, zákazníky, platby a import; dole nastavení a volbu vzhledu. Pod `lg` je výsuvné. Hledání a zúčtovací období jsou v hlavičce.
+- Hluboké odkazy `/devices/:deviceId` a `/customers/:customerId` zachovávají výběr. Neznámá URL nabízí návrat na přehled.
+- Dialog má dostupný název, `role="dialog"`, `aria-modal`, zachycení a vrácení fokusu, Escape a ochranu rozepsaných dat. Krátký viewport nesmí odříznout akce.
+- Portálové menu se nesmí schovat za patičku; musí umět otevření nahoru podle dostupného místa.
+- Tabulky mohou vodorovně posouvat vlastní oblast. První sloupec je na mobilu přichycený; celá stránka nesmí přetékat.
+- Tisk dokladů zůstává světlý v obou režimech přes `printable-receipt-card` a tiskové tokeny.
 
-- Jazyk UI: čeština, `lang="cs"`. Systémové písmo `font-sans`; `font-mono` pro ID, VS, čísla účtů, částky a kódy (247 použití).
-- Velikosti: `text-xs` je základ hustého rozhraní (802 použití), `text-sm` pro těla formulářů a tabulek (164), `text-base`–`text-2xl` pro nadpisy stránek a čísla v přehledu.
-- Nadpis stránky: `text-base font-bold text-slate-900` (např. `PaymentsView`). Nadpis dialogu: `text-sm font-semibold`.
-- Štítky sekcí: verzálky se zvětšeným prostrkáním (`uppercase tracking-wider`, `text-xs font-semibold`).
-- Datum: `DD. MM. YYYY` přes `formatDate`, období přes `formatPeriod`, měna `formatCurrency` (`Kč`), telefon `formatPhone` – všechny v `src/utils/formatters.ts`. Nepsat lokální formátovače.
+## Ověření změny
 
-## A3. Rozestupy, tvary, hustota
+1. Frontend: `npm run lint`, při změně systému nebo struktury také `npm run build`.
+2. Desktop i mobil, oba režimy, klávesnice, modální výběry a dirty guard. Kontroluj kontrast skutečných povrchů, nejen názvy tokenů.
+3. Vizuální MCP ověření podle `AGENTS.md`. Není-li `cloudcli-browser` dostupné, výslovně uveď omezení; lokální Playwright je samostatná vrstva evidence.
+4. `scripts/hallmark-ui-check.mjs` ověřuje UI proti syntetickým browser fixtures. Všechny API požadavky zachytí a mutace blokuje; neověřuje backend ani nasazené obchodní workflow.
 
-- Rozhraní je záměrně husté (commity `7dc2fd9`, `9827edb`): `px-2.5 py-1.5` u polí, `gap-2`–`gap-4` mezi prvky, panely `p-4`–`p-6`.
-- Poloměr: `rounded` (265×) a `rounded-lg` (209×) dominují; tokeny `--radius-control` (0,5 rem) a `--radius-panel` (0,75 rem) existují, ale většina kódu je nepoužívá.
-- Stíny jen jemné (`shadow-2xs`, `shadow-sm`), dialogy `shadow-xl`/`shadow-2xl`.
-- Vrstvy: dialogy většinou `z-50`, toasty `z-50`; výjimky `z-60`, `z-[70]`, `z-[80]`, `z-[100]` a jednou `z-9999`. Pojmenovaná škála zatím neexistuje (viz B6).
+## Jednotné rozměry dialogů a formulářů
 
-## A4. Komponenty
+Používej `dialog-heading`, `dialog-body`, `dialog-actions`, `form-panel`, `form-grid`, `form-control` v `src/index.css`. Responzivní rozložení drž ve stejné CSS vrstvě jako jeho základ. Na mobilu zkontroluj také vnitřní skupiny akcí a select s dlouhými option texty: rodič musí dovolit zalomení a pole `min-width:0`. Počáteční fokus párování řídí `useFocusTrap` pomocí `data-initial-focus`; React autoFocus nesmí předběhnout uložení spouštěcího prvku. Geometrii dialogů měř uvnitř skutečného fixed overlay, nikoli podle clippingu workspace, ze kterého overlay uniká.
 
-| Potřeba | Použít | Poznámka |
-| --- | --- | --- |
-| Tlačítko | `components/ui/Button` (`primary`, `secondary`, `danger`, `ghost`; `sm`/`md`/`lg`; `isLoading`) | V kódu je zatím 275 holých `<button>`, sdílené `Button` jen v 2 souborech |
-| Štítek stavu | `StatusBadge` (stavy domény) nebo `Badge` (`success`/`neutral`/`warning`/`danger`) | Barvy jen z `statusPresentation` |
-| Načítání / chyba / prázdno | `LoadingState`, `ErrorState` (s tlačítkem „Zkusit načíst znovu“), `EmptyState` z `components/ui/AsyncState` | |
-| Potvrzení | `useConfirmation()` z `ConfirmDialog` | **Nepoužívat** `window.confirm/alert/prompt` (odstraněno v `9b2387f`) |
-| Rozbalovací výběr v dialogu | `FloatingDropdown` (portál, přehazuje směr podle viewportu) | Musí se započítat do „klik mimo“ (`useDismiss`) |
-| Datum | `CzechDateInput` | |
-| Soubory | `FileDropzone` + `documentPolicy` | PDF/obrázky do 10 MB |
-| Stránkování | `TablePagination` (10/25/50/100) | Zatím jen na klientovi |
-| Řazení tabulky | `SortableHeader` + `useTableSort` | |
-| Notifikace | toast přes `useApp()` (vpravo dole, `aria-live="polite"`) | |
+## Kategorie, platební pracovní postup a široké monitory
 
-## A5. Formuláře
-
-- Štítek je `<label htmlFor>` se shodným `id` pole; `block text-slate-700 font-semibold mb-1`.
-- Pole: `w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded focus:bg-white focus:border-blue-500 text-xs/sm`.
-- Chyba pole: `aria-invalid` a `aria-describedby` na element s textem chyby; chyba se váže jen na vadné pole. Validace po opuštění pole přes `useBlurValidation`, schémata ze `server/src/shared/contracts.ts`.
-- Rozepsaná data chrání `useDirtyForm` + `dirtyRegistry` + `NavigationGuard`. Pole, která nejsou data formuláře (vyhledávání, našeptávač), se označí `data-no-dirty`.
-- Odeslání: tlačítko je po dobu požadavku zakázané (`isLoading`); kritické finanční zápisy čekají na potvrzení serveru, ne na optimistickou změnu.
-- Validační texty jsou české; nespoléhat na nativní validaci prohlížeče.
-
-## A6. Navigace
-
-- Levé menu (`Sidebar`, pevných 14 rem): Přehled, Zařízení, Zákazníci, Platby, Import banky; dole Nastavení. Aktivní položka podle cesty včetně podcest.
-- Hlavička: název sekce, vyhledávání, výběr účetního období, profil.
-- Hluboké odkazy: `/devices/:deviceId`, `/customers/:customerId`; výběr se odvozuje z URL, ne jen z paměti. Neznámá cesta přesměruje na `/dashboard`.
-- Sdílený stav záložek mezi stránkami jde přes `sessionStorage` (`paymentsTab`); to je výjimka, ne vzor.
-
-## A7. Dialogy
-
-- Obal: `fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4`; panel `bg-white rounded-lg shadow-xl border`, `role="dialog"` a `aria-modal="true"`.
-- Fokus se zachytává a vrací (`useFocusTrap` v `hooks/useDismiss.ts`); zavření klávesou Esc a klikem mimo přes `useDismiss`.
-- Šířka podle obsahu (`max-w-md` … `max-w-6xl`); modální okno se nesmí oříznout na nízkém viewportu.
-
-## A8. Responzivita
-
-- `viewport` meta je nastavené. Breakpointy se používají převážně `sm:` (141×), `md:` (20×), `lg:` (9×).
-- Dialogy a tabulky mají `sm:` úpravy; **boční menu a hlavní rozvržení responzivní nejsou** (viz B3).
-
-## A9. Přístupnost (co už platí)
-
-- `:focus-visible` obrys, `prefers-reduced-motion`, `role="status"`/`role="alert"` u stavů načítání a chyb, `aria-live` u toastů, `aria-hidden` u dekorativních ikon, `aria-label` u části ikonových tlačítek (34 výskytů v `src/`, ne všude – viz B8).
-- Pomocný text a placeholdery na světlém pozadí: `text-slate-400/500` se v `src/index.css` na světlých plochách vykreslí tokenem `--color-slate-600` (kontrast ≈ 7:1). Pravidlo je záměrně omezené: na tmavých plochách (`bg-slate-700/50`, `800`, `800/40`, `900`, `900/95`), při hoveru prvku s `hover:text-*` a u polí s vlastním `placeholder-*` neplatí. Nová tmavá plocha s textem `slate-400/500` musí být přidána do výjimek v `index.css`. Kontrast ověřen měřením vypočtených barev (viz AUDIT N-15).
-
-## A10. Loading / empty / error
-
-- Hlavní načtení: `LoadingState` (kostra), chyba: `ErrorState` s opakováním; dílčí zdroje (dokumenty, historie, kredit) mají vlastní stav a ochranu proti zastaralé odpovědi.
-- Prázdný seznam: `EmptyState` s vysvětlením a akcí „Vytvořit první záznam“ tam, kde dává smysl.
-- Chyba zápisu: text z API (`ApiError`) v toastu nebo u pole; nikdy ne technická zpráva ani SQL.
-- Stav připojení v menu odpovídá skutečnému načtení dat.
-
----
-
-# B. Doporučené změny (zatím neplatí)
-
-Zdroj každé položky je v `AUDIT.md`. Řadit podle úpravy dotčených míst, nepřepisovat vše najednou.
-
-| # | Doporučení | Důvod |
-| --- | --- | --- |
-| B1 | ~~Odstranit globální pravidlo~~ **Provedeno 12. 10. 2026 jako omezení rozsahu** (zbývá případně převést konkrétní texty na tokeny podle pozadí a pravidlo zrušit úplně) | N-15, tmavé plochy a hover již nejsou zasaženy |
-| B2 | Nepoužívat `text-[9px]` (42×) ani jiné velikosti pod 12 px pro informace nutné k práci | Čitelnost |
-| B3 | Pod `md` skrýt boční menu do výsuvného panelu | N-13 |
-| B4 | Každý dialog pojmenovat `aria-labelledby` na svůj nadpis; ideálně jedna sdílená komponenta `Modal` | N-14 |
-| B5 | Nové a upravované akce dělat přes `Button`; sjednotit název a barvu akce „Přijmout hotovost“ | N-16 |
-| B6 | Sjednotit z-indexy do pojmenované škály a šířky dialogů do 3–4 velikostí | N-16 |
-| B7 | Používat tokeny `bg-primary`, `--radius-control`, `--radius-panel` místo `bg-blue-*` a holých `rounded` | Jednota a snadná změna |
-| B8 | Zavírací tlačítko toastu a ikonová tlačítka mimo dialogy vybavit `aria-label` | N-18 |
-| B9 | Chyby přihlášení a 2FA vracet s kódem a české texty mapovat na klientovi | N-17 |
-| B10 | Ověřit mobilní zobrazení nástrojem s nastavitelným viewportem a výsledek zapsat do `CURRENT_STATE.md` | Mobil zatím nebyl vizuálně ověřen |
-
-## Kontrola před dokončením UI změny
-
-1. Použity existující komponenty a tokeny z části A (nebo důvod odchylky uveden ve `WORKLOG.md`).
-2. Ošetřeny stavy: načítání, prázdno, chyba, odesílání, zakázáno.
-3. Pole mají štítky a vazbu chyb; dialog má název a zachycení fokusu.
-4. Vizuálně ověřeno přes cloudcli-browser na desktopu; mobilní zobrazení označeno jako ověřené jen tehdy, pokud bylo skutečně zobrazeno.
-5. Texty jsou česky, bez technických hlášek.
+- `DeviceTypeSelect` sdílí přidání a úprava zařízení. Nativní výběr je oddělený od rozbalitelné správy; přidání je explicitní a odebrání viditelné s potvrzením a ochranou použitých typů. Kategorie se ukládají ihned v daném prohlížeči.
+- Hotovost a párování mají jednu pracovní oblast předpisů, srozumitelný souhrn a jednu jasně pojmenovanou potvrzovací akci. Automatické rozdělení pouze vyplňuje částky; jeho popisek to musí odlišovat od uložení platby.
+- Shell a navigace drží hrany viewportu; `workspace-page` a `app-header-inner` sdílejí limit `--workspace-width` (1760 px). QHD kontroluj skutečně v 2560×1440. Velkou tabulku ani její řádky neroztahuj do výšky jen kvůli malé sadě dat.

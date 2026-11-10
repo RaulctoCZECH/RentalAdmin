@@ -1,0 +1,23 @@
+{
+  "scanned": "2026-11-09",
+  "findings": {
+    "framework": "React 19, Vite 6, Tailwind 4 (package.json:14-33)",
+    "fonts": "system font-sans/font-mono (src/index.css, src/components)",
+    "palette": "primary blue and direct slate/status utilities (src/index.css:3)",
+    "motion": "CSS utility transitions; no animation library",
+    "scope": "7 views, detail views, 17 modals; internal CRM"
+  },
+  "preserve": [
+    "routes, handlers and API contracts",
+    "Czech copy and whole CZK formatting",
+    "dirty guards and dropdown portals",
+    "inherited documentation changes"
+  ],
+  "introduce": [
+    "Cobalt × Dusk semantic tokens",
+    "light/dark/system mode",
+    "shared screen and form hierarchy",
+    "legible responsive data tables"
+  ],
+  "baseline": "/tmp/rental-hallmark-baseline-cwd4s4jp"
+}

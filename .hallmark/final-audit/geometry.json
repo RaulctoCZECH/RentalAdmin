@@ -1,0 +1,348 @@
+{
+  "startedAt": "2026-11-09T23:08:23.002Z",
+  "harnessHashes": {
+    "hallmark-ui-check.mjs": "fc1269b706dc7666b03ae77618feed6e11108e450555e75efcdd228e3174e9d2",
+    "hallmark-coverage.mjs": "88a79524a8c0e67e9ce93c521cf27a64566dbc7f4a3d09c5229cf4fc72449fee"
+  },
+  "mode": "coverage",
+  "matrix": [
+    {
+      "name": "light 375 schedule",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/light-375-schedule.png"
+    },
+    {
+      "name": "light 375 documents",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/light-375-documents.png"
+    },
+    {
+      "name": "light 375 termination-buyout",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/light-375-termination-buyout.png"
+    },
+    {
+      "name": "light 390 schedule",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/light-390-schedule.png"
+    },
+    {
+      "name": "light 390 documents",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/light-390-documents.png"
+    },
+    {
+      "name": "light 390 termination-buyout",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/light-390-termination-buyout.png"
+    },
+    {
+      "name": "dark 375 schedule",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/dark-375-schedule.png"
+    },
+    {
+      "name": "dark 375 documents",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/dark-375-documents.png"
+    },
+    {
+      "name": "dark 375 termination-buyout",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/dark-375-termination-buyout.png"
+    },
+    {
+      "name": "dark 390 schedule",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/dark-390-schedule.png"
+    },
+    {
+      "name": "dark 390 documents",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/dark-390-documents.png"
+    },
+    {
+      "name": "dark 390 termination-buyout",
+      "status": "seen",
+      "clipped": [],
+      "screenshot": "/tmp/hallmark-fixes-geometry/dark-390-termination-buyout.png"
+    }
+  ],
+  "scope": "Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification",
+  "baseURL": "http://127.0.0.1:3000",
+  "period": "2026-11",
+  "checks": [
+    {
+      "name": "light 375 schedule",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/light-375-schedule.png"
+      }
+    },
+    {
+      "name": "light 375 documents",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/light-375-documents.png"
+      }
+    },
+    {
+      "name": "light 375 termination-buyout",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/light-375-termination-buyout.png"
+      }
+    },
+    {
+      "name": "light 390 schedule",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/light-390-schedule.png"
+      }
+    },
+    {
+      "name": "light 390 documents",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/light-390-documents.png"
+      }
+    },
+    {
+      "name": "light 390 termination-buyout",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/light-390-termination-buyout.png"
+      }
+    },
+    {
+      "name": "dark 375 schedule",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/dark-375-schedule.png"
+      }
+    },
+    {
+      "name": "dark 375 documents",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/dark-375-documents.png"
+      }
+    },
+    {
+      "name": "dark 375 termination-buyout",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/dark-375-termination-buyout.png"
+      }
+    },
+    {
+      "name": "dark 390 schedule",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/dark-390-schedule.png"
+      }
+    },
+    {
+      "name": "dark 390 documents",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/dark-390-documents.png"
+      }
+    },
+    {
+      "name": "dark 390 termination-buyout",
+      "status": "pass",
+      "details": {
+        "clipped": [],
+        "path": "/tmp/hallmark-fixes-geometry/dark-390-termination-buyout.png"
+      }
+    },
+    {
+      "name": "no API writes or runtime errors",
+      "status": "pass"
+    }
+  ],
+  "requests": [
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1"
+  ],
+  "blockedWrites": [],
+  "unknownGets": [],
+  "browserErrors": [],
+  "screenshots": [
+    "/tmp/hallmark-fixes-geometry/light-375-schedule.png",
+    "/tmp/hallmark-fixes-geometry/light-375-documents.png",
+    "/tmp/hallmark-fixes-geometry/light-375-termination-buyout.png",
+    "/tmp/hallmark-fixes-geometry/light-390-schedule.png",
+    "/tmp/hallmark-fixes-geometry/light-390-documents.png",
+    "/tmp/hallmark-fixes-geometry/light-390-termination-buyout.png",
+    "/tmp/hallmark-fixes-geometry/dark-375-schedule.png",
+    "/tmp/hallmark-fixes-geometry/dark-375-documents.png",
+    "/tmp/hallmark-fixes-geometry/dark-375-termination-buyout.png",
+    "/tmp/hallmark-fixes-geometry/dark-390-schedule.png",
+    "/tmp/hallmark-fixes-geometry/dark-390-documents.png",
+    "/tmp/hallmark-fixes-geometry/dark-390-termination-buyout.png"
+  ],
+  "finishedAt": "2026-11-09T23:08:45.501Z",
+  "coverageComplete": true,
+  "passed": 13,
+  "failed": 0
+}

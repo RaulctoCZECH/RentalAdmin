@@ -155,7 +155,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
         onChange={handleTextChange}
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
-        className="w-full py-1.5 pl-3 pr-9 bg-white border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 font-mono text-xs font-semibold text-slate-800 disabled:bg-slate-100 disabled:text-slate-600"
+        className="w-full py-1.5 pl-3 pr-9 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary tabular-nums text-xs font-semibold text-ink disabled:bg-surface-raised disabled:text-ink-secondary"
       />
 
       {/* Calendar trigger icon button */}
@@ -166,7 +166,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
           disabled={disabled}
           onClick={triggerPicker}
           title="Otevřít kalendář"
-          className="p-1 text-slate-600 hover:text-primary rounded transition-colors"
+          className="p-1 text-ink-secondary hover:text-primary-ink rounded transition-colors"
         >
           <CalendarIcon className="w-4 h-4" />
         </button>

@@ -49,24 +49,24 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
   return (
     <div
-      className={`border-t border-slate-200 px-3.5 py-2.5 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600 ${className}`}
+      className={`border-t border-rule px-3.5 py-2.5 bg-surface-subtle/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-secondary ${className}`}
     >
       {/* Left: Textual Info */}
       <div className="flex items-center gap-1.5 font-medium select-none">
         <span>Zobrazeno</span>
-        <strong className="font-mono text-slate-900 tabular-nums">
+        <strong className="tabular-nums text-ink tabular-nums">
           {totalItems === 0 ? '0' : `${startIndex}–${endIndex}`}
         </strong>
         <span>z celkem</span>
-        <strong className="font-mono text-slate-900 tabular-nums">{totalItems}</strong>
+        <strong className="tabular-nums text-ink tabular-nums">{totalItems}</strong>
         <span>{itemLabel}</span>
       </div>
 
       {/* Center: Page Size Selector */}
       {onPageSizeChange && (
         <div className="flex items-center gap-1.5 select-none">
-          <span className="text-xs text-slate-500 font-medium">Zobrazit:</span>
-          <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs gap-0.5">
+          <span className="text-xs text-muted font-medium">Zobrazit:</span>
+          <div className="inline-flex items-center bg-surface border border-rule rounded-lg p-0.5 shadow-2xs gap-0.5">
             {pageSizeOptions.map((opt) => (
               <button
                 key={opt}
@@ -77,8 +77,8 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 }}
                 className={`transition-colors cursor-pointer focus:outline-none ${
                   pageSize === opt
-                    ? 'bg-slate-900 text-white font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg px-2.5 py-1 text-xs'
+                    ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
                 }`}
               >
                 {opt}
@@ -95,7 +95,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage - 1)}
           disabled={safeCurrentPage <= 1}
-          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
+          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
           title="Předchozí stránka"
           aria-label="Předchozí stránka"
         >
@@ -109,7 +109,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
               return (
                 <span
                   key={`ellipsis-${idx}`}
-                  className="px-2 py-1 text-slate-400 font-mono text-xs"
+                  className="px-2 py-1 text-muted tabular-nums text-xs"
                 >
                   …
                 </span>
@@ -126,8 +126,8 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 onClick={() => onPageChange(pageNum)}
                 className={`min-w-[28px] h-[28px] flex items-center justify-center transition-colors cursor-pointer focus:outline-none ${
                   isActive
-                    ? 'bg-slate-900 text-white font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg px-2.5 py-1 text-xs'
+                    ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
                 }`}
               >
                 {pageNum}
@@ -141,7 +141,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage + 1)}
           disabled={safeCurrentPage >= totalPages}
-          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
+          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
           title="Následující stránka"
           aria-label="Následující stránka"
         >

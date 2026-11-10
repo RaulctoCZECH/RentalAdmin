@@ -1,0 +1,36 @@
+{
+  "scope": "Local Chromium and intercepted synthetic API; no live data writes; cloudcli-browser unavailable",
+  "review": "FIX: three findings; all resolved by targeted rechecks",
+  "coverage": {
+    "routes": 72,
+    "modalCombinations": 78,
+    "affectedRecheck": 23,
+    "geometryRecheck": 12,
+    "mouseKeyboardFocusCombinations": 4,
+    "unresolvedObservedFailures": []
+  },
+  "fixes": [
+    "Schedule action group stacks within mobile width",
+    "Rental select wraps and is explicitly width-constrained, labelled",
+    "Pairing defers initial focus to focus trap after opener capture"
+  ],
+  "limits": [
+    {
+      "name": "real backend writes / auth / uploads / import commit",
+      "reason": "explicitly prohibited; every mutation intercepted; auth synthetic"
+    },
+    {
+      "name": "OS print dialog, physical printer and Safari/Firefox",
+      "reason": "headless local Chromium; print call intercepted, emitted DOM rendered with print media and exported to PDF"
+    },
+    {
+      "name": "every nested modal state, every validation branch and large datasets",
+      "reason": "finite matrix; modal opening screenshots and selected interactions do not prove every state"
+    },
+    {
+      "name": "cloudcli-browser",
+      "reason": "not available; local Chromium is separate evidence"
+    }
+  ],
+  "print": "PPD/VPD preview, real print handler spied and iframe print-media rendered to A4 PDF; physical print not verified"
+}
