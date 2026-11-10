@@ -2,6 +2,7 @@ import './modal-workspace.css';
 import { matchesSearch } from '../../utils/search';
 import { ApiError } from '../../api/client';
 import { getErrorMessage } from '../../utils/errors';
+import { wholeCrownsError } from '../../utils/formatters';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { isPayableSchedule, isCurrentDebtSchedule } from '../../utils/financeUtils';
 import { FloatingDropdown } from '../common/FloatingDropdown';
@@ -254,6 +255,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     if (isSubmitting) return;
     const deposit = isDirectCredit || isCustomerFullySettled;
     const received = deposit ? Number(directCreditAmount) : totalAmountToPay;
+    if (!paymentDate) { setFormError('Zadejte datum přijetí hotovosti.'); return; }
+    if (deposit && wholeCrownsError(directCreditAmount)) { setFormError('Zadejte částku v celých korunách.'); return; }
     if (received <= 0 || !Number.isFinite(received) || (deposit ? !selectedCustomerId : selectedScheduleIds.length === 0)) return;
 
     setFormError(null);
@@ -329,7 +332,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
           </div>
 
           {/* Form body */}
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <form noValidate onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
             <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
             {/* 1. LOCKED CUSTOMER BANNER OR GENERAL SEARCH */}
             {isCustomerLocked ? (
@@ -426,7 +429,12 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             step="1"
                             required
                             value={directCreditAmount}
-                            onChange={(e) => setDirectCreditAmount(e.target.value)}
+                            onChange={(e) => {
+                              const rejected = wholeCrownsError(e.target.value);
+                              if (rejected) { setFormError(rejected); return; }
+                              setFormError(null);
+                              setDirectCreditAmount(e.target.value);
+                            }}
                             className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors tabular-nums font-semibold text-ink"
                             placeholder="Např. 5000"
                           />
@@ -581,7 +589,12 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       step="1"
                                       disabled={!isSelected}
                                       value={currentAmount === 0 ? '' : currentAmount}
-                                      onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
+                                      onChange={(e) => {
+                                        const rejected = wholeCrownsError(e.target.value);
+                                        if (rejected) { setFormError(rejected); return; }
+                                        setFormError(null);
+                                        handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value));
+                                      }}
                                       placeholder="0"
                                       aria-label={`Částka k úhradě za ${formatPeriod(sch.period)}`}
                                       className="w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden disabled:bg-surface-raised disabled:text-muted"
@@ -776,7 +789,12 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       min="1"
                                       step="1"
                                       value={currentAmount === 0 ? '' : currentAmount}
-                                      onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
+                                      onChange={(e) => {
+                                        const rejected = wholeCrownsError(e.target.value);
+                                        if (rejected) { setFormError(rejected); return; }
+                                        setFormError(null);
+                                        handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value));
+                                      }}
                                       placeholder="0"
                                       aria-label={`Částka k úhradě za ${formatPeriod(sch.period)}`}
                                       className="w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden"

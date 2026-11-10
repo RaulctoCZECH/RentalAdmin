@@ -228,3 +228,80 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Ověření:** Živá kontrola v prohlížeči (`preview_*`, viewport `1920×1080`) napříč `/dashboard`, `/devices`, `/devices/d1`, `/customers`, `/customers/c1`, `/payments`, `/import` a `/settings` (šířka panelů `1272px` vycentrovaná na `x: 431..1703`, výška primárních tlačítek `30px`, KPI dlaždic `68–85px`, řádků tabulek `46–58px`, celé obrazovky Zákazníků, Plateb, Nastavení i Detailu zařízení se vejdou do 1080p bez nutnosti svislého posuvu). `npm run lint` (`tsc --noEmit`) → 0 chyb; Hallmark `sloplint.mjs src/ --scope app` → `0 FAIL, 0 REFLEX`; testy `liveAuditRegression.test.ts`, `uiPaymentStatus.test.ts`, `pragueDates.test.ts` → `14/14 PASS`.
 - **Zbývá / rizika:** Úpravy měřítka a hustoty jsou připravené v pracovním stromu na větvi `feat/cobalt-dusk-workbench` po commitu `516d7a7`. Databáze ani migrace nebyly dotčeny.
 
+### 2026-11-10 · Grok (Cursor) · Čitelnost rozhraní a poctivé popisky
+- **Úkol:** Dostávat vizuál z auditu čitelnosti do použitelného stavu na samostatné větvi a popisky, které míchaly různá měřítka, buď zpřesnit, nebo odebrat.
+- **Změněné soubory:** `src/tokens.css`, `src/index.css`, `src/utils/formatters.ts`, `src/components/views/DashboardView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/DevicesView.tsx`, `src/components/views/PaymentsView.tsx`, `src/components/views/LoginView.tsx`, `src/components/layout/Header.tsx`, `src/components/layout/Sidebar.tsx`, `src/components/modals/AddDeviceModal.tsx`, `src/components/modals/ManualPairingModal.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Nová větev `fix/ui-readability-polish` z `feat/cobalt-dusk-workbench`. Světlá `--color-danger` je `#c2183d`. Stupnice textu je 13 / 14 / 15 px. Přepínač vzhledu má cíl 40 px, zástupný text hledání je „Hledat…“, na přihlášení není ozdobný zámek. Dlaždice přehledu: předpis období, dluh po splatnosti a dluh v termínu podle stejného výpočtu jako seznam zákazníků, počet zákazníků bez dluhu v přehledu, zaplaceno na předpisy období v hlavičce. Seznam plateb k dořešení sčítá řádky, které sám ukazuje. Postranní číslo u přehledu je počet předpisů. U zákazníka je rozpis „Po splatnosti / v termínu“, skloňování zařízení, minulá splatnost se jmenuje nejstarší neuhrazená a ukončení pronájmu zůstává při vodorovném posunu viditelné. Jedno vyplněné modré tlačítko na kartě je „Přijmout hotovost“. Nové zařízení nemá předvybraný typ. Každá tato úprava je samostatný commit a je odeslaná na `origin/fix/ui-readability-polish`.
+- **Ověření:** `npm run lint` (`tsc --noEmit`) → 0 chyb. Serverové testy nespuštěny, serverový kód se neměnil. `cloudcli-browser` nebyl dostupný. Prohlížeč T3 na `http://localhost:3000`: přehled (světlý režim, 1280 a 390), zákazníci, karta zákazníka, zařízení, platby (`0 plateb`), přihlášení bez zámku a s cíli 40×40. Kontrast nebezpečné barvy na měkkém podkladu: světlý režim 5,74:1, tmavý 5,39:1. Po kontrole vrácen světlý režim. Do dat se nezapisovalo; dialog nového zařízení byl zavřený bez uložení.
+- **Zbývá / rizika:** Větev není sloučená. Částka „po splatnosti“ na přehledu je teď součet dluhu zákazníků ve filtru, ne užší součet z API za minulá období. Odznak plateb v menu dál počítá jen nepřiřazené a ke schválení, seznam na přehledu zahrnuje i částečně spárované.
+
+### 2026-11-10 · Grok (Cursor) · Návrat ke kompaktní hustotě
+- **Úkol:** Zmenšit rozhraní, které po zvětšení písma a ovládacích prvků působilo příliš velké, a ztišit vybrané dlaždice.
+- **Změněné soubory:** `src/tokens.css`, `src/index.css`, `src/components/layout/Sidebar.tsx`, `src/components/views/DashboardView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/DevicesView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Stupnice textu je zpět 12 / 13 / 14 px. Položka menu má výšku 36 px, přepínač vzhledu 30 px. Počet předpisů v menu je zase na jednom řádku. Vybraná dlaždice má jen jemný podklad a číslo na zařízení zůstává v barvě textu. Nápověda posunu tabulky je jen pod 1024 px.
+- **Ověření:** `npm run lint` → 0 chyb. Náhled na `http://localhost:3000`: přehled má text 14 px, primární tlačítko 30 px se zaoblením 6 px, dlaždici 85 px; zařízení má dlaždici 68 px a tlačítko Přidat zařízení 30 px / 6 px. Serverové testy nespuštěny.
+- **Zbývá / rizika:** Světlá nebezpečná barva `#c2183d` zůstává. Větev `fix/ui-readability-polish` není sloučená.
+
+### 2026-11-10 · Grok (Cursor) · Úklid vizuálního šumu
+- **Úkol:** Odstranit opakované texty a soupeřící barvy, aby obrazovky působily jako pracovní nástroj.
+- **Změněné soubory:** `src/components/views/DashboardView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/DevicesView.tsx`, `src/components/views/PaymentsView.tsx`, `src/components/layout/Sidebar.tsx`, `src/components/layout/Header.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Z přehledu zmizel opakovaný pruh období. Pod nadpisem zůstává jen zaplacená částka. Barevné je jen číslo po splatnosti a text stavu v tabulce, bez rámečků. Menu nemá podtitul ani hlášku „Data jsou načtena“. Přepínač vzhledu v menu je jen ikonami. Nadpisy zařízení, zákazníků a plateb jsou krátké. Na kartě zákazníka je jedno vyplněné modré tlačítko, ostatní akce jsou obrysové a návrat je textový odkaz.
+- **Ověření:** `npm run lint` → 0 chyb. Náhled `http://localhost:3000/dashboard` a `/devices`: stav v řádku je text bez výplně, období v hlavičce má zaoblení 6 px, přepínač vzhledu 30 px. Serverové testy nespuštěny. Do dat se nezapisovalo.
+- **Zbývá / rizika:** Nadpis v liště a nadpis stránky se u přehledu stále liší („Přehled a párování“ a „Přehled plateb“). Větev není sloučená.
+
+### 2026-11-10 · Grok (Cursor) · Forenzní UI audit vývojového webu
+- **Úkol:** Projít celou aplikaci na `https://pay.raulcto.dev` v T3 Browseru a sepsat audit bez oprav kódu.
+- **Změněné soubory:** `docs/WORKLOG.md`. Aplikační kód se neměnil.
+- **Provedeno:** Přihlášení účtem správce. Prohlídka přehledu, zařízení, zákazníků, plateb, importu a nastavení. Vytvořen a archivován zkušební skladový kus `EQ-0030` a zákazník `CUST-022`. Ověřeny filtry, hledání, validace, ochrana rozepsaného formuláře, archivace a obnova zařízení, neplatný import, tmavý režim, neznámá adresa a šířky 1920, 1366, 768, 390 a 320.
+- **Ověření:** Potvrzené nálezy jsou v odpovědi auditu (anglická hláška prohlížeče při `lang=cs`, tvar „1 výsledků“, text „Pronajmout zákazníkovi“, smluvní údaje u archivovaného skladu, ořez hledání na 320 px). Finanční zápis párování, pokladny a hromadných předpisů jsem nespouštěl. Lint, serverové testy a čtečka obrazovky se nespouštěly.
+- **Zbývá / rizika:** Audit není úplný. Zkušební záznamy `EQ-0030` a `CUST-022` zůstaly v archivu.
+
+### 2026-11-10 · Grok (Cursor) · Opravy z UI auditu kromě IČO
+- **Úkol:** Zapracovat doporučené úpravy z forenzního auditu. IČO nového zákazníka se nemění.
+- **Změněné soubory:** `src/utils/formatters.ts`, `src/components/views/LoginView.tsx`, `src/components/views/DashboardView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/DevicesView.tsx`, `src/components/views/SettingsView.tsx`, `src/components/views/SecurityTab.tsx`, `src/components/layout/Header.tsx`, `src/components/modals/AddDeviceModal.tsx`, `src/components/modals/EditDeviceModal.tsx`, `src/components/modals/ArchiveDeviceModal.tsx`, `src/components/modals/ManualPairingModal.tsx`, `src/components/modals/CashPaymentModal.tsx`, `src/context/AppContext.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Česká validace přihlášení, zařízení, hesla a částek. Hledání skloňuje počet a hlásí ořez. Úzká hlavička dává hledání vlastní řádek. Archivovaný sklad bez smlouvy už neukazuje nájem, splatnost 15 ani vyrovnané předpisy. Menu účtu vede na stejný formulář hesla v nastavení. Prázdná záložka uživatelů je pryč. Dlaždice říkají, že po splatnosti je jen starší dluh a pohledávky zahrnují i období.
+- **Ověření:** `npm run lint` → bez chyb. V prohlížeči na `pay.raulcto.dev`: `EQ-0030` má „Bez nájemní smlouvy“, „Žádné předpisy“ a „Neuvedeno“; hledání `novak` ukáže „1 výsledek“ a `s.r` „8 výsledků“ s větou o části shod; prázdné zařízení hlásí „Zadejte název zařízení.“ bez anglické bubliny; úprava skladu říká „Přiřadit zákazníkovi“; `/settings?tab=security` má potvrzení hesla a nemá záložku uživatelů; desetinné párování hlásí celé koruny a neuloží se; na 320 px má hledání šířku 288 px na vlastním řádku; prázdné přihlášení hlásí „Zadejte e-mail nebo uživatelské jméno.“ Serverové testy nespuštěny.
+- **Zbývá / rizika:** IČO zákazníka zůstává podle zadání. Zkušební `EQ-0030` a `CUST-022` jsou dál v archivu.
+
+### 2026-11-10 · Grok (Cursor) · Stejné filtry na přehledu, zařízeních, zákaznících a platbách
+- **Úkol:** Znovu projít filtry. Vybraná dlaždice neměla mít modrou čáru i na boku a dlaždice se neměly na stránkách lišit výškou.
+- **Změněné soubory:** `src/index.css`, `src/components/views/DashboardView.tsx`, `src/components/views/DevicesView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/PaymentsView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Společná výška 80 px, modrý pruh jen dole, svislý oddělovač zůstává šedý. Platby používají stejné dlaždice. Řádek rozsahu u „K vyřízení“ říká všechna období, protože tabulka je opravdu napříč obdobími.
+- **Ověření:** `npm run lint` před poslední větou rozsahu prošel. V prohlížeči 1440 px: přehled, zařízení, zákazníci a platby mají dlaždice 80 px, levý okraj vybrané dlaždice nemá modrou barvu, dolní ano. Skladový filtr ukáže jen sklad. Na 390 px jsou dlaždice také 80 px. Delší popisek se na telefonu zkrátí výpustkou. Serverové testy nespuštěny.
+- **Zbývá / rizika:** Výpustka na úzké šířce schová konec věty „jen starší dluh“. Celý text je v titulku dlaždice.
+
+### 2026-11-10 · Grok (Cursor) · Zrušení duplicitní evidence zákazníků
+- **Úkol:** Ověřit, jestli přepínač Evidence na zákaznících opakuje filtry na stejné stránce, a pokud ano, ho odstranit.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Select Evidence (Všichni, Aktivní, Archiv) je pryč. Všichni jsou dlaždice všech zákazníků, Aktivní je stav Aktivní. Archiv je ve stavovém filtru vedle Aktivní, Neaktivní a Pozastaveno a při výběru zruší finanční dlaždici, aby seznam nebyl prázdný omylem.
+- **Ověření:** `npm run lint` → bez chyb. V prohlížeči na `/customers` select Evidence není. Dlaždice Po splatnosti zůstane zapnutá spolu se stavem Aktivní. Filtr Archiv ukáže archivované zákazníky a dlaždici všech. Serverové testy nespuštěny.
+- **Zbývá / rizika:** Neaktivní a pozastaveno nejsou na jiných stránkách, protože jen zákazník má tento stav účtu. Nejsou to kopie finančních dlaždic.
+
+### 2026-11-10 · Grok (Cursor) · Stejná výška záhlaví a hlavních akcí
+- **Úkol:** Sjednotit Příjem hotovosti, Přidat zákazníka, Přidat zařízení a Vytvořit chybějící předpisy a zarovnat začátek obsahu při přepnutí stránek.
+- **Změněné soubory:** `src/index.css`, `src/components/views/DashboardView.tsx`, `src/components/views/DevicesView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/PaymentsView.tsx`, `src/components/views/BankImportView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Záhlaví seznamů má pevných 48 px, tlačítko 32 px. Stránka bez druhého řádku už neposune filtry výš.
+- **Ověření:** `npm run lint` → bez chyb. V prohlížeči na 1440 px začíná záhlaví na 69 px, tlačítko na 77 px s výškou 32 px a první panel na 129 px u přehledu, zařízení, zákazníků, plateb i importu. Šířka tlačítka se dál řídí délkou textu.
+- **Zbývá / rizika:** Detail zákazníka a zařízení má vlastní řadu akcí, ne tento pruh. Nastavení má záložky, proto nemá pevných 48 px.
+
+### 2026-11-10 · Grok (Cursor) · Kompaktnější společné záhlaví
+- **Úkol:** Nechat stejný začátek stránek, ale zmenšit pruh, který nadpis zvedal moc vysoko a dlaždice dělal moc velké.
+- **Změněné soubory:** `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Záhlaví seznamů je 36 px, tlačítko 30 px, dlaždice 60 px. Nadpis v tom pruhu je 16 px.
+- **Ověření:** V prohlížeči na 1440 px mají přehled, zařízení, zákazníci i platby záhlaví na 69 px s výškou 36 px, tlačítko na 72 px s výškou 30 px a dlaždici na 118 px s výškou 60 px. Popisek plateb není oříznutý. `npm run lint` se nespouštěl, měnilo se jen CSS.
+- **Zbývá / rizika:** Na úzké šířce se dlouhý popisek dlaždice dál zkrátí výpustkou.
+
+### 2026-11-10 · Grok (Cursor) · Nižší začátek seznamů a dlaždice období bez nuly
+- **Úkol:** Na 1920×1080 posunout celý seznam níž na každé stránce stejně a přestat při kliknutí na „Předepsáno v období“ ukazovat nejdřív nulu.
+- **Změněné soubory:** `src/index.css`, `src/components/views/DashboardView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Horní odsazení `.workspace-page` je na široké ploše 56 px (do 1023 px 40 px, do 639 px 28 px). Částka, počet předpisů a počet zákazníků dlaždice „Předepsáno v období“ i řádek „Zaplaceno“ se počítají z už načtených předpisů v `schedules`; dotaz `getPeriodSummary` se z přehledu odebral.
+- **Ověření:** `npm run lint` → bez chyb. V prohlížeči na 1920×1080 začíná záhlaví i dlaždice na přehledu, zařízeních, zákaznících a platbách na 109 px a 158 px. Po kliknutí na „Po splatnosti“ a zpět na „Předepsáno v období“ zůstala částka 28 250 Kč, nula se neobjevila. Tabulky pod dlaždicemi začínají níž tam, kde je mezi nimi ještě filtr.
+- **Zbývá / rizika:** Hustota řádků tabulky je beze změny. Změna měsíce v hlavičce se nezkoušela jako samostatný scénář.
+
+### 2026-11-10 · Grok (Cursor) · Mezera jen pod dlaždicemi
+- **Úkol:** Vrátit posun celé stránky dolů a nechat níž jen tabulku pod dlaždicemi, na každé stránce stejně.
+- **Změněné soubory:** `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Horní odsazení `.workspace-page` je znovu 16 px. Panel hned za pruhem `.kpi-strip` má `margin-top: 28px`.
+- **Ověření:** V prohlížeči na 1920×1080 mají přehled, zařízení, zákazníci i platby záhlaví na 69 px, dlaždice na 118 px a panel tabulky na 219 px. Mezera pod dlaždicemi je 41 px. `npm run lint` se nespouštěl, měnilo se jen CSS.
+- **Zbývá / rizika:** Druhý panel na přehledu (platby k vyřešení) mezeru navíc nemá, sedí hned pod tabulkou zákazníků.
+

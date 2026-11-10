@@ -4,7 +4,7 @@ import { normalizeSearch } from '../../utils/search';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
-import { formatFileSize, formatPhone } from '../../utils/formatters';
+import { formatFileSize, formatPhone, wholeCrownsError } from '../../utils/formatters';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -32,14 +32,14 @@ interface AddDeviceModalProps {
 }
 
 export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose }) => {
-  const { customers, devices, deviceTypes, addDevice, navigateToDevice } = useApp();
+  const { customers, devices, addDevice, navigateToDevice } = useApp();
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, () => { resetForm(); onClose(); }, isOpen);
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [type, setType] = useState<string>(deviceTypes[0] || 'Multifunkční tiskárna');
+  const [type, setType] = useState('');
 
   const [serialNumber, setSerialNumber] = useState('');
   const [assignmentMode, setAssignmentMode] = useState<'stock' | 'customer'>('stock');
@@ -61,6 +61,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const [docCategory, setDocCategory] = useState<DocumentType>('handover_protocol');
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleMonthlyRentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -268,7 +269,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setAssignmentMode('stock');
     setName('');
     setCode('');
-    setType(deviceTypes[0] || 'Multifunkční tiskárna');
+    setType('');
 
     setSerialNumber('');
     setCustomerId('');
@@ -296,14 +297,38 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const submitLock = useRef(false);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || submitLock.current) return;
+    if (submitLock.current) return;
+    setFormError(null);
 
-    if (assignmentMode === 'customer' && !customerId) {
-      setUploadError('Vyberte zákazníka pro přímé přiřazení zařízení.');
+    if (!name.trim()) {
+      setFormError('Zadejte název zařízení.');
       return;
     }
 
-    const finalType = type || 'Ostatní zařízení';
+    if (!type.trim()) {
+      setFormError('Vyberte typ zařízení.');
+      return;
+    }
+
+    if (assignmentMode === 'customer' && !customerId) {
+      setFormError('Vyberte zákazníka pro přímé přiřazení zařízení.');
+      return;
+    }
+
+    const isAssignedPreview = Boolean(customerId && customerId.trim() !== '');
+    if (isAssignedPreview) {
+      const rentError = wholeCrownsError(String(monthlyRent));
+      if (monthlyRent === '' || rentError) {
+        setFormError(rentError || 'Zadejte měsíční nájem v celých korunách.');
+        return;
+      }
+      if (!startDate) {
+        setFormError('Zadejte datum začátku pronájmu.');
+        return;
+      }
+    }
+
+    const finalType = type.trim();
 
     const isAssigned = Boolean(customerId && customerId.trim() !== '');
     // Devices in stock have NO VS. Rented devices receive the customer's VS.
@@ -331,8 +356,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         serialNumber: serialNumber.trim() || undefined,
         customerId: isAssigned ? customerId : '',
         monthlyRent: isAssigned ? Math.max(0, Number(monthlyRent) || 0) : 0,
-        dueDay: Math.min(28, Math.max(1, Number(dueDay) || 15)),
-        startDate: isAssigned ? startDate : new Date().toISOString().slice(0, 10),
+        dueDay: isAssigned ? Math.min(28, Math.max(1, Number(dueDay) || 15)) : undefined,
+        startDate: isAssigned ? startDate : '',
         endDate: isAssigned && endDate ? endDate : undefined,
         vs: finalVs,
         firstMonthMode: startDate.endsWith('-01') ? 'full' : firstMonthMode, allowBackfill,
@@ -386,20 +411,21 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         </div>
 
         {/* Form */}
-        <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          {formError && <p role="alert" className="px-5 pt-2 text-xs text-danger">{formError}</p>}
           {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2 text-xs text-danger">{message}</p>)}
           <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Název a typ zařízení */}
           <div>
-            <label className="block font-semibold text-ink-secondary mb-1">
+            <label htmlFor="add-device-name" className="block font-semibold text-ink-secondary mb-1">
               Název zařízení *
             </label>
             <input
+              id="add-device-name"
               type="text"
-              required
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
-              name="name" aria-invalid={!!validation.errors.name} value={name}
+              name="name" aria-invalid={!!validation.errors.name || formError === 'Zadejte název zařízení.'} value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary font-medium text-ink"
             />

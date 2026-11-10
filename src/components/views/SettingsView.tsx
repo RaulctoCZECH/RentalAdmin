@@ -1,6 +1,6 @@
-import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import { SecurityTab } from "./SecurityTab";
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   Building, 
   Database,
@@ -8,32 +8,18 @@ import {
   AlertTriangle,
   Info
 } from 'lucide-react';
-import { Users, Shield } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 
-
-const UserManagementTab: React.FC = () => (
-  <div className="panel form-panel space-y-3">
-    <div className="flex items-center gap-2">
-      <Users className="w-5 h-5 text-primary-ink" />
-      <h2 className="text-lg font-bold text-ink">Organizace a uživatelé</h2>
-    </div>
-    <div className="flex items-start gap-2.5 p-3 bg-surface-subtle rounded-lg border border-rule text-ink-secondary text-sm">
-      <Info className="w-5 h-5 shrink-0 text-muted mt-0.5" />
-      <p>
-        Správa dalších uživatelů a rolí zatím není k dispozici. Tato verze podporuje účty správce;
-        přístup k systému se spravuje mimo aplikaci.
-      </p>
-    </div>
-  </div>
-);
-
 export const SettingsView: React.FC = () => {
-  const { settings, updateSettings, currentUser } = useApp();
+  const { settings, updateSettings } = useApp();
+  const [searchParams] = useSearchParams();
 
-  // Form states
-  const [activeTab, setActiveTab] = useState<'general' | 'users' | 'security'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'security'>(searchParams.get('tab') === 'security' ? 'security' : 'general');
+  useEffect(() => {
+    if (searchParams.get('tab') === 'security') setActiveTab('security');
+  }, [searchParams]);
   const [companyName, setCompanyName] = useState(settings.companyName || '');
   const [ico, setIco] = useState(settings.ico || '');
   const [dic, setDic] = useState(settings.dic || '');
@@ -50,6 +36,10 @@ export const SettingsView: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
+    if (contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+      setSaveError('Zadejte platnou e-mailovou adresu.');
+      return;
+    }
     setIsSaving(true);
     setSavedSuccess(false);
     setSaveError(null);
@@ -87,14 +77,6 @@ export const SettingsView: React.FC = () => {
             >
               Obecné nastavení
             </button>
-            {currentUser?.role === 'admin' && (
-              <button 
-                onClick={() => setActiveTab('users')}
-                className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'users' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
-              >
-                <Users className="w-4 h-4" /> Organizace a uživatelé
-              </button>
-            )}
             <button 
               onClick={() => setActiveTab('security')}
               className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'security' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
@@ -105,7 +87,6 @@ export const SettingsView: React.FC = () => {
         </div>
         
         <div className="flex items-center gap-3 flex-wrap">
-          <ThemeSwitcher />
           {savedSuccess && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-success-soft text-success border border-success-border rounded-md text-sm font-semibold shadow-sm animate-in fade-in slide-in-from-top-2">
               <CheckCircle2 className="w-4 h-4" />
@@ -115,13 +96,11 @@ export const SettingsView: React.FC = () => {
         </div>
       </div>
 
-      {activeTab === 'users' ? (
-        <UserManagementTab />
-      ) : activeTab === 'security' ? (
+      {activeTab === 'security' ? (
         <SecurityTab />
       ) : (
       <div className="space-y-4">
-      <form onSubmit={handleSave} className="space-y-4">
+      <form noValidate onSubmit={handleSave} className="space-y-4">
         {saveError && <p role="alert" className="p-3 rounded border border-danger-border bg-danger-soft text-sm text-danger">{saveError}</p>}
         
         {/* KARTA 1: ÚDAJE SPOLEČNOSTI & DOKLADY O PLATBÁCH */}
@@ -194,7 +173,7 @@ export const SettingsView: React.FC = () => {
         <div className="flex items-start gap-2.5 p-3 bg-warning-soft rounded-lg border border-warning-border text-warning">
           <AlertTriangle className="w-5 h-5 shrink-0 text-warning mt-0.5" />
           <p className="text-sm leading-relaxed">
-            Export a obnova dat přímo z aplikace zatím nejsou k dispozici.
+            Další uživatelské účty, export a obnova dat se spravují mimo aplikaci.
             Zálohování a ověřenou obnovu databáze je potřeba zajistit se správcem serveru.
           </p>
         </div>

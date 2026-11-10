@@ -47,7 +47,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="archive-device-title" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
           <div className="flex items-center gap-2.5">
@@ -55,7 +55,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
               <Archive className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-ink tracking-tight">
+              <h3 id="archive-device-title" className="text-base font-semibold text-ink tracking-tight">
                 Archivovat zařízení
               </h3>
               <p className="text-xs text-muted tabular-nums">
@@ -85,8 +85,9 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-ink-secondary font-semibold mb-1.5">Důvod archivace / vyřazení</label>
+            <label htmlFor="archive-device-reason" className="block text-ink-secondary font-semibold mb-1.5">Důvod archivace / vyřazení</label>
             <select
+              id="archive-device-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink font-medium"

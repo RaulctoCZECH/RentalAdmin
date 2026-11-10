@@ -421,6 +421,7 @@ export const DevicesView: React.FC = () => {
     const isArchived = isArchivedStatus(selectedDevice);
     const isStockDevice = !isSold && !isArchived && (selectedDevice.status === 'in_stock' || selectedDevice.status === 'Skladem' || selectedDevice.status === 'available' || (!selectedDevice.customerId && selectedDevice.status !== 'rented' && selectedDevice.status !== 'in_rental'));
     const isInRental = !isStockDevice && !isArchived && !isSold && (selectedDevice.status === 'rented' || selectedDevice.status === 'in_rental' || selectedDevice.status === 'Aktivní' || selectedDevice.status === 'V pronájmu');
+    const hasRentalTerms = Boolean(selectedDevice.customerId || selectedDevice.vs);
     const deviceLocationText =
       selectedDevice.installationAddress ||
       (selectedDevice.location && !selectedDevice.location.toLowerCase().includes('sklad') ? selectedDevice.location : null) ||
@@ -574,14 +575,14 @@ export const DevicesView: React.FC = () => {
                   <span className="text-success">
                     {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
                   </span>
-                ) : isStockDevice ? (
+                ) : !hasRentalTerms ? (
                   <span className="text-muted font-sans font-normal text-base">Neuvedeno</span>
                 ) : (
                   <span className="text-primary-ink">{formatCurrency(selectedDevice.monthlyRent)}</span>
                 )}
               </span>
               <span className="text-xs text-muted block">
-                {isSold ? 'Jednorázový odkup zařízení' : isStockDevice ? 'Skladem bez aktivního nájmu' : `Splatnost ${selectedDevice.dueDay || 15}. den v měsíci`}
+                {isSold ? 'Jednorázový odkup zařízení' : !hasRentalTerms ? 'Bez nájemní smlouvy' : `Splatnost ${selectedDevice.dueDay ? `${selectedDevice.dueDay}. den v měsíci` : 'neuvedena'}`}
               </span>
             </div>
 
@@ -594,6 +595,8 @@ export const DevicesView: React.FC = () => {
                   <StatusBadge type="device" status="sold" />
                 ) : isStockDevice ? (
                   <StatusBadge type="device" status="in_stock" />
+                ) : isArchived ? (
+                  <StatusBadge type="device" status={selectedDevice.status} />
                 ) : currentSchedule ? (
                   <StatusBadge
                     type="schedule"
@@ -630,6 +633,8 @@ export const DevicesView: React.FC = () => {
                     : overdueDebtOnDevice > 0
                     ? 'Neuhrazené předpisy po splatnosti'
                     : 'Neuhrazené předpisy v termínu splatnosti'
+                  : selectedDeviceSchedules.length === 0
+                  ? 'Žádné předpisy'
                   : 'Všechny předpisy vyrovnány'}
               </span>
             </div>
@@ -762,9 +767,9 @@ export const DevicesView: React.FC = () => {
                     )}
                   </div>
                 </div>
-              ) : isStockDevice ? (
+              ) : (isStockDevice || !hasRentalTerms) ? (
                 <div className="text-ink-secondary text-xs space-y-2">
-                  <p className="text-muted">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
+                  <p className="text-muted">{isArchived ? 'Vyřazené zařízení nemělo nájemní smlouvu.' : 'Zařízení je na skladě bez aktivního smluvního vztahu.'}</p>
                   <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
                     <div>
                       <span className="text-muted block">VS</span>
@@ -792,11 +797,11 @@ export const DevicesView: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-muted block text-xs font-sans">Den splatnosti</span>
-                    <span className="font-semibold text-ink">{selectedDevice.dueDay || 15}. v měsíci</span>
+                    <span className="font-semibold text-ink">{selectedDevice.dueDay ? `${selectedDevice.dueDay}. v měsíci` : 'Neuvedeno'}</span>
                   </div>
                   <div>
                     <span className="text-muted block text-xs font-sans">Začátek pronájmu</span>
-                    <span className="font-medium text-ink">{formatDate(selectedDevice.startDate)}</span>
+                    <span className="font-medium text-ink">{selectedDevice.startDate ? formatDate(selectedDevice.startDate) : 'Neuvedeno'}</span>
                   </div>
                   <div className="col-span-2">
                     <span className="text-muted block text-xs font-sans">Konec pronájmu</span>
@@ -1291,20 +1296,17 @@ export const DevicesView: React.FC = () => {
   return (
     <div className="workspace-page">
       {/* Header bar with Quick Action */}
-      <div className="page-heading">
+      <div className="page-heading page-toolbar">
         <div>
           <h2 className="page-title">
-            <span>Evidence zařízení a správa skladu</span>
+            <span>Zařízení</span>
           </h2>
-          <p className="page-description">
-            Zařízení, jejich nájemci a platební historie na jednom místě.
-          </p>
         </div>
 
         <button
           id="btn-add-device"
           onClick={() => setIsAddModalOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-solid font-semibold rounded-control text-xs transition-colors shrink-0 cursor-pointer"
+          className="page-action"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Přidat zařízení</span>
@@ -1313,20 +1315,17 @@ export const DevicesView: React.FC = () => {
 
       {/* Compact KPI Summary Strip */}
       <div className="panel overflow-hidden">
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-rule" role="group" aria-label="Filtrovat zařízení podle stavu">
+        <div className="kpi-strip kpi-strip--4" role="group" aria-label="Filtrovat zařízení podle stavu">
           {([
             { id: 'all', label: 'Aktivní zařízení', count: devices.filter(d => !isArchivedStatus(d)).length, detail: 'v evidenci' },
             { id: 'rented', label: 'V pronájmu', count: rentedCount, detail: `${formatCurrency(devices.filter(d => hasActiveTenant(d) && !isArchivedStatus(d)).reduce((sum, d) => sum + (d.monthlyRent || 0), 0))}/měs.` },
             { id: 'stock', label: 'Skladem', count: stockCount, detail: 'volné k pronájmu' },
             { id: 'archived', label: 'Vyřazeno / Archiv', count: archivedCount, detail: 'mimo provoz' },
           ] as const).map(item => (
-            <button key={item.id} type="button" onClick={() => setStockTab(item.id)} aria-pressed={stockTab === item.id}
-              className={`text-left px-3.5 py-2.5 flex flex-col gap-1 border-b-2 transition-colors cursor-pointer ${stockTab === item.id ? 'border-primary bg-primary-soft text-primary-ink' : 'border-transparent text-ink hover:bg-surface-hover'}`}>
-              <span className="text-xs font-medium text-muted">{item.label}</span>
-              <span className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-xl font-semibold tabular-nums">{item.count}</span>
-                <span className="text-xs text-ink-secondary tabular-nums">{item.detail}</span>
-              </span>
+            <button key={item.id} type="button" onClick={() => setStockTab(item.id)} aria-pressed={stockTab === item.id} className="kpi-tile">
+              <span className="kpi-label">{item.label}</span>
+              <span className="kpi-value">{item.count}</span>
+              <span className="kpi-sub" title={item.detail}>{item.detail}</span>
             </button>
           ))}
         </div>

@@ -1,10 +1,7 @@
-import { formatCurrency } from '../../utils/formatters';
+import { czechCount, formatCurrency } from '../../utils/formatters';
 import React, { useState, useRef, useEffect } from 'react';
-import { api } from '../../api/client';
-import { getErrorMessage } from '../../utils/errors';
 import { normalizeSearch } from '../../utils/search';
-import { useLocation } from 'react-router-dom';
-import { useDirtyForm } from '../../hooks/useDirtyForm';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
   Calendar,
@@ -19,80 +16,10 @@ import {
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
-type AddToast = (message: string, type: 'success' | 'error' | 'info') => void;
-
-const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => void; addToast: AddToast }> = ({ isOpen, onClose, addToast }) => {
-  const [currentPwd, setCurrentPwd] = useState('');
-  const [newPwd, setNewPwd] = useState('');
-  const [confirmPwd, setConfirmPwd] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
-
-  if (!isOpen) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSaving) return;
-    setError('');
-    if (newPwd !== confirmPwd) {
-      setError('Nová hesla se neshodují.');
-      return;
-    }
-    if (newPwd.length < 12) {
-      setError('Heslo musí mít alespoň 12 znaků.');
-      return;
-    }
-    setIsSaving(true);
-    try {
-    await api.post('/auth/password', { currentPassword: currentPwd, newPassword: newPwd });
-    addToast('Heslo bylo úspěšně změněno.', 'success');
-    setCurrentPwd('');
-    setNewPwd('');
-    setConfirmPwd('');
-    confirmClose.markClean();
-    onClose();
-    } catch (cause) { setError(getErrorMessage(cause)); }
-    finally { setIsSaving(false); }
-  };
-
-  return (
-    <div className="fixed inset-0 z-[100] bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-label="Změna hesla" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-4 py-2 border-b border-rule flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-ink">Změna hesla</h3>
-          <button onClick={confirmClose} aria-label="Zavřít dialog" className="text-ink-secondary hover:text-ink-secondary"><X className="w-3.5 h-3.5" /></button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-3 space-y-2 text-sm">
-          {error && <p role="alert" className="text-danger bg-danger-soft p-2 rounded">{error}</p>}
-          <div>
-            <label htmlFor="profile-password-0" className="block text-ink-secondary mb-1 font-medium text-xs">Současné heslo</label>
-            <input id="profile-password-0" type="password" required value={currentPwd} onChange={e => setCurrentPwd(e.target.value)} className="w-full px-3 py-1.5 border border-rule-strong rounded focus:border-primary focus:outline-none" />
-          </div>
-          <div>
-            <label htmlFor="profile-password-1" className="block text-ink-secondary mb-1 font-medium text-xs">Nové heslo</label>
-            <input id="profile-password-1" type="password" required value={newPwd} onChange={e => setNewPwd(e.target.value)} className="w-full px-3 py-1.5 border border-rule-strong rounded focus:border-primary focus:outline-none" />
-          </div>
-          <div>
-            <label htmlFor="profile-password-2" className="block text-ink-secondary mb-1 font-medium text-xs">Potvrzení nového hesla</label>
-            <input id="profile-password-2" type="password" required value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} className="w-full px-3 py-1.5 border border-rule-strong rounded focus:border-primary focus:outline-none" />
-          </div>
-          <div className="pt-2 flex justify-end">
-            <button type="button" onClick={confirmClose} className="px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle border border-rule rounded mr-2">Zrušit</button>
-            <button type="submit" disabled={isSaving} className="px-3 py-1.5 bg-primary text-on-solid rounded hover:bg-primary-hover font-medium disabled:opacity-50">{isSaving ? 'Ukládám…' : 'Uložit nové heslo'}</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
 
 export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> = ({ onMenuClick, menuOpen }) => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { user, logout } = useAuth();
   const {
     currentView,
@@ -113,8 +40,6 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
   const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
-  const { addToast } = useApp();
 
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const periodMenuRef = useRef<HTMLDivElement>(null);
@@ -161,8 +86,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     if (!query || query.length < 2) return null;
 
     const matchedCustomers = customers
-      .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))))
-      .slice(0, 4);
+      .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))));
 
     const matchedDevices = devices
       .filter(
@@ -171,18 +95,22 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
           (d.code && d.code.toLowerCase().includes(query)) ||
           (d.serialNumber && d.serialNumber.toLowerCase().includes(query)) ||
           (d.vs && d.vs.includes(query))
-      )
-      .slice(0, 5);
+      );
 
     const matchedSchedules = schedules
-      .filter((s) => s.vs.includes(query) || (s.invoiceNumber && s.invoiceNumber.toLowerCase().includes(query)))
-      .slice(0, 4);
+      .filter((s) => s.vs.includes(query) || (s.invoiceNumber && s.invoiceNumber.toLowerCase().includes(query)));
 
+    const total = matchedCustomers.length + matchedDevices.length + matchedSchedules.length;
+    const customersShown = matchedCustomers.slice(0, 4);
+    const devicesShown = matchedDevices.slice(0, 5);
+    const schedulesShown = matchedSchedules.slice(0, 4);
+    const shown = customersShown.length + devicesShown.length + schedulesShown.length;
     return {
-      customers: matchedCustomers,
-      devices: matchedDevices,
-      schedules: matchedSchedules,
-      total: matchedCustomers.length + matchedDevices.length + matchedSchedules.length
+      customers: customersShown,
+      devices: devicesShown,
+      schedules: schedulesShown,
+      total,
+      truncated: total > shown,
     };
   }, [query, customers, devices, schedules]);
   useEffect(() => { document.title = `${title} | Správa pronájmů`; }, [title]);
@@ -204,16 +132,16 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       </div>
 
       {/* Center / Right controls */}
-      <div className="flex items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
         {/* Global Search with Live Dropdown */}
-        <div ref={searchRef} className="relative flex-1 lg:flex-none min-w-0">
+        <div ref={searchRef} className="relative w-full min-[360px]:w-auto min-[360px]:flex-1 lg:flex-none min-w-0">
           <div className="relative flex items-center">
             <Search className="w-3.5 h-3.5 text-ink-secondary absolute left-2.5 pointer-events-none" />
             <input
               id="global-search-input"
-              aria-label="Hledat zařízení, zákazníka, telefon nebo variabilní symbol"
+              aria-label="Hledat v celé evidenci: zařízení, zákazník, telefon nebo variabilní symbol"
               type="text"
-              placeholder="Hledat zařízení, telefon, VS, zákazníka..."
+              placeholder="Hledat…"
               value={globalSearchQuery}
               onChange={(e) => {
                 setGlobalSearchQuery(e.target.value);
@@ -239,10 +167,11 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
           {/* Search Dropdown Overlay */}
           {isSearchOpen && searchResults && (
             <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-[min(24rem,calc(100%_-_2rem))] max-h-[420px] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50">
-              <div className="px-3 py-1 text-xs font-semibold text-ink-secondary border-b border-rule flex items-center justify-between">
-                <span>Nalezeno pro "{globalSearchQuery}"</span>
-                <span className="tabular-nums text-ink-secondary">{searchResults.total} výsledků</span>
+              <div className="px-3 py-1 text-xs font-semibold text-ink-secondary border-b border-rule flex items-center justify-between gap-2">
+                <span>Hledání v celé evidenci</span>
+                <span className="tabular-nums text-ink-secondary">{czechCount(searchResults.total, 'výsledek', 'výsledky', 'výsledků')}</span>
               </div>
+              {searchResults.truncated && <p className="px-3 py-1 text-xs text-muted">Zobrazena jen část shod. Upřesněte dotaz.</p>}
 
               {searchResults.total === 0 ? (
                 <div className="px-4 py-4 text-center text-xs text-muted">
@@ -353,7 +282,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
             aria-expanded={isPeriodMenuOpen}
             aria-label={`Zúčtovací období: ${formatPeriod(selectedPeriod)}`}
             onClick={() => setIsPeriodMenuOpen(!isPeriodMenuOpen)}
-            className="flex items-center gap-2 px-2.5 py-1 bg-surface hover:bg-surface-subtle border border-rule rounded-sm text-xs font-medium text-ink-secondary transition-colors shadow-2xs"
+            className="flex shrink-0 items-center gap-2 px-2.5 py-1 bg-surface hover:bg-surface-subtle border border-rule rounded-control text-xs font-medium text-ink-secondary transition-colors shadow-2xs"
           >
             <Calendar className="w-3.5 h-3.5 text-muted" />
             <span className="font-semibold text-ink">{formatPeriod(selectedPeriod)}</span>
@@ -389,7 +318,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
         </div>
 
         {/* User Badge */}
-        <div className="relative pl-2.5 border-l border-rule" ref={profileMenuRef}>
+        <div className="relative shrink-0 pl-2.5 border-l border-rule" ref={profileMenuRef}>
           <button
             type="button"
             aria-label="Uživatelský účet"
@@ -414,11 +343,11 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
               </div>
               <div className="py-1">
                 <button
-                  onClick={() => { setIsPasswordModalOpen(true); setIsProfileMenuOpen(false); }}
+                  onClick={() => { setIsProfileMenuOpen(false); navigate('/settings?tab=security'); }}
                   className="w-full text-left px-4 py-2 text-sm text-ink-secondary hover:bg-surface-subtle flex items-center gap-2"
                 >
                   <Lock className="w-4 h-4 text-ink-secondary" />
-                  Můj účet (změna hesla)
+                  Zabezpečení a heslo
                 </button>
               </div>
               <div className="border-t border-rule py-1">
@@ -439,7 +368,6 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       </div>
     </div>
     </header>
-      <ChangePasswordModal isOpen={isPasswordModalOpen} onClose={() => setIsPasswordModalOpen(false)} addToast={addToast} />
     </>
   );
 };
