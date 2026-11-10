@@ -213,7 +213,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
               id="global-search-input"
               aria-label="Hledat zařízení, zákazníka, telefon nebo variabilní symbol"
               type="text"
-              placeholder="Hledat zařízení, telefon, VS, zákazníka..."
+              placeholder="Hledat…"
               value={globalSearchQuery}
               onChange={(e) => {
                 setGlobalSearchQuery(e.target.value);
