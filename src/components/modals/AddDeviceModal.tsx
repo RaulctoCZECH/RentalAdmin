@@ -32,14 +32,14 @@ interface AddDeviceModalProps {
 }
 
 export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose }) => {
-  const { customers, devices, deviceTypes, addDevice, navigateToDevice } = useApp();
+  const { customers, devices, addDevice, navigateToDevice } = useApp();
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, () => { resetForm(); onClose(); }, isOpen);
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [type, setType] = useState<string>(deviceTypes[0] || 'Multifunkční tiskárna');
+  const [type, setType] = useState('');
 
   const [serialNumber, setSerialNumber] = useState('');
   const [assignmentMode, setAssignmentMode] = useState<'stock' | 'customer'>('stock');
@@ -268,7 +268,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setAssignmentMode('stock');
     setName('');
     setCode('');
-    setType(deviceTypes[0] || 'Multifunkční tiskárna');
+    setType('');
 
     setSerialNumber('');
     setCustomerId('');
@@ -303,7 +303,12 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       return;
     }
 
-    const finalType = type || 'Ostatní zařízení';
+    if (!type.trim()) {
+      setUploadError('Vyberte typ zařízení.');
+      return;
+    }
+
+    const finalType = type.trim();
 
     const isAssigned = Boolean(customerId && customerId.trim() !== '');
     // Devices in stock have NO VS. Rented devices receive the customer's VS.
