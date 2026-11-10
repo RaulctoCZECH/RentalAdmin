@@ -55,6 +55,9 @@ export function useOnClickOutside<T extends HTMLElement>(
       if (!element || !(target instanceof Node)) return;
       // composedPath is fixed at dispatch time, so it stays correct when React removes the clicked node before this document-level listener runs.
       const path = event.composedPath();
+      // Portaled controls are part of the dialog that owns them.
+      const floating = target instanceof Element ? target.closest<HTMLElement>('[data-dialog-owner]') : null;
+      if (floating && element.id && floating.dataset.dialogOwner === element.id) return;
       const insideElements = [element, ...insideRefsRef.current.map((insideRef) => insideRef.current)];
       if (insideElements.some((inside) => inside && (path.includes(inside) || inside.contains(target)))) return;
       handlerRef.current(event);

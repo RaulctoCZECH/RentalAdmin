@@ -162,9 +162,9 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
       <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center">
         <button
           type="button"
-          tabIndex={-1}
           disabled={disabled}
           onClick={triggerPicker}
+          aria-label="Otevřít kalendář"
           title="Otevřít kalendář"
           className="p-1 text-ink-secondary hover:text-primary-ink rounded transition-colors"
         >

@@ -62,6 +62,8 @@ export const calculateCustomerDebt = (
   let currentDebtAmount = 0;
   let pastDebtAmount = 0;
   let totalDebtAmount = 0;
+  let overdueDebtAmount = 0;
+  let inTermDebtAmount = 0;
   let pastOverdueCount = 0;
   let earliestPastDebtPeriod: string | null = null;
   let currentDueDate: string | null = null;
@@ -80,10 +82,16 @@ export const calculateCustomerDebt = (
         if (s.remainingAmount > 0) {
           currentDebtAmount += s.remainingAmount;
           currentUnpaid.push(s);
+          if (s.dueDate < today || effStatus === 'overdue') {
+            overdueDebtAmount += s.remainingAmount;
+          } else {
+            inTermDebtAmount += s.remainingAmount;
+          }
         }
       } else if (accountingPeriod < selectedPeriod) {
         if (s.remainingAmount > 0) {
           pastDebtAmount += s.remainingAmount;
+          overdueDebtAmount += s.remainingAmount;
           pastOverdueCount += 1;
           if (!earliestPastDebtPeriod || accountingPeriod < earliestPastDebtPeriod) {
             earliestPastDebtPeriod = accountingPeriod;
@@ -129,6 +137,8 @@ export const calculateCustomerDebt = (
 
   return {
     totalDebtAmount,
+    overdueDebtAmount,
+    inTermDebtAmount,
     pastDebtAmount,
     currentDebtAmount,
     pastOverdueCount,

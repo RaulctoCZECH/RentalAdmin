@@ -461,7 +461,7 @@ export const ScheduleDetailModal: React.FC = () => {
 
       {isWriteOffModalOpen && (
         <div className="fixed inset-0 z-[70] bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div ref={writeOffDialogRef} role="dialog" aria-label="Detail předpisu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div ref={writeOffDialogRef} role="dialog" aria-label="Odpis nedoplatku" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 space-y-3">
               <div className="flex items-start gap-2.5">
                 <div className="p-2.5 rounded-full bg-danger-soft text-danger shrink-0">
@@ -475,8 +475,9 @@ export const ScheduleDetailModal: React.FC = () => {
                     Opravdu chcete odepsat tuto pohledávku ve výši <strong className="text-danger font-bold">{formatCurrency(schedule.remainingAmount)}</strong>?
                   </p>
                   <div className="mt-3">
-                    <label className="block text-xs font-semibold text-ink-secondary mb-1">Důvod odpisu (povinné)</label>
+                    <label htmlFor="schedule-writeoff-reason" className="block text-xs font-semibold text-ink-secondary mb-1">Důvod odpisu (povinné)</label>
                     <input
+                      id="schedule-writeoff-reason"
                       type="text"
                       required
                       value={writeOffReason}
@@ -523,7 +524,7 @@ export const ScheduleDetailModal: React.FC = () => {
 
       {stornoAlloc && (
         <div className="fixed inset-0 z-60 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div ref={stornoDialogRef} role="dialog" aria-label="Detail předpisu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div ref={stornoDialogRef} role="dialog" aria-label="Storno úhrady" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 space-y-3">
               <div className="flex items-start gap-2.5">
                 <div className="p-2.5 rounded-full bg-danger-soft text-danger shrink-0">

@@ -36,11 +36,13 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
 
       if (dialog) {
         const dialogRect = dialog.getBoundingClientRect();
+        const heading = dialog.querySelector('.dialog-heading') as HTMLElement | null;
+        const headingRect = heading ? heading.getBoundingClientRect() : null;
         // Look for modal footer or pinned bottom actions
-        const footer = dialog.querySelector('.shrink-0:last-child, footer, .modal-footer, [data-modal-footer]') as HTMLElement | null;
+        const footer = dialog.querySelector('.payment-balance-strip, .dialog-actions, footer, .modal-footer, [data-modal-footer]') as HTMLElement | null;
         const footerRect = footer ? footer.getBoundingClientRect() : null;
 
-        topLimit = Math.max(margin, dialogRect.top + margin);
+        topLimit = Math.max(margin, headingRect ? headingRect.bottom + gap : dialogRect.top + margin);
         // The dropdown MUST NOT overlap the footer buttons (e.g. "Zrušit", "Potvrdit")
         if (footerRect && footerRect.top > rect.bottom) {
           bottomLimit = Math.min(bottomLimit, footerRect.top - gap);

@@ -173,15 +173,6 @@ export const TransactionDetailModal: React.FC = () => {
                 <div className="font-bold text-ink text-xs ">
                   {isCash ? 'Údaje o pokladní úhradě' : 'Údaje z bankovního výpisu'}
                 </div>
-                {isCash && (
-                  <button
-                    onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-success hover:text-success"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Stáhnout / Tisknout PPD</span>
-                  </button>
-                )}
               </div>
 
               {isCash ? (
@@ -306,14 +297,14 @@ export const TransactionDetailModal: React.FC = () => {
           </div>
 
           {/* Footer */}
-          <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
+          <div className="dialog-actions border-t border-rule bg-surface-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
             <button
               onClick={() => setSelectedTransactionId(null)}
               className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
               Zavřít
             </button>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
                 className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer ${

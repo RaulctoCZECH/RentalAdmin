@@ -122,7 +122,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-5xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-label="Smluvní dokumenty a protokoly" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-5xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto animate-in fade-in zoom-in-95 duration-150">
         <div className="dialog-heading flex items-center justify-between   border-b border-rule bg-surface-subtle shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-md bg-surface border border-rule text-ink-secondary">

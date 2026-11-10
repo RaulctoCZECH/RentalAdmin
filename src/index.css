@@ -155,8 +155,6 @@ button:not([role="tab"]) { white-space: nowrap; }
   button { min-height: 40px; }
   .dashboard-page .stat-item { padding: var(--space-sm); }
   .dashboard-page .stat-item > :nth-child(2) { margin-top: var(--space-2xs); }
-  /* The count remains in the period header; avoid a duplicate mobile tile. */
-  .dashboard-page .stat-item:first-child { display: none; }
   .dashboard-page .section-heading { padding: var(--space-sm) var(--space-md); gap: var(--space-xs); }
   .dashboard-page .section-heading > .filter-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; gap: var(--space-xs); border: 0; }
   .dashboard-page .filter-bar > button { padding: var(--space-xs); min-height: 44px; font-size: var(--text-sm); }

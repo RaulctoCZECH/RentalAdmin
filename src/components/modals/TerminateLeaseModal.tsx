@@ -13,6 +13,7 @@ import { dateOnlySchema, moneySchema } from '../../../server/src/shared/contract
 import { terminationRentCents } from '../../../server/src/shared/terminationSettlement';
 import { cents, maxCents } from '../../../server/src/shared/money';
 import { getErrorMessage } from '../../utils/errors';
+import './modal-workspace.css';
 
 interface TerminateLeaseModalProps {
   device: Device;
@@ -117,6 +118,14 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const settlementAmount = Number(maxCents(0n, settlementTarget - cents(alreadyPaidThisPeriod))) / 100;
   const futurePaid = schedules.filter(schedule => schedule.rentalId === targetRentalId && schedule.status !== 'cancelled' && /^\d{4}-\d{2}$/.test(schedule.period) && schedule.period > returnPeriod).reduce((sum, schedule) => sum + cents(schedule.paidAmount), 0n);
   const creditAmount = Number(maxCents(0n, cents(alreadyPaidThisPeriod) - settlementTarget) + futurePaid) / 100;
+  const buyoutAmt = isBuyout ? buyoutAmount : 0;
+  const totalDue = Number(cents(settlementAmount) + cents(buyoutAmt.toFixed(2))) / 100;
+  const methodLabel =
+    settlementMode === 'prorated'
+      ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
+      : settlementMode === 'end_of_month'
+      ? 'Celý aktuální měsíc'
+      : 'Odpuštěno – žádná úhrada';
 
   const handleAddFile = async (file: File, category: DocumentType) => {
     const custId = customer?.id || device.customerId;
@@ -223,10 +232,10 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-label="Ukončení pronájmu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="workspace-drawer-overlay">
+      <div ref={modalRef} role="dialog" aria-label="Ukončení pronájmu" aria-modal="true" className="workspace-drawer">
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between shrink-0 bg-surface-subtle">
+        <div className="dialog-heading border-b border-rule flex items-center justify-between shrink-0 bg-surface-subtle">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
               {isBuyout ? <ShoppingBag className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
@@ -253,7 +262,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="dialog-body  space-y-4 text-xs overflow-y-auto min-h-0 flex-1">
+          <div className="dialog-body space-y-4 text-xs overflow-y-auto min-h-0 flex-1">
             {/* Section A — Rental context & Section B — Termination date */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
               <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg flex flex-col justify-center space-y-1.5">
@@ -272,10 +281,11 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-ink-secondary font-semibold mb-1.5">
+                <label htmlFor="terminate-return-date" className="block text-ink-secondary font-semibold mb-1.5">
                   Datum ukončení pronájmu <span className="text-danger">*</span>
                 </label>
                 <CzechDateInput
+                  id="terminate-return-date"
                   required
                   value={returnDate}
                   onChange={setReturnDate}
@@ -328,8 +338,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               {isBuyout && (
                 <div className="pt-3 border-t border-rule grid grid-cols-1 md:grid-cols-2 gap-3.5 animate-in slide-in-from-top-2 duration-200">
                   <div>
-                    <label className="block text-ink-secondary font-semibold mb-1.5">Kupní cena (Kč) <span className="text-danger">*</span></label>
+                    <label htmlFor="terminate-buyout-price" className="block text-ink-secondary font-semibold mb-1.5">Kupní cena (Kč) <span className="text-danger">*</span></label>
                     <input
+                      id="terminate-buyout-price"
                       type="number"
                       required={isBuyout}
                       min="1"
@@ -341,9 +352,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-ink-secondary font-semibold mb-1.5">Způsob úhrady odkupu</label>
+                    <span className="block text-ink-secondary font-semibold mb-1.5">Způsob úhrady odkupu</span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
                         buyoutPaymentMethod === 'cash'
                           ? 'border-primary bg-primary-soft/50 shadow-2xs'
                           : 'border-rule bg-surface hover:border-rule-strong'
@@ -360,7 +371,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                           <span className="block text-xs text-ink-secondary mt-1">Vystavit příjmový pokladní doklad</span>
                         </div>
                       </label>
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
                         buyoutPaymentMethod === 'bank'
                           ? 'border-primary bg-primary-soft/50 shadow-2xs'
                           : 'border-rule bg-surface hover:border-rule-strong'
@@ -387,23 +398,23 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             <fieldset className="space-y-2.5 p-3.5 bg-surface-subtle border border-rule rounded-lg">
               <legend className="block text-ink font-semibold text-xs px-1">Způsob závěrečného vyúčtování nájmu</legend>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'end_of_month' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
+                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${settlementMode === 'end_of_month' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
                   <div>
-                    <input type="radio" className="sr-only" checked={settlementMode === 'end_of_month'} onChange={() => setSettlementMode('end_of_month')} />
+                    <input type="radio" name="settlementMode" className="sr-only" checked={settlementMode === 'end_of_month'} onChange={() => setSettlementMode('end_of_month')} />
                     <span className="block font-semibold text-ink leading-tight">K poslednímu dni měsíce</span>
                     <span className="block text-xs text-ink-secondary mt-1">Aktuální měsíc bude účtován celý.</span>
                   </div>
                 </label>
-                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'prorated' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
+                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${settlementMode === 'prorated' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
                   <div>
-                    <input type="radio" className="sr-only" checked={settlementMode === 'prorated'} onChange={() => setSettlementMode('prorated')} />
+                    <input type="radio" name="settlementMode" className="sr-only" checked={settlementMode === 'prorated'} onChange={() => setSettlementMode('prorated')} />
                     <span className="block font-semibold text-ink leading-tight">Poměrná část</span>
                     <span className="block text-xs text-ink-secondary mt-1">Předpis se přepočítá do data vrácení.</span>
                   </div>
                 </label>
-                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${settlementMode === 'none' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
+                <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${settlementMode === 'none' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
                   <div>
-                    <input type="radio" className="sr-only" checked={settlementMode === 'none'} onChange={() => setSettlementMode('none')} />
+                    <input type="radio" name="settlementMode" className="sr-only" checked={settlementMode === 'none'} onChange={() => setSettlementMode('none')} />
                     <span className="block font-semibold text-ink leading-tight">Neúčtovat poslední měsíc</span>
                     <span className="block text-xs text-ink-secondary mt-1">Aktuální měsíc bude zcela vynechán / odpuštěn.</span>
                   </div>
@@ -434,9 +445,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               {/* Způsob úhrady doplatku nájmu (pokud není odpuštěno) */}
               {settlementMode !== 'none' && (
                 <div className="pt-2.5 border-t border-rule space-y-1.5">
-                  <label className="block text-ink-secondary font-semibold">Způsob úhrady vyúčtování nájmu</label>
+                  <span className="block text-ink-secondary font-semibold">Způsob úhrady vyúčtování nájmu</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                    <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
                       settlementPaymentMethod === 'cash'
                         ? 'border-primary bg-primary-soft/50 shadow-2xs'
                         : 'border-rule bg-surface hover:border-rule-strong'
@@ -453,7 +464,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                         <span className="block text-xs text-ink-secondary mt-1">Okamžitá úhrada na místě do pokladny</span>
                       </div>
                     </label>
-                    <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                    <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
                       settlementPaymentMethod === 'bank'
                         ? 'border-primary bg-primary-soft/50 shadow-2xs'
                         : 'border-rule bg-surface hover:border-rule-strong'
@@ -477,10 +488,11 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
             {/* Section F — Notes and documents */}
             <div className="space-y-1.5">
-              <label className="block text-ink-secondary font-semibold">
+              <label htmlFor="terminate-note" className="block text-ink-secondary font-semibold">
                 {isBuyout ? 'Poznámka k odkupu (nepovinné)' : 'Důvod vrácení / Poznámka (nepovinné)'}
               </label>
               <textarea
+                id="terminate-note"
                 rows={2}
                 placeholder={isBuyout ? "např. Zákazník se rozhodl zařízení odkoupit po skončení nájmu." : "např. Řádné ukončení smlouvy, zařízení v pořádku převzato do centrálního skladu."}
                 value={note}
@@ -529,88 +541,82 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               )}
             </div>
 
-          </div>
-
-          {/* Section G — Final summary directly above confirmation action */}
-          {(() => {
-            const buyoutAmt = isBuyout ? buyoutAmount : 0;
-            const totalDue = Number(cents(settlementAmount) + cents(buyoutAmt.toFixed(2))) / 100;
-            const methodLabel =
-              settlementMode === 'prorated'
-                ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
-                : settlementMode === 'end_of_month'
-                ? 'Celý aktuální měsíc'
-                : 'Odpuštěno – žádná úhrada';
-
-            return (
-              <div className="dialog-actions   border-t border-rule bg-surface-subtle shrink-0 text-xs">
-                <div className="flex items-center justify-between font-semibold text-ink-secondary mb-2 text-xs">
-                  <span className="flex items-center gap-1.5">
-                    <Archive className="w-3.5 h-3.5 text-muted" />
-                    Přehled před potvrzením
-                  </span>
-                  <span className={`tabular-nums font-semibold text-sm ${totalDue > 0 ? 'text-ink' : 'text-success'}`}>
-                    {returnDateError ? 'Náhled vyžaduje platné datum' : `Doplatek při ukončení: ${formatCurrency(totalDue)}`}
+            {/* Section G — Detailed recap inside scrollable body */}
+            <div className="p-3.5 rounded-lg border border-rule bg-surface-subtle text-xs">
+              <div className="flex items-center justify-between font-semibold text-ink-secondary mb-2 text-xs">
+                <span className="flex items-center gap-1.5">
+                  <Archive className="w-3.5 h-3.5 text-muted" />
+                  Přehled před potvrzením
+                </span>
+                <span className={`tabular-nums font-semibold text-sm ${totalDue > 0 ? 'text-ink' : 'text-success'}`}>
+                  {returnDateError ? 'Náhled vyžaduje platné datum' : `Doplatek při ukončení: ${formatCurrency(totalDue)}`}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-surface px-3.5 py-2.5 rounded-md border border-rule">
+                <div>
+                  <span className="text-muted block text-xs">Způsob vyúčtování</span>
+                  <span className="font-semibold text-ink line-clamp-1" title={methodLabel}>{methodLabel}</span>
+                </div>
+                <div>
+                  <span className="text-muted block text-xs">Doplatek nájmu</span>
+                  <span className={`tabular-nums font-semibold ${settlementAmount > 0 ? 'text-ink' : 'text-success'}`}>
+                    {returnDateError ? '—' : settlementAmount > 0 ? formatCurrency(settlementAmount) : settlementMode === 'none' ? '0 Kč (odpuštěno)' : '0 Kč (uhrazeno)'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-surface px-3.5 py-2.5 rounded-md border border-rule">
+                {isBuyout && (
                   <div>
-                    <span className="text-muted block text-xs">Způsob vyúčtování</span>
-                    <span className="font-semibold text-ink line-clamp-1" title={methodLabel}>{methodLabel}</span>
+                    <span className="text-muted block text-xs">Kupní cena odkupu</span>
+                    <span className="tabular-nums font-semibold text-ink">{formatCurrency(buyoutAmt)}</span>
                   </div>
+                )}
+                {unpaidSchedules.length > 0 && unpaidTotal > 0 && (
                   <div>
-                    <span className="text-muted block text-xs">Doplatek nájmu</span>
-                    <span className={`tabular-nums font-semibold ${settlementAmount > 0 ? 'text-ink' : 'text-success'}`}>
-                      {returnDateError ? '—' : settlementAmount > 0 ? formatCurrency(settlementAmount) : settlementMode === 'none' ? '0 Kč (odpuštěno)' : '0 Kč (uhrazeno)'}
+                    <span className="text-warning block text-xs">Neuhrazené předpisy</span>
+                    <span className="tabular-nums font-semibold text-warning">
+                      {formatCurrency(unpaidTotal)} ({unpaidSchedules.length})
                     </span>
                   </div>
-                  {isBuyout && (
-                    <div>
-                      <span className="text-muted block text-xs">Kupní cena odkupu</span>
-                      <span className="tabular-nums font-semibold text-ink">{formatCurrency(buyoutAmt)}</span>
-                    </div>
-                  )}
-                  {unpaidSchedules.length > 0 && unpaidTotal > 0 && (
-                    <div>
-                      <span className="text-warning block text-xs">Neuhrazené předpisy</span>
-                      <span className="tabular-nums font-semibold text-warning">
-                        {formatCurrency(unpaidTotal)} ({unpaidSchedules.length})
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-muted">
-                  <span>Závěrečné nájemné se zaokrouhluje na celé Kč.</span>
-                  {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
-                </div>
+                )}
               </div>
-            );
-          })()}
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-muted">
+                <span>Závěrečné nájemné se zaokrouhluje na celé Kč.</span>
+                {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
+              </div>
+            </div>
 
-          {/* Footer */}
+          </div>
+
+          {/* Sticky Footer */}
           {submitError && <p role="alert" className="px-5 py-2 text-xs text-danger bg-danger-soft border-t border-danger-border">{submitError}</p>}
-          <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
-            <button
-              type="button"
-              onClick={confirmClose}
-              className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
-            >
-              Zrušit
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || !!returnDateError || (isBuyout && (!parsedBuyoutPrice.success || buyoutAmount <= 0))}
-              className="px-4 py-2 text-xs font-semibold text-on-solid rounded-md transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
-            >
-              {isBuyout ? <ShoppingBag className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
-              <span>
-                {isSubmitting
-                  ? 'Zpracovávám...'
-                  : isBuyout
-                  ? 'Potvrdit odkup a ukončit pronájem'
-                  : 'Potvrdit ukončení a převést na sklad'}
-              </span>
-            </button>
+          <div className="border-t border-rule bg-surface-subtle shrink-0">
+            <div aria-live="polite" aria-atomic="true" className="payment-balance-strip payment-balance-inline tabular-nums">
+              <div><span>Doplatek nájmu</span><strong className={settlementAmount > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(settlementAmount)}</strong></div>
+              {isBuyout && <div><span>Odkup</span><strong className="text-ink">{formatCurrency(buyoutAmt)}</strong></div>}
+              <div><span>Celkem při ukončení</span><strong className={totalDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalDue)}</strong></div>
+            </div>
+            <div className="dialog-actions flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={confirmClose}
+                className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
+              >
+                Zrušit
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting || !!returnDateError || (isBuyout && (!parsedBuyoutPrice.success || buyoutAmount <= 0))}
+                className="px-4 py-2 text-xs font-semibold text-on-solid rounded-md transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
+              >
+                {isBuyout ? <ShoppingBag className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
+                <span>
+                  {isSubmitting
+                    ? 'Zpracovávám...'
+                    : isBuyout
+                    ? 'Potvrdit odkup a ukončit pronájem'
+                    : 'Potvrdit ukončení a převést na sklad'}
+                </span>
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -4,9 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Filter,
-  CheckCircle2,
   AlertCircle,
-  CreditCard,
   Plus,
   X,
   ChevronDown,
@@ -72,22 +70,27 @@ export const PaymentsView: React.FC = () => {
   ), [periodScope, selectedPeriod, transactions]);
 
   const counts = useMemo(() => {
-    const pendingTotal = transactions.filter((transaction) => (
+    const scopeList = periodScope === 'all' ? transactions : periodTransactions;
+    const pendingList = transactions.filter((transaction) => (
       transaction.status === 'requires_confirmation' || transaction.status === 'unassigned'
-    )).length;
-    const globalPairedTotal = transactions.filter((transaction) => transaction.status === 'paired').length;
-    const periodPairedTotal = periodTransactions.filter((transaction) => transaction.status === 'paired').length;
-    const periodAllTotal = periodTransactions.length;
+    ));
+    const pairedList = scopeList.filter((transaction) => transaction.status === 'paired');
+    const partialList = scopeList.filter((transaction) => transaction.status === 'partially_allocated');
+    const cancelledList = scopeList.filter((transaction) => transaction.status === 'cancelled');
 
     return {
-      all: periodScope === 'all' ? transactions.length : periodAllTotal,
-      pending: pendingTotal,
-      paired: periodScope === 'all' ? globalPairedTotal : periodPairedTotal,
-      partial: periodScope === 'all'
-        ? transactions.filter((transaction) => transaction.status === 'partially_allocated').length
-        : periodTransactions.filter((transaction) => transaction.status === 'partially_allocated').length,
+      all: scopeList.length,
+      allAmount: scopeList.filter((t) => t.status !== 'cancelled').reduce((s, t) => s + t.amount, 0),
+      pending: pendingList.length,
+      pendingAmount: pendingList.reduce((s, t) => s + t.amount, 0),
+      paired: pairedList.length,
+      pairedAmount: pairedList.reduce((s, t) => s + t.amount, 0),
+      partial: partialList.length,
+      partialAmount: partialList.reduce((s, t) => s + t.amount, 0),
+      cancelled: cancelledList.length,
+      cancelledAmount: cancelledList.reduce((s, t) => s + t.amount, 0),
       globalTotal: transactions.length,
-      globalPaired: globalPairedTotal,
+      globalPaired: transactions.filter((transaction) => transaction.status === 'paired').length,
     };
   }, [periodScope, periodTransactions, transactions]);
 
@@ -156,87 +159,110 @@ export const PaymentsView: React.FC = () => {
         </button>
       </div>
 
+      {/* Interactive KPI Filter Tiles */}
+      <div className="panel overflow-hidden stat-grid" role="group" aria-label="Rychlé filtry transakcí">
+        <button
+          type="button"
+          onClick={() => setActiveTab('all')}
+          aria-pressed={activeTab === 'all'}
+          className={`stat-item text-left transition-colors cursor-pointer ${
+            activeTab === 'all' ? 'bg-primary-soft/45' : 'hover:bg-surface-subtle'
+          }`}
+        >
+          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
+            <span>{periodScope === 'all' ? 'Všechny platby' : 'Platby v období'}</span>
+            {activeTab === 'all' && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+          </span>
+          <div className="text-xl font-semibold text-ink tabular-nums">{counts.all}</div>
+          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.allAmount)}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === 'pending' ? 'all' : 'pending')}
+          aria-pressed={activeTab === 'pending'}
+          className={`stat-item text-left transition-colors cursor-pointer ${
+            activeTab === 'pending' ? 'bg-warning-soft/55' : 'hover:bg-surface-subtle'
+          }`}
+        >
+          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
+            <span>K vyřízení</span>
+            {activeTab === 'pending' && <span className="w-2 h-2 rounded-full bg-warning-solid shrink-0" />}
+          </span>
+          <div className={`text-xl font-semibold tabular-nums ${counts.pending > 0 ? 'text-warning' : 'text-ink'}`}>
+            {counts.pending}
+          </div>
+          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.pendingAmount)}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === 'paired' ? 'all' : 'paired')}
+          aria-pressed={activeTab === 'paired'}
+          className={`stat-item text-left transition-colors cursor-pointer ${
+            activeTab === 'paired' ? 'bg-success-soft/55' : 'hover:bg-surface-subtle'
+          }`}
+        >
+          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
+            <span>Spárováno</span>
+            {activeTab === 'paired' && <span className="w-2 h-2 rounded-full bg-success-solid shrink-0" />}
+          </span>
+          <div className="text-xl font-semibold text-success tabular-nums">{counts.paired}</div>
+          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.pairedAmount)}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === 'partial' ? 'all' : 'partial')}
+          aria-pressed={activeTab === 'partial'}
+          className={`stat-item text-left transition-colors cursor-pointer ${
+            activeTab === 'partial' ? 'bg-primary-soft/45' : 'hover:bg-surface-subtle'
+          }`}
+        >
+          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
+            <span>Částečně</span>
+            {activeTab === 'partial' && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+          </span>
+          <div className="text-xl font-semibold text-primary-ink tabular-nums">{counts.partial}</div>
+          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.partialAmount)}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab(activeTab === 'cancelled' ? 'all' : 'cancelled')}
+          aria-pressed={activeTab === 'cancelled'}
+          className={`stat-item text-left transition-colors cursor-pointer ${
+            activeTab === 'cancelled' ? 'bg-danger-soft/55' : 'hover:bg-surface-subtle'
+          }`}
+        >
+          <span className="text-xs font-medium text-muted flex items-center justify-between gap-2">
+            <span>Stornované platby</span>
+            {activeTab === 'cancelled' && <span className="w-2 h-2 rounded-full bg-danger-solid shrink-0" />}
+          </span>
+          <div className={`text-xl font-semibold tabular-nums ${counts.cancelled > 0 ? 'text-danger' : 'text-ink'}`}>
+            {counts.cancelled}
+          </div>
+          <span className="text-xs text-muted tabular-nums block mt-0.5">{formatCurrency(counts.cancelledAmount)}</span>
+        </button>
+      </div>
+
       {/* Main Panel: Unified Filter Toolbar + Table + Pagination */}
       <div className="panel overflow-hidden">
         {/* Compact Unified Filter Toolbar */}
         <div className="p-3 border-b border-rule bg-surface-subtle/40 space-y-2.5">
-          {/* Row 1: Quick Status Tabs + Period Scope Switcher */}
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-            <div className="filter-bar flex-wrap p-0.5 bg-surface-subtle border border-rule rounded-control">
-              <button type="button"
-                onClick={() => setActiveTab('all')}
-                aria-pressed={activeTab === 'all'}
-                className={`flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'all'
-                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
-                }`}
-              >
-                <CreditCard className="w-3.5 h-3.5 text-primary-ink" />
-                <span>{periodScope === 'all' ? `Všechny platby (${counts.all})` : `Platby v období (${counts.all})`}</span>
-              </button>
-              <button type="button"
-                onClick={() => setActiveTab('pending')}
-                aria-pressed={activeTab === 'pending'}
-                className={`flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'pending'
-                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
-                }`}
-              >
-                <AlertCircle className="w-3.5 h-3.5 text-warning" />
-                <span>K vyřízení ({counts.pending})</span>
-              </button>
-              <button type="button"
-                onClick={() => setActiveTab('paired')}
-                aria-pressed={activeTab === 'paired'}
-                className={`flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'paired'
-                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-                <span>Spárováno ({counts.paired})</span>
-              </button>
-              <button type="button"
-                onClick={() => setActiveTab('partial')}
-                aria-pressed={activeTab === 'partial'}
-                className={`flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'partial'
-                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink" />
-                <span>Částečně ({counts.partial})</span>
-              </button>
-              <button type="button"
-                aria-pressed={activeTab==='cancelled'}
-                onClick={()=>setActiveTab(activeTab==='cancelled'?'all':'cancelled')}
-                className={`px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
-                  activeTab === 'cancelled'
-                    ? 'bg-danger-soft text-danger font-semibold shadow-2xs'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60'
-                }`}
-              >
-                Stornované platby ({(periodScope==='all'?transactions:periodTransactions).filter(t=>t.status==='cancelled').length})
-              </button>
-            </div>
-
-            {/* Period Scope Switcher */}
-            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 text-xs">
-              <span className="text-ink-secondary flex items-center gap-1.5">
-                {activeTab === 'pending' && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" />}
-                <span>
-                  {activeTab === 'pending'
-                    ? 'Otevřené platby k vyřízení (napříč obdobími)'
-                    : periodScope === 'selected'
-                    ? `Období: ${formatPeriod(selectedPeriod)}`
-                    : 'Všechna období'}
-                </span>
+          {/* Row 1: Period Scope Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-ink-secondary flex items-center gap-1.5">
+              {activeTab === 'pending' && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" />}
+              <span>
+                {activeTab === 'pending'
+                  ? 'Otevřené platby k vyřízení (napříč obdobími)'
+                  : periodScope === 'selected'
+                  ? `Období: ${formatPeriod(selectedPeriod)}`
+                  : 'Všechna období'}
               </span>
-              <div className="inline-flex w-fit items-center rounded-control border border-rule bg-surface-subtle p-0.5">
+            </span>
+            <div className="inline-flex w-fit items-center rounded-control border border-rule bg-surface-subtle p-0.5">
                 <button
                   type="button"
                   onClick={() => setPeriodScope('selected')}
@@ -263,7 +289,6 @@ export const PaymentsView: React.FC = () => {
                   Všechna období
                 </button>
               </div>
-            </div>
           </div>
 
           {/* Row 2: Search Input & Payment Method Filter */}

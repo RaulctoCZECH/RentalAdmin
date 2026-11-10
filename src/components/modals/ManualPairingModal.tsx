@@ -1,5 +1,7 @@
-import { isPayableSchedule } from '../../utils/financeUtils';
+import './modal-workspace.css';
+import { isPayableSchedule, isBeyondBillingHorizon } from '../../utils/financeUtils';
 import { FloatingDropdown } from '../common/FloatingDropdown';
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
@@ -7,7 +9,6 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
-import { isBeyondBillingHorizon } from '../../utils/financeUtils';
 
 export const ManualPairingModal: React.FC = () => {
   const {
@@ -30,6 +31,8 @@ export const ManualPairingModal: React.FC = () => {
   const modalRef = useRef<HTMLDivElement>(null);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
   const customerMenuRef = useRef<HTMLDivElement>(null);
+  const isOpen = Boolean(pairingTransaction);
+  const confirmClose = useDirtyForm(modalRef, () => setPairingTransaction(null), isOpen);
 
   // Multi-schedule allocation selections: map of scheduleId -> amount
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
@@ -45,6 +48,7 @@ export const ManualPairingModal: React.FC = () => {
   // Initialize form when pairingTransaction opens
   useEffect(() => {
     if (pairingTransaction) {
+      confirmClose.markClean();
       setRememberPayerName(pairingTransaction.counterAccountName || '');
       setRememberRelationship('Přidružený plátce');
       if (topCandidate) {
@@ -94,10 +98,10 @@ export const ManualPairingModal: React.FC = () => {
 
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
-  useOnClickOutside(modalRef, () => setPairingTransaction(null), Boolean(pairingTransaction), [customerMenuRef]);
+  useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnEscape(() => setPairingTransaction(null), Boolean(pairingTransaction) && !isCustomerDropdownOpen);
-  useFocusTrap(modalRef, Boolean(pairingTransaction));
+  useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!pairingTransaction) return null;
 
@@ -123,6 +127,7 @@ export const ManualPairingModal: React.FC = () => {
       next[sch.id] = alloc;
       remain -= alloc;
     }
+    confirmClose.markDirty();
     setAllocationsMap(next);
   };
 
@@ -130,6 +135,7 @@ export const ManualPairingModal: React.FC = () => {
     const sch = schedules.find((s) => s.id === scheduleId);
     if (!sch) return;
 
+    confirmClose.markDirty();
     setAllocationsMap((prev) => {
       const next: { [scheduleId: string]: number } = { ...prev };
       if (next[scheduleId] !== undefined) {
@@ -152,6 +158,7 @@ export const ManualPairingModal: React.FC = () => {
     const maxVal = maxAllowed !== undefined ? maxAllowed : 999999;
     const capped = Math.max(0, Math.min(amount, maxVal));
 
+    confirmClose.markDirty();
     setAllocationsMap((prev) => {
       const next: { [scheduleId: string]: number } = { ...prev };
       if (capped <= 0) {
@@ -206,16 +213,17 @@ export const ManualPairingModal: React.FC = () => {
   const selectedCustomerObj = customers.find((c) => c.id === selectedCustomerId);
 
   return (
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-label="Párování bankovní platby" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden ">
+    <div className="workspace-drawer-overlay">
+      <div ref={modalRef} role="dialog" aria-label="Párování bankovní platby" aria-modal="true" className="workspace-drawer">
 
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
+        <div className="dialog-heading border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
           <h3 className="text-base font-semibold text-ink tracking-tight">
             Párování platby
           </h3>
           <button
-            onClick={() => setPairingTransaction(null)}
+            type="button"
+            onClick={confirmClose}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center"
           >
@@ -225,18 +233,19 @@ export const ManualPairingModal: React.FC = () => {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
+          <div className="dialog-body flex-1 overflow-y-auto space-y-4 text-xs min-h-0">
         {/* Transakční lišta */}
-        <div className="min-w-0">
-          <div className="border-b border-rule pb-3 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
+        <section className="bank-source-panel" aria-label="Příchozí bankovní transakce">
+          <h4 className="font-semibold text-ink mb-3">Příchozí bankovní transakce</h4>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
             <div className="contents">
               <div>
                 <div className="text-muted text-xs font-bold mb-0.5">Datum</div>
-                <div className="text-ink font-medium text-sm">{formatDate(pairingTransaction.date)}</div>
+                <div className="text-ink font-medium text-sm tabular-nums">{formatDate(pairingTransaction.date)}</div>
               </div>
               <div>
                 <div className="text-muted text-xs font-bold mb-0.5">Částka</div>
-                <div className="font-bold text-ink text-base tabular-nums tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
+                <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
               </div>
               <div className="col-span-full sm:col-span-2 min-w-0 break-words">
                 <div className="text-muted text-xs font-bold mb-0.5">Protiúčet</div>
@@ -246,6 +255,7 @@ export const ManualPairingModal: React.FC = () => {
               </div>
             </div>
 
+            <div className="col-span-full flex gap-2 tabular-nums"><span className="text-muted">Variabilní symbol</span><strong className="text-ink">{pairingTransaction.vs || 'Neuveden'}</strong></div>
             <div className="col-span-full min-w-0">
               <div className="text-muted text-xs font-bold mb-0.5">Zpráva pro příjemce</div>
               {pairingTransaction.message ? (
@@ -267,10 +277,10 @@ export const ManualPairingModal: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
-
+        </section>
 
             <>
+              <h4 className="font-semibold text-ink">Návrh spárování</h4>
               {/* Banner doporučené shody */}
               {selectedCustomerId ? (() => {
                 const c = customers.find(x => x.id === selectedCustomerId);
@@ -322,6 +332,7 @@ export const ManualPairingModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
+                        confirmClose.markDirty();
                         setSelectedCustomerId('');
                         setCustomerSearchQuery('');
                         setAllocationsMap({});
@@ -333,11 +344,13 @@ export const ManualPairingModal: React.FC = () => {
                   </div>
                 );
               })() : (
-                <div ref={customerDropdownRef} className="block relative">
+                <div ref={customerDropdownRef} className="block relative" data-no-dirty>
                   <div className="relative">
                     <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      id="manual-pairing-customer-search"
                       type="text"
+                      aria-label="Vyhledat zákazníka podle jména nebo VS"
                       placeholder="Vyhledat zákazníka podle jména nebo VS"
                       value={customerSearchQuery}
                       data-initial-focus={!topCandidate || undefined}
@@ -347,6 +360,14 @@ export const ManualPairingModal: React.FC = () => {
                       }}
                       onFocus={() => setIsCustomerDropdownOpen(true)}
                       onClick={() => setIsCustomerDropdownOpen(true)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          setIsCustomerDropdownOpen(true);
+                          const firstOption = customerMenuRef.current?.querySelector<HTMLElement>('button');
+                          firstOption?.focus();
+                        }
+                      }}
                       className="w-full text-xs py-1.5 pl-10 pr-4 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary focus:border-primary font-medium transition-shadow"
                     />
                   </div>
@@ -366,12 +387,12 @@ export const ManualPairingModal: React.FC = () => {
                            const isRecommended = candidateCustomer?.id === c.id;
                           const unpaidSchedules = schedules.filter((s) => s.customerId === c.id && isPayableSchedule(s));
                           return (
-                            <div
+                            <button
                               key={c.id}
-                              className="px-3 py-2 hover:bg-surface-subtle cursor-pointer flex flex-col gap-0.5"
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
+                              type="button"
+                              className="w-full text-left px-3 py-2 hover:bg-surface-subtle focus:bg-surface-subtle focus:outline-none cursor-pointer flex flex-col gap-0.5"
+                              onClick={() => {
+                                confirmClose.markDirty();
                                 setSelectedCustomerId(c.id);
                                 setCustomerSearchQuery(c.name);
                                 setAllocationsMap({});
@@ -408,7 +429,7 @@ export const ManualPairingModal: React.FC = () => {
                                 )}
                                 <span>{devices.filter(d => d.customerId === c.id && d.status === 'rented').length} aktivních zařízení</span>
                               </div>
-                            </div>
+                            </button>
                           );
                         })})()}
                     </FloatingDropdown>
@@ -419,9 +440,9 @@ export const ManualPairingModal: React.FC = () => {
               {/* Step 2: Pick Standard Open Schedules */}
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <label className="block text-xs font-bold text-ink-secondary ">
+                  <div className="block text-xs font-bold text-ink-secondary ">
                     Neuhrazené předpisy ({availableSchedules.length} {availableSchedules.length === 1 ? 'otevřený' : (availableSchedules.length > 1 && availableSchedules.length < 5) ? 'otevřené' : 'otevřených'})
-                  </label>
+                  </div>
                   {availableSchedules.length > 1 && selectedCustomerId && (
                     <button
                       type="button"
@@ -433,7 +454,7 @@ export const ManualPairingModal: React.FC = () => {
                   )}
                 </div>
 
-                <div className="border border-rule rounded-lg max-h-[220px] overflow-y-auto divide-y divide-rule bg-surface">
+                <div className="border border-rule rounded-lg max-h-[260px] overflow-y-auto divide-y divide-rule bg-surface">
                   {availableSchedules.length === 0 ? (
                     <div className="p-3 text-xs">
                       {!selectedCustomerId
@@ -493,7 +514,7 @@ export const ManualPairingModal: React.FC = () => {
                                   aria-label="Upravit částku úhrady"
                                   title="Upravit částku úhrady"
                                   onChange={(e) => handleAmountChange(sch.id, Number(e.target.value), sch.remainingAmount)}
-                                  className="w-full text-right py-0.5 px-1.5 bg-surface border border-success-border rounded tabular-nums font-bold tabular-nums text-success text-xs focus:border-success-border focus:ring-1 focus:ring-success-border"
+                                  className="w-full text-right py-0.5 px-1.5 bg-surface border border-success-border rounded tabular-nums font-bold text-success text-xs focus:border-success-border focus:ring-1 focus:ring-success-border"
                                 />
                               ) : (
                                 <span className="text-muted text-xs tabular-nums">Neuvedeno</span>
@@ -531,10 +552,11 @@ export const ManualPairingModal: React.FC = () => {
 
               {/* Note input */}
               <div>
-                <label className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                <label htmlFor="manual-pairing-note" className="block text-xs font-semibold text-ink-secondary mb-1.5">
                   Poznámka k zaúčtování
                 </label>
                 <input
+                  id="manual-pairing-note"
                   type="text"
                   value={allocationNote}
                   onChange={(e) => setAllocationNote(e.target.value)}
@@ -551,17 +573,17 @@ export const ManualPairingModal: React.FC = () => {
             {selectedCustomerId && (() => {
               const rawZ = unallocatedRemainder;
               return (
-                <div className="px-3 pt-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs tabular-nums font-bold tabular-nums">
-                  <span className="text-muted">Platba <span className="text-ink ml-1">{formatCurrency(pairingTransaction.amount)}</span></span>
-                  <span className="text-muted">Použito <span className="text-success ml-1">{formatCurrency(totalAllocated)}</span></span>
+                <div aria-live="polite" aria-atomic="true" className="payment-balance-strip payment-balance-inline tabular-nums">
+                  <div><span>Částka platby</span><strong className="text-ink">{formatCurrency(pairingTransaction.amount)}</strong></div>
+                  <div><span>Na předpisy</span><strong className="text-ink">{formatCurrency(totalAllocated)}</strong></div>
                   {isOverAllocated ? (
-                    <span className="text-muted">Přečerpáno <span className="text-warning ml-1">{formatCurrency(Math.abs(rawZ))}</span></span>
+                    <div><span>Přečerpáno</span><strong className="text-warning">{formatCurrency(Math.abs(rawZ))}</strong></div>
                   ) : isCreditWithPartial ? (
-                    <span className="text-muted">Nevyužito <span className="text-warning ml-1">{formatCurrency(rawZ)}</span></span>
+                    <div><span>Zbývá rozdělit</span><strong className="text-warning">{formatCurrency(rawZ)}</strong></div>
                   ) : hasPartialSchedule ? (
-                    <span className="text-muted">Nedoplatek na předpisu</span>
+                    <div><span>Zbývá rozdělit</span><strong className="text-success">{formatCurrency(Math.max(0, rawZ))}</strong><span className="text-warning">Nedoplatek na předpisu</span></div>
                   ) : (
-                    <span className="text-muted">Do kreditu <span className={`ml-1 ${rawZ > EPS ? 'text-primary-ink' : 'text-ink'}`}>{formatCurrency(Math.max(0, rawZ))}</span></span>
+                    <div><span>{rawZ > EPS ? 'Přeplatek do kreditu' : 'Zbývá rozdělit'}</span><strong className={rawZ > EPS ? 'text-primary-ink' : 'text-success'}>{formatCurrency(Math.max(0, rawZ))}</strong></div>
                   )}
                   {isCreditWithPartial && (
                     <span className="basis-full font-sans font-medium text-xs text-warning">
@@ -571,11 +593,11 @@ export const ManualPairingModal: React.FC = () => {
                 </div>
               );
             })()}
-            <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="dialog-actions px-3 py-2 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors cursor-pointer"
-                onClick={() => setPairingTransaction(null)}
+                onClick={confirmClose}
               >
                 Zrušit
               </button>

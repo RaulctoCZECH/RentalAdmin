@@ -133,40 +133,40 @@ export const SettingsView: React.FC = () => {
           
           <div className="form-grid">
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">Název společnosti</label>
-              <input aria-label="Název společnosti" type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" placeholder="Např. TECH-RENT Pro s.r.o." />
+              <label htmlFor="settings-company-name" className="block text-sm font-medium text-ink-secondary mb-1.5">Název společnosti</label>
+              <input id="settings-company-name" aria-label="Název společnosti" type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" placeholder="Např. TECH-RENT Pro s.r.o." />
             </div>
             
             <div>
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">IČO</label>
-              <input aria-label="IČO" type="text" value={ico} onChange={e => setIco(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <label htmlFor="settings-company-ico" className="block text-sm font-medium text-ink-secondary mb-1.5">IČO</label>
+              <input id="settings-company-ico" aria-label="IČO" type="text" value={ico} onChange={e => setIco(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">DIČ</label>
-              <input aria-label="DIČ" type="text" value={dic} onChange={e => setDic(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <label htmlFor="settings-company-dic" className="block text-sm font-medium text-ink-secondary mb-1.5">DIČ</label>
+              <input id="settings-company-dic" aria-label="DIČ" type="text" value={dic} onChange={e => setDic(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
             
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">Sídlo / Fakturační adresa</label>
-              <input aria-label="Sídlo / Fakturační adresa" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <label htmlFor="settings-company-address" className="block text-sm font-medium text-ink-secondary mb-1.5">Sídlo / Fakturační adresa</label>
+              <input id="settings-company-address" aria-label="Sídlo / Fakturační adresa" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní e-mail</label>
-              <input aria-label="Kontaktní e-mail" type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <label htmlFor="settings-company-email" className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní e-mail</label>
+              <input id="settings-company-email" aria-label="Kontaktní e-mail" type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní telefon</label>
-              <input aria-label="Kontaktní telefon" type="text" value={contactPhone} onChange={e => setContactPhone(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <label htmlFor="settings-company-phone" className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní telefon</label>
+              <input id="settings-company-phone" aria-label="Kontaktní telefon" type="text" value={contactPhone} onChange={e => setContactPhone(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">Číslo účtu</label>
-              <input aria-label="Číslo účtu" type="text" value={bankAccount} onChange={e => setBankAccount(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
+              <label htmlFor="settings-company-bank-account" className="block text-sm font-medium text-ink-secondary mb-1.5">Číslo účtu</label>
+              <input id="settings-company-bank-account" aria-label="Číslo účtu" type="text" value={bankAccount} onChange={e => setBankAccount(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-ink-secondary mb-1.5">Kód banky</label>
-              <input aria-label="Kód banky" type="text" value={bankCode} onChange={e => setBankCode(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
+              <label htmlFor="settings-company-bank-code" className="block text-sm font-medium text-ink-secondary mb-1.5">Kód banky</label>
+              <input id="settings-company-bank-code" aria-label="Kód banky" type="text" value={bankCode} onChange={e => setBankCode(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
 
             <div className="md:col-span-2 pt-2">

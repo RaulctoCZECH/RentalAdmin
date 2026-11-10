@@ -54,6 +54,6 @@ Používej `dialog-heading`, `dialog-body`, `dialog-actions`, `form-panel`, `for
 
 ## Kategorie, platební pracovní postup a široké monitory
 
-- `DeviceTypeSelect` sdílí přidání a úprava zařízení. Nativní výběr je oddělený od rozbalitelné správy; přidání je explicitní a odebrání viditelné s potvrzením a ochranou použitých typů. Kategorie se ukládají ihned v daném prohlížeči.
+- `DeviceTypeSelect` sdílí přidání a úprava zařízení. Vyhledávatelný combobox nabízí inline vytvoření; samostatná správa zůstává pouze v úpravě zařízení. Přidání je explicitní a odebrání viditelné s potvrzením a ochranou použitých typů. Kategorie se ukládají ihned v daném prohlížeči.
 - Hotovost a párování mají jednu pracovní oblast předpisů, srozumitelný souhrn a jednu jasně pojmenovanou potvrzovací akci. Automatické rozdělení pouze vyplňuje částky; jeho popisek to musí odlišovat od uložení platby.
 - Shell a navigace drží hrany viewportu; `workspace-page` a `app-header-inner` sdílejí limit `--workspace-width` (1760 px). QHD kontroluj skutečně v 2560×1440. Velkou tabulku ani její řádky neroztahuj do výšky jen kvůli malé sadě dat.

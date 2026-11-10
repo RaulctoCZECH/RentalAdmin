@@ -45,13 +45,15 @@ test('15–20 September inclusive stays 6/30 of 3100 = 620', () => {
   assert.equal(terminationRentCents('3100',1,'prorated',new Date('2026-09-20T00:00:00Z'),'2026-09-15'),62000n);
 });
 test('shared badges keep cancelled red, stock/waived gray and waiting amber with text', () => {
+  const semanticClass: Record<string, string> = { rose: 'text-danger', slate: 'text-ink-secondary', amber: 'text-warning' };
   for(const [type,status,label,color,amount] of [
     ['schedule','cancelled','Storno','rose',3100], ['transaction','cancelled','Stornováno','rose',undefined],
     ['device','available','Skladem','slate',undefined], ['schedule','unpaid','Čeká na úhradu','amber',620],
     ['schedule','paid','Odpuštěno','slate',0], ['transaction','unassigned','K vyřízení','amber',undefined],
   ] as const){
     const html=renderToStaticMarkup(createElement(StatusBadge,{type,status,scheduledAmount:amount}));
-    assert.ok(html.includes(label));assert.ok(html.includes(`text-${color}-`));
+    assert.ok(html.includes(label));
+    assert.ok(html.includes(semanticClass[color]) || html.includes(`text-${color}-`));
   }
 });
 test('DOC/DOCX rejected across direct uploads and rental attachment contracts', () => {
