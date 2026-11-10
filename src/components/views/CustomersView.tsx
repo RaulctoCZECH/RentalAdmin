@@ -2179,7 +2179,7 @@ export const CustomersView: React.FC = () => {
           ['paid', 'Bez dluhu', paidCount, 'nemají pohledávku k úhradě', 'text-success'],
           ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků')} k úhradě`, 'text-ink'],
         ] as const).map(([id, label, value, description, tone]) => (
-          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft' : 'border-transparent hover:bg-surface-hover'}`}>
+          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft/40' : 'border-transparent hover:bg-surface-hover'}`}>
             <span className="block text-xs text-muted font-medium">{label}</span>
             <strong className={`block text-xl tabular-nums mt-0.5 ${tone}`}>{value}</strong>
             <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">{description}</span>

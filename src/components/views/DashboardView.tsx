@@ -325,7 +325,7 @@ export const DashboardView: React.FC = () => {
               onClick={() => setFilterActionStatus(tile.id)}
               className={`kpi-tile min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${
                 filterActionStatus === tile.id
-                  ? 'border-primary bg-primary-soft'
+                  ? 'border-primary bg-primary-soft/40'
                   : 'border-transparent hover:bg-surface-hover'
               }`}
             >

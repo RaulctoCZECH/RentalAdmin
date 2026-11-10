@@ -235,3 +235,10 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Ověření:** `npm run lint` (`tsc --noEmit`) → 0 chyb. Serverové testy nespuštěny, serverový kód se neměnil. `cloudcli-browser` nebyl dostupný. Prohlížeč T3 na `http://localhost:3000`: přehled (světlý režim, 1280 a 390), zákazníci, karta zákazníka, zařízení, platby (`0 plateb`), přihlášení bez zámku a s cíli 40×40. Kontrast nebezpečné barvy na měkkém podkladu: světlý režim 5,74:1, tmavý 5,39:1. Po kontrole vrácen světlý režim. Do dat se nezapisovalo; dialog nového zařízení byl zavřený bez uložení.
 - **Zbývá / rizika:** Větev není sloučená. Částka „po splatnosti“ na přehledu je teď součet dluhu zákazníků ve filtru, ne užší součet z API za minulá období. Odznak plateb v menu dál počítá jen nepřiřazené a ke schválení, seznam na přehledu zahrnuje i částečně spárované.
 
+### 2026-11-10 · Grok (Cursor) · Návrat ke kompaktní hustotě
+- **Úkol:** Zmenšit rozhraní, které po zvětšení písma a ovládacích prvků působilo příliš velké, a ztišit vybrané dlaždice.
+- **Změněné soubory:** `src/tokens.css`, `src/index.css`, `src/components/layout/Sidebar.tsx`, `src/components/views/DashboardView.tsx`, `src/components/views/CustomersView.tsx`, `src/components/views/DevicesView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Stupnice textu je zpět 12 / 13 / 14 px. Položka menu má výšku 36 px, přepínač vzhledu 30 px. Počet předpisů v menu je zase na jednom řádku. Vybraná dlaždice má jen jemný podklad a číslo na zařízení zůstává v barvě textu. Nápověda posunu tabulky je jen pod 1024 px.
+- **Ověření:** `npm run lint` → 0 chyb. Náhled na `http://localhost:3000`: přehled má text 14 px, primární tlačítko 30 px se zaoblením 6 px, dlaždici 85 px; zařízení má dlaždici 68 px a tlačítko Přidat zařízení 30 px / 6 px. Serverové testy nespuštěny.
+- **Zbývá / rizika:** Světlá nebezpečná barva `#c2183d` zůstává. Větev `fix/ui-readability-polish` není sloučená.
+

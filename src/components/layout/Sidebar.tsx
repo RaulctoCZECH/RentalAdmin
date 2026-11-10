@@ -13,7 +13,7 @@ import {
   Layers, CheckCircle2, AlertCircle, Loader2, X
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { czechCount, czechPluralForm } from '../../utils/formatters';
+import { czechCount } from '../../utils/formatters';
 
 export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ isOpen = false, onClose = () => {} }) => {
   const sidebarRef = useRef<HTMLElement>(null);
@@ -115,9 +115,8 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
                 </span>
               )}
               {item.path === '/dashboard' && summary.overdueCount > 0 && (
-                <span className="shrink-0 text-right text-xs leading-tight text-danger tabular-nums" aria-label={czechCount(summary.overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
-                  <span className="block font-semibold">{summary.overdueCount}</span>
-                  <span className="block font-medium">{czechPluralForm(summary.overdueCount, 'předpis', 'předpisy', 'předpisů')}</span>
+                <span className="shrink-0 text-xs leading-none text-danger tabular-nums" title={czechCount(summary.overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')} aria-label={czechCount(summary.overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
+                  <span className="font-semibold">{summary.overdueCount}</span>
                 </span>
               )}
             </Link>
