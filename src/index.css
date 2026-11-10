@@ -245,6 +245,36 @@ button.kpi-tile[aria-pressed="true"] {
   :is(input, select):not([type="checkbox"], [type="radio"]) { min-height: 44px; }
 }
 }
+.payments-mobile-list { display: none; }
+.payments-desktop-table { display: block; }
+.payments-kpi-extra { display: contents; }
+.payments-page button.kpi-tile { height: auto; min-height: 60px; max-height: none; }
+.payments-page button.kpi-tile .kpi-label { white-space: normal; }
+.payments-page .data-table td,
+.payments-page .payment-list { font-size: 0.875rem; }
+.payments-page button.kpi-tile .kpi-sub { white-space: normal; }
+.payments-page .payment-meta { font-size: 0.75rem; line-height: 1.4; }
+.payments-page .payment-actions button { white-space: normal; }
+@media (max-width: 767px) {
+  .payments-mobile-list { display: block; }
+  .payments-desktop-table { display: none; }
+}
+@media (max-width: 639px) {
+  .payments-kpi-extra { display: none; }
+  .payments-page .page-heading.page-toolbar {
+    height: auto;
+    min-height: 36px;
+    max-height: none;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .payments-page .page-description { font-size: 0.875rem; }
+  .payments-page .page-toolbar .page-description {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+}
 @media print {
   @page { size: A4 portrait; margin: 10mm 12mm; }
   :root, :root[data-mode="dark"] { color-scheme: light; --color-surface: var(--color-print-paper); --color-ink: var(--color-print-ink); --color-ink-secondary: var(--color-print-ink); --color-muted: var(--color-print-ink); --color-rule: var(--color-print-ink); --color-contrast: var(--color-print-paper); --color-on-solid: var(--color-print-ink); }

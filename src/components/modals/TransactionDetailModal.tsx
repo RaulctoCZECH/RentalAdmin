@@ -12,6 +12,7 @@ import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
+import { Button } from '../ui/Button';
 
 export const TransactionDetailModal: React.FC = () => {
   const {
@@ -56,7 +57,9 @@ export const TransactionDetailModal: React.FC = () => {
 
   const totalAllocated = transaction.allocations.reduce((sum, a) => sum + a.amount, 0);
   const creditAmount = transaction.creditAmount ?? 0;
-  const remainingToAllocate = transaction.status === 'cancelled' ? 0 : Math.max(0, transaction.amount - totalAllocated - creditAmount);
+  const hasCreditHistory = creditAmount > 0;
+  const arithmeticRemainder = Math.max(0, transaction.amount - totalAllocated - creditAmount);
+  const remainingToAllocate = transaction.status === 'cancelled' || hasCreditHistory ? 0 : arithmeticRemainder;
   const isCash = transaction.paymentType === 'cash';
 
   const handleOpenPairing = () => {
@@ -118,7 +121,7 @@ export const TransactionDetailModal: React.FC = () => {
                     : `Detail bankovní transakce; ${transaction.id}`}
                 </h3>
                 <p className="text-xs text-muted tabular-nums">
-                  Datum zaúčtování: {formatDate(transaction.date)}
+                  Datum platby: {formatDate(transaction.date)}
                 </p>
               </div>
             </div>
@@ -142,26 +145,39 @@ export const TransactionDetailModal: React.FC = () => {
                 </div>
               </div>
               <div>
-                <span className="text-muted font-medium block">Celková částka:</span>
+                <span className="text-muted font-medium block">Původní částka:</span>
                 <span className="text-base tabular-nums font-bold text-ink">
                   {formatCurrency(transaction.amount)}
                 </span>
               </div>
               <div>
-                <span className="text-muted font-medium block">Využito / Spárováno:</span>
-                <span className="text-sm tabular-nums font-bold text-success">
+                <span className="text-muted font-medium block">Na předpisy:</span>
+                <span className="text-sm tabular-nums font-bold text-ink">
                   {formatCurrency(totalAllocated)}
                 </span>
               </div>
               <div>
-                <span className="text-muted font-medium block">Zbývá k přiřazení:</span>
+                <span className="text-muted font-medium block">Do kreditu:</span>
+                <span className="text-sm tabular-nums font-bold text-ink">
+                  {formatCurrency(creditAmount)}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted font-medium block">Zbývá přiřadit:</span>
                 <span className={`text-sm tabular-nums font-bold ${remainingToAllocate > 0 ? 'text-warning' : 'text-ink-secondary'}`}>
                   {formatCurrency(remainingToAllocate)}
                 </span>
               </div>
             </div>
 
-            {creditAmount > 0 && <p className="p-3 bg-success-soft text-success">Převedeno do kreditu: <strong>{formatCurrency(creditAmount)}</strong>. Kredit mohl být následně použit nebo vrácen.</p>}
+            {hasCreditHistory && <p className="p-3 bg-surface-subtle border border-rule text-ink">Z této platby bylo do kreditu převedeno <strong>{formatCurrency(creditAmount)}</strong>. Jde o historický převod této platby, ne o aktuální zůstatek zákazníka ani o vratku. {remainingToAllocate === 0 && arithmeticRemainder === 0 ? 'Další přiřazení na předpis u ní není.' : 'Další přiřazení server nepřijme, dokud platbu neodpárujete.'}</p>}
+            {transaction.status === 'cancelled' && (
+              <p className="p-3 border border-rule rounded-lg text-ink-secondary">
+                Platba je stornovaná a tento detail je jen ke čtení.
+                {transaction.cancelledAt ? ` Čas poslední změny záznamu: ${formatDate(transaction.cancelledAt)}.` : ' Samostatný čas storna v datech platby není.'}
+                {' '}Důvod storna ani jeho autor v datech platby nejsou.
+              </p>
+            )}
             {!isCash && transaction.rawCsvRow && <details className="border border-rule rounded-lg p-3 bg-surface-subtle text-xs space-y-2">
               <summary className="cursor-pointer font-semibold">Původní bankovní řádek a zaokrouhlení</summary>
               {/^075.{45}\d{12}/.test(transaction.rawCsvRow) && <p>Původní částka: {Number(transaction.rawCsvRow.slice(48,60))} haléřů. Zaúčtováno: {formatCurrency(transaction.amount)}. Rozdíl zaokrouhlení: {Math.round(transaction.amount*100)-Number(transaction.rawCsvRow.slice(48,60))} haléřů.</p>}
@@ -187,7 +203,7 @@ export const TransactionDetailModal: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-ink-secondary block text-xs font-sans font-semibold">Variabilní symbol</span>
-                    <span className="font-bold text-primary-ink">{transaction.vs || '—'}</span>
+                    <span className="font-bold text-primary-ink">{transaction.vs || 'Neuveden'}</span>
                   </div>
                   <div>
                     <span className="text-ink-secondary block text-xs font-sans font-semibold">Pokladník / Zapsal</span>
@@ -210,7 +226,7 @@ export const TransactionDetailModal: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-ink-secondary block text-xs font-sans font-semibold">Variabilní symbol</span>
-                    <span className="font-bold text-primary-ink">{transaction.vs || '— (nevyplněn)'}</span>
+                    <span className="font-bold text-primary-ink">{transaction.vs || 'Neuveden'}</span>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="text-ink-secondary block text-xs font-sans font-semibold">Zpráva pro příjemce</span>
@@ -227,13 +243,28 @@ export const TransactionDetailModal: React.FC = () => {
               </div>
 
               {transaction.allocations.length === 0 ? (
+                hasCreditHistory ? (
+                  <div className="p-4 border border-rule bg-surface-subtle rounded-lg space-y-2">
+                    <div className="font-semibold text-ink">Převedeno do kreditu</div>
+                    <p className="text-ink-secondary text-xs">
+                      Platba nemá přímé přiřazení na předpis. {formatCurrency(creditAmount)} bylo převedeno do kreditu zákazníka {primaryCustomer?.name || transaction.counterAccountName || 'neuvedeného zákazníka'}.
+                    </p>
+                  </div>
+                ) : transaction.status === 'cancelled' ? (
+                  <div className="p-4 border border-rule bg-surface-subtle rounded-lg">
+                    <p className="text-ink-secondary text-xs">Stornovaná platba nemá v datech přiřazení na předpis.</p>
+                  </div>
+                ) : (
                 <div className="p-4 border border-dashed border-warning-border bg-warning-soft/50 rounded-lg text-center space-y-2">
                   <AlertCircle className="w-4 h-4 text-warning mx-auto" />
                   <div className="font-semibold text-ink">Tato platba zatím není přiřazena k žádnému předpisu</div>
                   <p className="text-ink-secondary text-xs max-w-md mx-auto">
-                    Systém nenašel automatickou shodu dle variabilního symbolu. Použijte tlačítko v patičce pro ruční přiřazení k zákazníkovi a konkrétnímu předpisu.
+                    {remainingToAllocate > 0
+                      ? 'Použijte tlačítko Přiřadit k zákazníkovi a předpisu.'
+                      : 'K této platbě není uložené přiřazení na předpis.'}
                   </p>
                 </div>
+                )
               ) : (
                 <div className="space-y-2">
                   {transaction.allocations.filter(Boolean).map((alloc) => {
@@ -316,12 +347,17 @@ export const TransactionDetailModal: React.FC = () => {
                 <Printer className="w-4 h-4" />
                 <span>{isCash ? 'Stáhnout / Tisknout PPD' : 'Doklad o úhradě převodem'}</span>
               </button>
-              {(transaction.status === 'paired' || transaction.status === 'partially_allocated') && (
+              {transaction.status !== 'cancelled' && (transaction.status === 'paired' || transaction.status === 'partially_allocated') && (
                 isConfirmingUnpair ? (
-                  <div className="flex items-center gap-1 bg-warning-soft border border-warning-border rounded px-1 py-1">
-                    <span className="text-xs text-warning px-2">{isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} {formatCurrency(transaction.amount)}? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.</span>
-                    <button
-                      disabled={isUnpairing}
+                  <div className="flex flex-col items-stretch gap-2 bg-warning-soft border border-warning-border rounded-control px-2 py-2 max-w-md">
+                    <span className="text-xs text-warning">{isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} {formatCurrency(transaction.amount)}? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.</span>
+                    <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      className="gap-1.5"
+                      isLoading={isUnpairing}
+                      loadingText={isCash ? 'Stornuji PPD' : 'Odpáruji platbu'}
                       onClick={async () => {
                         setIsUnpairing(true);
                         try {
@@ -334,36 +370,40 @@ export const TransactionDetailModal: React.FC = () => {
                           setIsConfirmingUnpair(false);
                         }
                       }}
-                      className="px-2 py-0.5 text-xs font-bold text-on-solid bg-warning-solid rounded hover:bg-warning-solid transition-colors"
                     >
-                      {isUnpairing ? '...' : 'Ano'}
-                    </button>
-                    <button
+                      {isCash ? 'Stornovat PPD' : 'Odpárovat platbu'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       disabled={isUnpairing}
                       onClick={() => setIsConfirmingUnpair(false)}
-                      className="px-2 py-0.5 text-xs font-semibold text-ink-secondary hover:bg-warning-soft rounded transition-colors"
                     >
-                      Ne
-                    </button>
+                      {isCash ? 'Ponechat platbu' : 'Zpět'}
+                    </Button>
+                    </div>
                   </div>
                 ) : (
-                  <button
+                  <Button
+                    variant={isCash ? 'danger' : 'secondary'}
+                    size="sm"
+                    className="gap-1.5"
                     onClick={() => setIsConfirmingUnpair(true)}
-                    className="px-3 py-1.5 text-xs font-semibold text-warning bg-warning-soft hover:bg-warning-soft border border-warning-border rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <Unlink className="w-4 h-4" />
-                    <span>{isCash ? 'Stornovat PPD' : 'Odpárovat'}</span>
-                  </button>
+                    <span>{isCash ? 'Stornovat PPD' : 'Odpárovat platbu'}</span>
+                  </Button>
                 )
               )}
               {remainingToAllocate > 0 && (
-                <button
+                <Button
+                  size="sm"
+                  className="gap-1.5"
                   onClick={handleOpenPairing}
-                  className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-primary rounded hover:bg-primary-hover transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Link className="w-4 h-4" />
-                  <span>Přiřadit ke klientovi / předpisu</span>
-                </button>
+                  <span>Přiřadit k zákazníkovi a předpisu</span>
+                </Button>
               )}
             </div>
           </div>

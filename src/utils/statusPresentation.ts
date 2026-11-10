@@ -34,7 +34,7 @@ export const statusPresentation: Record<string, Record<string, Presentation>> = 
   transaction: {
     paired: { label: 'Spárováno', tone: 'green' },
     matched: { label: 'Spárováno', tone: 'green' },
-    partially_allocated: { label: 'Částečně', tone: 'amber' },
+    partially_allocated: { label: 'Částečně přiřazeno', tone: 'amber' },
     requires_confirmation: { label: 'K potvrzení', tone: 'amber' },
     unassigned: { label: 'K vyřízení', tone: 'amber' },
     cancelled: { label: 'Stornováno', tone: 'red' },
