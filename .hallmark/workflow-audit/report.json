@@ -1,0 +1,414 @@
+{
+  "verdict": "SHIP",
+  "scope": "Named UI workflows only; local Chromium synthetic fixtures, API mutations intercepted/405, service workers blocked. No production posting tested.",
+  "category": [
+    {
+      "theme": "light",
+      "width": 1440,
+      "edit": false,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/light-1440-add.png"
+    },
+    {
+      "theme": "light",
+      "width": 1440,
+      "edit": true,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/light-1440-edit.png"
+    },
+    {
+      "theme": "light",
+      "width": 375,
+      "edit": false,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/light-375-add.png"
+    },
+    {
+      "theme": "light",
+      "width": 375,
+      "edit": true,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/light-375-edit.png"
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "edit": false,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/dark-1440-add.png"
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "edit": true,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/dark-1440-edit.png"
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "edit": false,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/dark-375-add.png"
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "edit": true,
+      "status": "pass",
+      "screenshot": "/tmp/hallmark-workflow-review/category-pass/dark-375-edit.png"
+    }
+  ],
+  "payment": [
+    {
+      "theme": "light",
+      "width": 375,
+      "height": 560,
+      "kind": "cash",
+      "summary": "Příjem hotovostní platby do pokladny\n\nVystavení příjmového pokladního dokladu (PPD) a okamžité zaúčtování\n\n1. Výběr předpisů k úhradě\n*\n(Zobrazují se výhradně předpisy s nedoplatkem)\nDoplatit celé částky\nPoložky vybrané k úhradě (2)\nCelkem: 1 800 Kč\nUkázková firma Alfa\nŘíjen 2026\nUkázková multifunkční tiskárna; VS: 10001; Splatnost: 15. 10. 2026\nNedoplatek: 1 200 Kč\nKč\nUkázková firma Alfa\nListopad 2026\nUkázková multifunkční tiskárna; VS: 10001; Splatnost: 15. 11. 2026\nNedoplatek: 1 200 Kč\nKč\nPřijal / Pokladník (přihlášený uživatel)\nDatum přijetí hotovosti *\nČíslo pokladního dokladu (PPD) *\nÚčel platby / Poznámka (nepovinné)\nSouhrn pokladního dokladu\nNa předpisy\n1 800 Kč\nDo kreditu\n0 Kč\nK přijetí v hotovosti\n1 800 Kč\nZrušit\nPřijmout platbu a vystavit PPD",
+      "focus": "<input min=\"1\" step=\"1\" placeholder=\"0\" class=\"w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden\" type=\"number\" value=\"1200\" style=\"\">",
+      "geometry": {
+        "width": 349,
+        "scrollWidth": 349
+      }
+    },
+    {
+      "theme": "light",
+      "width": 375,
+      "height": 560,
+      "kind": "pairing",
+      "summary": "Párování platby\nDatum\n3. 11. 2026\nČástka\n1 200 Kč\nProtiúčet\nNeznámý (0000000001/0000)\nZpráva pro příjemce\nBez zprávy pro příjemce\nUkázková firma Alfa\n2 dluhů\nVS: 10001\n+420 777 000 001\n1 zař.\nZměnit zákazníka\nNeuhrazené předpisy (2 otevřené)\nRozdělit od nejstaršího dluhu\nObdobí\nK úhradě\nŘíjen 2026\nUkázková multifunkční tiskárna\nZbývá 1 200 Kč\nListopad 2026\nUkázková multifunkční tiskárna\nZbývá 1 200 Kč\nTrvale přiřadit bankovní účet 0000000001/0000 k zákazníkovi Ukázková firma Alfa\nPoznámka k zaúčtování\nPlatba 1 200 Kč\nPoužito 1 200 Kč\nNedoplatek na předpisu\nZrušit\nSpárovat 1 200 Kč",
+      "focus": "<input min=\"1\" max=\"1200\" aria-label=\"Upravit částku úhrady\" title=\"Upravit částku úhrady\" class=\"w-full text-right py-0.5 px-1.5 bg-surface border border-success-border rounded tabular-nums font-bold tabular-nums text-success text-xs focus:border-success-border focus:ring-1 focus:ring-success-border\" type=\"number\" value=\"600\" style=\"\">",
+      "geometry": {
+        "width": 341,
+        "scrollWidth": 341
+      }
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "height": 560,
+      "kind": "cash",
+      "summary": "Příjem hotovostní platby do pokladny\n\nVystavení příjmového pokladního dokladu (PPD) a okamžité zaúčtování\n\n1. Výběr předpisů k úhradě\n*\n(Zobrazují se výhradně předpisy s nedoplatkem)\nDoplatit celé částky\nPoložky vybrané k úhradě (2)\nCelkem: 1 800 Kč\nUkázková firma Alfa\nŘíjen 2026\nUkázková multifunkční tiskárna; VS: 10001; Splatnost: 15. 10. 2026\nNedoplatek: 1 200 Kč\nKč\nUkázková firma Alfa\nListopad 2026\nUkázková multifunkční tiskárna; VS: 10001; Splatnost: 15. 11. 2026\nNedoplatek: 1 200 Kč\nKč\nPřijal / Pokladník (přihlášený uživatel)\nDatum přijetí hotovosti *\nČíslo pokladního dokladu (PPD) *\nÚčel platby / Poznámka (nepovinné)\nSouhrn pokladního dokladu\nNa předpisy\n1 800 Kč\nDo kreditu\n0 Kč\nK přijetí v hotovosti\n1 800 Kč\nZrušit\nPřijmout platbu a vystavit PPD",
+      "focus": "<input min=\"1\" step=\"1\" placeholder=\"0\" class=\"w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden\" type=\"number\" value=\"1200\" style=\"\">",
+      "geometry": {
+        "width": 349,
+        "scrollWidth": 349
+      }
+    },
+    {
+      "theme": "dark",
+      "width": 375,
+      "height": 560,
+      "kind": "pairing",
+      "summary": "Párování platby\nDatum\n3. 11. 2026\nČástka\n1 200 Kč\nProtiúčet\nNeznámý (0000000001/0000)\nZpráva pro příjemce\nBez zprávy pro příjemce\nUkázková firma Alfa\n2 dluhů\nVS: 10001\n+420 777 000 001\n1 zař.\nZměnit zákazníka\nNeuhrazené předpisy (2 otevřené)\nRozdělit od nejstaršího dluhu\nObdobí\nK úhradě\nŘíjen 2026\nUkázková multifunkční tiskárna\nZbývá 1 200 Kč\nListopad 2026\nUkázková multifunkční tiskárna\nZbývá 1 200 Kč\nTrvale přiřadit bankovní účet 0000000001/0000 k zákazníkovi Ukázková firma Alfa\nPoznámka k zaúčtování\nPlatba 1 200 Kč\nPoužito 1 200 Kč\nNedoplatek na předpisu\nZrušit\nSpárovat 1 200 Kč",
+      "focus": "<input min=\"1\" max=\"1200\" aria-label=\"Upravit částku úhrady\" title=\"Upravit částku úhrady\" class=\"w-full text-right py-0.5 px-1.5 bg-surface border border-success-border rounded tabular-nums font-bold tabular-nums text-success text-xs focus:border-success-border focus:ring-1 focus:ring-success-border\" type=\"number\" value=\"600\" style=\"\">",
+      "geometry": {
+        "width": 341,
+        "scrollWidth": 341
+      }
+    }
+  ],
+  "layout": [
+    {
+      "name": "light 2560 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "right": 2560
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 2312,
+          "right": 2560
+        },
+        ".app-header-inner": {
+          "x": 524,
+          "y": 0,
+          "width": 1760,
+          "right": 2284
+        },
+        ".workspace-page": {
+          "x": 519,
+          "y": 64,
+          "width": 1760,
+          "right": 2279
+        }
+      }
+    },
+    {
+      "name": "dark 2560 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "right": 2560
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 2312,
+          "right": 2560
+        },
+        ".app-header-inner": {
+          "x": 524,
+          "y": 0,
+          "width": 1760,
+          "right": 2284
+        },
+        ".workspace-page": {
+          "x": 519,
+          "y": 64,
+          "width": 1760,
+          "right": 2279
+        }
+      }
+    },
+    {
+      "name": "light 1920 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "right": 1920
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1662,
+          "right": 1910
+        }
+      }
+    },
+    {
+      "name": "dark 1920 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "right": 1920
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1662,
+          "right": 1910
+        }
+      }
+    },
+    {
+      "name": "light 1440 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "right": 1440
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1182,
+          "right": 1430
+        }
+      }
+    },
+    {
+      "name": "dark 1440 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "right": 1440
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1182,
+          "right": 1430
+        }
+      }
+    }
+  ],
+  "focus_mobile": [
+    {
+      "name": "light pairing mouse",
+      "status": "pass"
+    },
+    {
+      "name": "light pairing keyboard",
+      "status": "pass"
+    },
+    {
+      "name": "dark pairing mouse",
+      "status": "pass"
+    },
+    {
+      "name": "dark pairing keyboard",
+      "status": "pass"
+    },
+    {
+      "name": "light mobile header navigation search",
+      "status": "pass"
+    },
+    {
+      "name": "dark mobile header navigation search",
+      "status": "pass"
+    }
+  ],
+  "focus_matrix": [
+    {
+      "name": "light pairing mouse",
+      "status": "seen",
+      "before": {
+        "focused": true,
+        "html": "<button type=\"button\" class=\"bg-surface hover:bg-surface-subtle text-ink-secondary border border-rule-strong rounded-lg px-2.5 py-1 text-xs font-medium shadow-xs transition-colors\">Přiřadit</button>"
+      },
+      "after": {
+        "active": "BUTTON"
+      },
+      "layeredEscape": true,
+      "modalClosed": true
+    },
+    {
+      "name": "light pairing keyboard",
+      "status": "seen",
+      "before": {
+        "focused": true,
+        "html": "<button type=\"button\" class=\"bg-surface hover:bg-surface-subtle text-ink-secondary border border-rule-strong rounded-lg px-2.5 py-1 text-xs font-medium shadow-xs transition-colors\">Přiřadit</button>"
+      },
+      "after": {
+        "active": "BUTTON"
+      },
+      "layeredEscape": true,
+      "modalClosed": true
+    },
+    {
+      "name": "dark pairing mouse",
+      "status": "seen",
+      "before": {
+        "focused": true,
+        "html": "<button type=\"button\" class=\"bg-surface hover:bg-surface-subtle text-ink-secondary border border-rule-strong rounded-lg px-2.5 py-1 text-xs font-medium shadow-xs transition-colors\">Přiřadit</button>"
+      },
+      "after": {
+        "active": "BUTTON"
+      },
+      "layeredEscape": true,
+      "modalClosed": true
+    },
+    {
+      "name": "dark pairing keyboard",
+      "status": "seen",
+      "before": {
+        "focused": true,
+        "html": "<button type=\"button\" class=\"bg-surface hover:bg-surface-subtle text-ink-secondary border border-rule-strong rounded-lg px-2.5 py-1 text-xs font-medium shadow-xs transition-colors\">Přiřadit</button>"
+      },
+      "after": {
+        "active": "BUTTON"
+      },
+      "layeredEscape": true,
+      "modalClosed": true
+    }
+  ],
+  "findings": [],
+  "blockedWrites": [],
+  "browserErrors": [],
+  "superseded_runs": "category initial probe had incorrect edit trigger label; focus probes required initial navigation and stable loading; mobile search locator narrowed to header. Raw preliminary reports retained, final precise runs pass."
+}

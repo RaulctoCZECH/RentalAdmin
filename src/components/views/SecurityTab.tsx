@@ -55,8 +55,8 @@ export const SecurityTab: React.FC = () => {
   };
 
   return (
-    <div className="bg-surface rounded-md border border-rule shadow-sm p-6">
-      <h3 className="text-lg font-bold text-ink flex items-center gap-2 mb-4">
+    <div className="panel form-panel">
+      <h3 className="text-base font-semibold text-ink flex items-center gap-2 mb-4">
         <Shield className="w-5 h-5 text-primary-ink" /> Zabezpečení účtu
       </h3>
       {error && <p role="alert" className="p-3 mb-4 rounded border border-danger-border bg-danger-soft text-danger">{error}</p>}

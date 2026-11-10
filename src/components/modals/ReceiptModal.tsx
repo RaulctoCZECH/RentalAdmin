@@ -102,25 +102,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4 print:bg-transparent print:p-0 print:block print:inset-0">
       <div ref={modalRef} role="dialog" aria-label="Náhled dokladu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:w-full print:static print:bg-surface print:block print:z-9999">
         {/* Header - Non-printable controls */}
-        <div
-          className={`px-4 py-2 border-b border-rule flex items-center justify-between print:hidden shrink-0 ${
-            isBankTransfer ? 'bg-primary-soft/80' : 'bg-success-soft/70'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <div
-              className={`p-1 rounded ${
-                isBankTransfer ? 'bg-primary-soft text-primary-ink' : 'bg-success-soft text-success'
-              }`}
-            >
+        <div className="dialog-heading   border-b border-rule flex items-center justify-between print:hidden shrink-0 bg-surface-subtle">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
               {isBankTransfer ? (
-                <Building2 className="w-3.5 h-3.5" />
+                <Building2 className="w-4 h-4" />
               ) : (
-                <Banknote className="w-3.5 h-3.5" />
+                <Banknote className="w-4 h-4" />
               )}
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-ink">
+              <h3 className="text-base font-semibold text-ink tracking-tight">
                 {isBankTransfer
                   ? 'Potvrzení o úhradě převodem'
                   : isExpense ? 'Výdajový pokladní doklad (VPD)' : 'Příjmový pokladní doklad (PPD)'}
@@ -134,7 +126,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <button
               onClick={confirmClose}
               aria-label="Zavřít dialog"
-              className="p-2 rounded-lg text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+              className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[32px] min-h-[32px] inline-flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>

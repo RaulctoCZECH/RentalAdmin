@@ -47,3 +47,13 @@ Platí pro `src/`. Aktualizováno 9. 11. 2026 při uživatelem schváleném rede
 2. Desktop i mobil, oba režimy, klávesnice, modální výběry a dirty guard. Kontroluj kontrast skutečných povrchů, nejen názvy tokenů.
 3. Vizuální MCP ověření podle `AGENTS.md`. Není-li `cloudcli-browser` dostupné, výslovně uveď omezení; lokální Playwright je samostatná vrstva evidence.
 4. `scripts/hallmark-ui-check.mjs` ověřuje UI proti syntetickým browser fixtures. Všechny API požadavky zachytí a mutace blokuje; neověřuje backend ani nasazené obchodní workflow.
+
+## Jednotné rozměry dialogů a formulářů
+
+Používej `dialog-heading`, `dialog-body`, `dialog-actions`, `form-panel`, `form-grid`, `form-control` v `src/index.css`. Responzivní rozložení drž ve stejné CSS vrstvě jako jeho základ. Na mobilu zkontroluj také vnitřní skupiny akcí a select s dlouhými option texty: rodič musí dovolit zalomení a pole `min-width:0`. Počáteční fokus párování řídí `useFocusTrap` pomocí `data-initial-focus`; React autoFocus nesmí předběhnout uložení spouštěcího prvku. Geometrii dialogů měř uvnitř skutečného fixed overlay, nikoli podle clippingu workspace, ze kterého overlay uniká.
+
+## Kategorie, platební pracovní postup a široké monitory
+
+- `DeviceTypeSelect` sdílí přidání a úprava zařízení. Nativní výběr je oddělený od rozbalitelné správy; přidání je explicitní a odebrání viditelné s potvrzením a ochranou použitých typů. Kategorie se ukládají ihned v daném prohlížeči.
+- Hotovost a párování mají jednu pracovní oblast předpisů, srozumitelný souhrn a jednu jasně pojmenovanou potvrzovací akci. Automatické rozdělení pouze vyplňuje částky; jeho popisek to musí odlišovat od uložení platby.
+- Shell a navigace drží hrany viewportu; `workspace-page` a `app-header-inner` sdílejí limit `--workspace-width` (1760 px). QHD kontroluj skutečně v 2560×1440. Velkou tabulku ani její řádky neroztahuj do výšky jen kvůli malé sadě dat.

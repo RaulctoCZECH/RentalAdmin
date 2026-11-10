@@ -9,7 +9,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
-  Banknote,
   CheckCircle2,
   AlertCircle,
   User,
@@ -297,16 +296,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="cash-modal-title"
-          className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden "
         >
           {/* Header */}
-          <div className="px-4 py-2 border-b border-rule flex items-center justify-between bg-success-soft/70 shrink-0">
-            <div className="flex items-center gap-2">
-              <div className="p-1 rounded bg-success-soft text-success">
-                <Banknote className="w-3.5 h-3.5" />
-              </div>
+          <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
+            <div className="flex items-center gap-2.5">
+
               <div>
-                <h3 id="cash-modal-title" className="text-sm font-semibold text-ink">
+                <h3 id="cash-modal-title" className="text-base font-semibold text-ink">
                   Příjem hotovostní platby do pokladny
                 </h3>
                 <p className="text-xs text-muted">
@@ -319,7 +316,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             <button
               onClick={confirmClose}
               aria-label="Zavřít dialog"
-              className="p-2 rounded-lg text-muted hover:text-ink-secondary hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+              className="p-2 rounded-lg text-muted hover:text-ink hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -327,32 +324,30 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
           {/* Form body */}
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 text-xs min-h-0">
+            <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
             {/* 1. LOCKED CUSTOMER BANNER OR GENERAL SEARCH */}
             {isCustomerLocked ? (
-              <div className="space-y-2">
-                {/* Fixed Plátce Banner / Badge */}
-                <div className="p-3 bg-primary-soft/80 border border-primary rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="p-2 rounded bg-primary-soft text-primary-ink shrink-0">
-                      <User className="w-4 h-4" />
-                    </div>
+              <div className="space-y-4">
+                {/* Compact Payer Bar */}
+                <div className="pb-3 border-b border-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-primary-ink ">
-                        Plátce (Karta klienta)
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-ink text-xs truncate">
+                          {lockedCustomer.name}
+                        </span>
+                        <span className="text-xs text-muted">Plátce</span>
                       </div>
-                      <div className="font-bold text-ink text-sm truncate">
-                        {lockedCustomer.name}
-                      </div>
-                      <div className="text-xs text-ink-secondary tabular-nums flex flex-wrap items-center gap-x-2">
+                      <div className="text-xs text-muted tabular-nums flex flex-wrap items-center gap-x-2">
                         {lockedCustomer.ic && (
                           <span>
-                            E-mail: <strong className="text-ink">{lockedCustomer.email || '—'}</strong>
+                            E-mail: <strong className="text-ink-secondary font-medium">{lockedCustomer.email || '—'}</strong>
                           </span>
                         )}
                         {lockedCustomer.dic && (
                           <span>
-                           ; DIČ: <strong className="text-ink">{lockedCustomer.dic}</strong>
+                           ; DIČ: <strong className="text-ink-secondary font-medium">{lockedCustomer.dic}</strong>
                           </span>
                         )}
                         {lockedCustomer.city && (
@@ -364,11 +359,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="text-left sm:text-right shrink-0 border-t sm:border-t-0 sm:border-l border-primary pt-2 sm:pt-0 sm:pl-3">
-                    <div className="text-xs text-muted font-semibold">Celkový dluh (bez budoucích období)</div>
+                  <div className="text-left sm:text-right shrink-0 border-t sm:border-t-0 sm:border-l border-rule pt-2 sm:pt-0 sm:pl-3">
+                    <div className="text-xs text-muted">Celkový dluh (bez budoucích období)</div>
                     <div
-                      className={`tabular-nums font-bold text-sm ${
-                        customerUnpaidSchedules.length > 0 ? 'text-warning' : 'text-success'
+                      className={`tabular-nums font-semibold text-sm ${
+                        customerUnpaidSchedules.length > 0 ? 'text-danger' : 'text-success'
                       }`}
                     >
                       {formatCurrency(
@@ -382,7 +377,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 {isCustomerFullySettled || isDirectCredit ? (
                   <div className="space-y-3">
                     {isCustomerFullySettled && !isDirectCredit && (
-                      <div className="px-3 py-1.5 bg-success-soft/50 border border-success-border rounded-lg flex items-center gap-2">
+                      <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg flex items-center gap-2.5">
                         <div className="text-success shrink-0">
                           <CheckCircle2 className="w-4 h-4" />
                         </div>
@@ -390,23 +385,23 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                           <h4 className="text-xs font-semibold text-ink">
                             Zákazník nemá žádný nedoplatek
                           </h4>
-                          <p className="text-xs text-success">
+                          <p className="text-xs text-muted">
                             Můžete však vložit hotovost jako mimořádnou zálohu na kredit.
                           </p>
                         </div>
                       </div>
                     )}
 
-                    <div className="bg-surface-subtle border border-rule rounded-xl p-3">
-                      <div className="flex items-center justify-between mb-3 border-b border-rule pb-2">
-                        <h3 className="text-sm font-semibold text-ink">
+                    <div className="border-t border-rule pt-3">
+                      <div className="flex items-center justify-between mb-3 border-b border-rule pb-2.5">
+                        <h3 className="text-xs font-semibold text-ink">
                           Zadat mimořádnou zálohu / vklad na kredit klienta
                         </h3>
                         {!isCustomerFullySettled && (
                           <button
                             type="button"
                             onClick={() => setIsDirectCredit(false)}
-                            className="text-xs font-semibold text-primary-ink hover:text-primary-ink bg-primary-soft px-3 py-1.5 rounded-md transition-colors"
+                            className="text-xs font-semibold text-primary-ink hover:underline px-2 py-1 rounded transition-colors"
                           >
                             Zpět na úhradu předpisů
                           </button>
@@ -425,7 +420,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             required
                             value={directCreditAmount}
                             onChange={(e) => setDirectCreditAmount(e.target.value)}
-                            className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors shadow-xs tabular-nums font-bold text-ink"
+                            className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors tabular-nums font-semibold text-ink"
                             placeholder="Např. 5000"
                           />
                         </div>
@@ -440,7 +435,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                               required
                               value={paymentDate}
                               onChange={(e) => setPaymentDate(e.target.value)}
-                              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors shadow-xs"
+                              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
                             />
                           </div>
                           <div>
@@ -455,7 +450,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                               required
                               aria-label="Číslo pokladního dokladu (PPD)"
                       value="Přidělí se po uložení" readOnly
-                              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors shadow-xs tabular-nums"
+                              className="w-full px-3 py-2 bg-surface-subtle border border-rule rounded-md text-sm text-muted tabular-nums"
                             />
                           </div>
                         </div>
@@ -469,26 +464,26 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
                             placeholder="Např. Kauce, Předplatné na další období..."
-                            className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors shadow-xs"
+                            className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
                           />
                         </div>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  /* 2. CASE B: UNPAID SCHEDULES LIST */
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-ink font-bold flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  /* 2. CASE B: UNPAID SCHEDULES LIST (Primary Content) */
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-ink font-semibold flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                         <span>Předpisy k úhradě ({selectedScheduleIds.length} z {customerUnpaidSchedules.length} vybráno)</span>
                         <span className="text-danger">*</span>
                       </label>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         {selectedScheduleIds.length < customerUnpaidSchedules.length ? (
                           <button
                             type="button"
                             onClick={() => handleSelectAll(customerUnpaidSchedules)}
-                            className="text-xs text-primary-ink hover:text-primary-ink font-semibold cursor-pointer"
+                            className="text-xs text-primary-ink hover:underline font-semibold cursor-pointer"
                           >
                             Označit vše
                           </button>
@@ -505,7 +500,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                         <button
                           type="button"
                           onClick={handleSetAllFullAmounts}
-                          className="text-xs text-primary-ink hover:text-primary-ink font-semibold cursor-pointer"
+                          className="text-xs text-primary-ink hover:underline font-semibold cursor-pointer"
                         >
                           Doplatit celé částky
                         </button>
@@ -513,8 +508,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     </div>
 
                     {/* Checkbox selectable list */}
-                    <div className="bg-surface-subtle border border-rule rounded-lg p-3 space-y-2">
-                      <div className="space-y-2 max-h-56 overflow-y-auto pr-1 subtle-scrollbar">
+                    <div className="border border-rule rounded-lg divide-y divide-rule bg-surface overflow-hidden max-h-60 overflow-y-auto subtle-scrollbar">
                         {customerUnpaidSchedules.map((sch) => {
                           const dev = devices.find((d) => d.id === sch.deviceId);
                           const isSelected = selectedScheduleIds.includes(sch.id);
@@ -524,38 +518,38 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             <div
                               key={sch.id}
                               onClick={event=>{if(!(event.target instanceof HTMLInputElement))handleToggleSchedule(sch.id);}}
-                              className={`bg-surface border rounded p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs cursor-pointer transition-colors ${
+                              className={`px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 cursor-pointer transition-colors ${
                                 isSelected
-                                  ? 'border-success-border bg-success-soft/40 ring-1 ring-success-border'
-                                  : 'border-rule hover:border-rule-strong opacity-75'
+                                  ? 'bg-primary-soft/35'
+                                  : 'bg-surface hover:bg-surface-subtle opacity-80'
                               }`}
                             >
-                              <div className="flex items-start gap-2 flex-1 min-w-0">
+                              <div className="flex items-start gap-2.5 flex-1 min-w-0">
                                 <input
                                   id={`chk-${sch.id}`}
                                   name={`chk-${sch.id}`}
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={() => handleToggleSchedule(sch.id)}
-                                  className="mt-0.5 rounded text-success focus:ring-success-border cursor-pointer"
+                                  className="mt-0.5 rounded text-primary focus:ring-primary cursor-pointer"
                                 />
                                 <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-ink text-xs">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold text-ink text-xs">
                                       {formatPeriod(sch.period)}
                                     </span>
-                                    <span className="text-xs bg-surface-raised text-ink-secondary px-1.5 py-0.2 rounded tabular-nums">
+                                    <span className="text-xs text-ink-secondary tabular-nums">
                                       {dev?.name || 'Zařízení'}
                                     </span>
                                     {getScheduleEffectiveStatus(sch) === 'overdue' && (
-                                      <span className="text-xs inline-flex items-center gap-1 bg-danger-soft border border-danger-border text-danger px-1.5 py-0.5 rounded-full font-semibold">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-danger-solid shrink-0"></span>
+                                      <span className="text-xs text-danger font-medium">
+
                                         Po splatnosti
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-xs text-muted tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2">
-                                    <span>VS: <strong className="text-primary-ink">{sch.vs}</strong></span>
+                                  <div className="text-xs text-muted tabular-nums mt-1 flex flex-wrap items-center gap-x-3">
+                                    <span>VS: <strong className="text-ink-secondary">{sch.vs}</strong></span>
                                     <span>Splatnost: {formatDate(sch.dueDate)}</span>
                                     {sch.paidAmount > 0 && (
                                       <span>Již zaplaceno: {formatCurrency(sch.paidAmount)}</span>
@@ -569,10 +563,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="text-right tabular-nums">
-                                  <span className="text-xs text-ink-secondary block font-sans">
+                                  <span className="text-xs text-muted block font-sans">
                                     K doplacení: <strong className="text-ink-secondary">{formatCurrency(sch.remainingAmount)}</strong>
                                   </span>
-                                  <div className="flex items-center gap-1 justify-end mt-0.5">
+                                  <div className="flex items-center gap-1.5 justify-end mt-1">
                                     <input
                                       type="number"
                                       min="1"
@@ -581,7 +575,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       value={currentAmount === 0 ? '' : currentAmount}
                                       onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
                                       placeholder="0"
-                                      className="w-24 px-2 py-1 bg-surface border border-rule-strong rounded text-right tabular-nums font-bold text-success text-xs focus:border-primary focus:outline-hidden disabled:bg-surface-raised disabled:text-ink-secondary"
+                                      className="w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden disabled:bg-surface-raised disabled:text-muted"
                                     />
                                     <span className="text-muted text-xs">Kč</span>
                                   </div>
@@ -590,16 +584,15 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             </div>
                           );
                         })}
-                      </div>
                     </div>
                   </div>
                 )}
               </div>
             ) : (
               /* GENERAL MODE (Opened without customer lock) */
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-ink font-bold flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-ink font-semibold flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                     <span>1. Výběr předpisů k úhradě</span>
                     <span className="text-danger">*</span>
                     <span className="text-xs text-muted font-normal">
@@ -610,7 +603,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     <button
                       type="button"
                       onClick={handleSetAllFullAmounts}
-                      className="text-xs text-primary-ink hover:text-primary-ink font-semibold cursor-pointer"
+                      className="text-xs text-primary-ink hover:underline font-semibold cursor-pointer"
                     >
                       Doplatit celé částky
                     </button>
@@ -620,7 +613,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 {/* Searchable Input with dropdown */}
                 <div ref={comboboxRef} className="relative">
                   <div className="relative flex items-center">
-                    <Search className="w-4 h-4 text-ink-secondary absolute left-3 pointer-events-none" />
+                    <Search className="w-4 h-4 text-muted absolute left-3 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Vyhledat předpis dle: Zákazníka, e-mailu, zařízení nebo VS..."
@@ -633,13 +626,13 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                       }}
                       onFocus={() => setIsComboboxOpen(true)}
                       onClick={() => setIsComboboxOpen(true)}
-                      className="w-full pl-9 pr-8 py-2 bg-surface-subtle border border-rule-strong rounded focus:bg-surface focus:border-primary focus:outline-hidden text-xs text-ink font-medium"
+                      className="w-full pl-9 pr-8 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-xs text-ink font-medium"
                     />
                     {comboboxSearch && (
                       <button
                         type="button"
                         onClick={() => setComboboxSearch('')}
-                        className="absolute right-2.5 text-xs text-ink-secondary hover:text-ink-secondary font-bold px-1 cursor-pointer"
+                        className="absolute right-2.5 text-xs text-muted hover:text-ink font-semibold px-1 cursor-pointer"
                       >
                         ✕
                       </button>
@@ -649,12 +642,12 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                   {/* Combobox Dropdown Results */}
                   {isComboboxOpen && (
                     <FloatingDropdown anchorRef={comboboxRef} menuRef={comboboxMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover divide-y divide-rule">
-                      <div className="px-3 py-1.5 bg-surface-subtle text-xs font-bold text-muted flex items-center justify-between">
+                      <div className="px-3 py-1.5 bg-surface-subtle text-xs font-semibold text-muted flex items-center justify-between">
                         <span>Nalezené neuhrazené předpisy ({filteredSuggestions.length})</span>
                         <button
                           type="button"
                           onClick={() => setIsComboboxOpen(false)}
-                          className="text-ink-secondary hover:text-ink-secondary font-sans normal-case text-xs cursor-pointer"
+                          className="text-ink-secondary hover:text-ink font-sans normal-case text-xs cursor-pointer"
                         >
                           Zavřít našeptávač ✕
                         </button>
@@ -674,11 +667,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             <div
                               key={s.id}
                               onClick={(event) => { if (!(event.target instanceof HTMLInputElement)) handleToggleSchedule(s.id); }}
-                              className={`p-2.5 hover:bg-success-soft/60 cursor-pointer transition-colors flex items-center justify-between gap-2 ${
-                                isSelected ? 'bg-success-soft/90' : ''
+                              className={`p-2.5 hover:bg-surface-subtle cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                                isSelected ? 'bg-primary-soft/40' : ''
                               }`}
                             >
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2.5">
                                 <input
                                   aria-label={`Vybrat předpis ${cust?.name || "Zákazník"} ${dev?.name || ""} ${s.period}`}
                                   id={`chk-${s.id}`}
@@ -686,17 +679,17 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                   type="checkbox"
                                   checked={isSelected}
                                   onChange={() => handleToggleSchedule(s.id)}
-                                  className="rounded text-success focus:ring-success-border"
+                                  className="rounded text-primary focus:ring-primary"
                                 />
                                 <div>
                                   <div className="font-semibold text-ink flex flex-wrap items-center gap-x-1.5 break-words">
                                     <span>{cust?.name || 'Zákazník'}</span>
-                                    <span className="text-xs text-ink-secondary tabular-nums">E-mail: {cust?.email}</span>
+                                    <span className="text-xs text-muted tabular-nums">E-mail: {cust?.email}</span>
                                   </div>
                                   <div className="text-xs text-ink-secondary tabular-nums flex flex-wrap items-center gap-x-1.5">
                                     <span>{dev?.name}</span>
 
-                                    <span className="text-primary-ink font-bold">VS: {s.vs}</span>
+                                    <span className="text-primary-ink font-semibold">VS: {s.vs}</span>
 
                                     <span className="text-muted">Období: {formatPeriod(s.period)}</span>
                                   </div>
@@ -704,8 +697,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                               </div>
 
                               <div className="text-right tabular-nums">
-                                <span className="text-xs text-ink-secondary block font-sans ">Nedoplatek</span>
-                                <span className="font-bold text-danger text-xs">
+                                <span className="text-xs text-muted block font-sans">Nedoplatek</span>
+                                <span className="font-semibold text-danger text-xs">
                                   {formatCurrency(s.remainingAmount)}
                                 </span>
                               </div>
@@ -718,21 +711,21 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 </div>
 
                 {/* Selected Schedules Card List / Breakdown Table */}
-                <div className="bg-surface-subtle border border-rule rounded-lg p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-bold text-ink-secondary ">
+                <div className="border-t border-rule pt-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-semibold text-ink-secondary">
                     <span>Položky vybrané k úhradě ({selectedScheduleIds.length})</span>
-                    <span className="tabular-nums font-bold text-success text-xs">
+                    <span className="tabular-nums font-semibold text-ink text-xs">
                       Celkem: {formatCurrency(totalAmountToPay)}
                     </span>
                   </div>
 
                   {selectedScheduleIds.length === 0 ? (
-                    <div className="px-3 py-1.5 border border-warning-border bg-warning-soft/60 rounded flex items-center gap-2 text-warning">
-                      <AlertCircle className="w-3.5 h-3.5 text-warning shrink-0" />
+                    <div className="px-3 py-2 border border-rule bg-surface rounded-md flex items-center gap-2 text-muted">
+                      <AlertCircle className="w-3.5 h-3.5 text-muted shrink-0" />
                       Vyberte alespoň jeden předpis k úhradě pomocí našeptávače výše.
                     </div>
                   ) : (
-                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1 subtle-scrollbar">
+                    <div className="divide-y divide-rule border border-rule rounded-lg bg-surface overflow-hidden max-h-48 overflow-y-auto subtle-scrollbar">
                       {selectedScheduleIds
                         .map((id) => schedules.find((s) => s.id === id))
                         .filter((s): s is PaymentSchedule => !!s)
@@ -750,24 +743,24 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                           return (
                             <div
                               key={sch.id}
-                              className="bg-surface border border-rule rounded p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs"
+                              className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                             >
                               <div className="flex-1">
                                 <div className="flex items-center justify-between sm:justify-start gap-2">
-                                  <span className="font-bold text-ink">{cust?.name}</span>
-                                  <span className="text-xs bg-surface-raised text-ink-secondary px-1.5 py-0.5 rounded tabular-nums">
+                                  <span className="font-semibold text-ink">{cust?.name}</span>
+                                  <span className="text-xs text-ink-secondary tabular-nums">
                                     {formatPeriod(sch.period)}
                                   </span>
                                 </div>
                                 <div className="text-xs text-muted tabular-nums mt-0.5">
-                                  {dev?.name}; VS: <strong className="text-primary-ink">{sch.vs}</strong>; Splatnost: {formatDate(sch.dueDate)}
+                                  {dev?.name}; VS: <strong className="text-ink-secondary">{sch.vs}</strong>; Splatnost: {formatDate(sch.dueDate)}
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-2">
                                 <div className="text-right tabular-nums">
-                                  <span className="text-xs text-ink-secondary block font-sans">Nedoplatek: {formatCurrency(sch.remainingAmount)}</span>
-                                  <div className="flex items-center gap-1">
+                                  <span className="text-xs text-muted block font-sans">Nedoplatek: {formatCurrency(sch.remainingAmount)}</span>
+                                  <div className="flex items-center gap-1.5 mt-0.5">
                                     <input
                                       type="number"
                                       min="1"
@@ -775,7 +768,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       value={currentAmount === 0 ? '' : currentAmount}
                                       onChange={(e) => handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value))}
                                       placeholder="0"
-                                      className="w-24 px-2 py-1 bg-surface-subtle border border-rule-strong rounded text-right tabular-nums font-bold text-success text-xs focus:bg-surface focus:border-primary focus:outline-hidden"
+                                      className="w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden"
                                     />
                                     <span className="text-muted text-xs">Kč</span>
                                   </div>
@@ -784,7 +777,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={event=>{if(!(event.target instanceof HTMLInputElement))handleToggleSchedule(sch.id);}}
-                                  className="p-1 rounded text-ink-secondary hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                                  className="p-1.5 rounded-md text-muted hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer"
                                   title="Odebrat z dokladu"
                                 >
                                   <X className="w-4 h-4" />
@@ -803,19 +796,19 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             {!isCustomerFullySettled && !isDirectCredit && (
               <>
                 {/* 2. READ-ONLY CASHIER & DATE */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
                     <label className="block text-ink-secondary font-semibold mb-1">
-                      Přijal / Pokladník <span className="text-ink-secondary font-normal text-xs">(Automaticky dle přihlášení)</span>
+                      Přijal / Pokladník <span className="text-muted font-normal text-xs">(přihlášený uživatel)</span>
                     </label>
                     <div className="relative">
-                      <User className="w-3.5 h-3.5 text-ink-secondary absolute left-2.5 top-2.5" />
+                      <User className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5" />
                       <input
                         type="text"
                         readOnly
                         disabled
                         value={currentUser?.fullName || 'Neznámý'}
-                        className="w-full pl-8 pr-3 py-2 bg-surface-raised border border-rule rounded text-ink text-xs font-semibold cursor-not-allowed select-none"
+                        className="w-full pl-8 pr-3 py-2 bg-surface-subtle border border-rule rounded-md text-ink-secondary text-xs font-medium cursor-not-allowed select-none"
                       />
                     </div>
                   </div>
@@ -846,7 +839,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                       required
                       aria-label="Číslo pokladního dokladu (PPD)"
                       value="Přidělí se po uložení" readOnly
-                      className="w-full px-3 py-2 bg-surface-subtle border border-rule-strong rounded focus:bg-surface focus:border-primary focus:outline-hidden text-ink tabular-nums text-xs font-bold text-success"
+                      className="w-full px-3 py-2 bg-surface-subtle border border-rule rounded-md text-muted tabular-nums text-xs font-medium"
                     />
                   </div>
 
@@ -859,23 +852,28 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                       placeholder="např. Úhrada nájmu v hotovosti na provozovně"
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
-                      className="w-full px-3 py-2 bg-surface-subtle border border-rule-strong rounded focus:bg-surface focus:border-primary focus:outline-hidden text-ink text-xs"
+                      className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink text-xs"
                     />
                   </div>
                 </div>
 
                 {/* Financial Grand Total Confirmation Card */}
-                <div className="px-3 py-1.5 bg-success-soft border border-success-border rounded-lg text-ink flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+                <div className="pt-3 border-t border-rule text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+
                     <div>
-                      <div className="font-bold text-xs">
-                        K přijetí v hotovosti: {formatCurrency(totalAmountToPay)}
+                      <div className="font-semibold text-xs text-ink">
+                        Souhrn pokladního dokladu
                       </div>
-                      <div className="text-xs text-success">
-                        Na předpisy: {formatCurrency(selectedScheduleIds.reduce((sum,id)=>sum+Math.min(itemAmounts[id]||0,schedules.find(schedule=>schedule.id===id)?.remainingAmount||0),0))}. Do kreditu: {formatCurrency(Math.max(0,totalAmountToPay-selectedScheduleIds.reduce((sum,id)=>sum+Math.min(itemAmounts[id]||0,schedules.find(schedule=>schedule.id===id)?.remainingAmount||0),0)))}. Číslo PPD se přidělí při uložení.
+                      <div className="text-xs text-muted tabular-nums">
+                        <span className="flex justify-between gap-6"><span>Na předpisy</span><span className="text-ink">{formatCurrency(selectedScheduleIds.reduce((sum,id)=>sum+Math.min(itemAmounts[id]||0,schedules.find(schedule=>schedule.id===id)?.remainingAmount||0),0))}</span></span>
+                        <span className="flex justify-between gap-6"><span>Do kreditu</span><span className="text-ink">{formatCurrency(Math.max(0,totalAmountToPay-selectedScheduleIds.reduce((sum,id)=>sum+Math.min(itemAmounts[id]||0,schedules.find(schedule=>schedule.id===id)?.remainingAmount||0),0)))}</span></span>
                       </div>
                     </div>
+                  </div>
+                  <div className="text-right tabular-nums shrink-0">
+                    <span className="text-xs text-muted block">K přijetí v hotovosti</span>
+                    <span className="text-base font-semibold text-success">{formatCurrency(totalAmountToPay)}</span>
                   </div>
                 </div>
               </>
@@ -883,17 +881,17 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             </div>
 
             {formError && (
-              <div role="alert" className="px-3 py-2 border-t border-danger-border bg-danger-soft text-xs font-semibold text-danger shrink-0">
+              <div role="alert" className="dialog-actions  py-2.5 border-t border-danger-border bg-danger-soft text-xs font-semibold text-danger shrink-0">
                 {formError}
               </div>
             )}
 
             {/* Pinned Footer */}
-            <div className="px-3 py-2 border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
+            <div className="dialog-actions   border-t border-rule bg-surface-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
               <button
                 type="button"
                 onClick={confirmClose}
-                className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors cursor-pointer"
+                className="px-4 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle transition-colors cursor-pointer"
               >
                 {isCustomerFullySettled && !isDirectCredit ? 'Zavřít' : 'Zrušit'}
               </button>
@@ -902,19 +900,19 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting || !directCreditAmount || parseFloat(directCreditAmount) <= 0}
-                  className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-success-solid hover:bg-success-solid disabled:opacity-50 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover active:bg-primary-hover disabled:opacity-50 rounded-md transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Banknote className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Zapisuji...' : 'Zaevidovat vklad a vystavit PPD'}</span>
+
+                  <span>{isSubmitting ? 'Zapisuji...' : 'Přijmout vklad a vystavit PPD'}</span>
                 </button>
               ) : (
                 <button
                   type="submit"
                   disabled={isSubmitting || selectedScheduleIds.length === 0 || totalAmountToPay <= 0}
-                  className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-success-solid hover:bg-success-solid disabled:opacity-50 rounded transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover active:bg-primary-hover disabled:opacity-50 rounded-md transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Banknote className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Zapisuji...' : 'Zaevidovat platbu & vystavit PPD'}</span>
+
+                  <span>{isSubmitting ? 'Zapisuji...' : 'Přijmout platbu a vystavit PPD'}</span>
                 </button>
               )}
             </div>

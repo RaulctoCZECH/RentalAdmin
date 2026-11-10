@@ -1,8 +1,25 @@
 # Redesign CRM: Cobalt × Dusk
 
-9. 11. 2026, větev `feat/hallmark-cobalt-dusk`, výchozí HEAD `fd4d6c0`. Změny nejsou commitnuté. Předchozí konfigurace skills v `AGENTS.md`, `docs/agents/` a deníku byla zachována; výchozí patch a neversionované soubory jsou soukromě v `/tmp/rental-hallmark-baseline-cwd4s4jp`.
+Nejnovější cílené dokončení kategorií, plateb a QHD: [HALLMARK_WORKFLOW_RECHECK.md](HALLMARK_WORKFLOW_RECHECK.md), nezávislý verdikt SHIP pro uvedené postupy.
 
-## Implementováno
+
+Aktuální dokončení: [HALLMARK_FINISH_AUDIT.md](HALLMARK_FINISH_AUDIT.md). Tento audit nahrazuje starší zobecněná tvrzení o pokrytí: odděluje reálnou matici, cílené opravy, testy harnessu a MCP/live omezení. Viz aktuální `.hallmark/final-audit/`.
+
+
+9. 11. 2026: výchozí redesign commitnut na větvi `feat/hallmark-cobalt-dusk` (`6a5371e`), navazující finální UI/UX polish probíhá na větvi `feat/hallmark-cobalt-dusk-polish`. Předchozí konfigurace skills v `AGENTS.md`, `docs/agents/` a deníku byla zachována; výchozí patch a neversionované soubory jsou soukromě v `/tmp/rental-hallmark-baseline-cwd4s4jp`.
+
+## Finální UI/UX polish (`feat/hallmark-cobalt-dusk-polish` — 1. a 2. průchod)
+
+- **Sjednocený systém Cobalt × Dusk:** jemnější elevace tmavých povrchů (`--color-canvas`, `--color-surface`, `--color-rule`, `--shadow-card`) a sjednocené rozestupy na 4px mřížce (`--space-*`) při zachování identické geometrie mezi světlým a tmavým režimem.
+- **Sjednocený systém modálních dialogů (`src/components/modals/*`):** sjednocené rozměry (`max-w-md`, `max-w-lg`, `max-w-2xl`, `max-w-3xl`, `max-w-4xl`), neutrální záhlaví (`px-5 py-3.5 bg-surface-subtle border-b border-rule`) s kontextovou ikonou (`p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20`), čistá struktura formulářových sekcí v těle dialogu (`p-5`) a ukotvené zápatí (`px-5 py-3 bg-surface-subtle border-t border-rule`). Odstraněna výrazně barevná záhlaví dialogů a nadbytečně zanořené modré/zelené/oranžové kontejnery.
+- **Detail zákazníka (`CustomersView.tsx`):** přeskupen do dvou čistých `.panel` bloků ve stylu Stripe Dashboard — (1) kompaktní identita zákazníka s rychlými kontakty a akcemi + horizontální 5sloupcový finanční KPI pruh (`divide-x divide-rule`), (2) vyvážený 3sloupcový panel (`divide-x divide-rule`) pro *Kontaktní a fakturační údaje*, *Dokumenty* (kompaktní řádky s neutrálními štítky bez křiklavých modrých odznaků) a *Bankovní účty pro párování*. Sjednocen stavový filtr předpisů a odstraněno růžové podbarvení řádků po splatnosti.
+- **Detail zařízení (`DevicesView.tsx`):** sjednocen s detailem zákazníka — kompaktní identita zařízení + 3sloupcový finanční souhrn (`divide-x divide-rule`) v prvním panelu, následovaný 3sloupcovým panelem (`divide-x divide-rule`) pro *Nájemce / Kupující*, *Smlouva a parametry plateb* a *Umístění / instalace*.
+- **Správa dokumentů (`CustomerDocumentsModal.tsx`, `RentalDocumentsModal.tsx`):** seznam existujících dokumentů povýšen na primární sekci, nahrávací zóna odsunuta do kompaktní sekundární sekce pod seznamem, křiklavé modré štítky nahrazeny neutrálními (`bg-surface-raised border border-rule text-ink-secondary`) a akce stažení/smazání jsou trvale viditelné.
+- **Klíčové finanční a nájemní dialogy (`CashPaymentModal.tsx`, `AssignDeviceModal.tsx`, `AssignDeviceToCustomerModal.tsx`, `EditCustomerModal.tsx`, `PurchaseDeviceModal.tsx`, `TerminateLeaseModal.tsx`):** sjednocené výběrové karty (`border-primary bg-primary-soft/50 shadow-2xs`), kompaktní přehledy a souhrnné panely těsně nad zápatím, opravená mřížka polí v `EditCustomerModal.tsx` a klidná struktura sekcí A–G v `TerminateLeaseModal.tsx`.
+- **Sdílené komponenty (`StatusBadge.tsx`, `AsyncState.tsx`):** sjednocené rozměry stavových štítků (`rounded-md font-semibold whitespace-nowrap`) a vylepšené `EmptyState` se středovou ikonou, titulkem a volitelným popisem.
+- **Přehled zákazníků (`CustomersView.tsx`), Přehled plateb (`DashboardView.tsx`), Transakce (`PaymentsView.tsx`) a Zařízení (`DevicesView.tsx`):** kompaktní KPI pruhy, sjednocené filtrační lišty v záhlaví panelů tabulek a vylepšená typografie částek (`tabular-nums`, zarovnání doprava).
+
+## Implementováno (základ `feat/hallmark-cobalt-dusk`)
 
 - Společné sémantické tokeny pro světlé plochy Cobaltu a tmavé břidlicové plochy Dusku, čitelné tabulkové částky a jednotné ovladače.
 - Světlý / tmavý / systémový režim. Volba je dostupná v menu, přihlášení a nastavení, přetrvá reload i další záložky. Inicializační skript čte preferenci před prvním vykreslením; systémový režim reaguje přímo přes CSS.

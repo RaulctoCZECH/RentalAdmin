@@ -14,7 +14,7 @@ import { getErrorMessage } from '../../utils/errors';
 
 
 const UserManagementTab: React.FC = () => (
-  <div className="panel p-6 space-y-3">
+  <div className="panel form-panel space-y-3">
     <div className="flex items-center gap-2">
       <Users className="w-5 h-5 text-primary-ink" />
       <h2 className="text-lg font-bold text-ink">Organizace a uživatelé</h2>
@@ -76,11 +76,11 @@ export const SettingsView: React.FC = () => {
   return (
     <div className="workspace-page">
       {/* Header & Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="page-heading items-start">
         <div>
           <h2 className="page-title">Nastavení systému</h2>
           <p className="page-description">Údaje společnosti, doklady a zabezpečení účtu.</p>
-          <div className="settings-tabs mt-6">
+          <div className="settings-tabs mt-3">
             <button 
               onClick={() => setActiveTab('general')}
               className={`pb-2 text-sm font-semibold border-b-2 transition-colors ${activeTab === 'general' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
@@ -125,48 +125,48 @@ export const SettingsView: React.FC = () => {
         {saveError && <p role="alert" className="p-3 rounded border border-danger-border bg-danger-soft text-sm text-danger">{saveError}</p>}
         
         {/* KARTA 1: ÚDAJE SPOLEČNOSTI & DOKLADY O PLATBÁCH */}
-        <div className="panel p-6 space-y-4">
+        <div className="panel form-panel space-y-4">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
             <Building className="w-4 h-4 text-primary-ink" />
             <span>Údaje společnosti & Doklady o platbách</span>
           </h3>
           
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="form-grid">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">Název společnosti</label>
-              <input aria-label="Název společnosti" type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" placeholder="Např. TECH-RENT Pro s.r.o." />
+              <input aria-label="Název společnosti" type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" placeholder="Např. TECH-RENT Pro s.r.o." />
             </div>
             
             <div>
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">IČO</label>
-              <input aria-label="IČO" type="text" value={ico} onChange={e => setIco(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <input aria-label="IČO" type="text" value={ico} onChange={e => setIco(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
             <div>
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">DIČ</label>
-              <input aria-label="DIČ" type="text" value={dic} onChange={e => setDic(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <input aria-label="DIČ" type="text" value={dic} onChange={e => setDic(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
             
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">Sídlo / Fakturační adresa</label>
-              <input aria-label="Sídlo / Fakturační adresa" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <input aria-label="Sídlo / Fakturační adresa" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní e-mail</label>
-              <input aria-label="Kontaktní e-mail" type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <input aria-label="Kontaktní e-mail" type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
             <div>
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní telefon</label>
-              <input aria-label="Kontaktní telefon" type="text" value={contactPhone} onChange={e => setContactPhone(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <input aria-label="Kontaktní telefon" type="text" value={contactPhone} onChange={e => setContactPhone(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
 
             <div>
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">Číslo účtu</label>
-              <input aria-label="Číslo účtu" type="text" value={bankAccount} onChange={e => setBankAccount(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
+              <input aria-label="Číslo účtu" type="text" value={bankAccount} onChange={e => setBankAccount(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
             <div>
               <label className="block text-sm font-medium text-ink-secondary mb-1.5">Kód banky</label>
-              <input aria-label="Kód banky" type="text" value={bankCode} onChange={e => setBankCode(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong rounded-lg focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
+              <input aria-label="Kód banky" type="text" value={bankCode} onChange={e => setBankCode(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
 
             <div className="md:col-span-2 pt-2">
@@ -186,7 +186,7 @@ export const SettingsView: React.FC = () => {
       </form>
 
       {/* KARTA 3: SPRÁVA DAT & ZÁLOHOVÁNÍ */}
-      <div className="panel p-6 space-y-3">
+      <div className="panel form-panel space-y-3">
         <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
           <Database className="w-4 h-4 text-primary-ink" />
           <span>Správa dat & Zálohování</span>

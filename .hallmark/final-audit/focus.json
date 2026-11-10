@@ -1,0 +1,115 @@
+{
+  "startedAt": "2026-11-09T23:08:21.081Z",
+  "harnessHashes": {
+    "hallmark-ui-check.mjs": "fc1269b706dc7666b03ae77618feed6e11108e450555e75efcdd228e3174e9d2",
+    "hallmark-coverage.mjs": "88a79524a8c0e67e9ce93c521cf27a64566dbc7f4a3d09c5229cf4fc72449fee"
+  },
+  "mode": "coverage",
+  "matrix": [
+    {
+      "name": "light pairing mouse",
+      "status": "seen",
+      "layeredEscape": true,
+      "modalClosed": true
+    },
+    {
+      "name": "light pairing keyboard",
+      "status": "seen",
+      "layeredEscape": true,
+      "modalClosed": true
+    },
+    {
+      "name": "dark pairing mouse",
+      "status": "seen",
+      "layeredEscape": true,
+      "modalClosed": true
+    },
+    {
+      "name": "dark pairing keyboard",
+      "status": "seen",
+      "layeredEscape": true,
+      "modalClosed": true
+    }
+  ],
+  "scope": "Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification",
+  "baseURL": "http://127.0.0.1:3000",
+  "period": "2026-11",
+  "checks": [
+    {
+      "name": "light pairing mouse",
+      "status": "pass"
+    },
+    {
+      "name": "light pairing keyboard",
+      "status": "pass"
+    },
+    {
+      "name": "dark pairing mouse",
+      "status": "pass"
+    },
+    {
+      "name": "dark pairing keyboard",
+      "status": "pass"
+    },
+    {
+      "name": "no API writes or runtime errors",
+      "status": "pass"
+    }
+  ],
+  "requests": [
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings"
+  ],
+  "blockedWrites": [],
+  "unknownGets": [],
+  "browserErrors": [],
+  "screenshots": [],
+  "finishedAt": "2026-11-09T23:08:35.919Z",
+  "coverageComplete": true,
+  "passed": 5,
+  "failed": 0
+}

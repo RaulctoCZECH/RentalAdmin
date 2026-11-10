@@ -248,12 +248,12 @@ export const DashboardView: React.FC = () => {
       {/* Compact Top Header & Stat Bar */}
       <section className="panel overflow-hidden" aria-label="Souhrn vybraného období">
         {/* Header Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-surface-subtle/40 px-4 py-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="text-sm font-medium text-ink">
+            <span className="text-sm font-semibold text-ink">
               Období: {formatPeriod(selectedPeriod)}
             </span>
-            <span className="text-xs text-muted tabular-nums">
+            <span className="text-xs text-ink-secondary tabular-nums">
               {summary.totalSchedules} předpisů u {periodCustomerCount} zákazníků
             </span>
           </div>
@@ -263,74 +263,77 @@ export const DashboardView: React.FC = () => {
         <div className="stat-grid grid-cols-2 xl:grid-cols-5">
           {/* Celkem předpisů */}
           <div className="stat-item min-w-0">
-            <div className="text-xs font-semibold text-muted mb-0.5">
+            <div className="text-xs font-medium text-muted mb-0.5">
               Předpisy
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-16" />
             ) : (
-              <div className="text-2xl font-semibold tracking-tight text-ink tabular-nums">
+              <div className="text-xl font-semibold tracking-tight text-ink tabular-nums">
                 {summary.totalSchedules}
               </div>
             )}
-            <div className="text-xs text-muted mt-0.5">u {periodCustomerCount} zákazníků</div>
+            <div className="text-xs text-ink-secondary mt-0.5">u {periodCustomerCount} zákazníků</div>
           </div>
 
           {/* Předepsaná částka */}
           <div className="stat-item min-w-0">
-            <div className="text-xs font-semibold text-muted mb-0.5">
+            <div className="text-xs font-medium text-muted mb-0.5">
               Předepsaná částka
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-2xl tabular-nums font-semibold tracking-tight text-ink tabular-nums truncate">
+              <div className="text-xl tabular-nums font-semibold tracking-tight text-ink truncate">
                 {formatCurrency(summary.scheduledAmount)}
               </div>
             )}
+            <div className="hidden sm:block text-xs text-ink-secondary mt-0.5">běžný předpis období</div>
           </div>
 
           {/* Zaplaceno */}
           <div className="stat-item min-w-0">
-            <div className="text-xs font-semibold text-success mb-0.5">
+            <div className="text-xs font-medium text-muted mb-0.5">
               Zaplaceno
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-2xl tabular-nums font-semibold tracking-tight text-success tabular-nums truncate">
+              <div className="text-xl tabular-nums font-semibold tracking-tight text-success truncate">
                 {formatCurrency(summary.paidAmount)}
               </div>
             )}
+            <div className="hidden sm:block text-xs text-ink-secondary mt-0.5">uhrazeno v období</div>
           </div>
 
           {/* Nezaplaceno */}
           <div className="stat-item min-w-0">
-            <div className="text-xs font-semibold text-muted mb-0.5">
+            <div className="text-xs font-medium text-muted mb-0.5">
               Nezaplaceno ({getMonthNameUpper(selectedPeriod)})
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className="text-2xl tabular-nums font-semibold tracking-tight text-ink tabular-nums truncate">
+              <div className="text-xl tabular-nums font-semibold tracking-tight text-ink truncate">
                 {formatCurrency(summary.unpaidAmount)}
               </div>
             )}
+            <div className="hidden sm:block text-xs text-ink-secondary mt-0.5">zbývá vyrovnat za období</div>
           </div>
 
           {/* Po splatnosti */}
           <div className="stat-item min-w-0">
-            <div className="text-xs font-semibold text-danger mb-0.5">
+            <div className="text-xs font-medium text-muted mb-0.5">
               Dluhy z minulosti
             </div>
             {isLoading ? (
               <Skeleton className="h-5 w-24" />
             ) : (
-              <div className={`text-2xl tabular-nums font-semibold tracking-tight tabular-nums truncate ${summary.overdueAmount > 0 ? 'text-danger' : 'text-ink'}`}>
+              <div className={`text-xl tabular-nums font-semibold tracking-tight truncate ${summary.overdueAmount > 0 ? 'text-danger' : 'text-ink'}`}>
                 {formatCurrency(summary.overdueAmount)}
               </div>
             )}
-            <div className="text-xs text-muted mt-0.5 leading-tight">kumulativně za všechny minulé měsíce</div>
+            <div className="text-xs text-ink-secondary mt-0.5 leading-tight">kumulativně za minulé měsíce</div>
           </div>
         </div>
       </section>
@@ -338,18 +341,20 @@ export const DashboardView: React.FC = () => {
       {/* Main Section: TABULKA „Předpisy nájemného“ */}
       <div className="panel overflow-hidden">
         {/* Section Header with Quick Filters */}
-        <div className="section-heading flex-col items-stretch gap-4">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="text-base font-semibold text-ink">
-              Zákazníci s předpisem nebo dluhem
-            </h2>
-            <span className="px-2 py-0.5 rounded-full bg-surface-raised text-ink-secondary text-xs tabular-nums font-semibold border border-rule">
-              {displayedCustomers.length}
-            </span>
+        <div className="section-heading flex-col items-stretch gap-3 bg-surface-subtle/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-ink">
+                Zákazníci s předpisem nebo dluhem
+              </h2>
+              <span className="px-2 py-0.5 rounded-full bg-surface-raised text-ink-secondary text-xs tabular-nums font-semibold border border-rule">
+                {displayedCustomers.length}
+              </span>
+            </div>
           </div>
 
           {/* Filter Pills */}
-          <div className="filter-bar flex-wrap text-sm">
+          <div className="filter-bar flex-wrap text-xs sm:text-sm">
             <button type="button"
               onClick={() => setFilterActionStatus('all')}
               aria-pressed={filterActionStatus === 'all'}
@@ -404,12 +409,12 @@ export const DashboardView: React.FC = () => {
           <table className="data-table w-full text-left text-sm border-collapse">
             <thead className="bg-surface-subtle/60 border-b border-rule">
               <tr>
-                <th className="px-3 py-2.5 text-xs font-semibold text-muted">Zákazník</th>
-                <th className="px-3 py-2.5 text-xs font-semibold text-muted">Zařízení</th>
-                <th className="px-3 py-2.5 text-xs font-semibold text-muted text-right">Předpis ({getMonthNameUpper(selectedPeriod)})</th>
-                <th className="px-3 py-2.5 text-xs font-semibold text-muted text-right">Dlužno celkem</th>
-                <th className="px-3 py-2.5 text-xs font-semibold text-muted text-center">Stav</th>
-                <th className="px-3 py-2.5 text-xs font-semibold text-muted">Nejstarší dluh</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Zákazník</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Zařízení</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary text-right">Předpis ({getMonthNameUpper(selectedPeriod)})</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary text-right">Dlužno celkem</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary text-center">Stav</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Nejstarší dluh</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink-secondary">
@@ -436,13 +441,13 @@ export const DashboardView: React.FC = () => {
                         }
                       }}
                       className={`group cursor-pointer hover:bg-surface-subtle/80 transition-colors duration-150 ${
-                        isOverdue ? 'bg-danger-soft/30' : ''
+                        isOverdue ? 'bg-danger-soft/20' : ''
                       }`}
                     >
                       {/* Customer */}
-                      <td className="py-2 px-3 align-middle">
-                        <div className="font-semibold text-ink text-xs group-hover:text-primary-ink transition-colors">{row.customerName}</div>
-                        <div className="text-xs text-muted tabular-nums mt-0.5">
+                      <td className="py-2.5 px-3.5 align-middle">
+                        <div className="font-semibold text-ink text-sm group-hover:text-primary-ink transition-colors">{row.customerName}</div>
+                        <div className="text-xs text-ink-secondary tabular-nums mt-0.5">
                           {row.customerPhone !== '—' 
                             ? row.customerPhone.replace(/\D/g, '').length === 9 
                               ? row.customerPhone.replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')
@@ -454,14 +459,14 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       {/* Device */}
-                      <td className="py-2 px-3 align-middle">
+                      <td className="py-2.5 px-3.5 align-middle">
                         {row.deviceNames.length > 0 ? (
                           <div className="flex flex-col gap-0.5">
-                            <span className="font-medium text-ink-secondary text-xs truncate max-w-[200px]">
+                            <span className="font-medium text-ink text-xs truncate max-w-[220px]">
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
-                              <span className="w-fit rounded bg-surface-raised border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium">
+                              <span className="w-fit rounded bg-surface-raised border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium tabular-nums">
                                 {row.currentDeviceCount} zařízení / {row.currentPrescriptionCount} předpisy
                               </span>
                             )}
@@ -472,56 +477,56 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       {/* Předpis (Current Scheduled) */}
-                      <td className="py-2 px-3 text-right align-middle">
+                      <td className="py-2.5 px-3.5 text-right align-middle">
                         {row.currentScheduledAmount > 0 ? (
-                          <span className="tabular-nums font-bold text-ink tabular-nums text-xs">
+                          <span className="tabular-nums font-semibold text-ink text-sm">
                             {formatCurrency(row.currentScheduledAmount)}
                           </span>
                         ) : (
-                          <span className="tabular-nums text-muted font-normal tabular-nums text-xs">0 Kč</span>
+                          <span className="tabular-nums text-muted font-normal text-xs">0 Kč</span>
                         )}
                       </td>
 
                       {/* Dlužno celkem */}
-                      <td className="py-2 px-3 text-right align-middle">
+                      <td className="py-2.5 px-3.5 text-right align-middle">
                         {row.totalDebtAmount > 0 ? (
-                          <span className="tabular-nums font-bold text-danger tabular-nums text-xs">
+                          <span className="tabular-nums font-semibold text-danger text-sm">
                             {formatCurrency(row.totalDebtAmount)}
                           </span>
                         ) : (
-                          <span className="tabular-nums text-muted font-normal tabular-nums text-xs">0 Kč</span>
+                          <span className="tabular-nums text-muted font-normal text-xs">0 Kč</span>
                         )}
                       </td>
 
                       {/* Status */}
-                      <td className="py-2 px-3 text-center align-middle">
+                      <td className="py-2.5 px-3.5 text-center align-middle">
                         {row.badgeType === 'past_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-danger-soft text-danger hover:bg-danger-soft text-xs font-medium border border-danger-border">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2.5 py-1 rounded-md bg-danger-soft text-danger hover:bg-danger-soft text-xs font-semibold border border-danger-border tabular-nums">
                             Dluží z minulosti ({row.pastOverdueCount}x)
                           </button>
                         ) : row.badgeType === 'current_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2 py-0.5 rounded-full bg-danger-soft text-danger hover:bg-danger-soft text-xs font-medium border border-danger-border">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex items-center px-2.5 py-1 rounded-md bg-danger-soft text-danger hover:bg-danger-soft text-xs font-semibold border border-danger-border">
                             Po splatnosti
                           </button>
                         ) : row.badgeType === 'in_term' ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary-soft text-primary-ink text-xs font-medium border border-primary">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-primary-soft text-primary-ink text-xs font-semibold border border-primary tabular-nums">
                             {row.currentDueDate
                               ? `V termínu (do ${formatDueDateShort(row.currentDueDate)})`
                               : 'V termínu'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-success-soft text-success text-xs font-medium border border-success-border">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-success-soft text-success text-xs font-semibold border border-success-border">
                             Uhrazeno
                           </span>
                         )}
                       </td>
 
                       {/* Oldest Debt */}
-                      <td className="py-2 px-3 font-medium text-xs align-middle">
+                      <td className="py-2.5 px-3.5 font-medium text-xs align-middle tabular-nums">
                         {row.oldestDebtPeriod ? (
-                          <span className="text-danger">{formatPeriod(row.oldestDebtPeriod)}</span>
+                          <span className="text-danger font-semibold">{formatPeriod(row.oldestDebtPeriod)}</span>
                         ) : (
-                          <span className="text-faint">Neuvedeno</span>
+                          <span className="text-muted">Neuvedeno</span>
                         )}
                       </td>
                     </tr>

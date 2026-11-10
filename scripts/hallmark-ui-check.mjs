@@ -1,12 +1,20 @@
 /** Read-only UI regression check with entirely synthetic API responses.
  * PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node scripts/hallmark-ui-check.mjs
- * Modes: HALLMARK_CAPTURE_ONLY=1; HALLMARK_CHECK_MODE=theme-prepaint|focus|full-capture.
+ * Modes: default|density|theme-prepaint|focus|full-capture|coverage|safety.
+ * coverage: explicit route/theme/viewport + modal matrix; optional
+ * HALLMARK_COVERAGE_SCOPE=all|routes|interactions. Legacy mode names are rejected.
+ * HALLMARK_CAPTURE_ONLY=1 retains the historical small screenshot batch.
  * Full before capture additionally sets HALLMARK_OLD_UI=1 and a loopback HALLMARK_BASE_URL.
  * No application request reaches the real /api service; every mutation is blocked.
  */
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { runCoverage } from './hallmark-coverage.mjs';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+const mode = process.env.HALLMARK_CHECK_MODE || 'default';
+const supportedModes = ['default', 'density', 'full-capture', 'theme-prepaint', 'focus', 'coverage', 'safety'];
+assert(supportedModes.includes(mode), `Unknown HALLMARK_CHECK_MODE="${mode}". Supported: ${supportedModes.join(', ')}. Legacy modals/dropdown/dark/audit never had separate coverage; use coverage.`);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.HALLMARK_BASE_URL || 'http://127.0.0.1:3000';
 assert(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseURL).hostname), 'UI check must use a loopback dev server');
@@ -34,17 +42,21 @@ const schedules = [
   { id: 'hallmark-schedule-3', customerId: customers[0].id, rentalId: rentals[0].id, deviceId: equipment[0].id, period: priorPeriod, dueDate: `${priorPeriod}-15`, variableSymbol: '10001', scheduledAmount: '1200', paidAmount: '0', remainingAmount: '1200', status: 'overdue', invoiceNumber: 'TEST-2026-003' },
 ];
 const transactions = [
-  { id: 'hallmark-transaction-1', date: `${period}-02`, amount: '800', counterAccount: '0000000000/0000', counterpartyName: customers[1].name, vs: '10002', status: 'paired', paymentType: 'bank', allocations: [], note: 'Syntetická úhrada' },
+  { id: 'hallmark-transaction-1', date: `${period}-02`, amount: '800', counterAccount: '0000000000/0000', counterpartyName: customers[1].name, vs: '10002', status: 'paired', paymentType: 'cash', receiptNumber:'PPD-REVIEW-001', allocations: [], note: 'Syntetická úhrada' },
   { id: 'hallmark-transaction-2', date: `${period}-03`, amount: '1200', counterAccount: '0000000001/0000', counterpartyName: 'Ukázkový odesílatel', vs: '', status: 'unassigned', paymentType: 'bank', allocations: [], note: 'Syntetická platba k párování' },
 ];
 const allocations = [{ id: 'hallmark-allocation-1', bankTransactionId: transactions[0].id, paymentScheduleId: schedules[1].id, customerId: customers[1].id, deviceId: equipment[1].id, amount: '800', paymentType: 'bank', allocatedAt: `${period}-02` }];
 const settings = { companyName: 'Ukázková půjčovna', ico: '00000000', dic: '', address: 'Testovací 0', contactEmail: 'admin@example.com', contactPhone: '', bankAccount: '0000000000', bankCode: '0000', currency: 'CZK' };
 const summary = { totalSchedules: 2, scheduledAmount: 2000, paidAmount: 800, remainingAmount: 1200, unpaidAmount: 1200, paidCount: 1, partialCount: 0, unpaidCount: 1, overdueAmount: 1200, overdueCount: 1, unassignedTransactionsCount: 1, unassignedTransactionsAmount: 1200 };
 const user = { id: 'hallmark-admin', email: 'admin@example.com', fullName: 'Ukázkový správce', role: 'admin', twoFactorEnabled: false };
-const report = { scope: 'Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification', baseURL, period, checks: [], requests: [], blockedWrites: [], unknownGets: [], browserErrors: [], screenshots: [] };
+const harnessHashes = {};
+for (const filename of ['hallmark-ui-check.mjs', 'hallmark-coverage.mjs']) {
+  harnessHashes[filename] = createHash('sha256').update(await readFile(new URL(filename, import.meta.url))).digest('hex');
+}
+const report = { startedAt: new Date().toISOString(), harnessHashes, mode, matrix: [], scope: 'Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification', baseURL, period, checks: [], requests: [], blockedWrites: [], unknownGets: [], browserErrors: [], screenshots: [] };
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: 'light' });
-await context.route(url => url.pathname.startsWith('/api/'), async (route) => {
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block', colorScheme: 'light' });
+await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) => {
   const request = route.request(); const url = new URL(request.url()); const path = url.pathname.replace(/^\/api/, '');
   report.requests.push(`${request.method()} ${path}`);
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
@@ -60,7 +72,7 @@ await context.route(url => url.pathname.startsWith('/api/'), async (route) => {
   else if (path === '/finance/transactions') data = transactions;
   else if (path === '/finance/allocations') data = allocations;
   else if (path === '/customers') data = customers;
-  else if (path.match(/^\/customers\/[^/]+\/credit-ledger$/)) data = [];
+  else if (path.match(/^\/customers\/[^/]+\/credit-ledger$/)) data = [{id:'review-refund', customerId:customers[0].id, entryType:'refund', amount:-200, createdAt:period+'-04', receiptNumber:'VPD-REVIEW-001', note:'Syntetická vratka'}];
   else if (path.match(/^\/customers\/[^/]+$/)) data = customers.find(c => c.id === path.split('/')[2]);
   else if (path === '/equipment') data = equipment;
   else if (path.match(/^\/equipment\/[^/]+$/)) {
@@ -70,8 +82,11 @@ await context.route(url => url.pathname.startsWith('/api/'), async (route) => {
     data = { ...item, rental_history: history, current_rental: history[0] || null };
   } else if (path === '/rentals') data = url.searchParams.get('customerId') ? rentals.filter(r => r.customerId === url.searchParams.get('customerId')) : rentals;
   else if (path.match(/^\/rentals\/[^/]+\/schedules$/)) data = schedules.filter(s => s.rentalId === path.split('/')[2]);
-  else if (path === '/documents') data = [];
-  else { report.unknownGets.push(path); data = []; }
+  else if (path === '/documents' || /^\/(customers|rentals)\/[^/]+\/documents$/.test(path)) data = [];
+  else {
+    report.unknownGets.push(path);
+    await route.fulfill({ status: 501, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'Missing synthetic fixture: ' + path }) }); return;
+  }
   await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data, error: null }) });
 });
 if (process.env.HALLMARK_CHECK_MODE === 'theme-prepaint') {
@@ -129,8 +144,28 @@ const expandedShot = async name => {
   }
 };
 try {
+  if (mode === 'safety') {
+    await check('API mutations intercepted with 405 including bare /api', async () => {
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+        for (const suffix of ['/api', '/api/customers', '/api/finance/transactions']) {
+          const response = await page.goto('about:blank').then(() => page.evaluate(async ({ url, method }) => {
+            try { return (await fetch(url, { method })).status; } catch { return 'cors-blocked'; }
+          }, { url: baseURL + suffix, method }));
+          assert.equal(report.blockedWrites.at(-1), method + ' ' + suffix.replace(/^\/api/, ''));
+          assert([405, 'cors-blocked'].includes(response));
+        }
+      }
+      assert.equal(report.blockedWrites.length, 12);
+    });
+    await check('unknown GET fails closed with 501', async () => {
+      await page.evaluate(url => fetch(url).catch(() => null), baseURL + '/api/no-fixture');
+      assert.deepEqual(report.unknownGets, ['/no-fixture']);
+    });
+  } else {
   await page.goto(`${baseURL}/dashboard`, { waitUntil: 'domcontentloaded' }); await ready();
-  if (process.env.HALLMARK_CHECK_MODE === 'density') {
+  if (mode === 'coverage') {
+    await runCoverage({ page, ready, check, report, output, baseURL });
+  } else if (process.env.HALLMARK_CHECK_MODE === 'density') {
     const theme = page.getByRole('group', { name: 'Barevný režim', exact: true });
     for (const [label, mode] of [['Světlý', 'light'], ['Tmavý', 'dark']]) {
       await theme.getByRole('button', { name: label, exact: true }).click();
@@ -316,11 +351,13 @@ try {
     await dialog.getByRole('button', { name: 'Zavřít dialog', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
   });
-  await check('short viewport dialog and portaled category menu', async () => {
+  await check('short viewport native category selection and portaled customer menu', async () => {
     await page.setViewportSize({ width: 1280, height: 560 });
     await page.getByRole('button', { name: 'Přidat zařízení', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Přidat zařízení', exact: true }); await dialog.waitFor();
-    const category = dialog.getByPlaceholder(/Vyberte nebo zadejte vlastní typ/); await category.click();
+    const category = dialog.locator('select[name="deviceType"]');
+    assert(await category.locator('option').count() > 1, 'All native category choices must be available');
+    await dialog.getByPlaceholder(/Začněte psát jméno nebo telefon zákazníka/).click();
     const menu = page.locator('[data-floating-dropdown]'); await menu.waitFor();
     const result = await menu.evaluate(element => {
       const rect = element.getBoundingClientRect();
@@ -376,16 +413,20 @@ try {
     return { searchFocus, dialogFocus };
   });
   }
-  await check('no API writes or runtime errors', async () => {
+  }
+  if (mode !== 'safety') await check('no API writes or runtime errors', async () => {
     assert.deepEqual(report.blockedWrites, []); assert.deepEqual(report.browserErrors, []); assert.deepEqual([...new Set(report.unknownGets)], []);
   });
 } catch (error) {
   report.checks.push({ name: 'suite startup or capture', status: 'fail', error: error.message });
   console.log(`FAIL suite startup or capture: ${error.message.split('\n')[0]}`);
 } finally {
+  report.finishedAt = new Date().toISOString();
+  report.coverageComplete = mode === 'coverage' ? report.matrix.length > 0 && report.matrix.every(row => row.status === 'seen') : null;
   report.passed = report.checks.filter(x => x.status === 'pass').length;
   report.failed = report.checks.filter(x => x.status === 'fail').length;
   await writeFile(`${output}/${process.env.HALLMARK_REPORT_NAME || 'report.json'}`, JSON.stringify(report, null, 2));
+  await writeFile(`${output}/matrix.md`, '# Synthetic UI coverage\n\n' + report.matrix.map(row => `- **${row.status}** ${row.name}: ${row.reason || 'observed; see screenshot/evidence'}`).join('\n') + '\n');
   await browser.close(); console.log(`RESULT ${report.passed} passed, ${report.failed} failed; ${output}/${process.env.HALLMARK_REPORT_NAME || 'report.json'}`);
 }
 process.exitCode = report.failed ? 1 : 0;

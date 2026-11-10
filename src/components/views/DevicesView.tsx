@@ -520,14 +520,13 @@ export const DevicesView: React.FC = () => {
           </div>
         </div>
 
-        {/* Device Header Card */}
-        <div className={`panel p-5 sm:p-6 space-y-5 ${isSold ? 'border-success-border' : ''}`}>
-          {/* Sold banner */}
+        {/* Device Identity Header & Financial KPI Strip */}
+        <div className="panel overflow-hidden">
           {isSold && (
-            <div className="flex items-center gap-2 px-3 py-2 bg-success-soft border border-success-border rounded-sm text-xs">
+            <div className="flex items-center gap-2 px-5 py-2.5 bg-success-soft/70 border-b border-success-border text-xs">
               <ShoppingBag className="w-4 h-4 text-success shrink-0" />
               <div>
-                <span className="font-bold text-success">Zařízení bylo odkoupeno zákazníkem</span>
+                <span className="font-semibold text-success">Zařízení bylo odkoupeno zákazníkem</span>
                 {buyerCustomer && (
                   <span className="text-success ml-1">
                     , <button onClick={() => navigateToCustomer(buyerCustomer.id)} className="underline hover:no-underline font-semibold cursor-pointer">{buyerCustomer.name}</button>
@@ -538,84 +537,107 @@ export const DevicesView: React.FC = () => {
               </div>
             </div>
           )}
-          <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-6 border-b border-rule pb-5">
-            <div className="min-w-0 space-y-2">
-              <h2 className="page-title">
-                {selectedDevice.name}
-              </h2>
-              <div className="flex items-center gap-2 text-sm text-muted">
-                <HardDrive className="w-4 h-4" aria-hidden="true" />
-                <span>{selectedDevice.type}</span>
-              </div>
-            </div>
 
-
-            {/* Financial Quick KPIs for this device */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-              <div>
-                <span className="text-muted block text-xs font-semibold">
-                  {isSold ? 'Kupní cena' : 'Měsíční nájem'}
-                </span>
-                <span className="text-sm font-bold tabular-nums">
-                  {isSold ? (
-                    <span className="text-success font-bold">
-                      {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
-                    </span>
-                  ) : isStockDevice ? (
-                    <span className="text-ink-secondary font-sans font-normal">Neuvedeno</span>
-                  ) : (
-                    <span className="text-ink font-bold">{formatCurrency(selectedDevice.monthlyRent)}</span>
-                  )}
-                </span>
+          <div className="px-5 py-4 border-b border-rule flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="page-title">{selectedDevice.name}</h2>
+                <StatusBadge type="device" status={selectedDevice.status} size="sm" />
               </div>
-              <div className="sm:border-l border-rule sm:pl-4">
-                <span className="text-muted block text-xs font-semibold">
-                  {isSold ? 'Stav zařízení' : `Stav (${formatPeriod(selectedPeriod)})`}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-medium text-ink-secondary">
+                  <HardDrive className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                  <span>{selectedDevice.type}</span>
                 </span>
-                <div className="mt-0.5">
-                  {isSold ? (
-                    <StatusBadge type="device" status="sold" />
-                  ) : isStockDevice ? (
-                    <StatusBadge type="device" status="in_stock" />
-                  ) : currentSchedule ? (
-                    <StatusBadge
-                      type="schedule"
-                      status={getScheduleEffectiveStatus(currentSchedule)}
-                      dueDate={currentSchedule.dueDate}
-                      period={currentSchedule.period}
-                      isPrepaid={currentSchedule.isPrepaid}
-                                scheduledAmount={currentSchedule.scheduledAmount}
-                    />
-                  ) : (
-                    <span className="text-ink-secondary text-xs tabular-nums">Neuvedeno</span>
-                  )}
-                </div>
-              </div>
-              <div className="sm:border-l border-rule sm:pl-4">
-                <span className="text-muted block text-xs font-semibold">
-                  {isSold ? 'Za odkup uhrazeno' : 'Celkový dluh'}
-                </span>
-                <span className={`text-sm font-bold tabular-nums ${!isSold && totalDebtOnDevice > 0 ? 'text-danger' : 'text-muted'}`}>
-                  {isSold ? (
-                    buyoutSchedule ? formatCurrency(buyoutSchedule.paidAmount) : '—'
-                  ) : (
-                    formatCurrency(totalDebtOnDevice)
-                  )}
-                </span>
+                {(selectedDevice.code || selectedDevice.internalCode) && (
+                  <span>Kód: <strong className="font-semibold text-ink-secondary">{selectedDevice.code || selectedDevice.internalCode}</strong></span>
+                )}
+                {selectedDevice.serialNumber && (
+                  <span>S/N: <strong className="font-semibold text-ink-secondary">{selectedDevice.serialNumber}</strong></span>
+                )}
+                <span>ID: {selectedDevice.id}</span>
               </div>
             </div>
           </div>
 
-          {/* Key Information 3-Column Grid */}
-          <div className={`grid grid-cols-1 ${hasLocationDetails ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-5 text-sm`}>
+          {/* Financial Quick KPIs for this device */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-rule bg-surface text-sm">
+            <div className="p-4 space-y-1">
+              <span className="text-muted block text-xs font-medium">
+                {isSold ? 'Kupní cena' : 'Měsíční nájem'}
+              </span>
+              <span className="text-xl font-semibold tabular-nums block">
+                {isSold ? (
+                  <span className="text-success">
+                    {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
+                  </span>
+                ) : isStockDevice ? (
+                  <span className="text-muted font-sans font-normal text-base">Neuvedeno</span>
+                ) : (
+                  <span className="text-primary-ink">{formatCurrency(selectedDevice.monthlyRent)}</span>
+                )}
+              </span>
+              <span className="text-xs text-muted block">
+                {isSold ? 'Jednorázový odkup zařízení' : isStockDevice ? 'Skladem bez aktivního nájmu' : `Splatnost ${selectedDevice.dueDay || 15}. den v měsíci`}
+              </span>
+            </div>
+
+            <div className="p-4 space-y-1">
+              <span className="text-muted block text-xs font-medium">
+                {isSold ? 'Stav zařízení' : `Stav (${formatPeriod(selectedPeriod)})`}
+              </span>
+              <div className="pt-0.5">
+                {isSold ? (
+                  <StatusBadge type="device" status="sold" />
+                ) : isStockDevice ? (
+                  <StatusBadge type="device" status="in_stock" />
+                ) : currentSchedule ? (
+                  <StatusBadge
+                    type="schedule"
+                    status={getScheduleEffectiveStatus(currentSchedule)}
+                    dueDate={currentSchedule.dueDate}
+                    period={currentSchedule.period}
+                    isPrepaid={currentSchedule.isPrepaid}
+                    scheduledAmount={currentSchedule.scheduledAmount}
+                  />
+                ) : (
+                  <span className="text-muted text-xs tabular-nums">Neuvedeno</span>
+                )}
+              </div>
+              <span className="text-xs text-muted block">
+                {selectedDeviceCustomer ? `Nájemce: ${selectedDeviceCustomer.name}` : isSold && buyerCustomer ? `Kupující: ${buyerCustomer.name}` : 'Nepřiřazeno'}
+              </span>
+            </div>
+
+            <div className="p-4 space-y-1">
+              <span className="text-muted block text-xs font-medium">
+                {isSold ? 'Za odkup uhrazeno' : 'Celkový dluh'}
+              </span>
+              <span className={`text-xl font-semibold tabular-nums block ${!isSold && totalDebtOnDevice > 0 ? 'text-danger' : 'text-ink'}`}>
+                {isSold ? (
+                  buyoutSchedule ? formatCurrency(buyoutSchedule.paidAmount) : '—'
+                ) : (
+                  formatCurrency(totalDebtOnDevice)
+                )}
+              </span>
+              <span className="text-xs text-muted tabular-nums block">
+                {!isSold && totalDebtOnDevice > 0 ? 'Neuhrazené předpisy po splatnosti' : 'Všechny předpisy vyrovnány'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Key Information Balanced Columns Panel */}
+        <div className="panel overflow-hidden">
+          <div className={`grid grid-cols-1 ${hasLocationDetails ? 'md:grid-cols-3' : 'md:grid-cols-2'} divide-y md:divide-y-0 md:divide-x divide-rule text-sm`}>
             {/* Customer / Sold Info Box */}
-            <div className="min-w-0 space-y-3 md:border-r md:border-rule md:pr-5">
-              <div className="text-xs font-bold text-muted flex items-center justify-between">
+            <div className="p-4 sm:p-5 min-w-0 space-y-3">
+              <div className="text-xs font-semibold text-ink flex items-center justify-between">
                 <span>{isSold ? 'Odkoupeno zákazníkem' : selectedDeviceCustomer ? 'Aktuální nájemce' : 'Aktuální stav'}</span>
                 {isSold && buyerCustomer && (
                   <button
                     onClick={() => navigateToCustomer(buyerCustomer.id)}
-                    className="text-success hover:text-success font-semibold flex items-center gap-0.5 text-xs"
+                    className="text-primary-ink hover:underline font-semibold flex items-center gap-0.5 text-xs"
                   >
                     Detail <ChevronRight className="w-3 h-3" />
                   </button>
@@ -623,7 +645,7 @@ export const DevicesView: React.FC = () => {
                 {!isSold && selectedDeviceCustomer && (
                   <button
                     onClick={() => navigateToCustomer(selectedDeviceCustomer.id)}
-                    className="text-primary-ink hover:text-primary-ink font-semibold flex items-center gap-0.5 text-xs"
+                    className="text-primary-ink hover:underline font-semibold flex items-center gap-0.5 text-xs"
                   >
                     Detail <ChevronRight className="w-3 h-3" />
                   </button>
@@ -634,17 +656,14 @@ export const DevicesView: React.FC = () => {
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5">
                     <ShoppingBag className="w-3.5 h-3.5 text-success shrink-0" />
-                    <span className="font-bold text-ink text-xs">
+                    <span className="font-semibold text-ink text-xs">
                       {buyerCustomer?.name || selectedDevice.soldToCustomerId || 'Neznámý zákazník'}
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-success-soft text-success text-xs font-bold ">
-                    Odkoupeno
-                  </span>
-                  <div className="text-ink-secondary tabular-nums space-y-0.5 text-xs">
+                  <div className="text-ink-secondary tabular-nums space-y-1 text-xs">
                     <div>
                       Kupní cena:{' '}
-                      <span className="font-bold text-success">
+                      <span className="font-semibold text-success">
                         {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
                       </span>
                     </div>
@@ -663,23 +682,20 @@ export const DevicesView: React.FC = () => {
                   </div>
                 </div>
               ) : selectedDeviceCustomer ? (
-                <>
-                  <div className="font-bold text-ink text-xs">
+                <div className="space-y-2">
+                  <div className="font-semibold text-ink text-sm">
                     {selectedDeviceCustomer.name}
                   </div>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-success-soft text-success text-xs font-bold ">
-                    Aktivní pronájem
-                  </span>
-                  <div className="text-ink-secondary tabular-nums space-y-0.5 text-xs">
+                  <div className="text-ink-secondary tabular-nums space-y-1 text-xs">
                     <div>E-mail: {selectedDeviceCustomer.email || '—'}</div>
                     <div>Účet: {selectedDeviceCustomer.bankAccount || (typeof selectedDeviceCustomer.bankAccounts?.[0] === 'string' ? selectedDeviceCustomer.bankAccounts[0] : selectedDeviceCustomer.bankAccounts?.[0]?.account) || 'Neuveden'}</div>
-                    <div>Kontakt: {selectedDeviceCustomer.contactPerson}</div>
-                    <div>Tel: {selectedDeviceCustomer.phone}</div>
+                    {selectedDeviceCustomer.contactPerson && <div>Kontakt: {selectedDeviceCustomer.contactPerson}</div>}
+                    {selectedDeviceCustomer.phone && <div>Tel: {selectedDeviceCustomer.phone}</div>}
                   </div>
-                </>
+                </div>
               ) : isArchived ? (
-                <div className="py-1.5 space-y-1.5">
-                  <span className="inline-flex items-center gap-1 font-medium text-ink-secondary bg-surface-hover px-2 py-0.5 rounded-sm text-xs">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1 font-semibold text-ink-secondary bg-surface-raised border border-rule px-2 py-0.5 rounded-md text-xs">
                     Vyřazeno z provozu
                   </span>
                   <p className="text-xs text-muted">
@@ -687,8 +703,8 @@ export const DevicesView: React.FC = () => {
                   </p>
                 </div>
               ) : (
-                <div className="py-1.5 space-y-1.5">
-                  <span className="inline-flex items-center gap-1 font-medium text-primary-ink bg-primary-soft/70 px-2 py-0.5 rounded-sm text-xs">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1 font-semibold text-primary-ink bg-primary-soft border border-primary/25 px-2 py-0.5 rounded-md text-xs">
                     Aktuálně na skladě
                   </span>
                   <p className="text-xs text-muted">
@@ -699,32 +715,32 @@ export const DevicesView: React.FC = () => {
             </div>
 
             {/* Contract & Payment Specs */}
-            <div className="min-w-0 space-y-3">
-              <div className="text-xs font-bold text-muted ">
-                {isSold ? 'Prodejní údaje' : 'Smluvní & Platební údaje'}
+            <div className="p-4 sm:p-5 min-w-0 space-y-3">
+              <div className="text-xs font-semibold text-ink">
+                {isSold ? 'Prodejní údaje' : 'Smluvní a platební údaje'}
               </div>
               {isSold ? (
-                <div className="grid grid-cols-2 gap-2 text-ink-secondary tabular-nums text-xs">
+                <div className="grid grid-cols-2 gap-3 text-ink-secondary tabular-nums text-xs">
                   <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Kupní cena</span>
-                    <span className="font-bold text-success text-xs">
+                    <span className="text-muted block text-xs font-sans">Kupní cena</span>
+                    <span className="font-semibold text-success text-xs">
                       {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Datum prodeje</span>
-                    <span className="font-bold text-ink">
+                    <span className="text-muted block text-xs font-sans">Datum prodeje</span>
+                    <span className="font-semibold text-ink">
                       {selectedDevice.soldAt ? formatDate(selectedDevice.soldAt) : '—'}
                     </span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Kupující</span>
-                    <span className="font-bold text-ink">
+                    <span className="text-muted block text-xs font-sans">Kupující</span>
+                    <span className="font-semibold text-ink">
                       {buyerCustomer?.name || selectedDevice.soldToCustomerId || 'Neznámý'}
                     </span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Stav platby</span>
+                    <span className="text-muted block text-xs font-sans">Stav platby</span>
                     {buyoutSchedule ? (
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         <StatusBadge type="schedule" status={getScheduleEffectiveStatus(buyoutSchedule)} period={buyoutSchedule.period} dueDate={buyoutSchedule.dueDate} scheduledAmount={buyoutSchedule.scheduledAmount} />
@@ -738,57 +754,65 @@ export const DevicesView: React.FC = () => {
                   </div>
                 </div>
               ) : isStockDevice ? (
-                <div className="py-2 text-ink-secondary text-xs">
-                  <p className="text-muted mb-2">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
-                  <div className="space-y-1 text-ink-secondary tabular-nums text-xs">
-                    <div>Variabilní symbol: <span className="text-ink-secondary font-sans">Neuvedeno</span></div>
-                    <div>Měsíční nájem: <span className="text-ink-secondary font-sans">Neuvedeno</span></div>
-                    <div>Splatnost: <span className="text-ink-secondary font-sans">Neuvedeno</span></div>
+                <div className="text-ink-secondary text-xs space-y-2">
+                  <p className="text-muted">Zařízení je na skladě bez aktivního smluvního vztahu.</p>
+                  <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
+                    <div>
+                      <span className="text-muted block">VS</span>
+                      <span className="text-ink-secondary">Neuvedeno</span>
+                    </div>
+                    <div>
+                      <span className="text-muted block">Měsíční nájem</span>
+                      <span className="text-ink-secondary">Neuvedeno</span>
+                    </div>
+                    <div>
+                      <span className="text-muted block">Splatnost</span>
+                      <span className="text-ink-secondary">Neuvedeno</span>
+                    </div>
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2 text-ink-secondary tabular-nums text-xs">
+                <div className="grid grid-cols-2 gap-3 text-ink-secondary tabular-nums text-xs">
                   <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Variabilní symbol</span>
-                    <span className="font-bold text-primary-ink text-xs">{selectedDevice.vs || '—'}</span>
+                    <span className="text-muted block text-xs font-sans">Variabilní symbol</span>
+                    <span className="font-semibold text-primary-ink text-xs">{selectedDevice.vs || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Měsíční nájem</span>
-                    <span className="font-bold text-ink text-xs">{formatCurrency(selectedDevice.monthlyRent)}</span>
+                    <span className="text-muted block text-xs font-sans">Měsíční nájem</span>
+                    <span className="font-semibold text-ink text-xs">{formatCurrency(selectedDevice.monthlyRent)}</span>
                   </div>
                   <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Den splatnosti</span>
-                    <span className="font-bold text-ink">{selectedDevice.dueDay || 15}. v měsíci</span>
+                    <span className="text-muted block text-xs font-sans">Den splatnosti</span>
+                    <span className="font-semibold text-ink">{selectedDevice.dueDay || 15}. v měsíci</span>
                   </div>
                   <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Začátek pronájmu</span>
-                    <span>{formatDate(selectedDevice.startDate)}</span>
+                    <span className="text-muted block text-xs font-sans">Začátek pronájmu</span>
+                    <span className="font-medium text-ink">{formatDate(selectedDevice.startDate)}</span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Konec pronájmu</span>
-                    <span>{selectedDevice.endDate ? formatDate(selectedDevice.endDate) : 'Na dobu neurčitou'}</span>
+                    <span className="text-muted block text-xs font-sans">Konec pronájmu</span>
+                    <span className="font-medium text-ink">{selectedDevice.endDate ? formatDate(selectedDevice.endDate) : 'Na dobu neurčitou'}</span>
                   </div>
                 </div>
               )}
             </div>
 
             {/* Location & Protocol */}
-            {hasLocationDetails && <div className="min-w-0 space-y-3">
-              <div className="text-xs font-bold text-muted ">
-                Umístění & Detaily
+            {hasLocationDetails && <div className="p-4 sm:p-5 min-w-0 space-y-3">
+              <div className="text-xs font-semibold text-ink">
+                Umístění a detaily
               </div>
               <div className="space-y-2 text-ink-secondary">
-                {/* 1. Podmíněné zobrazení lokality: VÝHRADNĚ tehdy, pokud je zařízení v aktivním pronájmu */}
                 {isInRental && (
                   <div>
-                    <span className="text-ink-secondary block text-xs font-semibold">Lokalita zařízení</span>
+                    <span className="text-muted block text-xs">Lokalita zařízení</span>
                     <span className="font-semibold text-ink text-xs">{deviceLocationText}</span>
                   </div>
                 )}
 
                 {selectedDevice.note && (
-                  <p className="text-xs text-muted italic mt-1 border-t border-rule pt-1">
-                    "{selectedDevice.note}"
+                  <p className="text-xs text-ink-secondary bg-surface-subtle p-2 rounded-md border border-rule mt-1">
+                    {selectedDevice.note}
                   </p>
                 )}
               </div>
@@ -870,7 +894,7 @@ export const DevicesView: React.FC = () => {
                       <tr
                         onClick={() => isPaid ? setExpandedScheduleId((id) => id === sch.id ? null : sch.id) : setSelectedScheduleId(sch.id)}
                         className={`hover:bg-surface-subtle cursor-pointer transition-colors ${
-                          isFuture ? 'bg-surface-subtle/40' : isOverdue ? 'bg-danger-soft/20' : ''
+                          isFuture ? 'bg-surface-subtle/40' : ''
                         }`}
                       >
                         <td className="py-1.5 px-3 font-sans font-semibold text-ink">
@@ -1259,103 +1283,134 @@ export const DevicesView: React.FC = () => {
         </button>
       </div>
 
-      <dl className="grid grid-cols-2 lg:grid-cols-4 gap-5 py-2">
-        <div className="space-y-1"><dt className="text-sm text-muted">Aktivní zařízení</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{devices.filter(d => !isArchivedStatus(d)).length}</dd></div>
-        <div className="space-y-1"><dt className="text-sm text-muted">V pronájmu</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{rentedCount}</dd></div>
-        <div className="space-y-1"><dt className="text-sm text-muted">Skladem</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{stockCount}</dd></div>
-        {archivedCount > 0 && <div className="space-y-1"><dt className="text-sm text-muted">Vyřazeno</dt><dd className="text-2xl font-semibold tabular-nums text-ink">{archivedCount}</dd></div>}
-      </dl>
-
-      {/* Quick Tabs: [Všechna zařízení] | [V pronájmu] | [Skladem] | [Vyřazená] */}
-      <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-rule pb-2">
-        <button
-          onClick={() => setStockTab('all')}
-          aria-pressed={stockTab === 'all'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            stockTab === 'all'
-              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
-              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
-          }`}
-        >
-          <Box className="w-3.5 h-3.5" />
-          <span>Všechna aktivní ({devices.filter(d => !isArchivedStatus(d)).length})</span>
-        </button>
-
-        <button
-          onClick={() => setStockTab('rented')}
-          aria-pressed={stockTab === 'rented'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            stockTab === 'rented'
-              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
-              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
-          }`}
-        >
-          <Printer className="w-3.5 h-3.5" />
-          <span>V pronájmu ({rentedCount})</span>
-        </button>
-
-        <button
-          onClick={() => setStockTab('stock')}
-          aria-pressed={stockTab === 'stock'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            stockTab === 'stock'
-              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
-              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
-          }`}
-        >
-          <Warehouse className="w-3.5 h-3.5" />
-          <span>Skladem ({stockCount})</span>
-        </button>
-
-        <button
-          onClick={() => setStockTab('archived')}
-          aria-pressed={stockTab === 'archived'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            stockTab === 'archived'
-              ? 'bg-primary-soft text-primary-ink font-medium rounded-control px-3 py-2 text-sm transition-colors'
-              : 'text-muted hover:text-ink hover:bg-surface-subtle rounded-control px-3 py-2 text-sm font-medium transition-colors'
-          }`}
-        >
-          <Archive className="w-3.5 h-3.5" />
-          <span>Archiv ({archivedCount})</span>
-        </button>
+      {/* Compact KPI Summary Strip */}
+      <div className="panel overflow-hidden">
+        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-rule">
+          <div className="px-4 py-3 flex flex-col justify-between gap-1">
+            <dt className="text-xs font-medium text-ink-secondary">Aktivní zařízení</dt>
+            <dd className="flex items-baseline justify-between gap-2">
+              <span className="text-xl font-semibold tabular-nums text-ink">{devices.filter(d => !isArchivedStatus(d)).length}</span>
+              <span className="text-xs text-muted">v evidenci</span>
+            </dd>
+          </div>
+          <div className="px-4 py-3 flex flex-col justify-between gap-1">
+            <dt className="text-xs font-medium text-ink-secondary">V pronájmu</dt>
+            <dd className="flex items-baseline justify-between gap-2">
+              <span className="text-xl font-semibold tabular-nums text-primary-ink">{rentedCount}</span>
+              <span className="text-xs font-medium tabular-nums text-ink-secondary">
+                {formatCurrency(devices.filter(d => hasActiveTenant(d) && !isArchivedStatus(d)).reduce((sum, d) => sum + (d.monthlyRent || 0), 0))}/měs.
+              </span>
+            </dd>
+          </div>
+          <div className="px-4 py-3 flex flex-col justify-between gap-1">
+            <dt className="text-xs font-medium text-ink-secondary">Skladem</dt>
+            <dd className="flex items-baseline justify-between gap-2">
+              <span className="text-xl font-semibold tabular-nums text-success">{stockCount}</span>
+              <span className="text-xs text-muted">volné k pronájmu</span>
+            </dd>
+          </div>
+          <div className="px-4 py-3 flex flex-col justify-between gap-1 bg-surface-subtle/40">
+            <dt className="text-xs font-medium text-ink-secondary">Vyřazeno / Archiv</dt>
+            <dd className="flex items-baseline justify-between gap-2">
+              <span className="text-xl font-semibold tabular-nums text-ink">{archivedCount}</span>
+              <span className="text-xs text-muted">mimo provoz</span>
+            </dd>
+          </div>
+        </dl>
       </div>
 
-      {/* Filters Bar - 3 Elements */}
-      <div className="filter-bar space-y-3">
-        <div className="grid w-full min-w-0 grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-          {/* 1. Search Input */}
-          <div className="relative">
-            <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
-            <input
-              id="filter-device-search"
-              aria-label="Hledat zařízení"
-              type="text"
-              placeholder="Hledat zařízení (název, kategorie)..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full h-10 pl-9 pr-8 bg-surface-subtle border rounded-lg focus:bg-surface focus:outline-hidden text-xs transition-colors ${
-                searchTerm
-                  ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
-                  : 'border-rule text-ink focus:border-primary'
+      {/* Main Devices Panel: Unified Toolbar + Table */}
+      <div className="panel overflow-hidden">
+        <div className="p-3 border-b border-rule bg-surface-subtle/30 flex flex-col gap-2.5">
+          {/* Quick Tabs: [Všechna zařízení] | [V pronájmu] | [Skladem] | [Vyřazená] */}
+          <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+            <button
+              onClick={() => setStockTab('all')}
+              aria-pressed={stockTab === 'all'}
+              className={`flex items-center gap-1.5 cursor-pointer ${
+                stockTab === 'all'
+                  ? 'bg-primary-soft text-primary-ink font-semibold rounded-md px-2.5 py-1.5 text-xs transition-colors'
+                  : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors'
               }`}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-2.5 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover/60 rounded-full transition-colors"
-                title="Zrušit vyhledávání" aria-label="Zrušit vyhledávání"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+            >
+              <Box className="w-3.5 h-3.5" />
+              <span>Všechna aktivní ({devices.filter(d => !isArchivedStatus(d)).length})</span>
+            </button>
+
+            <button
+              onClick={() => setStockTab('rented')}
+              aria-pressed={stockTab === 'rented'}
+              className={`flex items-center gap-1.5 cursor-pointer ${
+                stockTab === 'rented'
+                  ? 'bg-primary-soft text-primary-ink font-semibold rounded-md px-2.5 py-1.5 text-xs transition-colors'
+                  : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors'
+              }`}
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>V pronájmu ({rentedCount})</span>
+            </button>
+
+            <button
+              onClick={() => setStockTab('stock')}
+              aria-pressed={stockTab === 'stock'}
+              className={`flex items-center gap-1.5 cursor-pointer ${
+                stockTab === 'stock'
+                  ? 'bg-primary-soft text-primary-ink font-semibold rounded-md px-2.5 py-1.5 text-xs transition-colors'
+                  : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors'
+              }`}
+            >
+              <Warehouse className="w-3.5 h-3.5" />
+              <span>Skladem ({stockCount})</span>
+            </button>
+
+            <button
+              onClick={() => setStockTab('archived')}
+              aria-pressed={stockTab === 'archived'}
+              className={`flex items-center gap-1.5 cursor-pointer ${
+                stockTab === 'archived'
+                  ? 'bg-primary-soft text-primary-ink font-semibold rounded-md px-2.5 py-1.5 text-xs transition-colors'
+                  : 'text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors'
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span>Archiv ({archivedCount})</span>
+            </button>
           </div>
+
+          {/* Filters Bar - 3 Elements */}
+          <div className="grid w-full min-w-0 grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            {/* 1. Search Input */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-ink-secondary absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                id="filter-device-search"
+                aria-label="Hledat zařízení"
+                type="text"
+                placeholder="Hledat zařízení (název, kategorie)..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className={`w-full h-9 pl-8 pr-8 bg-surface border rounded-md focus:bg-surface focus:outline-hidden text-xs transition-colors ${
+                  searchTerm
+                    ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
+                    : 'border-rule text-ink focus:border-primary'
+                }`}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2 top-2 p-0.5 text-ink-secondary hover:text-ink hover:bg-surface-hover/60 rounded-full transition-colors"
+                  title="Zrušit vyhledávání" aria-label="Zrušit vyhledávání"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
           {/* 2. Customer Filter (Smart Combobox / Autocomplete) */}
           <div className="relative" ref={customerDropdownRef}>
             <div className="relative">
-              <User className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
+              <User className="w-3.5 h-3.5 text-ink-secondary absolute left-3 top-2.5 pointer-events-none" />
               <input
                 id="filter-device-customer"
               aria-label="Filtrovat podle zákazníka"
@@ -1377,7 +1432,7 @@ export const DevicesView: React.FC = () => {
                 onFocus={() => {
                   setIsCustomerDropdownOpen(true);
                 }}
-                className={`w-full h-10 pl-9 pr-8 bg-surface-subtle border rounded-lg focus:bg-surface focus:outline-hidden text-xs transition-colors ${
+                className={`w-full h-9 pl-8 pr-8 bg-surface border rounded-md focus:bg-surface focus:outline-hidden text-xs transition-colors ${
                   filterCustomer
                     ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
                     : 'border-rule text-ink focus:border-primary'
@@ -1392,13 +1447,13 @@ export const DevicesView: React.FC = () => {
                     setCustomerSearchInput('');
                     setIsCustomerDropdownOpen(false);
                   }}
-                  className="absolute right-2.5 top-2.5 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover/60 rounded-full transition-colors"
+                  className="absolute right-2 top-2 p-0.5 text-ink-secondary hover:text-ink hover:bg-surface-hover/60 rounded-full transition-colors"
                   title="Zrušit filtr zákazníka"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <ChevronDown className="w-4 h-4 text-ink-secondary absolute right-3 top-3 pointer-events-none" />
+                <ChevronDown className="w-3.5 h-3.5 text-ink-secondary absolute right-2.5 top-2.5 pointer-events-none" />
               )}
             </div>
 
@@ -1482,7 +1537,7 @@ export const DevicesView: React.FC = () => {
           {/* 3. Device Type Filter (Smart Combobox / Autocomplete) */}
           <div className="relative" ref={typeDropdownRef}>
             <div className="relative">
-              <Layers className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
+              <Layers className="w-3.5 h-3.5 text-ink-secondary absolute left-3 top-2.5 pointer-events-none" />
               <input
                 id="filter-device-type"
               aria-label="Filtrovat podle typu zařízení"
@@ -1502,7 +1557,7 @@ export const DevicesView: React.FC = () => {
                 onFocus={() => {
                   setIsTypeDropdownOpen(true);
                 }}
-                className={`w-full h-10 pl-9 pr-8 bg-surface-subtle border rounded-lg focus:bg-surface focus:outline-hidden text-xs transition-colors ${
+                className={`w-full h-9 pl-8 pr-8 bg-surface border rounded-md focus:bg-surface focus:outline-hidden text-xs transition-colors ${
                   filterType
                     ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
                     : 'border-rule text-ink focus:border-primary'
@@ -1517,13 +1572,13 @@ export const DevicesView: React.FC = () => {
                     setTypeSearchInput('');
                     setIsTypeDropdownOpen(false);
                   }}
-                  className="absolute right-2.5 top-2.5 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover/60 rounded-full transition-colors"
+                  className="absolute right-2 top-2 p-0.5 text-ink-secondary hover:text-ink hover:bg-surface-hover/60 rounded-full transition-colors"
                   title="Zrušit filtr typu" aria-label="Zrušit filtr typu"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               ) : (
-                <ChevronDown className="w-4 h-4 text-ink-secondary absolute right-3 top-3 pointer-events-none" />
+                <ChevronDown className="w-3.5 h-3.5 text-ink-secondary absolute right-2.5 top-2.5 pointer-events-none" />
               )}
             </div>
 
@@ -1582,36 +1637,35 @@ export const DevicesView: React.FC = () => {
               </div>
             )}
           </div>
+          </div>
+
+          {hasActiveFilters && (
+            <div className="flex items-center justify-between pt-2 border-t border-rule text-xs">
+              <span className="text-muted text-xs">
+                Nalezeno {filteredDevices.length} z {devices.length} zařízení
+              </span>
+              <button
+                onClick={handleResetFilters}
+                className="flex items-center gap-1 text-ink-secondary hover:text-primary-ink font-semibold text-xs"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Resetovat filtry</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {hasActiveFilters && (
-          <div className="flex items-center justify-between pt-2 border-t border-rule text-xs">
-            <span className="text-muted text-xs">
-              Nalezeno {filteredDevices.length} z {devices.length} zařízení
-            </span>
-            <button
-              onClick={handleResetFilters}
-              className="flex items-center gap-1 text-ink-secondary hover:text-primary-ink font-semibold text-xs"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Resetovat filtry</span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Main Devices Table */}
-      <div className="panel overflow-hidden">
+        {/* Main Devices Table */}
         <div className="overflow-x-auto">
           <table className="data-table w-full text-left text-xs border-collapse">
             <thead className="bg-surface-subtle/60 border-b border-rule">
               <tr>
-                <SortableHeader label="Zařízení" active={deviceSort?.key === 'name'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('name')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
-                <SortableHeader label="Typ" active={deviceSort?.key === 'type'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('type')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
-                <SortableHeader label="Zákazník" active={deviceSort?.key === 'customer'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('customer')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
-                <SortableHeader label="Měsíční nájem" active={deviceSort?.key === 'rent'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('rent')} align="right" paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted" />
-                <th className="px-4 py-2.5 text-xs font-semibold text-muted">Splatnost</th>
-                <th className="px-4 py-2.5 text-xs font-semibold text-muted">Stav</th>
+                <SortableHeader label="Zařízení" active={deviceSort?.key === 'name'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('name')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <SortableHeader label="Typ" active={deviceSort?.key === 'type'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('type')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <SortableHeader label="Zákazník" active={deviceSort?.key === 'customer'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('customer')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <SortableHeader label="Měsíční nájem" active={deviceSort?.key === 'rent'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('rent')} align="right" paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <th className="px-4 py-2.5 text-xs font-semibold text-ink-secondary">Splatnost</th>
+                <th className="px-4 py-2.5 text-xs font-semibold text-ink-secondary">Stav</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink">
@@ -1659,7 +1713,7 @@ export const DevicesView: React.FC = () => {
                       }`}
                     >
                       {/* Zařízení */}
-                      <td className="py-2.5 px-4 font-semibold text-ink group-hover:text-primary-ink">
+                      <td className="py-2.5 px-4 font-semibold text-sm text-ink group-hover:text-primary-ink">
                         <button type="button" onClick={event => { event.stopPropagation(); setSelectedDeviceId(d.id); }} className="text-left focus:underline">{d.name}</button>
                         {!isStock && !isArchived && (
                           <div className="text-xs text-ink-secondary tabular-nums font-normal mt-0.5">
@@ -1669,7 +1723,7 @@ export const DevicesView: React.FC = () => {
                       </td>
 
                       {/* Typ */}
-                      <td className="py-2.5 px-4 text-ink-secondary font-medium">
+                      <td className="py-2.5 px-4 text-ink-secondary font-medium text-xs">
                         {d.type}
                       </td>
 
@@ -1682,31 +1736,31 @@ export const DevicesView: React.FC = () => {
                              d.archiveReason === 'lost' ? 'Ztráta' : 'Vyřazeno'}
                           </span>
                         ) : isRented && cust ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(cust.id); }} className="text-ink hover:text-primary-ink hover:underline font-semibold">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(cust.id); }} className="text-ink hover:text-primary-ink hover:underline font-semibold text-sm">
                             {cust.name}
                           </button>
                         ) : isStock ? (
-                          <span className="text-muted font-sans font-normal">Volné k pronájmu</span>
+                          <span className="text-muted font-sans font-normal text-xs">Volné k pronájmu</span>
                         ) : (
-                          <span className="text-muted font-sans font-normal">Neuvedeno</span>
+                          <span className="text-muted font-sans font-normal text-xs">Neuvedeno</span>
                         )}
                       </td>
 
                       {/* Měsíční nájem */}
                       <td className="py-2.5 px-4 text-right font-medium text-ink tabular-nums">
                         {!isRented || isArchived ? (
-                          <span className="text-muted font-sans font-normal">Neuvedeno</span>
+                          <span className="text-muted font-sans font-normal text-xs">Neuvedeno</span>
                         ) : (
-                          <span className="font-bold">{formatCurrency(d.monthlyRent)}</span>
+                          <span className="font-semibold text-sm">{formatCurrency(d.monthlyRent)}</span>
                         )}
                       </td>
 
                       {/* Splatnost v měsíci */}
                       <td className="py-2.5 px-4 tabular-nums">
                         {!isRented || isArchived ? (
-                          <span className="text-ink-secondary font-sans font-normal">Neuvedeno</span>
+                          <span className="text-ink-secondary font-sans font-normal text-xs">Neuvedeno</span>
                         ) : (
-                          <span className="text-ink-secondary">{d.dueDay || d.paymentDay || 15}. den</span>
+                          <span className="text-ink-secondary font-medium text-xs">{d.dueDay || d.paymentDay || 15}. den</span>
                         )}
                       </td>
 

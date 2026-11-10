@@ -206,7 +206,7 @@ export const BankImportView: React.FC = () => {
           onDragOver={(event) => event.preventDefault()}
           onDragLeave={() => setIsDragging(false)}
           onDrop={onDrop}
-          className={`cursor-pointer rounded-panel border border-dashed px-5 py-12 sm:px-10 sm:py-16 text-center transition-colors ${
+          className={`cursor-pointer rounded-panel border border-dashed import-dropzone text-center transition-colors ${
             isDragging
               ? 'border-primary bg-primary-soft'
               : 'border-rule-strong bg-surface hover:border-primary hover:bg-surface-subtle'

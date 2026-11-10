@@ -1,0 +1,321 @@
+{
+  "startedAt": "2026-11-09T23:22:54.682Z",
+  "harnessHashes": {
+    "hallmark-ui-check.mjs": "fc1269b706dc7666b03ae77618feed6e11108e450555e75efcdd228e3174e9d2",
+    "hallmark-coverage.mjs": "e299e689301c1c68573408cf1db1f61ce5c6f7f75b73c84c55e889c4cf0574a7"
+  },
+  "mode": "coverage",
+  "matrix": [],
+  "scope": "Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification",
+  "baseURL": "http://127.0.0.1:3000",
+  "period": "2026-11",
+  "checks": [
+    {
+      "name": "light 2560 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "right": 2560
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 2312,
+          "right": 2560
+        },
+        ".app-header-inner": {
+          "x": 524,
+          "y": 0,
+          "width": 1760,
+          "right": 2284
+        },
+        ".workspace-page": {
+          "x": 519,
+          "y": 64,
+          "width": 1760,
+          "right": 2279
+        }
+      }
+    },
+    {
+      "name": "dark 2560 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "right": 2560
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 2312,
+          "right": 2560
+        },
+        ".app-header-inner": {
+          "x": 524,
+          "y": 0,
+          "width": 1760,
+          "right": 2284
+        },
+        ".workspace-page": {
+          "x": 519,
+          "y": 64,
+          "width": 1760,
+          "right": 2279
+        }
+      }
+    },
+    {
+      "name": "light 1920 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "right": 1920
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1662,
+          "right": 1910
+        }
+      }
+    },
+    {
+      "name": "dark 1920 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "right": 1920
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1672,
+          "right": 1920
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1662,
+          "right": 1910
+        }
+      }
+    },
+    {
+      "name": "light 1440 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "right": 1440
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1182,
+          "right": 1430
+        }
+      }
+    },
+    {
+      "name": "dark 1440 dashboard geometry",
+      "status": "pass",
+      "details": {
+        ".app-shell": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "right": 1440
+        },
+        ".app-sidebar": {
+          "x": 0,
+          "y": 0,
+          "width": 248,
+          "right": 248
+        },
+        ".app-header": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".app-header-inner": {
+          "x": 248,
+          "y": 0,
+          "width": 1192,
+          "right": 1440
+        },
+        ".workspace-page": {
+          "x": 248,
+          "y": 64,
+          "width": 1182,
+          "right": 1430
+        }
+      }
+    },
+    {
+      "name": "no API writes or runtime errors",
+      "status": "pass"
+    }
+  ],
+  "requests": [
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11"
+  ],
+  "blockedWrites": [],
+  "unknownGets": [],
+  "browserErrors": [],
+  "screenshots": [
+    "/tmp/hallmark-qhd/after/light-2560.png",
+    "/tmp/hallmark-qhd/after/dark-2560.png",
+    "/tmp/hallmark-qhd/after/light-1920.png",
+    "/tmp/hallmark-qhd/after/dark-1920.png",
+    "/tmp/hallmark-qhd/after/light-1440.png",
+    "/tmp/hallmark-qhd/after/dark-1440.png"
+  ],
+  "finishedAt": "2026-11-09T23:23:17.753Z",
+  "coverageComplete": false,
+  "passed": 7,
+  "failed": 0
+}

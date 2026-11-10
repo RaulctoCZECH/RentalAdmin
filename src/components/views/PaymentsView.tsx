@@ -156,189 +156,197 @@ export const PaymentsView: React.FC = () => {
         </button>
       </div>
 
-      {/* Quick Tabs */}
-      <div className="filter-bar flex-wrap">
-        <button type="button"
-          onClick={() => setActiveTab('all')}
-          aria-pressed={activeTab === 'all'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'all'
-              ? 'bg-contrast text-on-solid font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-colors'
-              : 'text-ink-secondary hover:text-ink hover:bg-surface-hover/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors'
-          }`}
-        >
-          <CreditCard className="w-3.5 h-3.5" />
-          <span>{periodScope === 'all' ? `Všechny platby (${counts.all})` : `Platby v období (${counts.all})`}</span>
-        </button>
-        <button type="button"
-          onClick={() => setActiveTab('pending')}
-          aria-pressed={activeTab === 'pending'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'pending'
-              ? 'bg-contrast text-on-solid font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-colors'
-              : 'text-ink-secondary hover:text-ink hover:bg-surface-hover/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors'
-          }`}
-        >
-          <AlertCircle className="w-3.5 h-3.5" />
-          <span>K vyřízení ({counts.pending})</span>
-        </button>
-        <button type="button"
-          onClick={() => setActiveTab('paired')}
-          aria-pressed={activeTab === 'paired'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'paired'
-              ? 'bg-contrast text-on-solid font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-colors'
-              : 'text-ink-secondary hover:text-ink hover:bg-surface-hover/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Spárováno ({counts.paired})</span>
-        </button>
-        <button type="button"
-          onClick={() => setActiveTab('partial')}
-          aria-pressed={activeTab === 'partial'}
-          className={`flex items-center gap-1.5 cursor-pointer ${
-            activeTab === 'partial'
-              ? 'bg-contrast text-on-solid font-medium rounded-lg px-3 py-1.5 text-xs shadow-xs transition-colors'
-              : 'text-ink-secondary hover:text-ink hover:bg-surface-hover/50 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Částečně ({counts.partial})</span>
-        </button>
-      <button type="button" aria-pressed={activeTab==='cancelled'} onClick={()=>setActiveTab(activeTab==='cancelled'?'all':'cancelled')} className={`px-3 py-2 rounded-control border text-xs font-medium transition-colors ${activeTab === 'cancelled' ? 'border-danger-border bg-danger-soft text-danger' : 'border-rule bg-surface text-ink-secondary hover:bg-surface-subtle'}`}>Stornované platby ({(periodScope==='all'?transactions:periodTransactions).filter(t=>t.status==='cancelled').length})</button>
-      </div>
-
-      {/* Filters Bar - 3 Elements */}
-      <div className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-          {/* 1. Search Input */}
-          <div className="relative sm:col-span-2">
-            <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
-            <input
-              id="filter-device-search"
-              aria-label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu"
-              data-no-dirty
-              type="text"
-              placeholder="Hledat číslo účtu, název plátce, VS, zprávu, doklad..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full h-10 pl-9 pr-8 bg-surface-subtle border rounded-lg focus:bg-surface focus:outline-hidden text-xs transition-colors ${
-                searchTerm
-                  ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
-                  : 'border-rule text-ink focus:border-primary'
-              }`}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-2.5 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-hover/60 rounded-full transition-colors"
-                title="Zrušit vyhledávání"
+      {/* Main Panel: Unified Filter Toolbar + Table + Pagination */}
+      <div className="panel overflow-hidden">
+        {/* Compact Unified Filter Toolbar */}
+        <div className="p-3 border-b border-rule bg-surface-subtle/40 space-y-2.5">
+          {/* Row 1: Quick Status Tabs + Period Scope Switcher */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+            <div className="filter-bar flex-wrap p-0.5 bg-surface-subtle border border-rule rounded-control">
+              <button type="button"
+                onClick={() => setActiveTab('all')}
+                aria-pressed={activeTab === 'all'}
+                className={`flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'all'
+                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
+                <CreditCard className="w-3.5 h-3.5 text-primary-ink" />
+                <span>{periodScope === 'all' ? `Všechny platby (${counts.all})` : `Platby v období (${counts.all})`}</span>
               </button>
-            )}
+              <button type="button"
+                onClick={() => setActiveTab('pending')}
+                aria-pressed={activeTab === 'pending'}
+                className={`flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'pending'
+                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
+                }`}
+              >
+                <AlertCircle className="w-3.5 h-3.5 text-warning" />
+                <span>K vyřízení ({counts.pending})</span>
+              </button>
+              <button type="button"
+                onClick={() => setActiveTab('paired')}
+                aria-pressed={activeTab === 'paired'}
+                className={`flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'paired'
+                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-success" />
+                <span>Spárováno ({counts.paired})</span>
+              </button>
+              <button type="button"
+                onClick={() => setActiveTab('partial')}
+                aria-pressed={activeTab === 'partial'}
+                className={`flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'partial'
+                    ? 'bg-surface text-ink font-semibold rounded-sm px-2.5 py-1.5 text-xs shadow-2xs transition-colors'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60 rounded-sm px-2.5 py-1.5 text-xs font-medium transition-colors'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink" />
+                <span>Částečně ({counts.partial})</span>
+              </button>
+              <button type="button"
+                aria-pressed={activeTab==='cancelled'}
+                onClick={()=>setActiveTab(activeTab==='cancelled'?'all':'cancelled')}
+                className={`px-2.5 py-1.5 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
+                  activeTab === 'cancelled'
+                    ? 'bg-danger-soft text-danger font-semibold shadow-2xs'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface/60'
+                }`}
+              >
+                Stornované platby ({(periodScope==='all'?transactions:periodTransactions).filter(t=>t.status==='cancelled').length})
+              </button>
+            </div>
+
+            {/* Period Scope Switcher */}
+            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 text-xs">
+              <span className="text-ink-secondary flex items-center gap-1.5">
+                {activeTab === 'pending' && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" />}
+                <span>
+                  {activeTab === 'pending'
+                    ? 'Otevřené platby k vyřízení (napříč obdobími)'
+                    : periodScope === 'selected'
+                    ? `Období: ${formatPeriod(selectedPeriod)}`
+                    : 'Všechna období'}
+                </span>
+              </span>
+              <div className="inline-flex w-fit items-center rounded-control border border-rule bg-surface-subtle p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPeriodScope('selected')}
+                  disabled={activeTab === 'pending'}
+                  aria-pressed={activeTab !== 'pending' && periodScope === 'selected'}
+                  className={`rounded-sm px-2.5 py-1 font-semibold transition-colors ${
+                    activeTab !== 'pending' && periodScope === 'selected'
+                      ? 'bg-surface text-ink shadow-2xs'
+                      : 'text-muted hover:text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50'
+                  }`}
+                >
+                  {formatPeriod(selectedPeriod)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodScope('all')}
+                  aria-pressed={activeTab === 'pending' || periodScope === 'all'}
+                  className={`rounded-sm px-2.5 py-1 font-semibold transition-colors ${
+                    activeTab === 'pending' || periodScope === 'all'
+                      ? 'bg-contrast text-on-solid shadow-2xs'
+                      : 'text-muted hover:text-ink-secondary'
+                  }`}
+                >
+                  Všechna období
+                </button>
+              </div>
+            </div>
           </div>
-          {/* 2. Payment Method filter */}
-          <div className="relative">
+
+          {/* Row 2: Search Input & Payment Method Filter */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            {/* 1. Search Input */}
+            <div className="relative sm:col-span-2">
+              <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                id="filter-device-search"
+                aria-label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu"
+                data-no-dirty
+                type="text"
+                placeholder="Hledat číslo účtu, název plátce, VS, zprávu, doklad..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className={`w-full h-8.5 pl-8.5 pr-8 bg-surface border rounded-control focus:bg-surface focus:outline-hidden text-xs transition-colors ${
+                  searchTerm
+                    ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
+                    : 'border-rule-strong text-ink focus:border-primary'
+                }`}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2 top-1.5 p-1 text-ink-secondary hover:text-ink hover:bg-surface-hover/60 rounded-full transition-colors"
+                  title="Zrušit vyhledávání"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {/* 2. Payment Method filter */}
             <div className="relative">
-              <Filter className="w-4 h-4 text-ink-secondary absolute left-3 top-3 pointer-events-none" />
+              <Filter className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5 pointer-events-none" />
               <select
                 aria-label="Způsob úhrady"
                 data-no-dirty
                 value={filterMethod}
                 onChange={(e) => setFilterMethod(e.target.value)}
-                className="w-full h-10 pl-9 pr-8 bg-surface-subtle border border-rule rounded-lg focus:bg-surface focus:border-primary focus:outline-hidden text-xs transition-colors cursor-pointer appearance-none text-ink"
+                className="w-full h-8.5 pl-8 pr-7 bg-surface border border-rule-strong rounded-control focus:bg-surface focus:border-primary focus:outline-hidden text-xs transition-colors cursor-pointer appearance-none text-ink"
               >
                 <option value="all">Všechny způsoby úhrady</option>
                 <option value="bank">Bankovní převod</option>
                 <option value="cash">Hotovost</option>
               </select>
-              <ChevronDown className="w-4 h-4 text-ink-secondary absolute right-3 top-3 pointer-events-none" />
+              <ChevronDown className="w-3.5 h-3.5 text-muted absolute right-2.5 top-2.5 pointer-events-none" />
             </div>
           </div>
-        </div>
-      </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary" aria-live="polite">
-        <span>Rozsah: {periodScope==='all'?'všechna období':formatPeriod(selectedPeriod)}; Stav: {activeTab==='all'?'všechny':activeTab==='cancelled'?'stornované':activeTab==='pending'?'k vyřízení':activeTab==='paired'?'spárované':'částečné'}; Způsob: {filterMethod==='all'?'všechny':filterMethod==='cash'?'hotovost':'banka'}{searchTerm ? `; Hledání: ${searchTerm}` : ''}</span>
-        <button type="button" onClick={()=>{setSearchTerm('');setFilterMethod('all');setActiveTab('all');setPeriodScope('all');}} className="text-primary-ink underline">Zrušit všechny filtry</button>
-      </div>
-
-      {/* Period scope is local to payments. Pending items always remain global. */}
-      <div className={`flex flex-col gap-2 rounded-lg border px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
-        activeTab === 'pending'
-          ? 'border-warning-border bg-warning-soft text-warning'
-          : 'border-rule bg-surface text-ink-secondary'
-      }`}>
-        <div className="flex items-center gap-2">
-          {activeTab === 'pending' && <AlertCircle className="h-4 w-4 shrink-0 text-warning" />}
-          <span>
-            {activeTab === 'pending'
-              ? 'Otevřené platby k vyřízení jsou vždy zobrazené napříč všemi obdobími.'
-              : periodScope === 'selected'
-              ? `Zobrazeno období: ${formatPeriod(selectedPeriod)} (počty a záznamy odpovídají vybranému měsíci)`
-              : 'Zobrazena celá historie plateb (všechna období)'}
-          </span>
+          {/* Active filter status & reset */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-rule text-xs text-ink-secondary" aria-live="polite">
+            <span>Rozsah: {periodScope === 'all' ? 'všechna období' : formatPeriod(selectedPeriod)}; Stav: {activeTab === 'all' ? 'všechny' : activeTab === 'cancelled' ? 'stornované' : activeTab === 'pending' ? 'k vyřízení' : activeTab === 'paired' ? 'spárované' : 'částečné'}; Způsob: {filterMethod === 'all' ? 'všechny' : filterMethod === 'cash' ? 'hotovost' : 'banka'}{searchTerm ? `; Hledání: ${searchTerm}` : ''}</span>
+            <button type="button" onClick={()=>{setSearchTerm('');setFilterMethod('all');setActiveTab('all');setPeriodScope('all');}} className="text-primary-ink font-medium hover:underline cursor-pointer">Zrušit všechny filtry</button>
+          </div>
         </div>
-        <div className="inline-flex w-fit items-center rounded-lg border border-rule bg-surface-raised p-0.5">
-          <button
-            type="button"
-            onClick={() => setPeriodScope('selected')}
-            disabled={activeTab === 'pending'}
-            aria-pressed={activeTab !== 'pending' && periodScope === 'selected'}
-            className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
-              activeTab !== 'pending' && periodScope === 'selected'
-                ? 'bg-surface text-ink shadow-sm'
-                : 'text-muted hover:text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50'
-            }`}
-          >
-            {formatPeriod(selectedPeriod)}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPeriodScope('all')}
-            aria-pressed={activeTab === 'pending' || periodScope === 'all'}
-            className={`rounded-md px-3 py-1.5 font-semibold transition-colors ${
-              activeTab === 'pending' || periodScope === 'all'
-                ? 'bg-contrast text-on-solid shadow-sm'
-                : 'text-muted hover:text-ink-secondary'
-            }`}
-          >
-            Všechna období
-          </button>
-        </div>
-      </div>
 
-      {/* Main Table */}
-      <div className="panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="data-table w-full text-left text-sm border-collapse">
-            <thead className="bg-surface-subtle/70 border-b border-rule">
+            <thead className="bg-surface-subtle/60 border-b border-rule">
               <tr>
-                <SortableHeader label="Datum" active={paymentSort?.key === 'date'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('date')} paddingClassName="px-3 py-2" className="text-xs font-semibold text-muted" />
-                <th className="px-3 py-2 text-xs font-semibold text-muted">Typ</th>
-                <SortableHeader label="Částka" active={paymentSort?.key === 'amount'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('amount')} align="right" paddingClassName="px-3 py-2" className="text-xs font-semibold text-muted" />
-                <SortableHeader label="Plátce / Protiúčet" active={paymentSort?.key === 'payer'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('payer')} paddingClassName="px-3 py-2" className="text-xs font-semibold text-muted" />
-                <th className="px-3 py-2 text-xs font-semibold text-muted">VS</th>
-                <th className="px-3 py-2 text-xs font-semibold text-muted">Poznámka / Zpráva</th>
-                <th className="px-2.5 py-2 text-xs font-semibold text-ink-secondary">Přiřazeno k</th>
-                <th className="px-3 py-2 text-xs font-semibold text-ink-secondary text-right min-w-[185px]">Stav & Akce</th>
+                <SortableHeader label="Datum" active={paymentSort?.key === 'date'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('date')} paddingClassName="px-3.5 py-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Typ</th>
+                <SortableHeader label="Částka" active={paymentSort?.key === 'amount'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('amount')} align="right" paddingClassName="px-3.5 py-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <SortableHeader label="Plátce / Protiúčet" active={paymentSort?.key === 'payer'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('payer')} paddingClassName="px-3.5 py-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">VS</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Poznámka / Zpráva</th>
+                <th className="px-3 py-2.5 text-xs font-semibold text-ink-secondary">Přiřazeno k</th>
+                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary text-right min-w-[185px]">Stav & Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink">
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`skel-${i}`} className="hover:bg-surface-subtle transition-colors">
-                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-16" /></td>
-                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-12" /></td>
-                    <td className="py-2.5 px-3 align-middle text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
-                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-32" /></td>
-                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-16" /></td>
-                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-24" /></td>
-                    <td className="py-2.5 px-3 align-middle"><Skeleton className="h-4 w-32" /></td>
-                    <td className="py-2.5 px-3 align-middle text-right"><Skeleton className="h-5 w-20 rounded-full ml-auto" /></td>
+                    <td className="py-2.5 px-3.5 align-middle"><Skeleton className="h-4 w-16" /></td>
+                    <td className="py-2.5 px-3.5 align-middle"><Skeleton className="h-4 w-12" /></td>
+                    <td className="py-2.5 px-3.5 align-middle text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                    <td className="py-2.5 px-3.5 align-middle"><Skeleton className="h-4 w-32" /></td>
+                    <td className="py-2.5 px-3.5 align-middle"><Skeleton className="h-4 w-16" /></td>
+                    <td className="py-2.5 px-3.5 align-middle"><Skeleton className="h-4 w-24" /></td>
+                    <td className="py-2.5 px-3.5 align-middle"><Skeleton className="h-4 w-32" /></td>
+                    <td className="py-2.5 px-3.5 align-middle text-right"><Skeleton className="h-5 w-20 rounded-full ml-auto" /></td>
                   </tr>
                 ))
               ) : filteredTransactions.length === 0 ? (
@@ -384,38 +392,38 @@ export const PaymentsView: React.FC = () => {
                       className="group cursor-pointer hover:bg-surface-subtle/80 transition-colors border-b border-rule"
                     >
                       {/* Datum */}
-                      <td className="py-2.5 px-2.5 align-middle text-xs text-ink-secondary whitespace-nowrap w-[90px]">
+                      <td className="py-2.5 px-3.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap w-[95px]">
                         {new Date(tx.date).toLocaleDateString('cs-CZ')}
                       </td>
                       {/* Typ úhrady */}
-                      <td className="py-2.5 px-2.5 align-middle text-xs whitespace-nowrap w-[80px]">
+                      <td className="py-2.5 px-3.5 align-middle text-xs whitespace-nowrap w-[85px]">
                         {isCash ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-rule bg-surface-raised text-xs font-semibold text-ink-secondary">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded border border-rule bg-surface-raised text-xs font-medium text-ink-secondary">
                             PPD (Hotovost)
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-rule bg-surface-raised text-xs font-semibold text-ink-secondary">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded border border-rule bg-surface-raised text-xs font-medium text-ink-secondary">
                             Převod
                           </span>
                         )}
                       </td>
                       {/* Částka */}
-                      <td className={`py-2.5 px-2.5 align-middle text-right text-xs tabular-nums whitespace-nowrap w-[100px] ${tx.status !== 'cancelled' && tx.amount >= 0 ? 'tabular-nums font-bold text-success' : 'tabular-nums font-bold text-danger'}`}>
+                      <td className={`py-2.5 px-3.5 align-middle text-right text-sm tabular-nums whitespace-nowrap w-[110px] ${tx.status !== 'cancelled' && tx.amount >= 0 ? 'font-semibold text-success' : 'font-semibold text-danger'}`}>
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
-                      <td className="py-2.5 px-2.5 align-middle text-xs max-w-[150px]">
-                        <div className="tabular-nums font-medium text-ink-secondary text-xs truncate">
+                      <td className="py-2.5 px-3.5 align-middle text-xs max-w-[175px]">
+                        <div className="tabular-nums font-semibold text-ink text-sm truncate">
                           {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : tx.counterAccount}
                         </div>
                         {tx.counterAccountName && (
-                          <div className="text-xs text-muted mt-0.5 truncate" title={tx.counterAccountName}>
+                          <div className="text-xs text-ink-secondary mt-0.5 truncate" title={tx.counterAccountName}>
                             {tx.counterAccountName}
                           </div>
                         )}
                       </td>
                       {/* VS */}
-                      <td className="py-2.5 px-2.5 align-middle tabular-nums font-medium text-ink-secondary text-xs w-[85px]">
+                      <td className="py-2.5 px-3.5 align-middle tabular-nums font-medium text-primary-ink text-xs w-[85px]">
                         {tx.vs || <span className="text-muted font-normal font-sans">Neuvedeno</span>}
                       </td>
                       {/* Zpráva — kliknutím rozbalit celý text bez duplikace */}

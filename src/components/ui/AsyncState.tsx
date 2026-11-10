@@ -13,8 +13,10 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
     <button type="button" onClick={onRetry} className="mt-4 rounded-lg bg-primary px-4 py-2 text-on-solid focus-visible:outline-2 focus-visible:outline-offset-2">Zkusit načíst znovu</button>
   </div>;
 }
-export function EmptyState({ children, onCreate }: { children: ReactNode; onCreate?: () => void }) {
-  return <div className="min-h-48 flex flex-col items-center justify-center gap-4 p-6 text-center text-muted">
-    <p>{children}</p>{onCreate && <button type="button" onClick={onCreate} className="rounded-lg bg-primary px-4 py-2 text-on-solid">Vytvořit první záznam</button>}
+export function EmptyState({ children, description, onCreate }: { children: ReactNode; description?: string; onCreate?: () => void }) {
+  return <div className="min-h-24 flex flex-col items-center justify-center gap-2 p-4 text-center text-muted">
+    <p className="text-xs font-semibold text-ink-secondary">{children}</p>
+    {description && <p className="text-xs text-muted max-w-md">{description}</p>}
+    {onCreate && <button type="button" onClick={onCreate} className="mt-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-on-solid">Vytvořit první záznam</button>}
   </div>;
 }

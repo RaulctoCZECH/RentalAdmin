@@ -20,7 +20,7 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 - Pole a tlačítka: radius 8 px, panely 14 px. Bez dekorativních gradientů a teček.
 
 ## Komponenty
-- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem 1600 px.
+- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem 1760 px. Hlavička používá shodný `app-header-inner`; shell a navigace drží hrany viewportu i na QHD.
 - page-heading: název obrazovky, krátký popis a existující primární akce.
 - panel/section-heading/filter-bar: obsah, hlavička sekce a filtry.
 - Tabulky: klidné vodorovné linky, čitelné řádky, částky vpravo, první sloupec na mobilu přichycený.
@@ -35,3 +35,7 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 
 ## Exporty
 `src/tokens.css`, `src/base.css`, `src/index.css`. Tailwind 4 používá sémantické názvy tokenů.
+
+## Výběr kategorií
+
+`DeviceTypeSelect` sdílí přidání i úprava zařízení. Nativní výběr nabízí všechny možnosti; správa je samostatně rozbalitelná. Ve výběru nejsou mazací akce. Používanou kategorii nelze odebrat, ostatní odebrání vyžaduje potvrzení. Změny se ukládají ihned v daném prohlížeči a jsou nezávislé na uložení zařízení. Opětovné přidání názvu obnoví i dříve skrytou možnost.

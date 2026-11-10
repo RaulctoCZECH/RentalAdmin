@@ -191,15 +191,16 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
   return (
     <>
-    <header className="app-header border-b border-rule flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between sticky top-0 z-30 select-none">
+    <header className="app-header border-b border-rule sticky top-0 z-30 select-none">
+    <div className="app-header-inner flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between">
       {/* Title & Subtitle */}
       <div className="flex items-center gap-3 min-w-0">
         <button type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden p-2 rounded border border-rule-strong"><Menu className="w-4 h-4" /></button>
-        <h1 className="text-base font-semibold text-ink tracking-tight leading-tight truncate">
+        <h1 title={subtitle} className="text-base font-semibold text-ink tracking-tight leading-tight truncate">
           {title}
         </h1>
 
-        <span className="text-xs text-muted hidden 2xl:inline truncate">{subtitle}</span>
+
       </div>
 
       {/* Center / Right controls */}
@@ -436,6 +437,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
           )}
         </div>
       </div>
+    </div>
     </header>
       <ChangePasswordModal isOpen={isPasswordModalOpen} onClose={() => setIsPasswordModalOpen(false)} addToast={addToast} />
     </>

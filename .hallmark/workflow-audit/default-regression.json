@@ -1,0 +1,496 @@
+{
+  "startedAt": "2026-11-09T23:29:20.077Z",
+  "harnessHashes": {
+    "hallmark-ui-check.mjs": "56553df503f68cbe2e55b78346f6c7d49e0436d6d7eb7e99eee31682f0936a9f",
+    "hallmark-coverage.mjs": "3135264c88c54d78c62a7114ca4678bd4b40ecc181999abc2342de36d8aaf34b"
+  },
+  "mode": "default",
+  "matrix": [],
+  "scope": "Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification",
+  "baseURL": "http://127.0.0.1:3000",
+  "period": "2026-11",
+  "checks": [
+    {
+      "name": "desktop route /dashboard",
+      "status": "pass"
+    },
+    {
+      "name": "desktop route /devices",
+      "status": "pass"
+    },
+    {
+      "name": "desktop route /customers",
+      "status": "pass"
+    },
+    {
+      "name": "desktop route /payments",
+      "status": "pass"
+    },
+    {
+      "name": "desktop route /import",
+      "status": "pass"
+    },
+    {
+      "name": "desktop route /settings",
+      "status": "pass"
+    },
+    {
+      "name": "desktop route /devices/hallmark-device-1",
+      "status": "pass"
+    },
+    {
+      "name": "desktop route /customers/hallmark-customer-1",
+      "status": "pass"
+    },
+    {
+      "name": "global search and customer navigation",
+      "status": "pass"
+    },
+    {
+      "name": "theme light/dark/system and reload persistence",
+      "status": "pass"
+    },
+    {
+      "name": "light semantic token contrast",
+      "status": "pass",
+      "details": [
+        {
+          "pair": "ink/surface",
+          "ratio": 16.16,
+          "minimum": 4.5
+        },
+        {
+          "pair": "muted/surface",
+          "ratio": 6.17,
+          "minimum": 4.5
+        },
+        {
+          "pair": "ink-secondary/surface",
+          "ratio": 8.78,
+          "minimum": 4.5
+        },
+        {
+          "pair": "primary-ink/primary-soft",
+          "ratio": 6.41,
+          "minimum": 4.5
+        },
+        {
+          "pair": "on-solid/primary",
+          "ratio": 5.68,
+          "minimum": 4.5
+        },
+        {
+          "pair": "success/success-soft",
+          "ratio": 6.29,
+          "minimum": 4.5
+        },
+        {
+          "pair": "danger/danger-soft",
+          "ratio": 5.78,
+          "minimum": 4.5
+        },
+        {
+          "pair": "warning/warning-soft",
+          "ratio": 6.46,
+          "minimum": 4.5
+        },
+        {
+          "pair": "field-border/surface",
+          "ratio": 3.4,
+          "minimum": 3
+        },
+        {
+          "pair": "focus/surface",
+          "ratio": 5.82,
+          "minimum": 3
+        }
+      ]
+    },
+    {
+      "name": "dark semantic token contrast",
+      "status": "pass",
+      "details": [
+        {
+          "pair": "ink/surface",
+          "ratio": 14.71,
+          "minimum": 4.5
+        },
+        {
+          "pair": "muted/surface",
+          "ratio": 6.86,
+          "minimum": 4.5
+        },
+        {
+          "pair": "ink-secondary/surface",
+          "ratio": 10.6,
+          "minimum": 4.5
+        },
+        {
+          "pair": "primary-ink/primary-soft",
+          "ratio": 7.48,
+          "minimum": 4.5
+        },
+        {
+          "pair": "on-solid/primary",
+          "ratio": 5.09,
+          "minimum": 4.5
+        },
+        {
+          "pair": "success/success-soft",
+          "ratio": 8.55,
+          "minimum": 4.5
+        },
+        {
+          "pair": "danger/danger-soft",
+          "ratio": 8.25,
+          "minimum": 4.5
+        },
+        {
+          "pair": "warning/warning-soft",
+          "ratio": 8.71,
+          "minimum": 4.5
+        },
+        {
+          "pair": "field-border/surface",
+          "ratio": 3.48,
+          "minimum": 3
+        },
+        {
+          "pair": "focus/surface",
+          "ratio": 9.82,
+          "minimum": 3
+        }
+      ]
+    },
+    {
+      "name": "device category filter and clear",
+      "status": "pass"
+    },
+    {
+      "name": "AddDevice dialog and dirty close guard",
+      "status": "pass"
+    },
+    {
+      "name": "short viewport native category selection and portaled customer menu",
+      "status": "pass",
+      "details": {
+        "top": 208.875,
+        "bottom": 315.5625,
+        "height": 560,
+        "portal": true,
+        "unobscured": true
+      }
+    },
+    {
+      "name": "mobile navigation opens, navigates and closes",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /dashboard",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /devices",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /customers",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /payments",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /import",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /settings",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /devices/hallmark-device-1",
+      "status": "pass"
+    },
+    {
+      "name": "mobile no page overflow /customers/hallmark-customer-1",
+      "status": "pass"
+    },
+    {
+      "name": "320px header, primary actions, sidebar theme controls stay visible",
+      "status": "pass"
+    },
+    {
+      "name": "keyboard focus remains visible on search and dialog input",
+      "status": "pass",
+      "details": {
+        "searchFocus": {
+          "visible": true,
+          "width": "2px",
+          "style": "solid",
+          "color": "rgb(173, 200, 255)"
+        },
+        "dialogFocus": {
+          "visible": true,
+          "width": "2px",
+          "style": "solid",
+          "color": "rgb(173, 200, 255)"
+        }
+      }
+    },
+    {
+      "name": "no API writes or runtime errors",
+      "status": "pass"
+    }
+  ],
+  "requests": [
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /equipment/hallmark-device-1",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /rentals",
+    "GET /documents",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings",
+    "GET /finance/period-summary/2026-11",
+    "GET /auth/me",
+    "GET /customers",
+    "GET /equipment",
+    "GET /rentals",
+    "GET /finance/schedules",
+    "GET /finance/transactions",
+    "GET /finance/allocations",
+    "GET /billing/periods",
+    "GET /settings"
+  ],
+  "blockedWrites": [],
+  "unknownGets": [],
+  "browserErrors": [],
+  "screenshots": [
+    "/tmp/hallmark-workflow-default/dashboard-dark-desktop.png",
+    "/tmp/hallmark-workflow-default/dashboard-light-desktop.png",
+    "/tmp/hallmark-workflow-default/dirty-form-guard.png",
+    "/tmp/hallmark-workflow-default/dialog-dark-short-viewport.png",
+    "/tmp/hallmark-workflow-default/dashboard-mobile.png",
+    "/tmp/hallmark-workflow-default/devices-mobile.png",
+    "/tmp/hallmark-workflow-default/dashboard-320px.png",
+    "/tmp/hallmark-workflow-default/dialog-dark-desktop.png"
+  ],
+  "finishedAt": "2026-11-09T23:30:08.043Z",
+  "coverageComplete": null,
+  "passed": 27,
+  "failed": 0
+}
