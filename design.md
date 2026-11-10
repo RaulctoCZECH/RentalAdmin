@@ -17,10 +17,10 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 - success: zaplaceno/aktivní; warning: čeká/částečně; danger: dluh/storno/chyba; info: informace.
 - Každý stav má soft, border a solid variantu. Barvu doprovází text a případně významová ikona.
 - Písmo: IBM Plex Sans, self-hosted s českými znaky, systémová záloha. Částky mají tabulkové číslice.
-- Pole a tlačítka: radius 8 px, panely 12 px. Bez dekorativních gradientů a teček.
+- Pole a tlačítka: radius 6 px, panely 10 px. Bez dekorativních gradientů a teček.
 
 ## Komponenty
-- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem 1760 px. Hlavička používá shodný `app-header-inner`; shell a navigace drží hrany viewportu i na QHD.
+- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem 1320 px. Hlavička používá shodný `app-header-inner`; shell a navigace drží hrany viewportu i na QHD.
 - page-heading: název obrazovky, krátký popis a existující primární akce.
 - panel/section-heading/filter-bar: obsah, hlavička sekce a filtry.
 - Tabulky: klidné vodorovné linky, čitelné řádky, částky vpravo, první sloupec na mobilu přichycený.

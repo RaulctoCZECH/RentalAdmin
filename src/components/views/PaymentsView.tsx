@@ -152,9 +152,9 @@ export const PaymentsView: React.FC = () => {
         </div>
         <button type="button"
           onClick={() => setIsCashModalOpen(true)}
-          className="bg-primary hover:bg-primary-hover text-on-solid font-medium px-4 py-2.5 rounded-control text-sm transition-colors inline-flex items-center justify-center gap-2"
+          className="bg-primary hover:bg-primary-hover text-on-solid font-semibold px-3 py-1.5 rounded-control text-xs transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Příjem hotovosti</span>
         </button>
       </div>

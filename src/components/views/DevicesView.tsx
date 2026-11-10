@@ -1304,9 +1304,9 @@ export const DevicesView: React.FC = () => {
         <button
           id="btn-add-device"
           onClick={() => setIsAddModalOpen(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-solid font-medium rounded-control text-sm transition-colors shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-solid font-semibold rounded-control text-xs transition-colors shrink-0 cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Přidat zařízení</span>
         </button>
       </div>
@@ -1321,10 +1321,10 @@ export const DevicesView: React.FC = () => {
             { id: 'archived', label: 'Vyřazeno / Archiv', count: archivedCount, detail: 'mimo provoz' },
           ] as const).map(item => (
             <button key={item.id} type="button" onClick={() => setStockTab(item.id)} aria-pressed={stockTab === item.id}
-              className={`text-left px-4 py-4 flex flex-col gap-2 border-b-2 transition-colors ${stockTab === item.id ? 'border-primary bg-primary-soft text-primary-ink' : 'border-transparent text-ink hover:bg-surface-hover'}`}>
-              <span className="text-xs font-medium">{item.label}</span>
+              className={`text-left px-3.5 py-2.5 flex flex-col gap-1 border-b-2 transition-colors cursor-pointer ${stockTab === item.id ? 'border-primary bg-primary-soft text-primary-ink' : 'border-transparent text-ink hover:bg-surface-hover'}`}>
+              <span className="text-xs font-medium text-muted">{item.label}</span>
               <span className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-2xl font-semibold tabular-nums">{item.count}</span>
+                <span className="text-xl font-semibold tabular-nums">{item.count}</span>
                 <span className="text-xs text-ink-secondary tabular-nums">{item.detail}</span>
               </span>
             </button>

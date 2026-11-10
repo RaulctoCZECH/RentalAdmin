@@ -2160,9 +2160,9 @@ export const CustomersView: React.FC = () => {
             setCustomerToEdit(null);
             setIsEditModalOpen(true);
           }}
-          className="bg-primary hover:bg-primary-hover text-on-solid font-medium px-3.5 py-2 rounded-control text-xs sm:text-sm transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
+          className="bg-primary hover:bg-primary-hover text-on-solid font-semibold px-3 py-1.5 rounded-control text-xs transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Přidat zákazníka</span>
         </button>
       </div>
@@ -2173,12 +2173,12 @@ export const CustomersView: React.FC = () => {
           ['overdue', 'Po splatnosti', overdueCount, formatCurrency(overdueReceivablesAmount), 'text-danger'],
           ['unpaid', 'V termínu', inTermCount, formatCurrency(inTermReceivablesAmount), 'text-warning'],
           ['paid', 'Uhrazeno', paidCount, 'Vyrovnané splatné závazky', 'text-success'],
-          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${debtCount} zákazníků k úhradě`, 'text-ink'],
+          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${debtCount} ${debtCount === 1 ? 'zákazník' : debtCount >= 2 && debtCount <= 4 ? 'zákazníci' : 'zákazníků'} k úhradě`, 'text-ink'],
         ] as const).map(([id, label, value, description, tone]) => (
-          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`min-w-0 px-4 py-4 text-left border-b-2 transition-colors ${customerTab === id ? 'border-primary bg-primary-soft' : 'border-transparent hover:bg-surface-hover'}`}>
+          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className={`min-w-0 px-3.5 py-2.5 text-left border-b-2 transition-colors cursor-pointer ${customerTab === id ? 'border-primary bg-primary-soft' : 'border-transparent hover:bg-surface-hover'}`}>
             <span className="block text-xs text-muted font-medium">{label}</span>
-            <strong className={`block text-xl tabular-nums mt-1 ${tone}`}>{value}</strong>
-            <span className="block text-xs text-ink-secondary tabular-nums mt-1">{description}</span>
+            <strong className={`block text-xl tabular-nums mt-0.5 ${tone}`}>{value}</strong>
+            <span className="block text-xs text-ink-secondary tabular-nums mt-0.5">{description}</span>
           </button>
         ))}
       </div>
