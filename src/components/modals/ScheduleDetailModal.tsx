@@ -24,12 +24,14 @@ import {
   CreditCard,
   User,
   HardDrive,
+  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { CashPaymentModal } from './CashPaymentModal';
 import { Button } from '../ui/Button';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import './modal-workspace.css';
 
 export const ScheduleDetailModal: React.FC = () => {
   const {
@@ -94,16 +96,16 @@ export const ScheduleDetailModal: React.FC = () => {
   return (
     <>
       {!isCashModalOpen && (
-        <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div className="workspace-drawer-overlay">
           <div
             ref={modalRef}
             role="dialog"
             aria-label="Detail předpisu"
             aria-modal="true"
-            className="bg-surface rounded-[var(--radius-panel)] shadow-popover border border-rule w-full max-w-xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden"
+            className="workspace-drawer schedule-detail"
           >
             {/* Header */}
-            <div className="px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
+            <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
                   <CalendarDays className="w-4 h-4" aria-hidden="true" />
@@ -138,7 +140,7 @@ export const ScheduleDetailModal: React.FC = () => {
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5 bg-surface text-xs min-h-0">
+            <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
               {/* Financial overview + 2x2 details */}
               <div className="space-y-4">
                 <div className="schedule-detail-summary">
@@ -160,7 +162,7 @@ export const ScheduleDetailModal: React.FC = () => {
                   </div>
                 </div>
 
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 px-1">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 px-0.5">
                   <div className="min-w-0">
                     <dt className="text-muted mb-0.5">Zákazník</dt>
                     <dd className="min-w-0">
@@ -168,10 +170,11 @@ export const ScheduleDetailModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => { setSelectedScheduleId(null); navigateToCustomer(customer.id); }}
-                          className="inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
+                          className="group inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
                         >
                           <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span className="truncate">{customer.name}</span>
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted group-hover:text-primary-ink group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                         </button>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
@@ -189,10 +192,11 @@ export const ScheduleDetailModal: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => { setSelectedScheduleId(null); navigateToDevice(device.id); }}
-                          className="inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
+                          className="group inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
                         >
                           <HardDrive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span className="truncate">{device.name}</span>
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted group-hover:text-primary-ink group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                         </button>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
@@ -216,6 +220,15 @@ export const ScheduleDetailModal: React.FC = () => {
                   </div>
                 </dl>
               </div>
+
+              {schedule.status !== 'cancelled' && hideInternalIds(schedule.note).trim() && (
+                <div className="px-3.5 py-2.5 rounded-[var(--radius-control)] border border-rule bg-surface-subtle/40 space-y-0.5">
+                  <div className="text-xs font-medium text-muted">Poznámka k předpisu</div>
+                  <p className="text-xs text-ink-secondary whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                    {hideInternalIds(schedule.note)}
+                  </p>
+                </div>
+              )}
 
               {schedule.status === 'cancelled' && (
                 <div className="px-3.5 py-3 rounded-md border border-danger-border bg-danger-soft text-danger flex items-start gap-2.5">
@@ -305,14 +318,23 @@ export const ScheduleDetailModal: React.FC = () => {
                 </div>
 
                 {linkedAllocations.length === 0 ? (
-                  <div className="py-5 px-4 rounded-md border border-dashed border-rule-strong text-center text-muted bg-surface-subtle/30">
-                    {schedule.paidAmount > 0
-                      ? 'Uhrazeno zápočtem z volného kreditu (bez přímé bankovní či hotovostní platby).'
-                      : 'Bez platných přiřazených úhrad.'}
+                  <div className="py-5 px-4 rounded-[var(--radius-control)] border border-dashed border-rule-strong text-center bg-surface-subtle/35 space-y-1">
+                    <div className="font-medium text-ink-secondary">
+                      {schedule.paidAmount > 0
+                        ? 'Uhrazeno zápočtem z volného kreditu'
+                        : 'Bez platných přiřazených úhrad'}
+                    </div>
+                    <p className="text-muted">
+                      {schedule.paidAmount > 0
+                        ? 'Tento předpis byl vyrovnán z kreditu bez přímé bankovní či hotovostní platby.'
+                        : schedule.status === 'cancelled'
+                          ? 'Pohledávka byla stornována nebo odepsána.'
+                          : 'Předpis čeká na spárování bankovní platby nebo přijetí hotovosti.'}
+                    </p>
                   </div>
                 ) : (
-                  <ul className="divide-y divide-rule">
-                    {linkedAllocations.map((alloc, idx) => {
+                  <ul className="space-y-3">
+                    {linkedAllocations.map((alloc) => {
                       const tx = transactions.find((t) => t.id === alloc.bankTransactionId);
                       const cash = alloc.paymentType === 'cash' || tx?.paymentType === 'cash';
                       const docNumber = tx ? storedPaymentDocumentNumber(tx) : undefined;
@@ -326,7 +348,7 @@ export const ScheduleDetailModal: React.FC = () => {
                           : 'Bankovní převod';
 
                       return (
-                        <li key={alloc.id} className={`${idx > 0 ? 'pt-3.5 ' : ''}${idx < linkedAllocations.length - 1 ? 'pb-3.5 ' : ''}space-y-3`}>
+                        <li key={alloc.id} className="rounded-[var(--radius-control)] border border-rule bg-surface p-3.5 space-y-3">
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex items-start gap-2.5 min-w-0">
                               <div className={`p-1.5 rounded-md border shrink-0 mt-0.5 ${
@@ -356,7 +378,7 @@ export const ScheduleDetailModal: React.FC = () => {
                           </div>
 
                           {((!cash && tx) || cash || displayNote !== '—') && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 pl-9 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 pl-9 text-xs">
                               {!cash && tx && (
                                 <div className="min-w-0">
                                   <span className="text-muted block">Protiúčet</span>
@@ -381,7 +403,7 @@ export const ScheduleDetailModal: React.FC = () => {
                           )}
 
                           {hasActionRow && tx && (
-                            <div className={`pl-9 pt-1 flex flex-wrap items-center gap-2 ${receiptRef ? 'justify-between' : 'justify-end'}`}>
+                            <div className={`pl-9 pt-2.5 border-t border-rule/70 flex flex-wrap items-center gap-2 ${receiptRef ? 'justify-between' : 'justify-end'}`}>
                               <PaymentReceiptButton transaction={tx} onOpen={() => setSelectedScheduleId(null)} />
                               <PaymentInlineActions transaction={tx} onDone={() => setSelectedScheduleId(null)} />
                             </div>
@@ -395,7 +417,7 @@ export const ScheduleDetailModal: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className={`px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center gap-2 shrink-0 ${canCashPay || canWriteOff ? 'justify-between' : 'justify-end'}`}>
+            <div className={`dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center gap-2 shrink-0 ${canCashPay || canWriteOff ? 'justify-between' : 'justify-end'}`}>
               <button
                 type="button"
                 onClick={() => setSelectedScheduleId(null)}

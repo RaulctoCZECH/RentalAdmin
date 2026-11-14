@@ -17,6 +17,7 @@ import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
+import { hasPaymentDetail, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
 import { readPageSize, writePageSize } from '../../utils/pageSize';
 import type { BankTransaction, Customer } from '../../types';
 
@@ -56,8 +57,24 @@ export const PaymentsView: React.FC = () => {
     formatCurrency,
     formatPeriod,
     setSelectedTransactionId,
+    setSelectedScheduleId,
     setPairingTransaction,
   } = useApp();
+
+  const openTransactionDrawer = (tx: BankTransaction) => {
+    if (hasPaymentDetail(tx)) {
+      const targetScheduleId = unifiedScheduleForPayment(tx, schedules);
+      if (targetScheduleId) {
+        setSelectedScheduleId(targetScheduleId);
+      } else {
+        setSelectedTransactionId(tx.id);
+      }
+      return;
+    }
+    if (canPairPayment(tx)) {
+      setPairingTransaction(tx);
+    }
+  };
 
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   // Tracks which payment row has its full note text expanded inline
@@ -305,7 +322,7 @@ export const PaymentsView: React.FC = () => {
                 const isExpanded = expandedNoteId === tx.id;
                 const credit = tx.creditAmount ?? 0;
                 return (
-                  <li key={tx.id} className="p-3 space-y-2" onClick={() => setSelectedTransactionId(tx.id)}>
+                  <li key={tx.id} className="p-3 space-y-2" onClick={() => openTransactionDrawer(tx)}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="font-semibold text-ink break-words">{paymentIdentity(tx, customers)}</div>
@@ -315,7 +332,9 @@ export const PaymentsView: React.FC = () => {
                     </div>
                     <div className="payment-actions flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                       <StatusBadge type="transaction" status={tx.status} />
-                      <Button type="button" variant="secondary" size="sm" aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`} onClick={() => setSelectedTransactionId(tx.id)}>Detail platby</Button>
+                      {hasPaymentDetail(tx) && (
+                        <Button type="button" variant="secondary" size="sm" aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`} onClick={() => openTransactionDrawer(tx)}>Detail platby</Button>
+                      )}
                       {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
                         <Button type="button" variant="primary" size="sm" onClick={() => setPairingTransaction(tx)}>Zkontrolovat a spárovat</Button>
                       )}
@@ -397,7 +416,7 @@ export const PaymentsView: React.FC = () => {
                   return (
                     <tr
                       key={tx.id}
-                      onClick={() => setSelectedTransactionId(tx.id)}
+                      onClick={() => openTransactionDrawer(tx)}
                       className="group cursor-pointer hover:bg-surface-subtle/80 transition-colors border-b border-rule"
                     >
                       {/* Datum */}
@@ -518,18 +537,20 @@ export const PaymentsView: React.FC = () => {
                       <td className="py-2.5 px-3 align-middle text-right min-w-[185px]">
                         <div className="payment-actions flex flex-wrap items-center justify-end gap-2">
                           <StatusBadge type="transaction" status={tx.status} />
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setSelectedTransactionId(tx.id);
-                            }}
-                          >
-                            Detail platby
-                          </Button>
+                          {hasPaymentDetail(tx) && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openTransactionDrawer(tx);
+                              }}
+                            >
+                              Detail platby
+                            </Button>
+                          )}
                           {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
                             <Button type="button" variant="primary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
                               Zkontrolovat a spárovat

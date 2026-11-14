@@ -26,22 +26,34 @@
   animation: workspace-drawer-enter var(--dur-short) ease-out;
 }
 .workspace-drawer.cash-collection,
-[role="dialog"].workspace-drawer.cash-collection {
+[role="dialog"].workspace-drawer.cash-collection,
+.workspace-drawer.schedule-detail,
+[role="dialog"].workspace-drawer.schedule-detail {
   width: min(100%, 34rem);
 }
-.workspace-drawer .dialog-heading,
-.workspace-drawer .dialog-actions {
+.workspace-drawer .dialog-heading {
+  padding: 1rem 1.25rem;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-rule);
   flex-shrink: 0;
 }
 .workspace-drawer .dialog-body {
+  padding: 1.25rem;
+  background: var(--color-surface);
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+}
+.workspace-drawer .dialog-actions {
+  padding: 0.875rem 1.25rem;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-rule);
+  flex-shrink: 0;
 }
 .payment-balance-strip {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-lg);
-  padding: var(--space-sm) var(--space-md);
+  padding: 0.625rem 1.25rem;
   border-top: 1px solid var(--color-rule);
   background: var(--color-surface-subtle);
   flex-shrink: 0;
@@ -62,7 +74,7 @@
   font-weight: 600;
 }
 .payment-balance-inline {
-  border-top: 0;
+  border-top: 1px solid var(--color-rule);
 }
 .bank-source-panel {
   padding: var(--space-md);

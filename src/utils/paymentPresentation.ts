@@ -28,6 +28,13 @@ export function unifiedScheduleForPayment(transaction: BankTransaction | undefin
   return schedule && schedule.status !== 'cancelled' && schedule.remainingAmount === 0 && schedule.paidAmount > 0 ? schedule.id : undefined;
 }
 
+/** Payments awaiting first pairing have no detail drawer of their own; they open directly in pairing. */
+export function hasPaymentDetail(transaction: BankTransaction): boolean {
+  if (transaction.status === 'paired' || transaction.status === 'cancelled') return true;
+  if ((transaction.creditAmount ?? 0) > 0) return true;
+  return (transaction.allocations?.some((a) => a.amount > 0 && !a.cancelledAt) ?? false);
+}
+
 /** Legacy PPD numbers may be stored on allocations rather than the transaction. */
 export function storedPaymentDocumentNumber(transaction: BankTransaction): string | undefined {
   const direct = paymentDocumentLabel(transaction.receiptNumber, '');

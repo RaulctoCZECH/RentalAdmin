@@ -823,10 +823,6 @@ export const CustomersView: React.FC = () => {
       .filter((s) => s.status !== 'cancelled' && getScheduleAccountingPeriod(s) === selectedPeriod)
       .reduce((sum, s) => sum + s.scheduledAmount, 0);
 
-    const lastAllocation = customerAllocations.find(
-      (a) => transactions.find((t) => t.id === a.bankTransactionId)?.status !== 'cancelled'
-    );
-
     const nextUnpaidSchedule = [...customerSchedules]
       .filter((s) => isPayableSchedule(s) && s.remainingAmount > 0)
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
@@ -935,15 +931,20 @@ export const CustomersView: React.FC = () => {
               <span className="text-xs text-muted block">{czechCount(activeCustomerDevices.length, 'aktivní pronájem', 'aktivní pronájmy', 'aktivních pronájmů')}</span>
             </div>
             <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">{Number(selectedCustomer.creditBalance) > 0 ? 'Volný kredit' : 'Poslední platba'}</span>
-              <span className="text-xl font-semibold tabular-nums text-ink block">
-                {Number(selectedCustomer.creditBalance) > 0 ? formatCurrency(Number(selectedCustomer.creditBalance)) : lastAllocation ? formatCurrency(lastAllocation.amount) : '—'}
-              </span>
-              <span className="text-xs text-muted block">
-                {Number(selectedCustomer.creditBalance) > 0
-                  ? (lastAllocation ? `Poslední platba ${formatDate(lastAllocation.allocatedAt)}` : 'Bez poslední platby')
-                  : (lastAllocation ? formatDate(lastAllocation.allocatedAt) : 'Dosud žádná platba')}
-              </span>
+              <span className="text-muted block text-xs font-medium">Volný kredit</span>
+              {(() => {
+                const creditBalance = Number(selectedCustomer.creditBalance) || 0;
+                return (
+                  <>
+                    <span className={`text-xl font-semibold tabular-nums block ${creditBalance > 0 ? 'text-success' : 'text-ink'}`}>
+                      {formatCurrency(creditBalance)}
+                    </span>
+                    <span className="text-xs text-muted block">
+                      {creditBalance > 0 ? 'Připraveno k zápočtu' : 'Bez dostupného přeplatku'}
+                    </span>
+                  </>
+                );
+              })()}
             </div>
           </div>
           <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">

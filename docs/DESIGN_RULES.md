@@ -50,10 +50,26 @@ Platí pro `src/`. Aktualizováno 9. 11. 2026 při uživatelem schváleném rede
 
 ## Jednotné rozměry dialogů a formulářů
 
-Používej `dialog-heading`, `dialog-body`, `dialog-actions`, `form-panel`, `form-grid`, `form-control` v `src/index.css`. Responzivní rozložení drž ve stejné CSS vrstvě jako jeho základ. Na mobilu zkontroluj také vnitřní skupiny akcí a select s dlouhými option texty: rodič musí dovolit zalomení a pole `min-width:0`. Počáteční fokus párování řídí `useFocusTrap` pomocí `data-initial-focus`; React autoFocus nesmí předběhnout uložení spouštěcího prvku. Geometrii dialogů měř uvnitř skutečného fixed overlay, nikoli podle clippingu workspace, ze kterého overlay uniká.
+Používej `dialog-heading`, `dialog-body`, `dialog-actions`, `form-panel`, `form-grid`, `form-control` v `src/index.css` a styly drawerů v `src/components/modals/modal-workspace.css`. Responzivní rozložení drž ve stejné CSS vrstvě jako jeho základ. Na mobilu zkontroluj také vnitřní skupiny akcí a select s dlouhými option texty: rodič musí dovolit zalomení a pole `min-width:0`. Počáteční fokus párování řídí `useFocusTrap` pomocí `data-initial-focus`; React autoFocus nesmí předběhnout uložení spouštěcího prvku. Geometrii dialogů měř uvnitř skutečného fixed overlay, nikoli podle clippingu workspace, ze kterého overlay uniká.
+
+## Překryvy: Pravý drawer vs. Centrovaný modal
+
+Rozhraní používá dvoustupňový systém překryvů podle charakteru úkolu (jediný univerzální tvar pro potvrzení i složité agendy nepoužívej):
+
+| Typ překryvu | Kdy použít | Šířka a role | Příklady |
+| --- | --- | --- | --- |
+| **Pravý drawer** (`.workspace-drawer-overlay` + `.workspace-drawer`) | Detaily záznamů, finanční a pronájmové workflow, formuláře entit (vytváření i úprava), kde zůstává čitelný kontext tabulky nebo se plynule přepíná mezi detaily a platbou | **`34rem` (`544 px`)** pro kompaktní detaily a pokladnu (`.schedule-detail`, `.cash-collection`); **`48rem` (`768 px`)** pro vícesloupcové formuláře, párování a ukončení pronájmu | `ScheduleDetailModal`, `TransactionDetailModal`, `CashPaymentModal`, `ManualPairingModal`, `TerminateLeaseModal`, `AssignDeviceModal`, `AssignDeviceToCustomerModal`, `EditCustomerModal` (při úpravě; nový zákazník + `AddDeviceModal`, `EditDeviceModal`, `PurchaseDeviceModal`, `CustomerDocumentsModal` sjednotit do draweru při příští úpravě těchto dialogů) |
+| **Centrovaný modal** (`max-w-md`/`lg` nebo `max-w-4xl`/`5xl`) | Krátká potvrzení či jednoúčelové mini-akce (včetně potvrzení otevřeného *nad* aktivním drawerem) a široké náhledy / tisk dokumentů | Kompaktní (`max-w-md`–`max-w-lg`) pro potvrzení a drobné akce; široký (`max-w-4xl`–`max-w-5xl`) pro A4 doklady a sady smluv | `ArchiveDeviceModal`, `CreditRefundModal`, potvrzení odpisu/storna, výsledek bankovního importu, `ReceiptModal`, `RentalDocumentsModal` |
+
+- **Anatomie `.workspace-drawer` (`modal-workspace.css`):** `.dialog-heading`, `.dialog-body` i `.dialog-actions` používají jednotné čisté pozadí `var(--color-surface)` bez šedých pruhů `bg-surface-subtle` v hlavičce či patičce. Souhrnný finanční pruh `.payment-balance-strip` sedí přímo nad `.dialog-actions`.
+- **Potvrzení uvnitř draweru:** vložená potvrzení (odpárování platby, storno PPD) vykresluj jako kartu v těle nebo bezprostředně nad `.dialog-actions`, aby tlačítka v patičce zůstala na desktopu v jednom přehledném řádku.
+- **Řazení detailů a akcí (žádné prázdné detaily):**
+  - Na záložce `Platby` stavy čekající na přiřazení (`requires_confirmation`, `unassigned`, `hasPaymentDetail(tx) === false`) nezobrazují tlačítko *Detail platby* a při kliknutí na řádek i na akci otevírají rovnou párovací drawer `ManualPairingModal`.
+  - Plně spárovaná platba patřící jedinému předpisu bez kreditu (`unifiedScheduleForPayment`) otevírá rovnou `ScheduleDetailModal`; rozdělené platby, kreditní platby a storna otevírají `TransactionDetailModal`.
+  - Na kartě zákazníka zobrazuj v souhrnném KPI pruhu zelený **Volný kredit** (připraveno k zápočtu), nikoli poslední platbu.
 
 ## Kategorie, platební pracovní postup a široké monitory
 
-- `DeviceTypeSelect` sdílí přidání a úprava zařízení. Vyhledávatelný combobox nabízí inline vytvoření; samostatná správa zůstává pouze v úpravě zařízení. Přidání je explicitní a odebrání viditelné s potvrzením a ochranou použitých typů. Kategorie se ukládají ihned v daném prohlížeči.
+- `DeviceTypeSelect` sdílí přidání i úprava zařízení. Vyhledávatelný combobox nabízí inline vytvoření; samostatná správa zůstává pouze v úpravě zařízení. Přidání je explicitní a odebrání viditelné s potvrzením a ochranou použitých typů. Kategorie se ukládají ihned v daném prohlížeči.
 - Hotovost a párování mají jednu pracovní oblast předpisů, srozumitelný souhrn a jednu jasně pojmenovanou potvrzovací akci. Automatické rozdělení pouze vyplňuje částky; jeho popisek to musí odlišovat od uložení platby.
 - Shell a navigace drží hrany viewportu; `workspace-page` a `app-header-inner` sdílejí limit `--workspace-width` (1760 px). QHD kontroluj skutečně v 2560×1440. Velkou tabulku ani její řádky neroztahuj do výšky jen kvůli malé sadě dat.

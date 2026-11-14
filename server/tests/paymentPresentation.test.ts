@@ -71,3 +71,13 @@ test('bank transfers provide a payment confirmation reference without fabricatin
   assert.equal(paymentConfirmationNumber({ ...transactions[0], receiptNumber: undefined, allocations: [] }), undefined);
   assert.equal(paymentConfirmationNumber({ ...transactions[0], receiptNumber: 'PPD-2026-000001' }), 'PPD-2026-000001');
 });
+
+test('hasPaymentDetail excludes unallocated pairing-queue payments and includes paired, partial, credit, and cancelled items', async () => {
+  const { hasPaymentDetail } = await import('../../src/utils/paymentPresentation.js');
+  assert.equal(hasPaymentDetail({ ...transactions[1], status: 'requires_confirmation', allocations: [] }), false);
+  assert.equal(hasPaymentDetail({ ...transactions[1], status: 'unassigned', allocations: [] }), false);
+  assert.equal(hasPaymentDetail({ ...transactions[1], status: 'unassigned', allocations: [], creditAmount: 100 }), true);
+  assert.equal(hasPaymentDetail({ ...transactions[1], status: 'partially_allocated', allocations: [bank] }), true);
+  assert.equal(hasPaymentDetail({ ...transactions[1], status: 'paired', allocations: [bank] }), true);
+  assert.equal(hasPaymentDetail({ ...transactions[0], status: 'cancelled', allocations: [] }), true);
+});

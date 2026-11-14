@@ -10,7 +10,7 @@ Interní česká aplikace pro evidenci pronájmů a plateb: React/Vite frontend 
 | Úkol se týká | Čti |
 | --- | --- |
 | struktury, API, DB, příkazů, nasazení | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| vzhledu, formulářů, komponent, přístupnosti | [docs/DESIGN_RULES.md](docs/DESIGN_RULES.md) |
+| vzhledu, formulářů, drawerů, modalů, komponent, přístupnosti | [docs/DESIGN_RULES.md](docs/DESIGN_RULES.md) a [design.md](design.md) |
 | známých rizik a nálezů | [docs/AUDIT.md](docs/AUDIT.md) |
 | navazuje na dřívější práci nebo potřebuje historii | [docs/WORKLOG.md](docs/WORKLOG.md) jen podle pravidel v části „Čtení pracovního deníku“ |
 
@@ -32,6 +32,7 @@ Deník je append-only a roste; čti z něj jen to, co úkol potřebuje.
 - `db:seed` maže data (`TRUNCATE`). Zápisové testy patří jen do izolované DB s prefixem `audit_`.
 - Bez výslovného zadání nezapisuj do reálných dat přes UI ani API; testy a prohlížečové scénáře dělej na syntetických datech v izolované DB.
 - Částky počítej přes `server/src/shared/money.ts` (haléře), mazání nahrazuje storno/archivace.
+- Překryvy UI se řídí dvoustupňovým systémem podle [docs/DESIGN_RULES.md](docs/DESIGN_RULES.md): detaily záznamů, editace/vytváření entit a finanční či pronájmové pracovní postupy patří do pravého `.workspace-drawer` (`34rem` nebo `48rem` na čistém `surface` v hlavičce, těle i patičce); centrovaný modal používej pouze pro krátká potvrzení, mini-akce a široké náhledy/tisk dokumentů. Řádky bez detailu (např. platby čekající na spárování) otevírají přímo cílový pracovní drawer (`ManualPairingModal`), ne prázdný detail.
 
 ## Ověřování
 - Vizuální ověření dělej přes MCP `cloudcli-browser`. Pokud není dostupné, napiš to a vizuální závěry označ jako neověřené.
