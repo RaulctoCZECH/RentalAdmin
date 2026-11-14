@@ -4,7 +4,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Filter,
-  AlertCircle,
   Plus,
   X,
   ChevronDown,
@@ -18,7 +17,7 @@ import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Button } from '../ui/Button';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
-import { czechCount } from '../../utils/formatters';
+import { readPageSize, writePageSize } from '../../utils/pageSize';
 import type { BankTransaction, Customer } from '../../types';
 
 type PaymentsTab = 'all' | 'pending' | 'paired' | 'partial' | 'cancelled';
@@ -74,7 +73,8 @@ export const PaymentsView: React.FC = () => {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(10);
+  const [pageSize, setPageSizeState] = useState<number>(readPageSize);
+  const setPageSize = (value: number) => setPageSizeState(writePageSize(value));
 
   // Reset pagination to page 1 on filter change
   useEffect(() => {
@@ -169,7 +169,7 @@ export const PaymentsView: React.FC = () => {
     if (constraints.length === 0 && !effectivePeriodAll) {
       return {
         message: `V období ${formatPeriod(selectedPeriod)} nejsou podle data platby žádné platby.`,
-        actionLabel: transactions.length > 0 ? `Zobrazit všechny platby (${transactions.length})` : null,
+        actionLabel: transactions.length > 0 ? 'Zobrazit všechny platby' : null,
         action: transactions.length > 0 ? () => setPeriodScope('all') : null,
       };
     }
@@ -197,24 +197,13 @@ export const PaymentsView: React.FC = () => {
     <div className="workspace-page payments-page">
       {/* Header bar with Quick Action */}
       <div className="page-heading page-toolbar">
-        <div>
-          <h2 className="page-title">
-            <span>Platby</span>
-          </h2>
-          <p className="page-description" title={periodScope === 'selected'
-              ? `Podle data platby v období ${formatPeriod(selectedPeriod)}: ${czechCount(counts.all, 'platba', 'platby', 'plateb')} (${counts.paired} spárováno). K vyřízení ve všech obdobích, bez částečně přiřazených: ${counts.pending}.`
-              : `Celkem ${czechCount(counts.globalTotal, 'platba', 'platby', 'plateb')} v evidenci. K vyřízení ve všech obdobích, bez částečně přiřazených: ${counts.pending}. Spárováno ${counts.globalPaired}.`}>
-            {periodScope === 'selected'
-              ? `Podle data platby v období ${formatPeriod(selectedPeriod)}: ${czechCount(counts.all, 'platba', 'platby', 'plateb')} (${counts.paired} spárováno). K vyřízení ve všech obdobích, bez částečně přiřazených: ${counts.pending}.`
-              : `Celkem ${czechCount(counts.globalTotal, 'platba', 'platby', 'plateb')} v evidenci. K vyřízení ve všech obdobích, bez částečně přiřazených: ${counts.pending}. Spárováno ${counts.globalPaired}.`}
-          </p>
-        </div>
+        <div />
         <button type="button"
           onClick={() => setIsCashModalOpen(true)}
           className="page-action"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Příjem hotovosti</span>
+          <span>Přijmout hotovost</span>
         </button>
       </div>
 
@@ -249,7 +238,6 @@ export const PaymentsView: React.FC = () => {
         </button>
         </div>
         </div>
-        <p className="px-3 py-1.5 text-xs text-muted border-t border-rule">Přehled je před filtrem způsobu úhrady a hledání. Objem částečně přiřazených je původní částka, ne zbývající peníze.</p>
         <button type="button" className="sm:hidden w-full px-3 py-2 text-left text-sm font-semibold text-ink-secondary" aria-expanded={showMoreKpi} onClick={() => setShowMoreKpi((open) => !open)}>
           {showMoreKpi ? 'Skrýt další statistiky' : 'Další statistiky'}
         </button>
@@ -258,52 +246,9 @@ export const PaymentsView: React.FC = () => {
       {/* Main Panel: Unified Filter Toolbar + Table + Pagination */}
       <div className="panel overflow-hidden">
         {/* Compact Unified Filter Toolbar */}
-        <div className="p-3 border-b border-rule bg-surface-subtle/40 space-y-2.5">
-          {/* Row 1: Period Scope Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-ink-secondary flex items-center gap-1.5">
-              {activeTab === 'pending' && <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" />}
-              <span>
-                {activeTab === 'pending'
-                  ? 'K vyřízení ve všech obdobích podle data platby. Bez částečně přiřazených.'
-                  : periodScope === 'selected'
-                  ? `Období podle data platby: ${formatPeriod(selectedPeriod)}`
-                  : 'Všechna období podle data platby'}
-              </span>
-            </span>
-            <div className="inline-flex w-fit items-center rounded-control border border-rule bg-surface-subtle p-0.5" role="group" aria-label="Rozsah období podle data platby">
-                <button
-                  type="button"
-                  onClick={() => setPeriodScope('selected')}
-                  disabled={activeTab === 'pending'}
-                  aria-pressed={activeTab !== 'pending' && periodScope === 'selected'}
-                  className={`rounded-control px-2.5 py-1 font-semibold transition-colors ${
-                    activeTab !== 'pending' && periodScope === 'selected'
-                      ? 'bg-surface text-ink shadow-2xs'
-                      : 'text-muted hover:text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50'
-                  }`}
-                >
-                  {formatPeriod(selectedPeriod)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPeriodScope('all')}
-                  aria-pressed={activeTab === 'pending' || periodScope === 'all'}
-                  className={`rounded-control px-2.5 py-1 font-semibold transition-colors ${
-                    activeTab === 'pending' || periodScope === 'all'
-                      ? 'bg-surface text-ink shadow-2xs'
-                      : 'text-muted hover:text-ink-secondary'
-                  }`}
-                >
-                  Všechna období
-                </button>
-              </div>
-          </div>
-
-          {/* Row 2: Search Input & Payment Method Filter */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-            {/* 1. Search Input */}
-            <div className="relative sm:col-span-2">
+        <div className="p-3 border-b border-rule bg-surface-subtle/30">
+          <div className="grid w-full min-w-0 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_16rem_auto] gap-2 text-xs items-center">
+            <div className="relative">
               <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-2.5 pointer-events-none" />
               <input
                 id="filter-device-search"
@@ -313,53 +258,31 @@ export const PaymentsView: React.FC = () => {
                 placeholder="Hledat číslo účtu, název plátce, VS, zprávu, doklad..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className={`w-full h-8.5 pl-8.5 pr-8 bg-surface border rounded-control focus:bg-surface focus:outline-hidden text-xs transition-colors ${
+                className={`w-full h-9 pl-8 pr-8 bg-surface border rounded-md focus:bg-surface focus:outline-hidden text-xs ${
                   searchTerm
                     ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
-                    : 'border-rule-strong text-ink focus:border-primary'
+                    : 'border-rule text-ink focus:border-primary'
                 }`}
               />
               {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm('')}
-                  className="absolute right-2 top-1.5 p-1 text-ink-secondary hover:text-ink hover:bg-surface-hover/60 rounded-full transition-colors"
-                  aria-label="Zrušit hledání plateb"
-                  title="Zrušit hledání plateb"
-                >
+                <button type="button" onClick={() => setSearchTerm('')} className="absolute right-2 top-2 p-0.5 text-ink-secondary hover:text-ink rounded-full" aria-label="Zrušit hledání plateb">
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-            {/* 2. Payment Method filter */}
             <div className="relative">
               <Filter className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5 pointer-events-none" />
-              <select
-                aria-label="Způsob úhrady"
-                data-no-dirty
-                value={filterMethod}
-                onChange={(e) => setFilterMethod(e.target.value)}
-                className="w-full h-8.5 pl-8 pr-7 bg-surface border border-rule-strong rounded-control focus:bg-surface focus:border-primary focus:outline-hidden text-xs transition-colors cursor-pointer appearance-none text-ink"
-              >
+              <select aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={(e) => setFilterMethod(e.target.value)} className="w-full h-9 pl-8 pr-7 bg-surface border border-rule rounded-md text-xs text-ink appearance-none">
                 <option value="all">Všechny způsoby úhrady</option>
                 <option value="bank">Bankovní převod</option>
                 <option value="cash">Hotovost</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-muted absolute right-2.5 top-2.5 pointer-events-none" />
             </div>
-          </div>
-
-          {/* Active filter status & reset */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-rule text-xs text-ink-secondary" aria-live="polite">
-            <span>Rozsah podle data platby: {activeTab === 'pending' || periodScope === 'all' ? 'všechna období' : formatPeriod(selectedPeriod)}; Stav: {activeTab === 'all' ? 'všechny' : activeTab === 'cancelled' ? 'stornované' : activeTab === 'pending' ? 'k vyřízení (bez částečně přiřazených)' : activeTab === 'paired' ? 'spárované' : 'částečně přiřazené'}; Způsob: {filterMethod === 'all' ? 'všechny' : filterMethod === 'cash' ? 'hotovost' : 'bankovní převod'}{searchTerm ? `; Hledání: ${searchTerm}` : ''}</span>
-            <span className="flex flex-wrap gap-x-3 gap-y-1">
-              {(searchTerm !== '' || filterMethod !== 'all' || activeTab !== 'all' || periodScope !== 'selected') && (
-                <button type="button" onClick={() => { setSearchTerm(''); setFilterMethod('all'); setActiveTab('all'); setPeriodScope('selected'); }} className="text-primary-ink font-medium hover:underline cursor-pointer">Obnovit výchozí filtry</button>
-              )}
-              {(searchTerm !== '' || filterMethod !== 'all' || activeTab !== 'all' || periodScope !== 'all') && (
-                <button type="button" onClick={() => { setSearchTerm(''); setFilterMethod('all'); setActiveTab('all'); setPeriodScope('all'); }} className="text-primary-ink font-medium hover:underline cursor-pointer">Zobrazit všechny platby</button>
-              )}
-            </span>
+            <div className="inline-flex w-fit items-center rounded-control border border-rule bg-surface-subtle p-0.5" role="group" aria-label="Rozsah období podle data platby">
+              <button type="button" onClick={() => setPeriodScope('selected')} disabled={activeTab === 'pending'} aria-pressed={activeTab !== 'pending' && periodScope === 'selected'} className={`rounded-control px-2.5 py-1 font-semibold ${activeTab !== 'pending' && periodScope === 'selected' ? 'bg-surface text-ink shadow-2xs' : 'text-muted hover:text-ink-secondary disabled:opacity-50'}`}>{formatPeriod(selectedPeriod)}</button>
+              <button type="button" onClick={() => setPeriodScope('all')} aria-pressed={activeTab === 'pending' || periodScope === 'all'} className={`rounded-control px-2.5 py-1 font-semibold ${activeTab === 'pending' || periodScope === 'all' ? 'bg-surface text-ink shadow-2xs' : 'text-muted hover:text-ink-secondary'}`}>Všechna období</button>
+            </div>
           </div>
         </div>
 

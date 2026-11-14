@@ -9,9 +9,9 @@ test('Praha po půlnoci používá nový den a měsíc i před UTC půlnocí', (
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-31T23:30:00Z') });
   assert.equal(todayInPrague(), '2026-11-01');
   assert.equal(getCurrentBillingPeriod(), '2026-11');
-  assert.equal(getMaxBillingPeriod(), '2026-12');
+  assert.equal(getMaxBillingPeriod(), '2026-11');
   assert.equal(currentBillingPeriod(), '2026-11');
-  assert.equal(maxBillingPeriod(), '2026-12');
+  assert.equal(maxBillingPeriod(), '2026-11');
   const rows = generateBillingSchedule({ rentalId: 'test', customerId: 'test', startDate: '2026-11-01', monthlyPrice: '1000', billingDayInMonth: 15 });
   assert.deepEqual(rows.map(row => row.period), ['2026-11']);
   assert.equal(monthsBetween('2025-11-01', todayInPrague()), 12);

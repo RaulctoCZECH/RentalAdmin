@@ -25,10 +25,10 @@ function gpcRow(hellers:number,vs:string,movement='2',unique='000001'){
   put(0,'075');put(3,'0000000000000001');put(19,'0000000000012345');put(35,unique.padStart(13,'0'));put(48,String(hellers).padStart(12,'0'));put(60,movement);put(61,vs.padStart(10,'0'));put(71,'0008000308');put(91,'151026');put(97,'RC1015 source');put(117,'000000');return row.join('');
 }
 
-test('RC repairs: atomic identity checks, source trace, FIFO wallet, cash surplus, same-day return and read-only billing preview',{skip:process.env.AUDIT_INTEGRATION!=='1'},async()=>{
+test('RC repairs: atomic identity checks, source trace, FIFO wallet, cash surplus, same-day return and read-only billing preview',{skip:process.env.AUDIT_INTEGRATION!=='1'},async(t)=>{
   assert.match(new URL(process.env.DATABASE_URL!).pathname,/^\/audit_/);
   const {buildApp}=await import('../src/index.js');const {db}=await import('../src/db/index.js');const {sql}=await import('drizzle-orm');
-  const app=await buildApp();await app.ready();const token=await fixtureSession(app);
+  const app=await buildApp();await app.ready();let token=await fixtureSession(app);
   const call=(method:'GET'|'POST'|'PATCH',url:string,payload?:unknown,key=randomUUID())=>app.inject({method,url,payload:payload as object,cookies:{sessionId:token},headers:{'idempotency-key':key}});
   const today=todayInPrague(),period=today.slice(0,7);
   const data=async(method:'GET'|'POST'|'PATCH',url:string,payload?:unknown)=>{const response=await call(method,url,payload);assert.ok(response.statusCode<300,response.body);return response.json().data;};
@@ -75,6 +75,10 @@ test('RC repairs: atomic identity checks, source trace, FIFO wallet, cash surplu
     await data('POST','/api/finance/cash-payments',{customerId:a.id,items:[],directAmount:'50',paymentDate:today});
     const active=await data('POST','/api/rentals',{customerId:a.id,startDate:today,monthlyPrice:'100',variableSymbol:a.variableSymbol});
     const snapshot=async()=>db.execute(sql`SELECT (SELECT count(*)::int FROM payment_schedules) AS schedules,(SELECT count(*)::int FROM customer_credit_ledger) AS ledger,(SELECT sum(credit_balance)::text FROM customers) AS credit`);
+    assert.equal((await call('GET',`/api/billing/preview-period?period=${future}`)).statusCode,400);
+    assert.equal((await call('POST','/api/billing/ensure-period',{period:future})).statusCode,400);
+    t.mock.timers.enable({apis:['Date'],now:futureDate});
+    token=await fixtureSession(app);
     const snap=await snapshot();const billing=await data('GET',`/api/billing/preview-period?period=${future}`);assert.deepEqual(await snapshot(),snap,'read-only navigation/preview must not spend credit or create schedules');
     assert.ok(billing.created>=1);const ensured=await data('POST','/api/billing/ensure-period',{period:future});assert.equal(ensured.created,billing.created);assert.equal(ensured.creditApplied,billing.creditApplied);
     const newer=(await data('GET','/api/finance/schedules')).find((s:{rentalId:string;period:string})=>s.rentalId===active.rental.id&&s.period===future);assert.equal(Number(newer.paidAmount),0,'older debt must not be skipped by automatic credit');

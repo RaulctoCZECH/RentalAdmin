@@ -1,3 +1,4 @@
+import { hideInternalIds } from './paymentPresentation';
 import type { BankTransaction } from '../types';
 
 export function getPaymentDisplayNote(
@@ -5,10 +6,10 @@ export function getPaymentDisplayNote(
   allocationNote?: string | null,
 ): string {
   const clientNote = payment?.clientNote?.trim() || payment?.message?.trim();
-  if (clientNote) return clientNote;
+  if (clientNote) return hideInternalIds(clientNote);
 
-  return payment?.systemNote?.trim()
+  return hideInternalIds(payment?.systemNote?.trim()
     || allocationNote?.trim()
     || payment?.pairingReason?.trim()
-    || '—';
+    || '—');
 }

@@ -33,11 +33,14 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
     let created=0,total=0n,credit=0n;
     for(const rental of allRentals.sort((a,b)=>a.startDate.localeCompare(b.startDate)||a.createdAt.getTime()-b.createdAt.getTime())){
       const customer=allCustomers.find(c=>c.id===rental.customerId);
-      if(!customer||customer.isArchived||!['active','terminated','ended'].includes(rental.status)||rental.startDate>bounds.end||(rental.endDate&&rental.endDate<bounds.start)||existing.some(s=>s.rentalId===rental.id&&s.period===period))continue;
-      const row=generateBillingSchedule({rentalId:rental.id,customerId:rental.customerId,startDate:rental.startDate,endDate:rental.endDate||undefined,monthlyPrice:multiplyMoney(rental.monthlyPrice,rental.quantity),billingDayInMonth:rental.billingDayInMonth,variableSymbol:rental.variableSymbol||customer.variableSymbol,firstMonthMode:rental.firstMonthMode as FirstMonthMode,throughDate:bounds.end}).find(s=>s.period===period);
-      if(!row)continue;created++;const amount=cents(row.scheduledAmount);total+=amount;
+      if(!customer||customer.isArchived||!['active','terminated','ended'].includes(rental.status)||rental.startDate>bounds.end||(rental.endDate&&rental.endDate<bounds.start))continue;
+      const stored=existing.find(s=>s.rentalId===rental.id&&s.period===period);
+      const row=stored ?? generateBillingSchedule({rentalId:rental.id,customerId:rental.customerId,startDate:rental.startDate,endDate:rental.endDate||undefined,monthlyPrice:multiplyMoney(rental.monthlyPrice,rental.quantity),billingDayInMonth:rental.billingDayInMonth,variableSymbol:rental.variableSymbol||customer.variableSymbol,firstMonthMode:rental.firstMonthMode as FirstMonthMode,throughDate:bounds.end}).find(s=>s.period===period);
+      if(!row)continue;
+      if(!stored){created++;total+=cents(row.scheduledAmount);}
+      if(row.status==='cancelled'||cents(row.remainingAmount)<=0n)continue;
       if(existing.some(s=>s.customerId===customer.id&&s.period<period&&s.status!=='cancelled'&&cents(s.remainingAmount)>0n))continue;
-      const balance=balances.get(customer.id)||0n,applied=balance<amount?balance:amount;credit+=applied;balances.set(customer.id,balance-applied);
+      const balance=balances.get(customer.id)||0n,amount=cents(row.remainingAmount),applied=balance<amount?balance:amount;credit+=applied;balances.set(customer.id,balance-applied);
     }
     return {period,created,scheduledAmount:decimal(total),creditApplied:decimal(credit)};
   });
@@ -128,17 +131,25 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
         let totalApplied = 0n;
         let paidByCredit = 0;
 
-        for (const schedule of inserted) {
+        // Existing future rows become payable only once their month arrives.
+        const creditSchedules = await tx.select().from(paymentSchedules).where(and(
+          inArray(paymentSchedules.rentalId, eligibleRentals.map(rental => rental.id)),
+          eq(paymentSchedules.period, period),
+          ne(paymentSchedules.status, 'cancelled'),
+          gt(paymentSchedules.remainingAmount, '0'),
+        )).orderBy(asc(paymentSchedules.dueDate), asc(paymentSchedules.id)).for('update');
+        for (const schedule of creditSchedules) {
+          if (customerById.get(schedule.customerId)?.isArchived) continue;
           const [olderDebt]=await tx.select({id:paymentSchedules.id}).from(paymentSchedules).where(and(eq(paymentSchedules.customerId,schedule.customerId),lt(paymentSchedules.period,period),ne(paymentSchedules.status,'cancelled'),gt(paymentSchedules.remainingAmount,'0'))).limit(1);
           if(olderDebt)continue; // Do not spend a wallet on a newer period ahead of an existing debt.
           const balance = creditByCustomer.get(schedule.customerId) ?? 0n;
-          const scheduledAmount = cents(schedule.scheduledAmount);
-          const applied = balance < scheduledAmount ? balance : scheduledAmount;
+          const outstanding = cents(schedule.remainingAmount);
+          const applied = balance < outstanding ? balance : outstanding;
           if (applied <= 0) continue;
 
-          const remaining = scheduledAmount - applied;
+          const remaining = outstanding - applied;
           await tx.update(paymentSchedules).set({
-            paidAmount: decimal(applied),
+            paidAmount: decimal(cents(schedule.paidAmount) + applied),
             remainingAmount: decimal(remaining),
             status: remaining === 0n ? 'paid' : 'partially_paid',
             lastPaymentDate: today,

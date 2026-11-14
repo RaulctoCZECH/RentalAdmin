@@ -129,10 +129,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       const custUnpaid = unpaidSchedules.filter((s) => s.customerId === lockedCustomer.id);
       if (custUnpaid.length > 0) {
         // If a specific initialScheduleId was requested, select it; otherwise select all unpaid schedules
+        const dueNow = custUnpaid.filter(isCurrentDebtSchedule);
         if (initialScheduleId && custUnpaid.some((s) => s.id === initialScheduleId)) {
           setSelectedScheduleIds([initialScheduleId]);
         } else {
-          setSelectedScheduleIds(custUnpaid.map((s) => s.id));
+          setSelectedScheduleIds(dueNow.map((schedule) => schedule.id));
         }
 
         const amounts: Record<string, number> = {};
@@ -216,6 +217,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   // Change amount for a specific schedule
   const handleAmountChange = (schId: string, val: number) => {
+    confirmClose.markDirty();
     setFormError(null);
     setItemAmounts((prev) => ({
       ...prev,
@@ -263,6 +265,13 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const cashAllocated = isDirectCredit || isCustomerFullySettled ? 0 : selectedScheduleIds.reduce((sum, id) =>
     sum + Math.min(itemAmounts[id] || 0, schedules.find(schedule => schedule.id === id)?.remainingAmount || 0), 0);
   const cashCredit = Math.max(0, cashReceived - cashAllocated);
+  const horizonMonth = todayInPrague().slice(0, 7);
+  const currentDebt = customerUnpaidSchedules.filter(isCurrentDebtSchedule).reduce((sum, schedule) => sum + schedule.remainingAmount, 0);
+  const selectedFutureAmount = selectedScheduleIds.reduce((sum, id) => {
+    const schedule = schedules.find((item) => item.id === id);
+    if (!schedule || schedule.period === 'ODKUP' || schedule.period <= horizonMonth) return sum;
+    return sum + (itemAmounts[id] || 0);
+  }, 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -331,7 +340,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="cash-modal-title"
-          className="workspace-drawer bg-surface shadow-popover border-l border-rule flex flex-col overflow-hidden"
+          className="workspace-drawer cash-collection bg-surface shadow-popover border-l border-rule flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
@@ -339,12 +348,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
               <div>
                 <h3 id="cash-modal-title" className="text-base font-semibold text-ink">
-                  Příjem hotovostní platby do pokladny
+                  Příjem hotovosti
                 </h3>
-                <p className="text-xs text-muted">
-                  {lockedCustomer
-                    ? `Vystavení příjmového pokladního dokladu pro: ${lockedCustomer.name}`
-                    : 'Vystavení příjmového pokladního dokladu (PPD) a okamžité zaúčtování'}
+                <p className="text-sm text-ink-secondary truncate">
+                  {lockedCustomer ? lockedCustomer.name : 'Vyberte předpisy a potvrďte příjem'}
                 </p>
               </div>
             </div>
@@ -364,47 +371,13 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             {isCustomerLocked ? (
               <div className="space-y-4">
                 {/* Compact Payer Bar */}
-                <div className="pb-3 border-b border-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-ink text-xs truncate">
-                          {lockedCustomer.name}
-                        </span>
-                        <span className="text-xs text-muted">Plátce</span>
-                      </div>
-                      <div className="text-xs text-muted tabular-nums flex flex-wrap items-center gap-x-2">
-                        {lockedCustomer.ic && (
-                          <span>
-                            E-mail: <strong className="text-ink-secondary font-medium">{lockedCustomer.email || '—'}</strong>
-                          </span>
-                        )}
-                        {lockedCustomer.dic && (
-                          <span>
-                           ; DIČ: <strong className="text-ink-secondary font-medium">{lockedCustomer.dic}</strong>
-                          </span>
-                        )}
-                        {lockedCustomer.city && (
-                          <span className="truncate">
-                           ; {[lockedCustomer.street, lockedCustomer.city].filter(Boolean).join(', ')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                <div className="flex items-baseline justify-between gap-3 border-b border-rule pb-3">
+                  <div>
+                    <div className="text-sm font-semibold text-ink">Celkový dluh</div>
+                    <div className="text-xs text-muted">Bez budoucích období</div>
                   </div>
-
-                  <div className="text-left sm:text-right shrink-0 border-t sm:border-t-0 sm:border-l border-rule pt-2 sm:pt-0 sm:pl-3">
-                    <div className="text-xs text-muted">Celkový dluh (bez budoucích období)</div>
-                    <div
-                      className={`tabular-nums font-semibold text-sm ${
-                        customerUnpaidSchedules.length > 0 ? 'text-danger' : 'text-success'
-                      }`}
-                    >
-                      {formatCurrency(
-                        customerUnpaidSchedules.filter(isCurrentDebtSchedule).reduce((sum, s) => sum + s.remainingAmount, 0)
-                      )}
-                    </div>
+                  <div className="text-xl font-semibold tabular-nums text-ink">
+                    {formatCurrency(customerUnpaidSchedules.filter(isCurrentDebtSchedule).reduce((sum, s) => sum + s.remainingAmount, 0))}
                   </div>
                 </div>
 
@@ -517,18 +490,18 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                   /* 2. CASE B: UNPAID SCHEDULES LIST (Primary Content) */
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-ink font-semibold flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                        <span>Předpisy k úhradě ({selectedScheduleIds.length} z {customerUnpaidSchedules.length} vybráno)</span>
-                        <span className="text-danger">*</span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-ink">Předpisy k úhradě</div>
+                        <div className="text-xs text-muted tabular-nums">{selectedScheduleIds.length} vybrané</div>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         {selectedScheduleIds.length < customerUnpaidSchedules.length ? (
                           <button
                             type="button"
-                            onClick={() => handleSelectAll(customerUnpaidSchedules)}
+                            onClick={() => handleSelectAll(customerUnpaidSchedules.filter(isCurrentDebtSchedule))}
                             className="text-xs text-primary-ink hover:underline font-semibold cursor-pointer"
                           >
-                            Označit vše
+                            Vybrat k úhradě
                           </button>
                         ) : (
                           <button
@@ -552,87 +525,81 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
                     {/* Checkbox selectable list */}
                     <div className="border border-rule rounded-lg divide-y divide-rule bg-surface overflow-hidden ">
-                        {customerUnpaidSchedules.map((sch) => {
+                        {customerUnpaidSchedules.map((sch, index) => {
                           const dev = devices.find((d) => d.id === sch.deviceId);
                           const isSelected = selectedScheduleIds.includes(sch.id);
                           const currentAmount = itemAmounts[sch.id] !== undefined ? itemAmounts[sch.id] : sch.remainingAmount;
+                          const billingPeriod = todayInPrague().slice(0, 7);
+                          const isFuture = sch.period !== 'ODKUP' && sch.period > billingPeriod;
+                          const previous = customerUnpaidSchedules[index - 1];
+                          const startsFuture = isFuture && (!previous || previous.period === 'ODKUP' || previous.period <= billingPeriod);
+                          const statusLabel = isFuture
+                            ? 'Budoucí předpis'
+                            : getScheduleEffectiveStatus(sch) === 'overdue'
+                              ? 'Po splatnosti'
+                              : getScheduleEffectiveStatus(sch) === 'partially_paid'
+                                ? 'Částečně uhrazeno'
+                                : 'Čeká na úhradu';
 
                           return (
+                            <React.Fragment key={sch.id}>
+                            {startsFuture && (
+                              <div className="px-3.5 py-2 text-xs text-muted bg-surface-subtle border-b border-rule">
+                                Budoucí období v povoleném horizontu. Není součástí celkového dluhu.
+                              </div>
+                            )}
                             <div
-                              key={sch.id}
                               onClick={event=>{if(!(event.target instanceof HTMLInputElement))handleToggleSchedule(sch.id);}}
-                              className={`px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 cursor-pointer transition-colors ${
-                                isSelected
-                                  ? 'bg-primary-soft/35'
-                                  : 'bg-surface hover:bg-surface-subtle opacity-80'
+                              className={`px-3.5 py-3 grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-3 cursor-pointer transition-colors ${
+                                isSelected ? 'bg-primary-soft/40' : 'bg-surface hover:bg-surface-subtle'
                               }`}
                             >
-                              <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                                <input
-                                  id={`chk-${sch.id}`}
-                                  name={`chk-${sch.id}`}
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => handleToggleSchedule(sch.id)}
-                                  className="mt-0.5 rounded text-primary focus:ring-primary cursor-pointer"
-                                />
-                                <div className="min-w-0">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-semibold text-ink text-xs">
-                                      {formatPeriod(sch.period)}
-                                    </span>
-                                    <span className="text-xs text-ink-secondary tabular-nums">
-                                      {dev?.name || 'Zařízení'}
-                                    </span>
-                                    {getScheduleEffectiveStatus(sch) === 'overdue' && (
-                                      <span className="text-xs text-danger font-medium">
-
-                                        Po splatnosti
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-xs text-muted tabular-nums mt-1 flex flex-wrap items-center gap-x-3">
-                                    <span>VS: <strong className="text-ink-secondary">{sch.vs}</strong></span>
-                                    <span>Splatnost: {formatDate(sch.dueDate)}</span>
-                                    {sch.paidAmount > 0 && (
-                                      <span>Již zaplaceno: {formatCurrency(sch.paidAmount)}</span>
-                                    )}
-                                  </div>
+                              <input
+                                id={`chk-${sch.id}`}
+                                name={`chk-${sch.id}`}
+                                type="checkbox"
+                                checked={isSelected}
+                                aria-label={`Vybrat ${formatPeriod(sch.period)}, ${dev?.name || 'zařízení'}`}
+                                onChange={() => handleToggleSchedule(sch.id)}
+                                className="rounded text-primary focus:ring-primary cursor-pointer"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-ink">{formatPeriod(sch.period)}</div>
+                                <div className={`text-xs mt-0.5 ${isFuture ? 'text-muted' : statusLabel === 'Po splatnosti' ? 'text-danger' : 'text-ink-secondary'}`}>
+                                  {statusLabel}{dev?.name ? ` · ${dev.name}` : ''}
                                 </div>
                               </div>
-
-                              <div
-                                className="flex items-center justify-between sm:justify-end gap-2 shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <div className="text-right tabular-nums">
-                                  <span className="text-xs text-muted block font-sans">
-                                    K doplacení: <strong className="text-ink-secondary">{formatCurrency(sch.remainingAmount)}</strong>
-                                  </span>
-                                  <div className="flex items-center gap-1.5 justify-end mt-1">
-                                    <input
-                                      id={`cash-amount-${sch.id}`}
-                                      type="number"
-                                      min="1"
-                                      step="1"
-                                      disabled={!isSelected}
-                                      value={currentAmount === 0 ? '' : currentAmount}
-                                      onChange={(e) => {
-                                        if (rejectAmount(`cash-amount-${sch.id}`, e.target.value)) return;
-                                        handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value));
-                                      }}
-                                      placeholder="0"
-                                      aria-invalid={fieldErrors[`cash-amount-${sch.id}`] ? true : undefined}
-                                      aria-describedby={fieldErrors[`cash-amount-${sch.id}`] ? `cash-amount-error-${sch.id}` : undefined}
-                                      aria-label={`Částka na předpis ${dev?.name || 'zařízení'}, ${formatPeriod(sch.period)}, Kč`}
-                                      className="w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden disabled:bg-surface-raised disabled:text-muted"
-                                    />
-                                    {fieldErrors[`cash-amount-${sch.id}`] && <span id={`cash-amount-error-${sch.id}`} className="block text-left text-xs font-medium text-danger">{fieldErrors[`cash-amount-${sch.id}`]}</span>}
-                                    <span className="text-muted text-xs">Kč</span>
-                                  </div>
-                                </div>
+                              <div className="text-right tabular-nums" onClick={(e) => e.stopPropagation()}>
+                                {isSelected ? (
+                                  <>
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      <input
+                                        id={`cash-amount-${sch.id}`}
+                                        type="number"
+                                        min="1"
+                                        step="1"
+                                        value={currentAmount === 0 ? '' : currentAmount}
+                                        onChange={(e) => {
+                                          if (rejectAmount(`cash-amount-${sch.id}`, e.target.value)) return;
+                                          handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value));
+                                        }}
+                                        placeholder="0"
+                                        aria-invalid={fieldErrors[`cash-amount-${sch.id}`] ? true : undefined}
+                                        aria-describedby={fieldErrors[`cash-amount-${sch.id}`] ? `cash-amount-error-${sch.id}` : undefined}
+                                        aria-label={`Částka na předpis ${dev?.name || 'zařízení'}, ${formatPeriod(sch.period)}, Kč`}
+                                        className="w-24 px-2 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-sm focus:border-primary focus:outline-hidden"
+                                      />
+                                      <span className="text-muted text-xs">Kč</span>
+                                    </div>
+                                    {currentAmount !== sch.remainingAmount && <div className="text-xs text-muted mt-0.5">ze {formatCurrency(sch.remainingAmount)}</div>}
+                                    {fieldErrors[`cash-amount-${sch.id}`] && <span id={`cash-amount-error-${sch.id}`} className="block text-xs font-medium text-danger">{fieldErrors[`cash-amount-${sch.id}`]}</span>}
+                                  </>
+                                ) : (
+                                  <div className="font-semibold text-ink">{formatCurrency(sch.remainingAmount)}</div>
+                                )}
                               </div>
                             </div>
+                            </React.Fragment>
                           );
                         })}
                     </div>
@@ -644,7 +611,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="cash-schedule-search" className="text-ink font-semibold flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <span>1. Výběr předpisů k úhradě</span>
+                    <span>Předpisy k úhradě</span>
                     <span className="text-danger">*</span>
                     <span className="text-xs text-muted font-normal">
                       (Zobrazují se výhradně předpisy s nedoplatkem)
@@ -863,8 +830,19 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 {/* 2. READ-ONLY CASHIER & DATE */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
+                    <label htmlFor="cash-payment-date" className="block text-ink-secondary font-semibold mb-1">
+                      Datum přijetí
+                    </label>
+                    <CzechDateInput
+                      id="cash-payment-date"
+                      required
+                      value={paymentDate}
+                      onChange={setPaymentDate}
+                    />
+                  </div>
+                  <div>
                     <label htmlFor="cash-cashier-name" className="block text-ink-secondary font-semibold mb-1">
-                      Přijal / Pokladník <span className="text-muted font-normal text-xs">(přihlášený uživatel)</span>
+                      Přijal
                     </label>
                     <div className="relative">
                       <User className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5" />
@@ -877,18 +855,6 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                         className="w-full pl-8 pr-3 py-2 bg-surface-subtle border border-rule rounded-md text-ink-secondary text-xs font-medium cursor-not-allowed select-none"
                       />
                     </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="cash-payment-date" className="block text-ink-secondary font-semibold mb-1">
-                      Datum přijetí hotovosti <span className="text-danger">*</span>
-                    </label>
-                    <CzechDateInput
-                      id="cash-payment-date"
-                      required
-                      value={paymentDate}
-                      onChange={setPaymentDate}
-                    />
                   </div>
                 </div>
 
@@ -936,41 +902,55 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
               </div>
             )}
 
-            <div className="payment-balance-strip tabular-nums" aria-live="polite" aria-atomic="true">
-              <div><span>Částka platby</span><strong>{formatCurrency(cashReceived)}</strong></div>
-              <div><span>Na předpisy</span><strong>{formatCurrency(cashAllocated)}</strong></div>
-              <div className={cashCredit > 0 ? 'text-primary-ink' : 'text-success'}><span>{cashCredit > 0 ? 'Přeplatek do kreditu' : 'Zbývá rozdělit'}</span><strong>{formatCurrency(cashCredit)}</strong></div>
-            </div>
-
-            {/* Pinned Footer */}
-            <div className="dialog-actions   border-t border-rule bg-surface-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={confirmClose}
-                className="px-4 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle transition-colors cursor-pointer"
-              >
-                {isCustomerFullySettled && !isDirectCredit ? 'Zavřít' : 'Zrušit'}
-              </button>
-
+            <div className="dialog-actions border-t border-rule bg-surface shrink-0 space-y-3" aria-live="polite">
+              {!isDirectCredit && !isCustomerFullySettled && (
+                <div className="flex items-baseline justify-between text-sm text-ink-secondary">
+                  <span>Vybrané předpisy</span>
+                  <strong className="tabular-nums text-ink">{selectedScheduleIds.length}</strong>
+                </div>
+              )}
+              {selectedFutureAmount > 0 && (
+                <p className="text-xs text-ink-secondary">
+                  K přijetí {formatCurrency(cashReceived)} zahrnuje budoucí období za {formatCurrency(selectedFutureAmount)}. Celkový dluh {formatCurrency(currentDebt)} je bez nich.
+                </p>
+              )}
+              {cashCredit > 0 && (
+                <p className="text-xs text-ink-secondary">Přeplatek do kreditu {formatCurrency(cashCredit)}. Jde o převod z této platby, ne o vratku.</p>
+              )}
+              {cashAllocated !== cashReceived && cashCredit === 0 && (
+                <div className="flex items-baseline justify-between text-sm text-ink-secondary">
+                  <span>Na předpisy</span>
+                  <strong className="tabular-nums text-ink">{formatCurrency(cashAllocated)}</strong>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-semibold text-ink">K přijetí</span>
+                <strong className="text-xl tabular-nums text-ink">{formatCurrency(cashReceived)}</strong>
+              </div>
               {(isDirectCredit || isCustomerFullySettled) ? (
                 <button
                   type="submit"
                   disabled={isSubmitting || !directCreditAmount || parseFloat(directCreditAmount) <= 0}
-                  className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover active:bg-primary-hover disabled:opacity-50 rounded-md transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="w-full px-4 py-2.5 text-sm font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 rounded-control transition-colors"
                 >
-
-                  <span>{isSubmitting ? 'Zapisuji...' : 'Přijmout vklad a vystavit PPD'}</span>
+                  <span>{isSubmitting ? 'Zapisuji příjem…' : 'Přijmout vklad a vystavit PPD'}</span>
                 </button>
               ) : (
                 <button
                   type="submit"
                   disabled={isSubmitting || selectedScheduleIds.length === 0 || totalAmountToPay <= 0}
-                  className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover active:bg-primary-hover disabled:opacity-50 rounded-md transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="w-full px-4 py-2.5 text-sm font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 rounded-control transition-colors"
                 >
-
-                  <span>{isSubmitting ? 'Zapisuji...' : 'Přijmout platbu a vystavit PPD'}</span>
+                  <span>{isSubmitting ? 'Zapisuji příjem…' : 'Přijmout hotovost a vystavit PPD'}</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={confirmClose}
+                className="w-full text-xs font-semibold text-ink-secondary hover:text-ink"
+              >
+                {isCustomerFullySettled && !isDirectCredit ? 'Zavřít' : 'Zrušit'}
+              </button>
             </div>
           </form>
         </div>

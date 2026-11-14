@@ -11,6 +11,7 @@ import { TablePagination } from '../common/TablePagination';
 import { Skeleton } from '../ui/Skeleton';
 import { apiClient } from '../../api/client';
 import type { PaymentSchedule } from '../../types';
+import { readPageSize, writePageSize } from '../../utils/pageSize';
 
 const formatDueDateShort = (dateStr?: string | null) => {
   if (!dateStr) return '';
@@ -56,11 +57,13 @@ export const DashboardView: React.FC = () => {
 
   // Pagination states for schedules
   const [pageActionable, setPageActionable] = useState(1);
-  const [pageSizeActionable, setPageSizeActionable] = useState(10);
+  const [pageSizeActionable, setPageSizeActionableState] = useState(readPageSize);
+  const setPageSizeActionable = (value: number) => setPageSizeActionableState(writePageSize(value));
 
   // Pagination states for unassigned transactions
   const [pageUnassigned, setPageUnassigned] = useState(1);
-  const [pageSizeUnassigned, setPageSizeUnassigned] = useState(10);
+  const [pageSizeUnassigned, setPageSizeUnassignedState] = useState(readPageSize);
+  const setPageSizeUnassigned = (value: number) => setPageSizeUnassignedState(writePageSize(value));
 
   // Filters for actionable list
   const [filterActionStatus, setFilterActionStatus] = useState<'all' | 'overdue' | 'unpaid' | 'paid'>('all');

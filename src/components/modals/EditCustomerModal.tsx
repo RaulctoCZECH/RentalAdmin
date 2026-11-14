@@ -1,5 +1,7 @@
+import './modal-workspace.css';
+import { canonicalBankAccount } from '../../../server/src/shared/accounts';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useLayoutEffect, useRef } from 'react';
 import {
   X,
   Edit,
@@ -23,6 +25,36 @@ interface AccountEntry {
   id: string;
   accountNumber: string;
   payerName: string;
+}
+
+interface CustomerDraft {
+  firstName: string; lastName: string; status: CustomerStatus; phone: string; email: string;
+  variableSymbol: string; address: string; relationshipStartDate: string; note: string; accounts: AccountEntry[];
+}
+
+function initialDraft(customer?: Customer | null): CustomerDraft {
+  const rawName = [customer?.firstName, customer?.lastName].filter(Boolean).join(' ').trim() || customer?.name?.trim() || '';
+  const parts = rawName.split(/\s+/);
+  const lastName = customer?.firstName || customer?.lastName ? customer.lastName || '' : parts.length > 1 ? parts.pop() || '' : '';
+  const firstName = customer?.firstName || customer?.lastName ? customer.firstName || '' : parts.join(' ');
+  const accounts: AccountEntry[] = [];
+  const add = (accountNumber: string, payerName: string, id: string, primary = false) => {
+    if (!accountNumber.trim() || accounts.some(a => a.accountNumber.trim() === accountNumber.trim())) return;
+    const entry = { id, accountNumber, payerName };
+    if (primary) accounts.unshift(entry); else accounts.push(entry);
+  };
+  customer?.associatedAccounts?.forEach((a, index) => add(a.accountNumber, a.payerName || rawName, a.id || `acc-${index}`));
+  if (customer?.bankAccount) add(customer.bankAccount.trim(), rawName, 'acc-primary', true);
+  customer?.bankAccounts?.forEach((a, index) => add(typeof a === 'string' ? a : a.account || '', typeof a === 'string' ? rawName : a.note || rawName, typeof a === 'string' ? `acc-leg-${index}` : a.id || `acc-leg-${index}`));
+  return { firstName, lastName, status: customer?.status || 'active', phone: customer?.phone || '', email: customer?.email || '', variableSymbol: customer?.variableSymbol || '',
+    address: [customer?.street, customer?.city, customer?.zip].filter(Boolean).join(', ') || customer?.address || '',
+    relationshipStartDate: customer?.createdDate || customer?.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10), note: customer?.note || '', accounts };
+}
+
+function draftSignature(draft: CustomerDraft): string {
+  const name = [draft.firstName.trim(), draft.lastName.trim()].filter(Boolean).join(' ');
+  return JSON.stringify({ ...draft, firstName: draft.firstName.trim(), lastName: draft.lastName.trim(), phone: draft.phone.trim(), email: draft.email.trim(), variableSymbol: draft.variableSymbol.trim(), address: draft.address.trim(), note: draft.note.trim(),
+    accounts: draft.accounts.map(a => ({ account: canonicalBankAccount(a.accountNumber) || a.accountNumber.trim(), payer: a.payerName.trim() || name })) });
 }
 
 interface EditCustomerModalProps {
@@ -65,100 +97,25 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (customer) {
-      const rawName = (customer.name || customer.firstName ? [customer.firstName, customer.lastName].filter(Boolean).join(' ') : '').trim() || (customer.name || '').trim();
-      if (customer.firstName || customer.lastName) {
-        setFirstName(customer.firstName || '');
-        setLastName(customer.lastName || '');
-      } else {
-        const parts = rawName.split(/\s+/);
-        if (parts.length <= 1) {
-          setFirstName(rawName);
-          setLastName('');
-        } else {
-          const lName = parts.pop() || '';
-          const fName = parts.join(' ');
-          setFirstName(fName);
-          setLastName(lName);
-        }
-      }
-
-      setStatus(customer.status || 'active');
-      setPhone(customer.phone || '');
-      setEmail(customer.email || '');
-      setVariableSymbol(customer.variableSymbol || '');
-      
-      // Merge address
-      const addrParts = [customer.street, customer.city, customer.zip].filter(Boolean);
-      setAddress(addrParts.join(', ') || customer.address || '');
-
-      setNote(customer.note || '');
-      setRelationshipStartDate(customer.createdDate || customer.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10));
-
-      // Parse existing accounts into a unified list
-      const loadedAccounts: AccountEntry[] = [];
-      const primaryAcc = customer.bankAccount?.trim();
-
-      if (customer.associatedAccounts && customer.associatedAccounts.length > 0) {
-        customer.associatedAccounts.forEach((acc, index) => {
-          loadedAccounts.push({
-            id: acc.id || `acc-${index}`,
-            accountNumber: acc.accountNumber,
-            payerName: acc.payerName || rawName,
-          });
-        });
-      }
-
-      // Add primary account if not present in associated list
-      if (primaryAcc && !loadedAccounts.some((a) => a.accountNumber === primaryAcc)) {
-        loadedAccounts.unshift({
-          id: `acc-pri-${Date.now()}`,
-          accountNumber: primaryAcc,
-          payerName: rawName,
-        });
-      }
-
-      // If customer had bankAccounts (string or object array)
-      if (customer.bankAccounts && customer.bankAccounts.length > 0) {
-        customer.bankAccounts.forEach((accItem, index) => {
-          const accStr = (typeof accItem === 'string' ? accItem : accItem.account || '').trim();
-          const accPayer = (typeof accItem === 'string' ? rawName : (accItem.note || rawName)).trim();
-          if (accStr && !loadedAccounts.some((a) => a.accountNumber === accStr)) {
-            loadedAccounts.push({
-              id: `acc-leg-${index}`,
-              accountNumber: accStr,
-              payerName: accPayer,
-            });
-          }
-        });
-      }
-
-      setAccounts(loadedAccounts);
-      setNewPayerName(rawName);
-    } else {
-      // New customer defaults
-      setFirstName('');
-      setLastName('');
-      setStatus('active');
-      setPhone('');
-      setEmail('');
-      setVariableSymbol('');
-      setAddress('');
-      setRelationshipStartDate(new Date().toISOString().slice(0, 10));
-      setAccounts([]);
-      setNote('');
-      setNewPayerName('');
-    }
-
-    setNewAccNumber('');
-    setNewBankCode('');
-    setIsPayerNameManuallyEdited(false);
-    setErrorMsg(null);
+  const baselineSignature = useRef('');
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const draft = initialDraft(customer);
+    setFirstName(draft.firstName); setLastName(draft.lastName); setStatus(draft.status);
+    setPhone(draft.phone); setEmail(draft.email); setVariableSymbol(draft.variableSymbol);
+    setAddress(draft.address); setRelationshipStartDate(draft.relationshipStartDate); setNote(draft.note);
+    setAccounts(draft.accounts); setNewPayerName([draft.firstName, draft.lastName].filter(Boolean).join(' '));
+    setNewAccNumber(''); setNewBankCode(''); setIsPayerNameManuallyEdited(false);
+    setErrorMsg(null); setErrorField('');
+    baselineSignature.current = draftSignature(draft);
   }, [customer, isOpen]);
 
+  const currentSignature = draftSignature({ firstName, lastName, status, phone, email, variableSymbol, address, relationshipStartDate, note, accounts });
+  const hasUnsavedChanges = () => currentSignature !== baselineSignature.current || Boolean(newAccNumber.trim() || newBankCode.trim()) ||
+    (isPayerNameManuallyEdited && newPayerName.trim() !== [firstName.trim(), lastName.trim()].filter(Boolean).join(' '));
+
   const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen, hasUnsavedChanges);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
 
@@ -260,7 +217,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (isSubmitting) return;
     if (newAccNumber.trim() || newBankCode.trim()) { setErrorMsg('Rozepsaný bankovní účet nejprve potvrďte tlačítkem Přidat účet, nebo jeho pole vyprázdněte.'); return; }
+    if (!isNew && currentSignature === baselineSignature.current) {
+      confirmClose.markClean();
+      onClose();
+      return;
+    }
     if (variableSymbol && (!/^\d{1,10}$/.test(variableSymbol) || /^0+$/.test(variableSymbol))) { setErrorField('customerVs');setErrorMsg('VS musí obsahovat 1 až 10 číslic a nesmí být nulový.');return; }
     const trimmedFirstName = firstName.trim();
     const trimmedLastName = lastName.trim();
@@ -380,13 +343,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className={isNew ? 'fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto' : 'workspace-drawer-overlay'}>
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className={isNew ? 'bg-surface rounded-lg shadow-popover border border-rule w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150' : 'workspace-drawer'}
       >
         {/* Header */}
         <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">

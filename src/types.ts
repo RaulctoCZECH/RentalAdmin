@@ -257,6 +257,7 @@ export interface Rental {
 }
 
 export interface PaymentSchedule {
+  writeOff?: { amount: number; occurredAt: string; reason: string };
   rentalId?: string;
   id: string;
   period: string; // YYYY-MM (e.g. '2026-09')
@@ -371,6 +372,8 @@ export interface ReceiptData {
 }
 
 export interface BankTransaction {
+  receivedByUsername?: string;
+  cancelledByUsername?: string;
   creditAmount?: number;
   cancelledAt?: string | null;
   id: string;

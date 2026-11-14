@@ -1,3 +1,4 @@
+import { isPeriodBeyondHorizon } from '../utils/billingHorizon.js';
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
 import { cents as toCents, decimal as formatCents, minCents, maxCents, wholeMoney } from '../shared/money.js';
 import { createHash } from 'node:crypto';
@@ -309,6 +310,7 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
             .for('update');
 
           for (const schedule of schedules) {
+            if (isPeriodBeyondHorizon(schedule.period)) continue;
             if (remainingCents <= 0) break;
             const scheduleRemainingCents = toCents(schedule.remainingAmount);
             const appliedCents = minCents(remainingCents, scheduleRemainingCents);

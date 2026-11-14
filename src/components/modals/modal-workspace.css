@@ -25,6 +25,10 @@
   overflow: hidden;
   animation: workspace-drawer-enter var(--dur-short) ease-out;
 }
+.workspace-drawer.cash-collection,
+[role="dialog"].workspace-drawer.cash-collection {
+  width: min(100%, 34rem);
+}
 .workspace-drawer .dialog-heading,
 .workspace-drawer .dialog-actions {
   flex-shrink: 0;

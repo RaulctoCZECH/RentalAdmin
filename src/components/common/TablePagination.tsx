@@ -1,4 +1,5 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId } from 'react';
+import { PAGE_SIZES } from '../../utils/pageSize';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface TablePaginationProps {
@@ -18,7 +19,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   pageSize,
   onPageChange,
   onPageSizeChange,
-  pageSizeOptions = [10, 25, 50, 100],
+  pageSizeOptions = PAGE_SIZES,
   className = '',
   itemLabel = 'záznamů',
 }) => {
@@ -47,6 +48,10 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
   const pageNumbers = getPageNumbers();
   const pageSizeLabelId = useId();
+
+  useEffect(() => {
+    if (currentPage > totalPages) onPageChange(totalPages);
+  }, [currentPage, onPageChange, totalPages]);
 
   return (
     <div
