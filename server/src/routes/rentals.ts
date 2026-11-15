@@ -14,6 +14,7 @@ import { eq, and, sql } from 'drizzle-orm';
 import { terminationRentCents } from '../services/terminationSettlement.service.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { removeUntouchedSchedulesAfter } from '../services/scheduleReconcile.service.js';
+import { payerVariableSymbol } from '../services/variableSymbol.service.js';
 
 const RENTAL_STATUSES = ['active', 'terminated', 'ended', 'cancelled', 'archived'] as const;
 type RentalStatus = typeof RENTAL_STATUSES[number];
@@ -250,6 +251,8 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
             throw new Error('INVALID_BUYOUT');
           }
 
+          const [payer] = await tx.select({ variableSymbol: customers.variableSymbol }).from(customers).where(eq(customers.id, rental.customerId)).limit(1);
+          const payerVs = payerVariableSymbol(payer?.variableSymbol, rental.variableSymbol);
           const period = returnedAt.slice(0, 7);
           let targetScheduleId: string | null = null;
           let targetScheduledAmount = 0n;
@@ -291,7 +294,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                 period,
                 periodMonth: returnedDate.getUTCMonth() + 1,
                 periodYear: returnedDate.getUTCFullYear(),
-                variableSymbol: rental.variableSymbol || '',
+                variableSymbol: payerVs,
                 periodStartDate: `${period}-01`,
                 periodEndDate: returnedAt,
                 dueDate: returnedAt,
@@ -329,7 +332,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                 period,
                 periodMonth: returnedDate.getUTCMonth() + 1,
                 periodYear: returnedDate.getUTCFullYear(),
-                variableSymbol: rental.variableSymbol || '',
+                variableSymbol: payerVs,
                 periodStartDate: `${period}-01`,
                 periodEndDate: returnedAt,
                 dueDate: returnedAt,
@@ -373,7 +376,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                 period,
                 periodMonth: returnedDate.getUTCMonth() + 1,
                 periodYear: returnedDate.getUTCFullYear(),
-                variableSymbol: rental.variableSymbol || '',
+                variableSymbol: payerVs,
                 periodStartDate: `${period}-01`,
                 periodEndDate: `${period}-${monthEnd.getUTCDate().toString().padStart(2, '0')}`,
                 dueDate: returnedAt,
@@ -473,7 +476,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               if (soldEquipment.length !== 1) throw new Error('EQUIPMENT_NOT_AVAILABLE_FOR_BUYOUT');
 
               if (soldToCustomerId && cents(salePrice) > 0n) {
-                const vs = rental.variableSymbol;
+                const vs = payerVs;
 
                 const scheduleResult = await tx.insert(paymentSchedules).values({
                   rentalId: rental.id,

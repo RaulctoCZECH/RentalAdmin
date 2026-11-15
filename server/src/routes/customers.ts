@@ -509,8 +509,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         const inputError = customerInputError(raw, 'update');
         if (inputError) return reply.status(400).send({ error: inputError });
         const changedVs = String(raw.variableSymbol || raw.vs || '').trim();
+        let previousVariableSymbol = '';
         if (changedVs !== '') {
           const [current] = await db.select({ vs: customers.variableSymbol }).from(customers).where(eq(customers.id, id)).limit(1);
+          previousVariableSymbol = current?.vs.trim() ?? '';
           if (current && current.vs.trim() !== changedVs) {
             try { await assertVariableSymbolAvailable(db, changedVs, id); }
             catch (error) { if (error instanceof PaymentError) return reply.status(error.statusCode).send({ error: error.message }); throw error; }
@@ -626,6 +628,13 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             .returning();
 
           if (result.length === 0) return null;
+
+          if (updates.variableSymbol && updates.variableSymbol !== previousVariableSymbol) {
+            await tx.update(rentals).set({
+              variableSymbol: updates.variableSymbol,
+              updatedAt: new Date(),
+            }).where(and(eq(rentals.customerId, id), eq(rentals.status, 'active')));
+          }
 
           if (rawAccounts) {
             await tx.delete(customerBankAccounts).where(eq(customerBankAccounts.customerId, id));

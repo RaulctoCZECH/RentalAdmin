@@ -11,6 +11,7 @@ import { equipment, customers, documents, paymentSchedules, rentals, bankTransac
 import { eq, and, desc, inArray } from 'drizzle-orm';
 import { getErrorMessage } from '../utils/errors.js';
 import { removeUntouchedSchedulesAfter } from '../services/scheduleReconcile.service.js';
+import { payerVariableSymbol } from '../services/variableSymbol.service.js';
 
 const VALID_EQUIPMENT_STATUSES = [
   'available',
@@ -433,7 +434,8 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           // Fetch the rental to get its variable symbol
           const rentalRecord = await tx.select().from(rentals).where(eq(rentals.id, targetRentalId)).limit(1);
           if (!rentalRecord[0] || rentalRecord[0].equipmentId !== id || rentalRecord[0].customerId !== soldToCustomerId) throw new PaymentError('Odkup musí patřit pronájmu stejného zařízení a zákazníka.');
-          const vs = rentalRecord[0].variableSymbol;
+          const [payer] = await tx.select({ variableSymbol: customers.variableSymbol }).from(customers).where(eq(customers.id, soldToCustomerId)).limit(1);
+          const vs = payerVariableSymbol(payer?.variableSymbol, rentalRecord[0].variableSymbol);
           
           const scheduleResult = await tx.insert(paymentSchedules).values({
             rentalId: targetRentalId,

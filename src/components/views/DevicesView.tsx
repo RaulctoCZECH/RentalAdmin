@@ -774,8 +774,8 @@ export const DevicesView: React.FC = () => {
                   <p className="text-muted">{isArchived ? 'Vyřazené zařízení nemělo nájemní smlouvu.' : 'Zařízení je na skladě bez aktivního smluvního vztahu.'}</p>
                   <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
                     <div>
-                      <span className="text-muted block">VS</span>
-                      <span className="text-ink-secondary">Neuvedeno</span>
+                      <span className="text-muted block">VS zákazníka</span>
+                      <span className="text-ink-secondary">Až s pronájmem</span>
                     </div>
                     <div>
                       <span className="text-muted block">Měsíční nájem</span>
@@ -790,8 +790,8 @@ export const DevicesView: React.FC = () => {
               ) : (
                 <div className="grid grid-cols-2 gap-3 text-ink-secondary tabular-nums text-xs">
                   <div>
-                    <span className="text-muted block text-xs font-sans">Variabilní symbol</span>
-                    <span className="font-semibold text-primary-ink text-xs">{selectedDevice.vs || '—'}</span>
+                    <span className="text-muted block text-xs font-sans">VS zákazníka</span>
+                    <span className="font-semibold text-primary-ink text-xs">{customers.find((customer) => customer.id === selectedDevice.customerId)?.variableSymbol || selectedDevice.vs || '—'}</span>
                   </div>
                   <div>
                     <span className="text-muted block text-xs font-sans">Měsíční nájem</span>
@@ -1676,7 +1676,7 @@ export const DevicesView: React.FC = () => {
                         <button type="button" onClick={event => { event.stopPropagation(); setSelectedDeviceId(d.id); }} className="text-left focus:underline">{d.name}</button>
                         {!isStock && !isArchived && (
                           <div className="text-xs text-ink-secondary tabular-nums font-normal mt-0.5">
-                            <span>VS: {d.vs || '—'}</span>
+                            <span>VS zákazníka: {cust?.variableSymbol || d.vs || '—'}</span>
                           </div>
                         )}
                       </td>

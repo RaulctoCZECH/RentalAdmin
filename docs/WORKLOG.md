@@ -424,3 +424,31 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Správa platby odstraněna; společný detail obsahuje přímo storno/odpárování konkrétní platby, včetně potvrzení uvnitř stejného dialogu a ochrany opakovaného odeslání. Běžná zaplacená 1:1 platba se i z globálního platebního detailu směruje na společný předpis/úhrady. Označení „Číslo předpisu“ odlišuje FV od identifikátoru transakce a skutečného čísla platebního dokladu. Datum úhrady i poslední úhrady nyní používá transakční datum a jen při chybějící transakci přechází na datum alokace. Žádné mazání či doplňování DB nebylo potřeba, existující historická data zachována.
 - **Ověření:** Finální `npm run lint`, `npm run build`, `git diff --check` prošly. Izolované `PG_CLIENT_CONTAINER=rental_postgres npm --prefix server run test:audit` → 64/64, 0 přeskočených; evidence `/tmp/one-paid-modal-audit.log`. Nový test rozlišuje platbu 11. 8. od přiřazení/importu 19. 9. Syntetické browser kontroly 6/6: 1502 px a 390 px, obě témata, totožný obsah společného detailu z obou záložek, žádná Správa platby ani druhý detail, odpárování/storno má potvrzení ve stejném dialogu, bankovní i PPD náhled skutečně otevřen a číslo shodné s detailem. Evidence `/tmp/one-paid-modal-ui/report.json` a sousední PNG. Snímek společného detailu prohlédnut. Potvrzení skutečných finančních zápisů se neklikala, mutace do živého API blokované. API health HTTP 200.
 - **Zbývá / rizika:** cloudcli-browser není dostupné; vizuální závěry stojí na lokálním syntetickém prohlížeči. Samostatný kontext složitých rozdělených plateb, kreditu a storen zachován; běžná zaplacená platba již druhý duplicitní detail nepotřebuje.
+
+### 2026-11-15 · agent · Variabilní symbol patří zákazníkovi
+- **Úkol:** Sjednotit systém tak, aby variabilní symbol patřil zákazníkovi a ne zařízení nebo pronájmu.
+- **Změněné soubory:** `server/src/services/{variableSymbol,rentalCreate,rentalUpdate}.service.ts`, `server/src/routes/{billing,rentals,equipment,customers}.ts`, `src/context/AppContext.tsx`, `src/components/modals/{AssignDeviceModal,AssignDeviceToCustomerModal,AddDeviceModal,EditDeviceModal,EditCustomerModal}.tsx`, `src/components/views/{CustomersView,DevicesView}.tsx`, `src/components/layout/Header.tsx`, `docs/CURRENT_STATE.md`, `docs/WORKLOG.md`.
+- **Provedeno:** Nový pronájem ukládá VS zákazníka a odmítne jiný symbol. Nové předpisy, včetně závěrečného vyúčtování a odkupu, přebírají VS zákazníka. Změna VS zákazníka přepíše symbol jeho aktivních pronájmů. Vystavené předpisy se nepřepisují a párování dál pozná i starší symbol na předpisu nebo pronájmu. Formuláře přiřazení a úpravy zařízení už symbol nezadávají; karta zákazníka ho ukazuje jednou. Hromadný přepis existujících řádků v živé databázi se neprováděl.
+- **Ověření:** `npm run lint` a `npx tsc --noEmit` v `server/` prošly. `PG_CLIENT_CONTAINER=rental_postgres npm --prefix server run test:audit` → 66/66. První běh bez kontejneru klienta selhal jen na záloze kvůli chybějícímu `pg_dump` (65/66); s kontejnerem prošel i ten. cloudcli-browser není dostupné, obrazovky se v prohlížeči neověřovaly. Živá data se neměnila.
+- **Zbývá / rizika:** Aktivní pronájem, který už má jiný symbol než zákazník, si ho v databázi nechá, dokud se VS zákazníka neuloží znovu nebo se zařízení neuloží s jeho symbolem. Nové předpisy a zobrazení přesto používují symbol zákazníka. Vizuální závěr je neověřený.
+
+### 2026-11-15 · agent · Filtr zařízení v předpisech
+- **Úkol:** Odstranit osamocený filtr „Všechna zařízení“ pod lištou předpisů, který zbytečně zvyšoval panel.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** V předpisech zůstávají stav, období a způsob úhrady na jednom řádku. Výběr zařízení se v předpisech nezobrazuje. V platbách se zobrazí jen tehdy, když má zákazník předpisy u více než jednoho zařízení.
+- **Ověření:** `npm run lint` proběhl po úpravě. cloudcli-browser není dostupné, rozložení v prohlížeči se neověřovalo.
+- **Zbývá / rizika:** Vizuální závěr je neověřený. Společný stav filtru zařízení dál platí pro platby i předpisy, pokud je na platbách zvolený.
+
+### 2026-11-15 · agent · Výběr zařízení v předpisech
+- **Úkol:** Vrátit výběr zařízení do Předpisů a odkupu, bez samostatného řádku pod ostatními filtry.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Při více zařízeních je výběr na stejném řádku jako stav, období a způsob úhrady. Lišta filtrů se nezalomí na další řádek; při úzké šířce se posouvá vodorovně.
+- **Ověření:** `npm run lint` po úpravě. cloudcli-browser není dostupné, rozložení v prohlížeči se neověřovalo.
+- **Zbývá / rizika:** Vizuální závěr je neověřený. U jediného zařízení se výběr nezobrazuje, protože není z čeho vybírat.
+
+### 2026-11-15 · agent · Řazení a výška předpisů
+- **Úkol:** Odstranit posuvník filtrů, sjednotit výšku řádků předpisů, vrátit volbu počtu na stránku a změnit výchozí řazení.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/components/common/TablePagination.tsx`, `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Lišta filtrů se už neposouvá vodorovně; výběry se zúží do jednoho řádku. Zbytek předpisu a původní částka jsou na jednom řádku a řádky mají stejnou výšku. Volba 5/10/50 zůstává viditelná i na jedné stránce. Přehled Vše a Zaplacené řadí období od nejnovějšího. K úhradě a Po splatnosti řadí od nejstarší splatnosti.
+- **Ověření:** `npm run lint` po úpravě. cloudcli-browser není dostupné, obrazovka se v prohlížeči neověřovala.
+- **Zbývá / rizika:** Vizuální závěr je neověřený. Ruční řazení sloupcem se při přepnutí stavu předpisu vrátí na výchozí pořadí daného filtru.

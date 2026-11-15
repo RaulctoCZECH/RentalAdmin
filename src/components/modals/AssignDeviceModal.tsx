@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   Search,
   Check,
-  RefreshCw,
   MapPin,
   User,
   Calculator,
@@ -40,7 +39,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { addToast, customers, devices, assignDeviceToCustomer, formatCurrency } = useApp();
+  const { addToast, customers, assignDeviceToCustomer, formatCurrency } = useApp();
 
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
@@ -57,9 +56,6 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const [endDate, setEndDate] = useState('');
   const [monthlyRent, setMonthlyRent] = useState<number | string>('');
   const [dueDay, setDueDay] = useState<number | string>(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
-  const [vs, setVs] = useState('');
-  const [isExistingVs, setIsExistingVs] = useState(false);
-  const [useCustomerVs, setUseCustomerVs] = useState(true);
   const [location, setLocation] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
@@ -131,9 +127,6 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
       setEndDate('');
       setMonthlyRent('');
       setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
-      setVs('');
-      setIsExistingVs(false);
-      setUseCustomerVs(true);
       setLocation(device.location || '');
       setAttachedDocs([]);
       setUploadError(null);
@@ -162,26 +155,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     });
   }, [customers, customerSearchInput, customerId]);
 
-  const generateContractVs = (forCustId?: string) => {
-    const targetCustId = forCustId !== undefined ? forCustId : customerId;
-    const selectedCust = customers.find((c) => c.id === targetCustId);
-    const existingVsSet = new Set(devices.map((d) => d.vs).filter(Boolean));
-
-    for (let i = 0; i < 50; i++) {
-      let candidate = '';
-      const cleanIc = selectedCust?.ic?.replace(/\D/g, '');
-      if (cleanIc && cleanIc.length >= 6) {
-        const prefix = Math.floor(10 + Math.random() * 90);
-        candidate = `${prefix}${cleanIc.slice(0, 6)}`;
-      } else {
-        candidate = `2026${Math.floor(1000 + Math.random() * 9000)}`;
-      }
-      if (!existingVsSet.has(candidate)) {
-        return candidate;
-      }
-    }
-    return `10${Math.floor(10000000 + Math.random() * 90000000)}`;
-  };
+  const selectedCustomerVs = customers.find((customer) => customer.id === customerId)?.variableSymbol || '';
 
   const getCustomerAddress = (cust: Customer): string => {
     if (cust.address && cust.address.trim()) return cust.address.trim();
@@ -203,34 +177,12 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     if (custAddr) {
       setLocation(custAddr);
     }
-
-    // Variabilní symbol zákazníka
-    if (cust.variableSymbol) {
-      setVs(cust.variableSymbol);
-      setIsExistingVs(true);
-      setUseCustomerVs(true);
-      return;
-    }
-
-    const existingCustDevice = devices.find((d) => d.customerId === cust.id && d.vs);
-    if (existingCustDevice && existingCustDevice.vs) {
-      setVs(existingCustDevice.vs);
-      setIsExistingVs(true);
-      setUseCustomerVs(true);
-    } else {
-      setVs(generateContractVs(cust.id));
-      setIsExistingVs(false);
-      setUseCustomerVs(false);
-    }
   };
 
   const handleClearCustomer = () => {
     setCustomerId('');
     setCustomerSearchInput('');
-    setVs('');
     setLocation('');
-    setIsExistingVs(false);
-    setUseCustomerVs(true);
     setIsCustomerDropdownOpen(false);
   };
 
@@ -239,8 +191,6 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     setIsCustomerDropdownOpen(true);
     if (!val.trim()) {
       setCustomerId('');
-      setVs('');
-      setIsExistingVs(false);
     }
   };
 
@@ -256,12 +206,6 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
       e.stopPropagation();
       setIsCustomerDropdownOpen(false);
     }
-  };
-
-  const handleGenerateVsClick = () => {
-    setVs(generateContractVs(customerId));
-    setIsExistingVs(false);
-    setUseCustomerVs(false);
   };
 
   const handleMonthlyRentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -378,7 +322,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
         endDate: cleanEndDate,
         monthlyRent: Math.max(0, Number(monthlyRent) || 0),
         dueDay: Math.min(28, Math.max(1, Number(dueDay) || 15)),
-        vs: vs ? vs.trim() : '',
+        vs: selectedCustomerVs,
         location: cleanLocation,
         protocol: protocols[0],
         protocols,
@@ -548,70 +492,11 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             )}
           </div>
 
-          {/* 2. VARIABILNÍ SYMBOL SMLOUVY (VS) */}
           {customerId && (
-            <div className="p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label htmlFor="assign-device-vs" className="block font-semibold text-ink text-xs">
-                  Variabilní symbol smlouvy (VS) <span className="text-danger">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={handleGenerateVsClick}
-                  className="text-xs text-primary-ink hover:underline font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Vygenerovat nový číselný VS</span>
-                </button>
-              </div>
-
-              <input
-                id="assign-device-vs"
-                type="text"
-                required
-                maxLength={10}
-                placeholder="Např. 1012708244"
-                value={vs ?? ''}
-                onChange={(e) => {
-                  setVs(e.target.value.replace(/\D/g, ''));
-                  setIsExistingVs(false);
-                }}
-                className="w-full py-2 px-3 bg-surface border border-rule-strong rounded-md focus:ring-1 focus:ring-primary focus:border-primary tabular-nums font-semibold text-sm text-ink"
-              />
-
-              {isExistingVs && (
-                <label className="flex items-start gap-2 text-xs text-ink-secondary bg-surface px-3 py-2 rounded-md border border-rule cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useCustomerVs}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setUseCustomerVs(checked);
-                      if (checked) {
-                        const cust = customers.find((c) => c.id === customerId);
-                        const existingCustDevice = devices.find((d) => d.customerId === customerId && d.vs);
-                        setVs(cust?.variableSymbol || existingCustDevice?.vs || '');
-                        setIsExistingVs(true);
-                      } else {
-                        setVs(generateContractVs(customerId));
-                        setIsExistingVs(false);
-                      }
-                    }}
-                    className="rounded text-primary-ink focus:ring-primary w-3.5 h-3.5 mt-0.5"
-                  />
-                  <span className="leading-snug">
-                    Použít stávající VS zákazníka: <strong className="text-ink tabular-nums">{customers.find(c => c.id === customerId)?.variableSymbol || devices.find((d) => d.customerId === customerId && d.vs)?.vs}</strong> (zákazník hradí všechny pronájmy pod jedním VS).
-                  </span>
-                </label>
-              )}
-              {!isExistingVs && (
-                <div className="flex items-center gap-1.5 text-xs text-ink-secondary">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-                  <span>
-                    Bude vygenerován nový unikátní číselný VS
-                  </span>
-                </div>
-              )}
+            <div className="p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-1">
+              <p className="font-semibold text-ink text-xs">VS zákazníka</p>
+              <p className="text-sm font-semibold text-ink tabular-nums">{selectedCustomerVs || 'Zákazník zatím nemá variabilní symbol'}</p>
+              <p className="text-xs text-ink-secondary leading-snug">Platby za všechna zařízení tohoto zákazníka chodí pod jedním symbolem. Změna je na kartě zákazníka.</p>
             </div>
           )}
 

@@ -54,7 +54,6 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   );
   const [startDate, setStartDate] = useState(device.startDate || new Date().toISOString().slice(0, 10));
   const [endDate, setEndDate] = useState(device.endDate || '');
-  const [variableSymbol, setVariableSymbol] = useState(device.vs || '');
   const [location, setLocation] = useState(device.location || '');
 
   // Attached documents state (multi-upload)
@@ -92,7 +91,6 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
       setStartDate(device.startDate || new Date().toISOString().slice(0, 10));
       setEndDate(device.endDate || '');
-      setVariableSymbol(device.vs || '');
       setLocation(device.location || '');
       if (device.handoverProtocol) {
         setAttachedDocs([
@@ -242,7 +240,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       startDate: isAssigned && startDate ? startDate : device.startDate,
       endDate: isAssigned ? (endDate ? endDate : undefined) : device.endDate,
       location: location.trim() || undefined,
-      vs: isAssigned ? variableSymbol : device.vs,
+      vs: isAssigned ? (assignedCustomer?.variableSymbol || device.vs) : device.vs,
       handoverProtocol: isAssigned ? firstProtocol : undefined,
     };
 
@@ -380,7 +378,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 </div>
               </div>
 
-              <div><label htmlFor="rentalVs" className="block font-semibold text-ink-secondary mb-1">Variabilní symbol pronájmu</label><input id="rentalVs" required inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} value={variableSymbol} onChange={event=>setVariableSymbol(event.target.value)} className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-xs tabular-nums font-semibold text-ink focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden"/><p className="text-xs text-muted mt-1">Změna platí pro nové předpisy. Vystavené předpisy a doklady uchovávají původní VS.</p></div>
+              <div>
+                <p className="font-semibold text-ink-secondary mb-1">VS zákazníka</p>
+                <p className="text-sm font-semibold text-ink tabular-nums">{assignedCustomer?.variableSymbol || device.vs || '—'}</p>
+                <p className="text-xs text-muted mt-1">Symbol patří zákazníkovi a je společný pro všechny jeho pronájmy. Změna je na kartě zákazníka. Vystavené předpisy a doklady si nechávají původní VS.</p>
+              </div>
               {/* Řádek: Datum začátku pronájmu * & Konec pronájmu (nepovinné) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>

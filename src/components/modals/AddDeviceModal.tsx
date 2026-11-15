@@ -11,7 +11,6 @@ import { createPortal } from 'react-dom';
 import {
   X,
   HardDrive,
-  RefreshCw,
   CheckCircle2,
   Check,
   Warehouse,
@@ -32,7 +31,7 @@ interface AddDeviceModalProps {
 }
 
 export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose }) => {
-  const { customers, devices, addDevice, navigateToDevice } = useApp();
+  const { customers, addDevice, navigateToDevice } = useApp();
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, () => { resetForm(); onClose(); }, isOpen);
@@ -56,8 +55,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
   const [allowBackfill, setAllowBackfill] = useState(false);
   const [location, setLocation] = useState('');
-  const [vs, setVs] = useState('');
-  const [isExistingVs, setIsExistingVs] = useState(false);
   const [docCategory, setDocCategory] = useState<DocumentType>('handover_protocol');
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -128,26 +125,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     });
   }, [customers, customerSearchInput, customerId]);
 
-  const generateContractVs = (forCustId?: string) => {
-    const targetCustId = forCustId !== undefined ? forCustId : customerId;
-    const selectedCust = customers.find((c) => c.id === targetCustId);
-    const existingVsSet = new Set(devices.map((d) => d.vs).filter(Boolean));
-
-    for (let i = 0; i < 50; i++) {
-      let candidate = '';
-      const cleanIc = selectedCust?.ic?.replace(/\D/g, '');
-      if (cleanIc && cleanIc.length >= 6) {
-        const prefix = Math.floor(10 + Math.random() * 90);
-        candidate = `${prefix}${cleanIc.slice(0, 6)}`;
-      } else {
-        candidate = `2026${Math.floor(1000 + Math.random() * 9000)}`;
-      }
-      if (!existingVsSet.has(candidate)) {
-        return candidate;
-      }
-    }
-    return `10${Math.floor(10000000 + Math.random() * 90000000)}`;
-  };
+  const selectedCustomerVs = customers.find((customer) => customer.id === customerId)?.variableSymbol || '';
 
   const getCustomerAddress = (cust: Customer): string => {
     const parts = [cust.street, cust.city, cust.zip].filter((p): p is string => Boolean(p && p.trim()));
@@ -166,27 +144,15 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     // Automatické předvyplnění uloženou adresou zákazníka
     const custAddr = getCustomerAddress(cust);
     setLocation(custAddr);
-
-    // Check if customer already has any device with an assigned VS
-    const existingDev = devices.find((d) => d.customerId === cust.id && d.vs);
-    if (cust.variableSymbol || existingDev?.vs) {
-      setVs(cust.variableSymbol || existingDev!.vs);
-      setIsExistingVs(true);
-    } else {
-      setVs(generateContractVs(cust.id));
-      setIsExistingVs(false);
-    }
   };
 
   const handleClearCustomer = () => {
     confirmClose.markDirty();
     setCustomerId('');
     setCustomerSearchInput('');
-    setVs('');
     setLocation('');
     setAttachedDocs([]);
     setUploadError(null);
-    setIsExistingVs(false);
     setIsCustomerDropdownOpen(false);
   };
 
@@ -195,20 +161,16 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setIsCustomerDropdownOpen(true);
     if (!val.trim()) {
       setCustomerId('');
-      setVs('');
       setLocation('');
       setAttachedDocs([]);
       setUploadError(null);
-      setIsExistingVs(false);
     } else if (customerId) {
       const currentCust = customers.find((c) => c.id === customerId);
       if (currentCust && normalizeSearch(currentCust.name) !== val.toLowerCase().trim()) {
         setCustomerId('');
-        setVs('');
         setLocation('');
         setAttachedDocs([]);
         setUploadError(null);
-        setIsExistingVs(false);
       }
     }
   };
@@ -224,12 +186,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       setIsCustomerDropdownOpen(false);
     }
   };
-
-  const handleGenerateVsClick = () => {
-    setVs(generateContractVs(customerId));
-    setIsExistingVs(false);
-  };
-
 
   const handleAddFile = (file: File, category: DocumentType) => {
     setUploadError(null);
@@ -279,8 +235,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setDueDay(15);
     setStartDate(todayInPrague());
     setEndDate('');
-    setVs('');
-    setIsExistingVs(false);
     setLocation('');
     setDocCategory('handover_protocol');
     setAttachedDocs([]);
@@ -331,8 +285,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     const finalType = type.trim();
 
     const isAssigned = Boolean(customerId && customerId.trim() !== '');
-    // Devices in stock have NO VS. Rented devices receive the customer's VS.
-    const finalVs = isAssigned ? (vs || generateContractVs(customerId)) : '';
+    const finalVs = isAssigned ? selectedCustomerVs : '';
 
     const firstProtocol = attachedDocs[0]
       ? {
@@ -535,7 +488,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 <div className="text-xs text-ink-secondary mt-2 bg-surface-subtle p-2.5 rounded border border-rule flex items-start gap-2">
                   <Warehouse className="w-4 h-4 text-muted shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    <strong className="text-ink font-semibold">Naskladnění:</strong> Zařízení bude uloženo do centrálního skladu. Nemá žádný variabilní symbol ani běžící měsíční nájem. Variabilní symbol se přiřadí až při podpisu pronájmu se zákazníkem.
+                    <strong className="text-ink font-semibold">Naskladnění:</strong> Zařízení bude uloženo do centrálního skladu a nemá běžící nájem. Variabilní symbol patří zákazníkovi a použije se až při pronájmu.
                   </p>
                 </div>
               ) : customerId ? (
@@ -565,26 +518,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   <p className="text-xs text-ink-secondary mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p>
                   <label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců</label>
                 </div>
-                {/* Variabilní symbol pro platby - zobrazen VÝHRADNĚ při přiřazení zákazníkovi */}
-                <div className="col-span-full grid grid-cols-1 sm:grid-cols-[8rem_minmax(0,1fr)_auto] gap-2 items-end">
-                  <label htmlFor="add-device-vs" className="block font-semibold text-ink text-xs sm:col-span-3">Variabilní symbol *</label>
-                  <input
-                    id="add-device-vs"
-                    type="text"
-                    required
-                    maxLength={10}
-                    placeholder="Např. 1012708244"
-                    value={vs}
-                    onChange={(e) => {
-                      setVs(e.target.value.replace(/\D/g, ''));
-                      setIsExistingVs(false);
-                    }}
-                    className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded-md focus:ring-1 focus:ring-primary focus:border-primary tabular-nums font-bold text-sm text-ink sm:col-span-1"
-                  />
-                  <button type="button" onClick={handleGenerateVsClick} className="text-xs text-primary-ink font-semibold inline-flex items-center gap-1.5 h-8">
-                    <RefreshCw className="w-3 h-3" />
-                    <span>{isExistingVs ? `VS zákazníka ${vs}` : 'Vygenerovat VS'}</span>
-                  </button>
+                <div className="col-span-full rounded-md border border-rule bg-surface-subtle px-3 py-2">
+                  <p className="text-xs font-semibold text-ink">VS zákazníka</p>
+                  <p className="text-sm font-semibold text-ink tabular-nums">{selectedCustomerVs || 'Zákazník zatím nemá variabilní symbol'}</p>
+                  <p className="text-xs text-ink-secondary mt-1">Pronájem převezme symbol zákazníka. Samostatný symbol zařízení se nezadává.</p>
                 </div>
 
                 {/* Měsíční nájem (Kč) */}

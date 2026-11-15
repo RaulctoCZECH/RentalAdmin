@@ -86,7 +86,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     if (!query || query.length < 2) return null;
 
     const matchedCustomers = customers
-      .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))));
+      .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email, c.variableSymbol, c.vs].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))));
 
     const matchedDevices = devices
       .filter(
@@ -119,7 +119,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
   return (
     <>
-    <header className="app-header border-b border-rule sticky top-0 z-30 select-none">
+    <header className="app-header border-b border-rule relative z-40 select-none">
     <div className="app-header-inner flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between">
       {/* Title & Subtitle */}
       <div className="flex items-center gap-3 min-w-0">

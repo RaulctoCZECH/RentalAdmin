@@ -53,6 +53,9 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
     if (currentPage > totalPages) onPageChange(totalPages);
   }, [currentPage, onPageChange, totalPages]);
 
+  if (totalItems === 0) return null;
+  const singlePage = totalPages <= 1;
+
   return (
     <div
       className={`border-t border-rule px-3.5 py-2.5 bg-surface-subtle/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-secondary ${className}`}
@@ -96,7 +99,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
         </div>
       )}
 
-      {/* Right: Page Navigation */}
+      {singlePage ? null : (
       <div className="flex items-center gap-1 self-end sm:self-auto select-none" role="group" aria-label="Stránky">
         {/* Previous Page Button */}
         <button
@@ -158,6 +161,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
+      )}
     </div>
   );
 };

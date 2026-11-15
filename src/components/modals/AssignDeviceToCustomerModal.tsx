@@ -9,7 +9,6 @@ import {
   UserCheck,
   FileText,
   CheckCircle2,
-  Hash,
   AlertCircle,
   Calculator,
   Info
@@ -45,27 +44,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   const [deviceQuery, setDeviceQuery] = useState('');
   const matchingDevices = stockDevices.filter(d => matchesSearch(deviceQuery, d.name, d.code, d.serialNumber, d.type));
 
-  // Check if customer already has an existing device with an assigned VS
-  const existingCustDevice = devices.find((d) => d.customerId === customer.id && d.vs);
-  const existingCustomerVs = customer.variableSymbol || existingCustDevice?.vs;
-
-  const generateUniqueVs = () => {
-    const existingVsSet = new Set(devices.map((d) => d.vs).filter(Boolean));
-    for (let i = 0; i < 50; i++) {
-      let candidate = '';
-      const cleanIc = customer?.ic?.replace(/\D/g, '');
-      if (cleanIc && cleanIc.length >= 6) {
-        const prefix = Math.floor(10 + Math.random() * 90);
-        candidate = `${prefix}${cleanIc.slice(0, 6)}`;
-      } else {
-        candidate = `2026${Math.floor(1000 + Math.random() * 9000)}`;
-      }
-      if (!existingVsSet.has(candidate)) {
-        return candidate;
-      }
-    }
-    return `10${Math.floor(10000000 + Math.random() * 90000000)}`;
-  };
+  const customerVs = customer.variableSymbol || '';
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
     ''
@@ -81,10 +60,6 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   const [endDate, setEndDate] = useState('');
   const [monthlyRent, setMonthlyRent] = useState<number | string>(selectedDevice?.monthlyRent || 5000);
   const [dueDay, setDueDay] = useState<number | string>(selectedDevice?.dueDay ? Math.min(28, Math.max(1, selectedDevice.dueDay)) : 15);
-  const [vs, setVs] = useState<string>(
-    existingCustomerVs || generateUniqueVs()
-  );
-  const [isExistingVs, setIsExistingVs] = useState<boolean>(Boolean(existingCustomerVs));
   const [location, setLocation] = useState('');
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
 
@@ -186,11 +161,6 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     }
   };
 
-  const generateNewVs = () => {
-    setVs(generateUniqueVs());
-    setIsExistingVs(false);
-  };
-
   if (!isOpen) return null;
 
   const handleAddFile = (file: File, category: DocumentType) => {
@@ -265,7 +235,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
         endDate: cleanEndDate,
         monthlyRent: Math.max(0, Number(monthlyRent) || 0),
         dueDay: Math.min(28, Math.max(1, Number(dueDay) || 15)),
-        vs: vs ? vs.trim() : '',
+        vs: customerVs,
         location: cleanLocation,
         protocol: protocols[0],
         protocols,
@@ -442,45 +412,10 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   </div>
                 </div>
 
-                {/* VS */}
-                <div className="col-span-full p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="assign-to-cust-vs" className="text-ink font-semibold text-xs">
-                      Variabilní symbol (VS) <span className="text-danger">*</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={generateNewVs}
-                      className="text-xs text-primary-ink hover:underline font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Hash className="w-3 h-3" /> Vygenerovat nový
-                    </button>
-                  </div>
-                  <input
-                    id="assign-to-cust-vs"
-                    type="text"
-                    required
-                    maxLength={10}
-                    value={vs ?? ''}
-                    onChange={(e) => {
-                      setVs(e.target.value.replace(/\D/g, ''));
-                      setIsExistingVs(false);
-                    }}
-                    className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink tabular-nums text-sm font-semibold"
-                  />
-                  <div>
-                    {isExistingVs ? (
-                      <p className="text-xs text-ink-secondary flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink shrink-0" />
-                        <span>Použit stávající VS zákazníka (všechny pronájmy hradí pod jedním VS).</span>
-                      </p>
-                    ) : (
-                      <p className="text-xs text-ink-secondary flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-                        <span>Vygenerován nový číselný VS smlouvy.</span>
-                      </p>
-                    )}
-                  </div>
+                <div className="col-span-full p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-1">
+                  <p className="text-ink font-semibold text-xs">VS zákazníka</p>
+                  <p className="text-sm font-semibold text-ink tabular-nums">{customerVs || 'Zákazník zatím nemá variabilní symbol'}</p>
+                  <p className="text-xs text-ink-secondary leading-snug">Nový pronájem použije stejný symbol jako ostatní zařízení tohoto zákazníka.</p>
                 </div>
               </div>
 
