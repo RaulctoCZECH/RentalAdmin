@@ -119,7 +119,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
   return (
     <>
-    <header className="app-header border-b border-rule sticky top-0 z-30 select-none">
+    <header className="app-header border-b border-rule relative z-40 select-none">
     <div className="app-header-inner flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between">
       {/* Title & Subtitle */}
       <div className="flex items-center gap-3 min-w-0">

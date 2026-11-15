@@ -359,7 +359,7 @@ export const CustomersView: React.FC = () => {
   const setHistoryPageSize = (value: number) => setHistoryPageSizeState(writePageSize(value));
   const [historyDeviceFilter, setHistoryDeviceFilter] = useState('all');
   const [historyMethodFilter, setHistoryMethodFilter] = useState<PaymentMethodFilter>('all');
-  const [scheduleSort, setScheduleSort] = useState<{ key: 'date' | 'amount' | 'device'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
+  const [scheduleSort, setScheduleSort] = useState<{ key: 'date' | 'amount' | 'device'; direction: SortDirection }>({ key: 'date', direction: 'asc' });
   const [paymentSort, setPaymentSort] = useState<{ key: 'date' | 'amount' | 'device'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
   const [customerRentals, setCustomerRentals] = useState<Rental[]>([]);
   const [rentalRefresh, setRentalRefresh] = useState(0);
@@ -611,7 +611,7 @@ export const CustomersView: React.FC = () => {
 
   const sortedCustomerSchedules = useMemo(() => [...filteredCustomerSchedules].sort((a, b) => {
     const sign = scheduleSort.direction === 'asc' ? 1 : -1;
-    if (scheduleSort.key === 'amount') return sign * (a.scheduledAmount - b.scheduledAmount || a.dueDate.localeCompare(b.dueDate));
+    if (scheduleSort.key === 'amount') return sign * (a.remainingAmount - b.remainingAmount || a.dueDate.localeCompare(b.dueDate));
     if (scheduleSort.key === 'device') {
       const nameA = devices.find((device) => device.id === a.deviceId)?.name || '';
       const nameB = devices.find((device) => device.id === b.deviceId)?.name || '';
@@ -648,10 +648,13 @@ export const CustomersView: React.FC = () => {
     if (target) setSelectedScheduleId(target); else setSelectedTransactionId(transactionId);
   };
 
+  const schedulePageSize = sortedCustomerSchedules.length > 0 && sortedCustomerSchedules.length <= 12
+    ? sortedCustomerSchedules.length
+    : historyPageSize;
   const paginatedCustomerSchedules = useMemo(() => {
-    const start = (historyPage - 1) * historyPageSize;
-    return sortedCustomerSchedules.slice(start, start + historyPageSize);
-  }, [sortedCustomerSchedules, historyPage, historyPageSize]);
+    const start = (historyPage - 1) * schedulePageSize;
+    return sortedCustomerSchedules.slice(start, start + schedulePageSize);
+  }, [sortedCustomerSchedules, historyPage, schedulePageSize]);
 
 
 
@@ -845,6 +848,12 @@ export const CustomersView: React.FC = () => {
         </select>
       </>
     );
+    const customerVs = selectedCustomer.variableSymbol || customerSchedules.find((schedule) => schedule.vs)?.vs || activeCustomerDevices.find((device) => device.vs)?.vs || '';
+    const scheduleDeviceIds = [...new Set(filteredCustomerSchedules.map((schedule) => schedule.deviceId))];
+    const soleScheduleDevice = scheduleDeviceIds.length === 1 ? devices.find((device) => device.id === scheduleDeviceIds[0]) : undefined;
+    const closeCustomerMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.currentTarget.closest('details')?.removeAttribute('open');
+    };
 
     return (
       <div className="workspace-page customer-detail-workspace">
@@ -892,33 +901,74 @@ export const CustomersView: React.FC = () => {
 
         <div className="grid grid-cols-1 min-[1440px]:grid-cols-[minmax(0,7fr)_minmax(360px,3fr)] gap-5 items-start">
         <div className="min-w-0 space-y-5">
-        {/* A & B: Customer Identity Header + Financial Summary KPI Strip */}
-        <div className="panel overflow-hidden">
-          <div className="customer-identity-bar border-b border-rule bg-surface p-4 sm:p-5">
+        <div className="customer-sticky-chrome">
+          <div className="customer-identity-bar bg-surface p-4 sm:p-5">
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="page-title">{selectedCustomer.name}</h2>
                 <StatusBadge type="customer" status={selectedCustomer.status ?? 'active'} />
+                <span className="text-sm font-semibold text-primary-ink tabular-nums whitespace-nowrap">{customerVs ? `VS ${customerVs}` : 'VS není vyplněný'}</span>
               </div>
-              <p className="text-sm text-ink-secondary break-words">
-                {[selectedCustomer.phone, selectedCustomer.email].filter(Boolean).join(' · ') || 'Kontakt není vyplněný'}
+              <p className="text-sm text-ink-secondary">
+                <span className={`tabular-nums font-semibold ${overdueDebt > 0 ? 'text-danger' : 'text-ink'}`}>{formatCurrency(overdueDebt)}</span>
+                <span> po splatnosti</span>
               </p>
             </div>
             {!selectedCustomer.isArchived && (
               <div className="customer-secondary-actions">
                 <button type="button" onClick={() => { setCashModalInitialScheduleId(null); setIsCashModalOpen(true); }} className="customer-primary-action px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5"><Banknote className="w-4 h-4" />Přijmout hotovost</button>
-                  <button type="button" onClick={() => { setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }} className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Upravit údaje</button>
-                  <button type="button" onClick={() => setIsAssignModalOpen(true)} className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Přiřadit zařízení</button>
-                  <button type="button" onClick={() => archiveCustomer(selectedCustomer)} className="customer-archive-action px-3 py-1.5 bg-surface border border-danger-border text-danger hover:bg-danger-soft rounded-control font-semibold text-xs">Archivovat</button>
+                <button type="button" onClick={() => { setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Upravit údaje</button>
+                <button type="button" onClick={() => setIsAssignModalOpen(true)} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Přiřadit zařízení</button>
+                <details className="customer-more-menu">
+                  <summary>Další</summary>
+                  <div>
+                    <button type="button" className="customer-menu-only" onClick={(event) => { closeCustomerMenu(event); setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }}>Upravit údaje</button>
+                    <button type="button" className="customer-menu-only" onClick={(event) => { closeCustomerMenu(event); setIsAssignModalOpen(true); }}>Přiřadit zařízení</button>
+                    <button type="button" className="customer-archive-action" onClick={(event) => { closeCustomerMenu(event); archiveCustomer(selectedCustomer); }}>Archivovat</button>
+                  </div>
+                </details>
               </div>
             )}
           </div>
+          <div
+            className="customer-finance-tabs"
+            role="tablist"
+            aria-label="Finance zákazníka"
+            onKeyDown={(e) => {
+              const tabIds = ['rentals', 'schedules', 'payments', 'credit'] as const;
+              const currentIdx = tabIds.indexOf(financeTab);
+              let nextIdx = -1;
+              if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % tabIds.length;
+              else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + tabIds.length) % tabIds.length;
+              else if (e.key === 'Home') nextIdx = 0;
+              else if (e.key === 'End') nextIdx = tabIds.length - 1;
+              if (nextIdx !== -1) {
+                e.preventDefault();
+                setFinanceTab(tabIds[nextIdx]);
+                const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                buttons[nextIdx]?.focus();
+              }
+            }}
+          >
+            {([
+              ['rentals', 'Pronájmy', activeCustomerDevices.length],
+              ['schedules', 'Předpisy a odkup', availableCustomerSchedules.length],
+              ['payments', 'Platby a pokladna', customerPaymentEvents.length],
+              ['credit', 'Kreditní kniha', null],
+            ] as const).map(([id, label, count]) => (
+              <button key={id} type="button" role="tab" tabIndex={financeTab === id ? 0 : -1} aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === id ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
+                {label} {count !== null && <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === id ? 'bg-surface/15' : 'bg-surface-raised'}`}>{count}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
 
+        <div className="panel overflow-hidden">
           <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-rule bg-surface">
             <div className="p-4 space-y-1">
               <span className="text-muted block text-xs font-medium">Po splatnosti</span>
               <span className={`text-xl font-semibold tabular-nums block ${overdueDebt > 0 ? 'text-danger' : 'text-ink'}`}>{formatCurrency(overdueDebt)}</span>
-              <span className="text-xs text-muted block">{overdueDebt > 0 && nextUnpaidSchedule ? `Nejstarší splatnost ${formatDate(nextUnpaidSchedule.dueDate)}` : 'Nic nevyžaduje urgenci'}</span>
+              <span className="text-xs text-muted block">{overdueDebt > 0 && nextUnpaidSchedule ? <>Nejstarší splatnost <span className="whitespace-nowrap">{formatDate(nextUnpaidSchedule.dueDate)}</span></> : 'Nic nevyžaduje urgenci'}</span>
             </div>
             <div className="p-4 space-y-1">
               <span className="text-muted block text-xs font-medium">Celkem k úhradě</span>
@@ -948,40 +998,8 @@ export const CustomersView: React.FC = () => {
             </div>
           </div>
           <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">
-            Předpis {formatPeriod(selectedPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong>
+            Vybrané období {formatPeriod(selectedPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong>
           </div>
-        </div>
-
-        <div
-          className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule pb-2"
-          role="tablist"
-          aria-label="Finance zákazníka"
-          onKeyDown={(e) => {
-            const tabIds = ['rentals', 'schedules', 'payments', 'credit'] as const;
-            const currentIdx = tabIds.indexOf(financeTab);
-            let nextIdx = -1;
-            if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % tabIds.length;
-            else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + tabIds.length) % tabIds.length;
-            else if (e.key === 'Home') nextIdx = 0;
-            else if (e.key === 'End') nextIdx = tabIds.length - 1;
-            if (nextIdx !== -1) {
-              e.preventDefault();
-              setFinanceTab(tabIds[nextIdx]);
-              const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-              buttons[nextIdx]?.focus();
-            }
-          }}
-        >
-          {([
-            ['rentals', 'Pronájmy', activeCustomerDevices.length],
-            ['schedules', 'Předpisy a odkup', availableCustomerSchedules.length],
-            ['payments', 'Platby a pokladna', customerPaymentEvents.length],
-            ['credit', 'Kreditní kniha', null],
-          ] as const).map(([id, label, count]) => (
-            <button key={id} type="button" role="tab" tabIndex={financeTab === id ? 0 : -1} aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === id ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
-              {label} {count !== null && <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === id ? 'bg-surface/15' : 'bg-surface-raised'}`}>{count}</span>}
-            </button>
-          ))}
         </div>
 
         {/* Pronájmy sdílejí pracovní prostor s finanční historií. */}
@@ -1002,13 +1020,13 @@ export const CustomersView: React.FC = () => {
             <p className="scroll-hint">Tabulku lze posouvat do strany. Ukončení pronájmu zůstává vpravo.</p>
             <div className="overflow-x-auto">
               <table className="data-table table-sticky-end w-full text-left text-xs border-collapse">
-                <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary sticky top-0 z-10 select-none">
+                <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary select-none">
                   <tr>
                     <th className="py-2 px-3">Zařízení</th>
                     <th className="py-2 px-3">Typ</th>
                     <th className="py-2 px-3">VS</th>
                     <th className="py-2 px-3 text-right">Měsíční nájem</th>
-                    <th className="py-2 px-3">Platba za {formatPeriod(selectedPeriod)}</th>
+                    <th className="py-2 px-3" title="Řídí se zúčtovacím obdobím v horní liště">Platba za {formatPeriod(selectedPeriod)}</th>
                     <th className="py-2 px-3 text-center">Akce</th>
                   </tr>
                 </thead>
@@ -1084,7 +1102,7 @@ export const CustomersView: React.FC = () => {
           {deviceTab === 'terminated' && (
             <div className="overflow-x-auto">
               <table className="data-table w-full text-left text-xs border-collapse">
-                <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary sticky top-0 z-10 select-none">
+                <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary select-none">
                   <tr>
                     <th className="py-2 px-3">Ukončené zařízení</th>
                     <th className="py-2 px-3">Typ</th>
@@ -1168,7 +1186,7 @@ export const CustomersView: React.FC = () => {
         {/* Section: Historie platebních předpisů */}
         {financeTab === 'schedules' && (
         <div className="panel customer-ledger-panel overflow-hidden">
-          <CustomerLedgerHeader title="Předpisy a odkup" summary={<>Zobrazeno <strong>{filteredCustomerSchedules.length}</strong></>}>
+          <CustomerLedgerHeader title="Předpisy a odkup" summary={<>Zobrazeno <strong>{filteredCustomerSchedules.length}</strong>{soleScheduleDevice ? ` · ${soleScheduleDevice.name}` : ''}</>}>
               <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
                 {([
                   ['all', `Vše (${eligibleCustomerSchedules.length})`],
@@ -1179,7 +1197,8 @@ export const CustomersView: React.FC = () => {
                   <button key={id} type="button" aria-pressed={historyStatusFilter === id} onClick={() => setHistoryStatusFilter(id)} >{label}</button>
                 ))}
               </div>
-              <select aria-label="Období předpisů" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)} className="h-8 px-2 bg-surface border border-rule-strong rounded-control text-xs text-ink">
+              <span className="customer-filter-label">Historie</span>
+              <select aria-label="Historie předpisů, nezávislá na zúčtovacím období v liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)} className="customer-history-period h-8 px-2 bg-surface border border-rule-strong rounded-control text-xs text-ink">
                 <option value="all">Všechna období</option>
                 <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
                 <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
@@ -1190,43 +1209,44 @@ export const CustomersView: React.FC = () => {
               )}
           </CustomerLedgerHeader>
 
+          <p className="scroll-hint">Tabulku lze posouvat do strany. Částka k úhradě zůstává vpravo.</p>
           <div className="overflow-x-auto">
             <table className="customer-schedules-table data-table w-full text-left text-xs border-collapse">
-              <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary sticky top-0 z-10 select-none">
+              <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary select-none">
                 <tr>
                   <SortableHeader label="Období" active={scheduleSort.key === 'date'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('date')} className="align-middle" />
-                  <SortableHeader label="Zařízení" active={scheduleSort.key === 'device'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('device')} className="align-middle" />
+                  {scheduleDeviceIds.length > 1 && <SortableHeader label="Zařízení" active={scheduleSort.key === 'device'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('device')} className="align-middle" />}
                   <th className="py-2 px-3 align-middle">Stav</th>
                   <th className="py-2 px-3 align-middle">Splatnost</th>
-                  <SortableHeader label="Částka" active={scheduleSort.key === 'amount'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('amount')} align="right" className="align-middle" />
+                  <SortableHeader label="K úhradě" active={scheduleSort.key === 'amount'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('amount')} align="right" className="align-middle" />
                   <th className="py-2 px-3 align-middle">Způsob úhrady</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule text-ink tabular-nums">
                 {filteredCustomerSchedules.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-6 text-center text-muted font-sans align-middle">
+                    <td colSpan={scheduleDeviceIds.length > 1 ? 6 : 5} className="p-6 text-center text-muted font-sans align-middle">
                       Zadanému filtru nevyhovují žádné platební předpisy.
                     </td>
                   </tr>
                 ) : (
                   paginatedCustomerSchedules.map((sch) => {
                     const dev = devices.find((d) => d.id === sch.deviceId);
+                    const partial = sch.remainingAmount < sch.scheduledAmount - 0.009;
                     return (
-                      <React.Fragment key={sch.id}>
                       <tr
+                        key={sch.id}
                         onClick={() => setSelectedScheduleId(sch.id)}
                         className="hover:bg-surface-subtle cursor-pointer transition-colors"
                       >
                         <td className="py-1.5 px-3 font-sans font-semibold text-ink align-middle">
-                          <div className="flex items-center gap-1.5">
-                            <button type="button" onClick={event => { event.stopPropagation(); setSelectedScheduleId(sch.id); }} className="text-left hover:underline">{formatScheduleLabel(sch, formatPeriod)}</button>
-
-                          </div>
+                          <button type="button" onClick={event => { event.stopPropagation(); setSelectedScheduleId(sch.id); }} className="text-left hover:underline">{formatScheduleLabel(sch, formatPeriod)}</button>
                         </td>
-                        <td className="py-1.5 px-3 font-sans font-medium text-ink align-middle">
-                          {dev?.name}
-                        </td>
+                        {scheduleDeviceIds.length > 1 && (
+                          <td className="customer-schedule-device py-1.5 px-3 font-sans font-medium text-ink align-middle">
+                            {dev?.name}
+                          </td>
+                        )}
                         <td className="py-1.5 px-3 font-sans align-middle">
                           <StatusBadge
                             type="schedule"
@@ -1237,15 +1257,15 @@ export const CustomersView: React.FC = () => {
                             scheduledAmount={sch.scheduledAmount}
                           />
                         </td>
-                        <td className="py-1.5 px-3 text-ink-secondary align-middle">{formatDate(sch.dueDate)}</td>
+                        <td className="py-1.5 px-3 text-ink-secondary align-middle whitespace-nowrap">{formatDate(sch.dueDate)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-ink align-middle">
-                          {formatCurrency(sch.scheduledAmount)}
+                          <div className="font-semibold">{formatCurrency(sch.remainingAmount)}</div>
+                          {partial && <div className="text-xs text-muted font-normal">z {formatCurrency(sch.scheduledAmount)}</div>}
                         </td>
                         <td className="py-1.5 px-3 align-middle">
                           {schedulePaymentMethod(sch, customerAllocations, transactions)}
                         </td>
                       </tr>
-                      </React.Fragment>
                     );
                   })
                 )}
@@ -1253,11 +1273,10 @@ export const CustomersView: React.FC = () => {
             </table>
           </div>
 
-          {/* Pagination */}
           <TablePagination className="customer-ledger-pagination"
             currentPage={historyPage}
             totalItems={filteredCustomerSchedules.length}
-            pageSize={historyPageSize}
+            pageSize={schedulePageSize}
             onPageChange={setHistoryPage}
             onPageSizeChange={setHistoryPageSize}
             itemLabel="předpisů"
@@ -1272,10 +1291,10 @@ export const CustomersView: React.FC = () => {
             {historyQuickFilters}
           </CustomerLedgerHeader>
 
-          <div className="overflow-x-auto">
+          <div className="customer-payments-scroll overflow-x-auto">
             <table className="customer-payments-table data-table w-full text-left text-xs border-collapse">
               <colgroup><col style={{ width: '12%' }} /><col style={{ width: '22%' }} /><col style={{ width: '13%' }} /><col style={{ width: '28%' }} /><col style={{ width: '12%' }} /><col style={{ width: '13%' }} /></colgroup>
-              <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary sticky top-0 z-10 select-none">
+              <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary select-none">
                 <tr>
                   <SortableHeader label="Datum" active={paymentSort.key === 'date'} direction={paymentSort.direction} onClick={() => togglePaymentSort('date')} />
                   <th className="py-2 px-3">Doklad</th>
@@ -1344,7 +1363,7 @@ export const CustomersView: React.FC = () => {
                           {tx?.status === 'cancelled' ? (
                             <span className="customer-cancelled-label">Stornováno</span>
                           ) : (
-                            <button type="button" onClick={event => { event.stopPropagation(); setStornoAlloc(alloc); }} className={`text-xs font-semibold ${isCash ? 'text-danger' : 'text-warning'}`} title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}>
+                            <button type="button" onClick={event => { event.stopPropagation(); setStornoAlloc(alloc); }} className="customer-quiet-action" title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}>
                               {isCash ? 'Stornovat' : 'Odpárovat'}
                             </button>
                           )}

@@ -53,6 +53,8 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
     if (currentPage > totalPages) onPageChange(totalPages);
   }, [currentPage, onPageChange, totalPages]);
 
+  if (totalItems <= pageSize) return null;
+
   return (
     <div
       className={`border-t border-rule px-3.5 py-2.5 bg-surface-subtle/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-secondary ${className}`}
