@@ -52,7 +52,7 @@ import { Button } from '../ui/Button';
 import { ApiError, apiClient, ApiDocument } from '../../api/client';
 import { calculateCustomerDebt, isCurrentDebtSchedule, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 import { todayInPrague } from '../../../server/src/shared/dates';
-import { readPageSize, writePageSize } from '../../utils/pageSize';
+import { readLedgerPageSize, readPageSize, writeLedgerPageSize, writePageSize } from '../../utils/pageSize';
 import { Skeleton } from '../ui/Skeleton';
 import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 import { SortableHeader, SortDirection } from '../common/SortableHeader';
@@ -355,8 +355,8 @@ export const CustomersView: React.FC = () => {
   const [paymentPage, setPaymentPage] = useState(1);
   const [creditPage, setCreditPage] = useState(1);
   const [historyPage, setHistoryPage] = useState<number>(1);
-  const [historyPageSize, setHistoryPageSizeState] = useState<number>(readPageSize);
-  const setHistoryPageSize = (value: number) => setHistoryPageSizeState(writePageSize(value));
+  const [historyPageSize, setHistoryPageSizeState] = useState<number>(readLedgerPageSize);
+  const setHistoryPageSize = (value: number) => setHistoryPageSizeState(writeLedgerPageSize(value));
   const [historyDeviceFilter, setHistoryDeviceFilter] = useState('all');
   const [historyMethodFilter, setHistoryMethodFilter] = useState<PaymentMethodFilter>('all');
   const [scheduleSort, setScheduleSort] = useState<{ key: 'date' | 'amount' | 'device'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
@@ -400,7 +400,7 @@ export const CustomersView: React.FC = () => {
   useEffect(() => {
     // Read schedule filter from URL param (set by navigateToCustomer) or from context
     const urlFilter = searchParams.get('filter');
-    const filterFromUrl = urlFilter === 'unpaid' || urlFilter === 'paid' ? urlFilter : null;
+    const filterFromUrl = urlFilter === 'all' || urlFilter === 'unpaid' || urlFilter === 'overdue' || urlFilter === 'paid' ? urlFilter : null;
     setHistoryStatusFilter(filterFromUrl || customerScheduleFilter);
   }, [selectedCustomerId, customerScheduleFilter, searchParams]);
 
@@ -616,16 +616,18 @@ export const CustomersView: React.FC = () => {
       : historyStatusFilter === 'paid' ? isActuallyPaidSchedule(s)
       : true);
 
-  const sortedCustomerSchedules = useMemo(() => [...filteredCustomerSchedules].sort((a, b) => {
-    const sign = scheduleSort.direction === 'asc' ? 1 : -1;
-    if (scheduleSort.key === 'amount') return sign * (a.remainingAmount - b.remainingAmount || a.dueDate.localeCompare(b.dueDate));
-    if (scheduleSort.key === 'device') {
-      const nameA = devices.find((device) => device.id === a.deviceId)?.name || '';
-      const nameB = devices.find((device) => device.id === b.deviceId)?.name || '';
-      return sign * (nameA.localeCompare(nameB, 'cs') || a.dueDate.localeCompare(b.dueDate));
-    }
-    return sign * (a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
-  }), [filteredCustomerSchedules, scheduleSort, devices]);
+  const sortedCustomerSchedules = useMemo(() => {
+    const deviceName = (schedule: { deviceId: string }) => devices.find((device) => device.id === schedule.deviceId)?.name || '';
+    return [...filteredCustomerSchedules].sort((a, b) => {
+      const sign = scheduleSort.direction === 'asc' ? 1 : -1;
+      const sameMonthDevices = deviceName(a).localeCompare(deviceName(b), 'cs');
+      if (scheduleSort.key === 'amount') return sign * (a.remainingAmount - b.remainingAmount) || getScheduleAccountingPeriod(a).localeCompare(getScheduleAccountingPeriod(b)) || sameMonthDevices || a.dueDate.localeCompare(b.dueDate);
+      if (scheduleSort.key === 'device') return sign * (sameMonthDevices || a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
+      const monthOrder = getScheduleAccountingPeriod(a).localeCompare(getScheduleAccountingPeriod(b));
+      if (monthOrder) return sign * monthOrder;
+      return sameMonthDevices || sign * (a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
+    });
+  }, [filteredCustomerSchedules, scheduleSort, devices]);
 
   const filteredCustomerAllocations = useMemo(() => customerAllocations.filter((allocation) => {
     const schedule = schedules.find((item) => item.id === allocation.paymentScheduleId);
@@ -841,7 +843,7 @@ export const CustomersView: React.FC = () => {
 
     const paymentMethodFilter = (
       <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
-        <option value="all">Všechny úhrady</option>
+        <option value="all">Způsob úhrady</option>
         <option value="cash">Hotovost</option>
         <option value="bank">Bankovní převod</option>
       </select>
@@ -853,8 +855,24 @@ export const CustomersView: React.FC = () => {
       </select>
     ) : null;
     const customerVs = selectedCustomer.variableSymbol || customerSchedules.find((schedule) => schedule.vs)?.vs || activeCustomerDevices.find((device) => device.vs)?.vs || '';
-    const scheduleDeviceIds = [...new Set(filteredCustomerSchedules.map((schedule) => schedule.deviceId))];
-    const soleScheduleDevice = scheduleDeviceIds.length === 1 ? devices.find((device) => device.id === scheduleDeviceIds[0]) : undefined;
+    const showScheduleDeviceColumn = historyDeviceOptions.length > 1;
+    const scheduleDeviceName = historyDeviceOptions.length === 1 ? historyDeviceOptions[0].name : undefined;
+    const openCustomerSummary = (target: 'overdue' | 'unpaid' | 'rentals' | 'credit') => {
+      if (target === 'overdue' || target === 'unpaid') {
+        setHistoryPeriodFilter('all');
+        setHistoryDeviceFilter('all');
+        setHistoryMethodFilter('all');
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', 'schedules');
+          next.set('filter', target);
+          return next;
+        }, { replace: true, preventScrollReset: true });
+        return;
+      }
+      if (target === 'rentals') setDeviceTab('active');
+      setFinanceTab(target);
+    };
     const closeCustomerMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
       event.currentTarget.closest('details')?.removeAttribute('open');
     };
@@ -968,38 +986,50 @@ export const CustomersView: React.FC = () => {
         </div>
 
         <div className="panel overflow-hidden">
-          <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-rule bg-surface">
-            <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">Po splatnosti</span>
-              <span className={`text-xl font-semibold tabular-nums block ${overdueDebt > 0 ? 'text-danger' : 'text-ink'}`}>{formatCurrency(overdueDebt)}</span>
-              <span className="text-xs text-muted block">{overdueDebt > 0 && nextUnpaidSchedule ? <>Nejstarší splatnost <span className="whitespace-nowrap">{formatDate(nextUnpaidSchedule.dueDate)}</span></> : 'Nic nevyžaduje urgenci'}</span>
-            </div>
-            <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">Celkem k úhradě</span>
-              <span className="text-xl font-semibold tabular-nums text-ink block">{formatCurrency(totalDebt)}</span>
-              <span className="text-xs text-muted tabular-nums block">{totalDebt > 0 ? `V termínu ${formatCurrency(inTermDebt)}` : 'Žádné neuhrazené předpisy'}</span>
-            </div>
-            <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">Měsíční nájem</span>
-              <span className="text-xl font-semibold tabular-nums text-ink block">{formatCurrency(totalMonthlyRent)}</span>
-              <span className="text-xs text-muted block">{czechCount(activeCustomerDevices.length, 'aktivní pronájem', 'aktivní pronájmy', 'aktivních pronájmů')}</span>
-            </div>
-            <div className="p-4 space-y-1">
-              <span className="text-muted block text-xs font-medium">Volný kredit</span>
-              {(() => {
-                const creditBalance = Number(selectedCustomer.creditBalance) || 0;
-                return (
-                  <>
-                    <span className={`text-xl font-semibold tabular-nums block ${creditBalance > 0 ? 'text-success' : 'text-ink'}`}>
-                      {formatCurrency(creditBalance)}
-                    </span>
-                    <span className="text-xs text-muted block">
-                      {creditBalance > 0 ? 'Připraveno k zápočtu' : 'Bez dostupného přeplatku'}
-                    </span>
-                  </>
-                );
-              })()}
-            </div>
+          <div className="customer-summary-shortcuts grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-rule bg-surface">
+            <button type="button" className="customer-summary-shortcut" onClick={() => openCustomerSummary('overdue')}>
+              <span className="min-w-0 flex-1 space-y-1">
+                <span className="text-muted block text-xs font-medium">Po splatnosti</span>
+                <span className={`text-xl font-semibold tabular-nums block ${overdueDebt > 0 ? 'text-danger' : 'text-ink'}`}>{formatCurrency(overdueDebt)}</span>
+                <span className="text-xs text-muted block">{overdueDebt > 0 && nextUnpaidSchedule ? <>Nejstarší splatnost <span className="whitespace-nowrap">{formatDate(nextUnpaidSchedule.dueDate)}</span></> : 'Nic nevyžaduje urgenci'}</span>
+              </span>
+              <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
+            </button>
+            <button type="button" className="customer-summary-shortcut" onClick={() => openCustomerSummary('unpaid')}>
+              <span className="min-w-0 flex-1 space-y-1">
+                <span className="text-muted block text-xs font-medium">Celkem k úhradě</span>
+                <span className="text-xl font-semibold tabular-nums text-ink block">{formatCurrency(totalDebt)}</span>
+                <span className="text-xs text-muted tabular-nums block">{totalDebt > 0 ? `V termínu ${formatCurrency(inTermDebt)}` : 'Žádné neuhrazené předpisy'}</span>
+              </span>
+              <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
+            </button>
+            <button type="button" className="customer-summary-shortcut" onClick={() => openCustomerSummary('rentals')}>
+              <span className="min-w-0 flex-1 space-y-1">
+                <span className="text-muted block text-xs font-medium">Měsíční nájem</span>
+                <span className="text-xl font-semibold tabular-nums text-ink block">{formatCurrency(totalMonthlyRent)}</span>
+                <span className="text-xs text-muted block">{czechCount(activeCustomerDevices.length, 'aktivní pronájem', 'aktivní pronájmy', 'aktivních pronájmů')}</span>
+              </span>
+              <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
+            </button>
+            <button type="button" className="customer-summary-shortcut" onClick={() => openCustomerSummary('credit')}>
+              <span className="min-w-0 flex-1 space-y-1">
+                <span className="text-muted block text-xs font-medium">Volný kredit</span>
+                {(() => {
+                  const creditBalance = Number(selectedCustomer.creditBalance) || 0;
+                  return (
+                    <>
+                      <span className={`text-xl font-semibold tabular-nums block ${creditBalance > 0 ? 'text-success' : 'text-ink'}`}>
+                        {formatCurrency(creditBalance)}
+                      </span>
+                      <span className="text-xs text-muted block">
+                        {creditBalance > 0 ? 'Připraveno k zápočtu' : 'Bez dostupného přeplatku'}
+                      </span>
+                    </>
+                  );
+                })()}
+              </span>
+              <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
+            </button>
           </div>
           <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">
             Vybrané období {formatPeriod(selectedPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong>
@@ -1191,54 +1221,99 @@ export const CustomersView: React.FC = () => {
         {/* Section: Historie platebních předpisů */}
         {financeTab === 'schedules' && (
         <div className="panel customer-ledger-panel overflow-hidden">
-          <CustomerLedgerHeader title="Předpisy a odkup" summary={<>Zobrazeno <strong>{filteredCustomerSchedules.length}</strong>{soleScheduleDevice ? ` · ${soleScheduleDevice.name}` : ''}</>}>
-              <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
-                {([
-                  ['all', `Vše (${eligibleCustomerSchedules.length})`],
-                  ['unpaid', `K úhradě (${unpaidCount})`],
-                  ['overdue', `Po splatnosti (${overdueCount})`],
-                  ['paid', `Zaplacené (${paidCount})`],
-                ] as const).map(([id, label]) => (
-                  <button key={id} type="button" aria-pressed={historyStatusFilter === id} onClick={() => setHistoryStatusFilter(id)} >{label}</button>
-                ))}
+          <CustomerLedgerHeader title="Předpisy a odkup" filtersClassName="customer-schedule-filters" summary={scheduleDeviceName ? <strong>{scheduleDeviceName}</strong> : undefined}>
+              <div className="customer-schedule-filters-status">
+                <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
+                  {([
+                    ['all', `Vše (${eligibleCustomerSchedules.length})`],
+                    ['unpaid', `K úhradě (${unpaidCount})`],
+                    ['overdue', `Po splatnosti (${overdueCount})`],
+                    ['paid', `Zaplacené (${paidCount})`],
+                  ] as const).map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={historyStatusFilter === id} onClick={() => {
+                      setSearchParams((prev) => {
+                        const next = new URLSearchParams(prev);
+                        next.set('tab', 'schedules');
+                        next.set('filter', id);
+                        return next;
+                      }, { replace: true, preventScrollReset: true });
+                    }} >{label}</button>
+                  ))}
+                </div>
               </div>
-              <span className="customer-filter-label">Historie</span>
-              <select aria-label="Historie předpisů, nezávislá na zúčtovacím období v liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)} className="customer-history-period h-8 px-2 bg-surface border border-rule-strong rounded-control text-xs text-ink">
-                <option value="all">Všechna období</option>
-                <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
-                <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
-              </select>
-              {paymentMethodFilter}
-              {deviceFilter}
-              {(historyStatusFilter !== 'all' || historyPeriodFilter !== 'all' || historyDeviceFilter !== 'all' || historyMethodFilter !== 'all') && (
-                <button type="button" onClick={() => { setHistoryStatusFilter('all'); setHistoryPeriodFilter('all'); setHistoryDeviceFilter('all'); setHistoryMethodFilter('all'); }} className="text-xs font-semibold text-primary-ink">Obnovit filtry</button>
-              )}
+              <div className="customer-schedule-filters-fields">
+                <label className="customer-ledger-field">
+                  <span>Období</span>
+                  <span className="customer-ledger-select">
+                    <select title="Nezávislé na zúčtovacím období v horní liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)}>
+                      <option value="all">Všechna období</option>
+                      <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
+                      <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
+                    </select>
+                    <ChevronDown aria-hidden="true" />
+                  </span>
+                </label>
+                <label className="customer-ledger-field">
+                  <span>Způsob úhrady</span>
+                  <span className="customer-ledger-select">
+                    <select value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
+                      <option value="all">Všechny</option>
+                      <option value="cash">Hotovost</option>
+                      <option value="bank">Bankovní převod</option>
+                    </select>
+                    <ChevronDown aria-hidden="true" />
+                  </span>
+                </label>
+                {showScheduleDeviceColumn && (
+                  <label className="customer-ledger-field">
+                    <span>Zařízení</span>
+                    <span className="customer-ledger-select">
+                      <select value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)}>
+                        <option value="all">Všechna zařízení</option>
+                        {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden="true" />
+                    </span>
+                  </label>
+                )}
+              </div>
           </CustomerLedgerHeader>
 
           <p className="scroll-hint">Tabulku lze posouvat do strany. Částka k úhradě zůstává vpravo.</p>
           <div className="overflow-x-auto">
-            <table className="customer-schedules-table data-table w-full text-left text-xs border-collapse">
+            <table className={`customer-schedules-table data-table w-full text-left text-xs border-collapse${showScheduleDeviceColumn ? ' customer-schedules-table-devices' : ''}`}>
+              <colgroup>
+                <col className="customer-schedule-col-period" />
+                {showScheduleDeviceColumn && <col className="customer-schedule-col-device" />}
+                <col className="customer-schedule-col-status" />
+                <col className="customer-schedule-col-due" />
+                <col className="customer-schedule-col-amount" />
+                <col className="customer-schedule-col-method" />
+              </colgroup>
               <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary select-none">
                 <tr>
                   <SortableHeader label="Období" active={scheduleSort.key === 'date'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('date')} className="align-middle" />
-                  {scheduleDeviceIds.length > 1 && <SortableHeader label="Zařízení" active={scheduleSort.key === 'device'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('device')} className="align-middle" />}
+                  {showScheduleDeviceColumn && <SortableHeader label="Zařízení" active={scheduleSort.key === 'device'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('device')} className="align-middle" />}
                   <th className="py-2 px-3 align-middle">Stav</th>
                   <th className="py-2 px-3 align-middle">Splatnost</th>
                   <SortableHeader label="K úhradě" active={scheduleSort.key === 'amount'} direction={scheduleSort.direction} onClick={() => toggleScheduleSort('amount')} align="right" className="align-middle" />
-                  <th className="py-2 px-3 align-middle">Způsob úhrady</th>
+                  <th className="customer-schedule-method py-2 px-3 align-middle">Způsob úhrady</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule text-ink tabular-nums">
                 {filteredCustomerSchedules.length === 0 ? (
                   <tr>
-                    <td colSpan={scheduleDeviceIds.length > 1 ? 6 : 5} className="p-6 text-center text-muted font-sans align-middle">
+                    <td colSpan={showScheduleDeviceColumn ? 6 : 5} className="p-6 text-center text-muted font-sans align-middle">
                       Zadanému filtru nevyhovují žádné platební předpisy.
                     </td>
                   </tr>
                 ) : (
                   paginatedCustomerSchedules.map((sch) => {
                     const dev = devices.find((d) => d.id === sch.deviceId);
-                    const partial = sch.remainingAmount < sch.scheduledAmount - 0.009;
+                    const partial = sch.remainingAmount > 0.009 && sch.remainingAmount < sch.scheduledAmount - 0.009;
+                    const settled = sch.remainingAmount <= 0.009;
+                    const scheduleStatus = getScheduleEffectiveStatus(sch);
+                    const paymentMethod = schedulePaymentMethod(sch, customerAllocations, transactions);
                     return (
                       <tr
                         key={sch.id}
@@ -1248,15 +1323,16 @@ export const CustomersView: React.FC = () => {
                         <td className="py-1.5 px-3 font-sans font-semibold text-ink align-middle">
                           <button type="button" onClick={event => { event.stopPropagation(); setSelectedScheduleId(sch.id); }} className="text-left hover:underline">{formatScheduleLabel(sch, formatPeriod)}</button>
                         </td>
-                        {scheduleDeviceIds.length > 1 && (
+                        {showScheduleDeviceColumn && (
                           <td className="customer-schedule-device py-1.5 px-3 font-sans font-medium text-ink align-middle">
                             {dev?.name}
                           </td>
                         )}
                         <td className="py-1.5 px-3 font-sans align-middle">
                           <StatusBadge
+                            appearance={scheduleStatus === 'overdue' ? 'chip' : 'text'}
                             type="schedule"
-                            status={getScheduleEffectiveStatus(sch)}
+                            status={scheduleStatus}
                             dueDate={sch.dueDate}
                             period={sch.period}
                             isPrepaid={sch.isPrepaid}
@@ -1265,11 +1341,11 @@ export const CustomersView: React.FC = () => {
                         </td>
                         <td className="py-1.5 px-3 text-ink-secondary align-middle whitespace-nowrap">{formatDate(sch.dueDate)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-ink align-middle whitespace-nowrap">
-                          <span className="font-semibold">{formatCurrency(sch.remainingAmount)}</span>
+                          <span className={settled ? 'font-normal' : 'font-semibold'}>{formatCurrency(sch.remainingAmount)}</span>
                           {partial && <span className="text-xs text-muted font-normal"> z {formatCurrency(sch.scheduledAmount)}</span>}
                         </td>
-                        <td className="py-1.5 px-3 align-middle">
-                          {schedulePaymentMethod(sch, customerAllocations, transactions)}
+                        <td className="customer-schedule-method py-1.5 px-3 align-middle">
+                          {paymentMethod === '—' ? null : paymentMethod}
                         </td>
                       </tr>
                     );
@@ -1280,6 +1356,7 @@ export const CustomersView: React.FC = () => {
           </div>
 
           <TablePagination className="customer-ledger-pagination"
+            variant="compact"
             currentPage={historyPage}
             totalItems={filteredCustomerSchedules.length}
             pageSize={historyPageSize}

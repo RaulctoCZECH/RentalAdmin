@@ -23,7 +23,7 @@ Platí pro `src/`. Aktualizováno 9. 11. 2026 při uživatelem schváleném rede
 | Rozbalovací výběr v dialogu | `FloatingDropdown`, portál zahrnout do `useDismiss` |
 | Datum | `CzechDateInput` |
 | Soubory | `FileDropzone` a sdílená `documentPolicy` |
-| Stránkování a řazení | `TablePagination`, `SortableHeader`, `useTableSort` |
+| Stránkování a řazení | `TablePagination`, `SortableHeader`, `useTableSort`. Patička tabulky má rozsah vlevo, přepínač 5/10/50 uprostřed a stránky vpravo |
 | Režim vzhledu | `ThemeProvider`, `ThemeSwitcher` |
 
 - UI je česky. Datum, období, Kč a telefon formátuj přes `utils/formatters.ts`. Částky zadávej a zobrazuj pouze v celých Kč podle `CURRENT_STATE.md`.

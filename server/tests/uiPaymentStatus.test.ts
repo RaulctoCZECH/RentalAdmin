@@ -25,4 +25,18 @@ test('schedule badges show red overdue text and paid buyouts are never labelled 
   const paid = renderToStaticMarkup(createElement(StatusBadge, { type: 'schedule', status: 'paid', period: 'ODKUP', dueDate: '2000-01-01' }));
   assert.match(paid, /Zaplaceno/);
   assert.doesNotMatch(paid, /Předplaceno|Po splatnosti/);
+  const active = renderToStaticMarkup(createElement(StatusBadge, { type: 'customer', status: 'active' }));
+  const overdueChip = renderToStaticMarkup(createElement(StatusBadge, { type: 'schedule', status: 'unpaid', dueDate: '2000-01-01', appearance: 'chip' }));
+  assert.match(active, /rounded-md/);
+  assert.match(active, /border/);
+  assert.match(active, /bg-success-soft/);
+  assert.match(overdueChip, /Po splatnosti/);
+  assert.match(overdueChip, /rounded-md/);
+  assert.match(overdueChip, /bg-danger-soft/);
+  assert.match(overdueChip, /text-danger/);
+  assert.doesNotMatch(overdueChip, /svg/);
+  const quietWaiting = renderToStaticMarkup(createElement(StatusBadge, { type: 'schedule', status: 'unpaid', dueDate: '2099-01-01', appearance: 'text' }));
+  assert.match(quietWaiting, /Čeká na úhradu/);
+  assert.match(quietWaiting, /text-ink/);
+  assert.doesNotMatch(quietWaiting, /text-warning|border|svg/);
 });

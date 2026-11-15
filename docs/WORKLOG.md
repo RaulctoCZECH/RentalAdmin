@@ -452,3 +452,73 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Lišta filtrů se už neposouvá vodorovně; výběry se zúží do jednoho řádku. Zbytek předpisu a původní částka jsou na jednom řádku a řádky mají stejnou výšku. Volba 5/10/50 zůstává viditelná i na jedné stránce. Přehled Vše a Zaplacené řadí období od nejnovějšího. K úhradě a Po splatnosti řadí od nejstarší splatnosti.
 - **Ověření:** `npm run lint` po úpravě. cloudcli-browser není dostupné, obrazovka se v prohlížeči neověřovala.
 - **Zbývá / rizika:** Vizuální závěr je neověřený. Ruční řazení sloupcem se při přepnutí stavu předpisu vrátí na výchozí pořadí daného filtru.
+
+### 2026-11-15 · agent · Kratší lišta a patička předpisů
+- **Úkol:** Ubrat počet a stránkování v přehledu předpisů, pojmenovat filtr úhrady podle toho, co dělá, a zjemnit stavy v řádcích.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/components/common/{CustomerLedgerHeader,StatusBadge,TablePagination}.tsx`, `src/utils/{pageSize,statusPresentation}.ts`, `server/tests/uiPaymentStatus.test.ts`, `docs/WORKLOG.md`.
+- **Provedeno:** Z nadpisu předpisů zmizelo „Zobrazeno 10“. Název zařízení zůstává, jen když tabulka ani filtr zařízení samy neříkají, kterého pronájmu se řádky týkají. Patička předpisů je „1–10 z 10“; karta zákazníka začíná na 10 řádcích a volbu stránky i počtu schová, dokud se řádky nevejdou. Filtr hotovosti a převodu se jmenuje „Způsob úhrady“. „Po splatnosti“ je červený text bez rámečku a ikony, „Čeká na úhradu“ je obyčejný text. Záložky „K úhradě“ a „Po splatnosti“ zůstaly oddělené.
+- **Ověření:** `npm run lint` prošel. `npx tsx --test tests/uiPaymentStatus.test.ts` v `server/` → 3/3. Lokální Playwright proti Vite na `127.0.0.1:3000` s mockovaným API: 10 předpisů, z toho 9 po splatnosti, patička „1–10 z 10“ bez stránkování, po dvanáctém předpisu stránky 1–10 a 11–12, název zařízení jen u jediného pronájmu, stavy bez rámečku a ikony ve světlém i tmavém režimu. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Pronájmy, platby a kredit na kartě sdílejí nový výchozí počet 10; jejich patička zůstává delší. Uložená volba počtu z ostatních tabulek se na kartu nepřenáší.
+
+### 2026-11-15 · agent · Dva řádky filtrů a patička předpisů
+- **Úkol:** Rozdělit filtry předpisů do dvou řádků, nechat sloupec zařízení podle počtu pronájmů a zjemnit stavy i patičku.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/components/common/{CustomerLedgerHeader,StatusBadge,TablePagination}.tsx`, `src/index.css`, `server/tests/uiPaymentStatus.test.ts`, `docs/WORKLOG.md`.
+- **Provedeno:** Nahoře jsou záložky stavu a Historie, pod nimi Období, Způsob úhrady a Zařízení. Výběry mají stejnou výšku a rámeček jako filtry ve zbytku aplikace a „Všechna období“ se neořezává. Obnovit filtry je na konci druhého řádku. U dvou zařízení zůstává filtr i sloupec i po výběru jednoho z nich a po přepnutí na Zaplacené. U jednoho zařízení je v záhlaví jen jeho název. Patička předpisů začíná na 10 řádcích, bez popisku Zobrazit; společný přepínač 5/10/50 se ukáže až spolu se stránkami. Když se všechny řádky vejdou, patička zmizí. Po splatnosti je jemný červený štítek stejného tvaru jako Aktivní, bez ikony. Čeká na úhradu je neutrální text, Zaplaceno zelený text. Celkový přehled zákazníků zůstává na 5.
+- **Ověření:** `npm run lint` prošel. `npx tsx --test tests/uiPaymentStatus.test.ts` v `server/` → 3/3. Lokální Playwright proti Vite s mockovaným API: jeden řádek tří filtrů, text se vejde, 9 položek bez patičky, 18 položek jako „1–10 z 18“ a přepínač s aktivní desítkou, výběr Monitoru přežije Zaplacené, přehled zákazníků má aktivní 5. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Pronájmy, platby a kredit na kartě dál sdílejí výchozích 10 řádků a delší patičku.
+
+### 2026-11-15 · agent · Pryč s Obnovit filtry a nápisem Historie
+- **Úkol:** Z lišty předpisů odstranit tlačítko Obnovit filtry a nápis Historie.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Tlačítko Obnovit filtry ani nápis Historie se u předpisů už nevykreslují. Záložky stavu a filtry Období, Způsob úhrady a Zařízení zůstávají.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: po výběru bankovního převodu v panelu předpisů není Historie ani Obnovit filtry. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Žádné. Filtry se dál ruší jen tím, že se vrátí na výchozí volbu.
+
+### 2026-11-15 · agent · Sloupce předpisů drží místo
+- **Úkol:** V tabulce Předpisy a odkup nechat neznámý způsob úhrady prázdný, sjednotit pořadí zařízení v měsíci, u zaplacených ukázat 0 Kč běžným řezem a zachovat šířky sloupců.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Buňka způsobu úhrady je prázdná, dokud není známá hotovost, převod nebo kombinace. V každém měsíci jdou zařízení ve stejném abecedním pořadí. Zaplacená nula je běžným řezem, částečná úhrada zůstává zvýrazněná. Šířky sloupců jsou pevné, takže přepnutí záložky nebo filtru je neposune.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: v každém měsíci Monitor před Tiskárnou, prázdný způsob u neuhrazených, Hotovost u zaplacené hotovosti, 0 Kč bez tučného řezu, 400 Kč tučně, hlavičky mají stejné souřadnice na Vše, Zaplacené i po výběru jednoho zařízení. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Dlouhý název období se ve pevné šířce zkrátí výpustkou.
+
+### 2026-11-15 · agent · Přepínač 50 zůstane dostupný
+- **Úkol:** Po volbě 50 řádků na stránku nezmizí přepínač počtu, aby šel změnit zpět.
+- **Změněné soubory:** `src/components/common/TablePagination.tsx`, `src/utils/pageSize.ts`, `docs/WORKLOG.md`.
+- **Provedeno:** Patička předpisů se schová jen tehdy, když se řádky vejdou do výchozích 10. Volba 50, která seznam sloučí na jednu stránku, nechá přepínač 5/10/50 na místě.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: u 18 předpisů volba 50 ukáže všech 18 a přepínač zůstane stisknutý na 50; návrat na 10 obnoví druhou stránku. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Žádné.
+
+### 2026-11-15 · agent · Patička předpisů zůstává na místě
+- **Úkol:** Stránkování a přepínač počtu řádků mají zůstat viditelné, aby se layout tabulky neměnil.
+- **Změněné soubory:** `src/components/common/TablePagination.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** U předpisů se patička už neschovává, ani když se vše vejde na jednu stránku. Přepínač 5/10/50 i ovládání stránek zůstávají; na jediné stránce jsou šipky jen neaktivní.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: u 18 předpisů má patička stejnou výšku 53 px při 5, 10 i 50 řádcích a přepínač i stránky jsou pořád přítomné. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Žádné.
+
+### 2026-11-15 · agent · Širší sloupec zařízení v předpisech
+- **Úkol:** Rozšířit sloupec Zařízení o volné místo ostatních sloupců, přidat 12 px vlevo u Způsobu úhrady a zachovat pozice při filtru.
+- **Změněné soubory:** `src/index.css`, `src/components/views/CustomersView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Ostatní sloupce mají šířku podle obsahu a zbytek tabulky patří zařízení, takže se název nezkracuje. Záhlaví i buňky Způsobu úhrady mají o 12 px větší levé odsazení. Šířky zůstávají pevné při přepnutí filtru.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: dlouhý název, stav, částka i záhlaví se vejdou, odsazení způsobu úhrady je 20 px proti 8 px u stavu, souřadnice sloupců se po filtru Po splatnosti nezměnily. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Mimořádně dlouhý název delší než zbylá šířka tabulky se dál zkrátí.
+
+### 2026-11-15 · agent · Společné vycentrování počtu řádků
+- **Úkol:** Stejné umístění přepínače 5/10/50 jako u předpisů použít ve všech tabulkách.
+- **Změněné soubory:** `src/components/common/TablePagination.tsx`, `docs/DESIGN_RULES.md`, `docs/WORKLOG.md`.
+- **Provedeno:** `TablePagination` má všude rozsah vlevo, přepínač počtu uprostřed a stránky vpravo. Pravidlo je v `docs/DESIGN_RULES.md`.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: na seznamu zákazníků i zařízení je střed přepínače na středu patičky (827 px) a stránky jsou vpravo. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Žádné.
+
+### 2026-11-15 · agent · Přepínač počtu uprostřed patičky
+- **Úkol:** Vycentrovat přepínač 5/10/50 v patičce předpisů, mimo výběr stránky.
+- **Změněné soubory:** `src/components/common/TablePagination.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Rozsah zůstává vlevo, přepínač počtu je uprostřed patičky a stránky vpravo.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: střed přepínače sedí na středu patičky (637 px) a stránky začínají až za ním. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Žádné.
+
+### 2026-11-15 · agent · Klikací souhrnné karty zákazníka
+- **Úkol:** Ze čtyř souhrnných karet na detailu zákazníka udělat zkratky na záložku a filtr.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Po splatnosti a Celkem k úhradě otevírají Předpisy a odkup s odpovídajícím filtrem a zároveň ruší období, způsob úhrady i zařízení. Měsíční nájem otevírá aktivní pronájmy, Volný kredit kreditní knihu. Karta má jemnou šipku a při fokusu klávesnicí viditelný rámeček.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: všechny čtyři prokliky otevřou cílovou záložku, u předpisů se vyčistí období a způsob úhrady, fokus karty má plný rámeček 2 px. cloudcli-browser není dostupný. Živá data se neměnila.
+- **Zbývá / rizika:** Žádné.
