@@ -22,7 +22,6 @@ import {
   RotateCcw,
   ChevronRight,
   ChevronDown,
-  Edit,
   Plus,
   Banknote,
   CreditCard,
@@ -81,9 +80,6 @@ export const CustomersView: React.FC = () => {
     formatDate,
     formatPeriod,
     selectedPeriod,
-    addAssociatedAccount,
-    updateAssociatedAccount,
-    removeAssociatedAccount,
     setGlobalReceiptData,
     cancelCashPayment,
     unpairBankPayment,
@@ -321,11 +317,6 @@ export const CustomersView: React.FC = () => {
   const [creditLedger, setCreditLedger] = useState<CreditLedgerEntry[]>([]);
   const [creditOwner, setCreditOwner] = useState<string | null>(null);
   const creditVersion = `${selectedCustomerId}:${selectedCustomer?.creditBalance}:${detailAttempt}`;
-  const [showAddAccount, setShowAddAccount] = useState(false);
-  const [accountErrors, setAccountErrors] = useState<{ account?: string; bankCode?: string; owner?: string }>({});
-  const [accountDraft, setAccountDraft] = useState({ account: '', bankCode: '', owner: '' });
-  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
-  const [isAccountSaving, setIsAccountSaving] = useState(false);
 
   useEffect(() => {
     setCreditLedger([]);
@@ -667,7 +658,12 @@ export const CustomersView: React.FC = () => {
   // Unified list of customer bank accounts for card detail
   const allCustomerAccounts = useMemo(() => {
     if (!selectedCustomer) return [];
-    const list: Array<{ id: string; accountNumber: string; payerName?: string; verificationSource: 'automatic' | 'manual'; removable: boolean }> = [];
+    const verificationOf = (accountNumber: string): 'automatic' | 'manual' => (
+      (selectedCustomer.bankAccounts || []).some((item) => typeof item !== 'string' && (item.account || '').trim() === accountNumber.trim() && item.verificationSource === 'automatic')
+        ? 'automatic'
+        : 'manual'
+    );
+    const list: Array<{ id: string; accountNumber: string; payerName?: string; verificationSource: 'automatic' | 'manual' }> = [];
 
     if (selectedCustomer.associatedAccounts && selectedCustomer.associatedAccounts.length > 0) {
       selectedCustomer.associatedAccounts.forEach((acc, idx) => {
@@ -675,8 +671,7 @@ export const CustomersView: React.FC = () => {
           id: acc.id || `acc-assoc-${idx}`,
           accountNumber: acc.accountNumber,
           payerName: acc.payerName,
-          verificationSource: 'manual',
-          removable: true,
+          verificationSource: verificationOf(acc.accountNumber),
         });
       });
     }
@@ -691,7 +686,6 @@ export const CustomersView: React.FC = () => {
             accountNumber: accStr,
             payerName: accNote,
             verificationSource: typeof accItem === 'string' ? 'manual' : (accItem.verificationSource || 'manual'),
-            removable: typeof accItem !== 'string' && Boolean(accItem.id),
           });
         }
       });
@@ -703,7 +697,6 @@ export const CustomersView: React.FC = () => {
         accountNumber: selectedCustomer.bankAccount,
         payerName: selectedCustomer.name,
         verificationSource: 'manual',
-        removable: true,
       });
     }
 
@@ -712,51 +705,6 @@ export const CustomersView: React.FC = () => {
       return { ...acc, number, bankCode };
     });
   }, [selectedCustomer]);
-
-  const closeAccountForm = () => {
-    setShowAddAccount(false);
-    setEditingAccountId(null);
-    setAccountErrors({});
-    setAccountDraft({ account: '', bankCode: '', owner: '' });
-  };
-
-  const startAddAccount = () => {
-    setEditingAccountId(null);
-    setAccountDraft({ account: '', bankCode: '', owner: selectedCustomer?.name || '' });
-    setShowAddAccount(true);
-  };
-
-  const startEditAccount = (acc: { id: string; number: string; bankCode: string; payerName?: string }) => {
-    setAccountDraft({ account: acc.number, bankCode: acc.bankCode, owner: acc.payerName || '' });
-    setEditingAccountId(acc.id);
-    setShowAddAccount(true);
-  };
-
-  const submitAccountForm = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!selectedCustomer) return;
-    const accountNumber = accountDraft.account.replace(/\s+/g, '');
-    const bankCode = accountDraft.bankCode.replace(/\s+/g, '');
-    const ownerName = accountDraft.owner.trim();
-    const nextErrors = {
-      account: /^(\d{1,6}-)?\d{2,10}$/.test(accountNumber) ? undefined : 'Zadejte číslo účtu, například 123456789 nebo 19-123456789.',
-      bankCode: /^\d{4}$/.test(bankCode) ? undefined : 'Zadejte čtyřmístný kód banky, například 0100.',
-      owner: ownerName ? undefined : 'Zadejte majitele účtu.',
-    };
-    setAccountErrors(nextErrors);
-    if (nextErrors.account || nextErrors.bankCode || nextErrors.owner) return;
-    const payload = { accountNumber, bankCode, ownerName };
-    setIsAccountSaving(true);
-    try {
-      if (editingAccountId) await updateAssociatedAccount(selectedCustomer.id, editingAccountId, payload);
-      else await addAssociatedAccount(selectedCustomer.id, payload);
-      closeAccountForm();
-    } catch {
-      // Chybu zobrazuje toast z kontextu, formulář zůstává otevřený pro opravu.
-    } finally {
-      setIsAccountSaving(false);
-    }
-  };
 
   // ── Guard 1: Loading skeleton ────────────────────────────────────────────────
   // Show a skeleton while we're still waiting for global data or the individual
@@ -1773,50 +1721,9 @@ export const CustomersView: React.FC = () => {
                       {allCustomerAccounts.length}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      const section = event.currentTarget.closest('details');
-                      if (section) section.open = true;
-                      if (showAddAccount && editingAccountId === null) closeAccountForm();
-                      else startAddAccount();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-subtle hover:text-ink"
-                  >
-                    {showAddAccount && editingAccountId === null ? 'Skrýt formulář' : 'Přidat účet'}
-                  </button>
                 </summary>
 
                 <div className="mt-3 space-y-2.5">
-                {showAddAccount && (
-                  <form noValidate onSubmit={submitAccountForm} className="p-2.5 bg-surface-subtle border border-rule rounded-control space-y-2">
-                    <p className="text-xs font-semibold text-ink">{editingAccountId ? 'Úprava účtu' : 'Nový účet'}</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_6rem] gap-2">
-                      <label className="space-y-0.5">
-                        <span className="block text-xs font-medium text-ink-secondary">Číslo účtu</span>
-                        <input aria-invalid={Boolean(accountErrors.account)} inputMode="numeric" value={accountDraft.account} onChange={(event) => setAccountDraft((draft) => ({ ...draft, account: event.target.value }))} placeholder="123456789" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface tabular-nums font-semibold focus:border-primary focus:outline-hidden" />
-                        {accountErrors.account && <span className="block text-xs text-danger">{accountErrors.account}</span>}
-                      </label>
-                      <label className="space-y-0.5">
-                        <span className="block text-xs font-medium text-ink-secondary">Kód banky</span>
-                        <input aria-invalid={Boolean(accountErrors.bankCode)} inputMode="numeric" maxLength={4} value={accountDraft.bankCode} onChange={(event) => setAccountDraft((draft) => ({ ...draft, bankCode: event.target.value }))} placeholder="0100" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface tabular-nums font-semibold focus:border-primary focus:outline-hidden" />
-                        {accountErrors.bankCode && <span className="block text-xs text-danger">{accountErrors.bankCode}</span>}
-                      </label>
-                    </div>
-                    <div className="flex flex-wrap items-end gap-1.5">
-                      <label className="min-w-0 flex-1 space-y-0.5">
-                        <span className="block text-xs font-medium text-ink-secondary">Majitel účtu</span>
-                        <input aria-invalid={Boolean(accountErrors.owner)} value={accountDraft.owner} onChange={(event) => setAccountDraft((draft) => ({ ...draft, owner: event.target.value }))} placeholder="Jméno a příjmení majitele" className="w-full px-2 py-1 border border-rule-strong rounded text-xs bg-surface focus:border-primary focus:outline-hidden" />
-                        {accountErrors.owner && <span className="block text-xs text-danger">{accountErrors.owner}</span>}
-                      </label>
-                      <button type="button" onClick={closeAccountForm} className="px-2.5 py-1 bg-surface border border-rule-strong text-ink-secondary rounded text-xs font-medium">Zrušit</button>
-                      <button disabled={isAccountSaving} className="px-2.5 py-1 bg-primary hover:bg-primary-hover text-on-solid rounded text-xs font-semibold disabled:opacity-50">{editingAccountId ? 'Uložit úpravu' : 'Přidat účet'}</button>
-                    </div>
-                  </form>
-                )}
-
                 <div className="divide-y divide-rule">
                   {allCustomerAccounts.length === 0 ? (
                     <div className="py-5 px-3 text-center bg-surface-subtle/50 rounded-md border border-dashed border-rule text-muted text-xs">
@@ -1843,19 +1750,6 @@ export const CustomersView: React.FC = () => {
                             {acc.verificationSource === 'automatic' ? 'Automaticky ověřeno' : 'Přidáno ručně'}
                           </div>
                         </div>
-                        {acc.removable && (
-                          <div className="flex items-center shrink-0">
-                            <button type="button" title="Upravit účet" onClick={() => startEditAccount(acc)} className="p-1 text-muted hover:text-ink hover:bg-surface-subtle rounded transition-colors">
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                            <button type="button" title="Odebrat účet z párování" onClick={async () => {
-                              const label = `${acc.number || acc.accountNumber}${acc.bankCode ? `/${acc.bankCode}` : ''}`;
-                              if (await confirm({ title: 'Odebrat bankovní účet?', message: `Účet ${label}${acc.payerName ? ` majitele ${acc.payerName}` : ''} se přestane používat pro párování plateb.`, confirmLabel: 'Odebrat účet' })) await removeAssociatedAccount(selectedCustomer.id, acc.id);
-                            }} className="p-1 text-muted hover:text-danger hover:bg-danger-soft rounded">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
                       </div>
                     ))
                   )}
@@ -1863,7 +1757,7 @@ export const CustomersView: React.FC = () => {
               </div>
 
               <div className="mt-3 pt-2.5 border-t border-rule text-xs text-muted">
-                Párovací motor automaticky rozpoznává platby od všech těchto účtů.
+                Párování používá tyto účty. Změna je v úpravě údajů zákazníka.
               </div>
             </details>
           </div>

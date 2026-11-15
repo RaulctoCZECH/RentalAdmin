@@ -544,9 +544,23 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Ověření:** `npx tsc --noEmit` prošel. Na vývojovém webu je Archivovat viditelné a Další má `display: none` při 1440 px. Sonda s glob v adrese vrací HTTP 403, běžná stránka zákazníků 200. Archivace ani obnova se neklikaly. cloudcli-browser není dostupný.
 - **Zbývá / rizika:** Obnova archivovaného zákazníka se v tomto kole neproklikávala.
 
+### 2026-11-15 · agent · Vzduch ve formuláři účtu
+- **Úkol:** Dát ve formuláři bankovního účtu víc místa majiteli a tlačítkům.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Majitel účtu je na celé šířce. Zrušit a Uložit úpravu jsou na dalším řádku vpravo. Velikost tlačítek zůstala.
+- **Ověření:** Na vývojovém webu má pole majitele šířku 300 px, tlačítka začínají 12 px pod ním a mezera mezi nimi je 8 px. Účet se neukládal. cloudcli-browser není dostupný.
+- **Zbývá / rizika:** Žádné.
+
 ### 2026-11-15 · agent · Zarovnání textu stavu po splatnosti
 - **Úkol:** Text „Po splatnosti“ má začínat na stejné úrovni jako text ostatních stavů.
 - **Změněné soubory:** `src/components/common/StatusBadge.tsx`, `src/index.css`, `docs/WORKLOG.md`.
 - **Provedeno:** Červený štítek je posunutý doleva o své vnitřní odsazení a rámeček, takže text sedí v jedné lince s „Čeká na úhradu“ a „Zaplaceno“.
 - **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: levý okraj textu všech tří stavů je 474 px. cloudcli-browser není dostupný.
+- **Zbývá / rizika:** Žádné.
+
+### 2026-11-15 · agent · Účty jen v údajích zákazníka
+- **Úkol:** Na kartě nechat účty jako přehled a jejich změnu sjednotit s přidáváním v úpravě údajů.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/components/modals/EditCustomerModal.tsx`, `src/context/AppContext.tsx`, `server/src/routes/customers.ts`, `docs/WORKLOG.md`.
+- **Provedeno:** Karta účet jen zobrazuje. Přidání, úprava i odebrání jsou v úpravě údajů. Řádek úpravy má stejné rozložení jako řádek pro nový účet. Uložení zákazníka zachová automatické ověření, pokud se číslo účtu nezmění.
+- **Ověření:** `npx tsc --noEmit` v kořeni i v `server/` prošel. Na vývojovém webu karta nemá tlačítka účtu a řádek úpravy má výšku 34 px jako přidání, pole jsou na jednom řádku. Údaje se neukládaly. cloudcli-browser není dostupný.
 - **Zbývá / rizika:** Žádné.
