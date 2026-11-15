@@ -16,7 +16,7 @@ import {
 import { Customer, HandoverProtocol, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { FileDropzone, DropzoneSecondaryButton, AttachedDocument } from '../common/FileDropzone';
+import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { matchesSearch } from '../../utils/search';
 
@@ -179,20 +179,6 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
       ]);
     };
     reader.readAsDataURL(file);
-  };
-
-  const handleGenerateSampleProtocol = () => {
-    const custName = customer.name.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 15);
-    const devCode = selectedDevice?.code || selectedDevice?.id || 'DEV';
-    setAttachedDocs((prev) => [
-      ...prev,
-      {
-        id: `SAMPLE-${Date.now()}`,
-        name: `Predavaci_protokol_${devCode}_${custName}.pdf`,
-        size: '248.5 kB',
-        category: 'handover_protocol',
-      },
-    ]);
   };
 
   const handleRemoveDoc = (index: number) => {
@@ -588,11 +574,6 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     maxSizeMb={10}
                     label="Nahrát podepsaný soubor (PDF, obrázky)"
                     formatHint="PDF, obrázky (max. 10 MB)"
-                    actionButton={
-                      <DropzoneSecondaryButton onClick={handleGenerateSampleProtocol}>
-                        + Vložit vzorový protokol
-                      </DropzoneSecondaryButton>
-                    }
                   />
                 </div>
               </div>

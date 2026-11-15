@@ -1117,8 +1117,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateCustomer = async (updatedCustomer: Customer): Promise<void> => {
     try {
-      await apiClient.customers.update(updatedCustomer.id, updatedCustomer);
-      setCustomers((prev) => prev.map((c) => (c.id === updatedCustomer.id ? updatedCustomer : c)));
+      const saved = await apiClient.customers.update(updatedCustomer.id, updatedCustomer);
+      setCustomers((prev) => prev.map((c) => (c.id === updatedCustomer.id
+        ? { ...updatedCustomer, bankAccount: saved.bankAccount, bankAccounts: saved.bankAccounts }
+        : c)));
 
       setDevices((prev) =>
         prev.map((d) => {

@@ -23,7 +23,7 @@ Platí pro `src/`. Aktualizováno 9. 11. 2026 při uživatelem schváleném rede
 | Rozbalovací výběr v dialogu | `FloatingDropdown`, portál zahrnout do `useDismiss` |
 | Datum | `CzechDateInput` |
 | Soubory | `FileDropzone` a sdílená `documentPolicy` |
-| Stránkování a řazení | `TablePagination`, `SortableHeader`, `useTableSort` |
+| Stránkování a řazení | `TablePagination`, `SortableHeader`, `useTableSort`. Patička tabulky má rozsah vlevo, přepínač 5/10/50 uprostřed a stránky vpravo |
 | Režim vzhledu | `ThemeProvider`, `ThemeSwitcher` |
 
 - UI je česky. Datum, období, Kč a telefon formátuj přes `utils/formatters.ts`. Částky zadávej a zobrazuj pouze v celých Kč podle `CURRENT_STATE.md`.
@@ -58,7 +58,7 @@ Rozhraní používá dvoustupňový systém překryvů podle charakteru úkolu (
 
 | Typ překryvu | Kdy použít | Šířka a role | Příklady |
 | --- | --- | --- | --- |
-| **Pravý drawer** (`.workspace-drawer-overlay` + `.workspace-drawer`) | Detaily záznamů, finanční a pronájmové workflow, formuláře entit (vytváření i úprava), kde zůstává čitelný kontext tabulky nebo se plynule přepíná mezi detaily a platbou | **`34rem` (`544 px`)** pro kompaktní detaily a pokladnu (`.schedule-detail`, `.cash-collection`); **`48rem` (`768 px`)** pro vícesloupcové formuláře, párování a ukončení pronájmu | `ScheduleDetailModal`, `TransactionDetailModal`, `CashPaymentModal`, `ManualPairingModal`, `TerminateLeaseModal`, `AssignDeviceModal`, `AssignDeviceToCustomerModal`, `EditCustomerModal` (při úpravě; nový zákazník + `AddDeviceModal`, `EditDeviceModal`, `PurchaseDeviceModal`, `CustomerDocumentsModal` sjednotit do draweru při příští úpravě těchto dialogů) |
+| **Pravý drawer** (`.workspace-drawer-overlay` + `.workspace-drawer`) | Detaily záznamů, finanční a pronájmové workflow, formuláře entit (vytváření i úprava) a správa dokumentů zákazníka, kde zůstává čitelný kontext karty | **`34rem` (`544 px`)** pro kompaktní detaily, pokladnu a dokumenty (`.schedule-detail`, `.cash-collection`, `.documents-drawer`); **`48rem` (`768 px`)** pro vícesloupcové formuláře, párování a ukončení pronájmu | `ScheduleDetailModal`, `TransactionDetailModal`, `CashPaymentModal`, `ManualPairingModal`, `TerminateLeaseModal`, `AssignDeviceModal`, `AssignDeviceToCustomerModal`, `EditCustomerModal`, `CustomerDocumentsModal` (při úpravě; nový zákazník + `AddDeviceModal`, `EditDeviceModal`, `PurchaseDeviceModal` sjednotit do draweru při příští úpravě těchto dialogů) |
 | **Centrovaný modal** (`max-w-md`/`lg` nebo `max-w-4xl`/`5xl`) | Krátká potvrzení či jednoúčelové mini-akce (včetně potvrzení otevřeného *nad* aktivním drawerem) a široké náhledy / tisk dokumentů | Kompaktní (`max-w-md`–`max-w-lg`) pro potvrzení a drobné akce; široký (`max-w-4xl`–`max-w-5xl`) pro A4 doklady a sady smluv | `ArchiveDeviceModal`, `CreditRefundModal`, potvrzení odpisu/storna, výsledek bankovního importu, `ReceiptModal`, `RentalDocumentsModal` |
 
 - **Anatomie `.workspace-drawer` (`modal-workspace.css`):** `.dialog-heading`, `.dialog-body` i `.dialog-actions` používají jednotné čisté pozadí `var(--color-surface)` bez šedých pruhů `bg-surface-subtle` v hlavičce či patičce. Souhrnný finanční pruh `.payment-balance-strip` sedí přímo nad `.dialog-actions`.

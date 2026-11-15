@@ -9,6 +9,7 @@ import { assertVariableSymbolAvailable, VARIABLE_SYMBOL_PATTERN } from '../servi
 import { PaymentError } from '../services/payment.service.js';
 import { reserveCashDocument } from '../services/cashDocument.service.js';
 import { todayInPrague } from '../shared/dates.js';
+import { canonicalBankAccount } from '../shared/accounts.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -637,6 +638,13 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           }
 
           if (rawAccounts) {
+            const previousAccounts = await tx
+              .select({ account: customerBankAccounts.account, verificationSource: customerBankAccounts.verificationSource })
+              .from(customerBankAccounts)
+              .where(eq(customerBankAccounts.customerId, id));
+            const automaticAccounts = new Set(previousAccounts
+              .filter((row) => row.verificationSource === 'automatic')
+              .map((row) => canonicalBankAccount(row.account) || row.account.replace(/\s+/g, '')));
             await tx.delete(customerBankAccounts).where(eq(customerBankAccounts.customerId, id));
             for (const item of rawAccounts) {
               const account = typeof item === 'string'
@@ -647,10 +655,12 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
                 if (!numberPart || !/^(\d{1,6}-)?\d{2,10}$/.test(numberPart) || !bankCode || !/^\d{4}$/.test(bankCode)) {
                   throw new Error('INVALID_BANK_ACCOUNT');
                 }
+                const accountKey = canonicalBankAccount(account) || account.replace(/\s+/g, '');
                 await tx.insert(customerBankAccounts).values({
                   customerId: id,
                   account,
                   note: typeof item === 'string' ? null : item.note || item.payerName || null,
+                  verificationSource: automaticAccounts.has(accountKey) ? 'automatic' : 'manual',
                 });
               }
             }

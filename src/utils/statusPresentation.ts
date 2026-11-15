@@ -4,6 +4,12 @@ export const statusTones = {
   amber: 'border-warning-border bg-warning-soft text-warning',
   gray: 'border-rule-strong bg-surface-raised text-ink-secondary',
 } as const;
+export const statusTextTones = {
+  green: 'text-success',
+  red: 'text-danger',
+  amber: 'text-ink',
+  gray: 'text-muted',
+} as const;
 export const statusDots = { green: 'bg-success-solid', red: 'bg-danger-solid', amber: 'bg-warning-solid', gray: 'bg-muted' } as const;
 type Presentation = { label: string; tone: keyof typeof statusTones };
 export const statusPresentation: Record<string, Record<string, Presentation>> = {

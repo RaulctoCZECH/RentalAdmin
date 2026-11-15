@@ -27,6 +27,16 @@ interface AccountEntry {
   payerName: string;
 }
 
+function bankAccountDraftError(accountNumber: string, bankCode: string, fields: { number: string; code: string }): { field: string; message: string } | null {
+  const rawAccNum = accountNumber.trim();
+  const rawBankCode = bankCode.trim();
+  if (!rawAccNum) return { field: fields.number, message: 'Zadejte číslo bankovního účtu.' };
+  if (!/^(\d{1,6}-)?\d{2,10}$/.test(rawAccNum)) return { field: fields.number, message: 'Číslo účtu má neplatný formát (např. 123456789 nebo 19-123456789).' };
+  if (!rawBankCode) return { field: fields.code, message: 'Kód banky je povinný.' };
+  if (!/^\d{4}$/.test(rawBankCode)) return { field: fields.code, message: 'Kód banky musí mít 4 číslice.' };
+  return null;
+}
+
 interface CustomerDraft {
   firstName: string; lastName: string; status: CustomerStatus; phone: string; email: string;
   variableSymbol: string; address: string; relationshipStartDate: string; note: string; accounts: AccountEntry[];
@@ -89,6 +99,10 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [newBankCode, setNewBankCode] = useState('');
   const [newPayerName, setNewPayerName] = useState('');
   const [isPayerNameManuallyEdited, setIsPayerNameManuallyEdited] = useState(false);
+  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
+  const [editAccNumber, setEditAccNumber] = useState('');
+  const [editBankCode, setEditBankCode] = useState('');
+  const [editPayerName, setEditPayerName] = useState('');
 
   // Sekce 3: Interní poznámka
   const [note, setNote] = useState('');
@@ -106,12 +120,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     setAddress(draft.address); setRelationshipStartDate(draft.relationshipStartDate); setNote(draft.note);
     setAccounts(draft.accounts); setNewPayerName([draft.firstName, draft.lastName].filter(Boolean).join(' '));
     setNewAccNumber(''); setNewBankCode(''); setIsPayerNameManuallyEdited(false);
+    setEditingAccountId(null); setEditAccNumber(''); setEditBankCode(''); setEditPayerName('');
     setErrorMsg(null); setErrorField('');
     baselineSignature.current = draftSignature(draft);
   }, [customer, isOpen]);
 
   const currentSignature = draftSignature({ firstName, lastName, status, phone, email, variableSymbol, address, relationshipStartDate, note, accounts });
-  const hasUnsavedChanges = () => currentSignature !== baselineSignature.current || Boolean(newAccNumber.trim() || newBankCode.trim()) ||
+  const hasUnsavedChanges = () => currentSignature !== baselineSignature.current || Boolean(newAccNumber.trim() || newBankCode.trim()) || editingAccountId !== null ||
     (isPayerNameManuallyEdited && newPayerName.trim() !== [firstName.trim(), lastName.trim()].filter(Boolean).join(' '));
 
   const modalRef = useRef<HTMLDivElement>(null);
@@ -160,29 +175,14 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const handleAddAccount = () => {
     const rawAccNum = newAccNumber.trim();
     const rawBankCode = newBankCode.trim();
-
-    if (!rawAccNum) {
-      setErrorField('customerAccountNumber');
-      setErrorMsg('Zadejte číslo bankovního účtu.');
-      return;
-    }
-    if (!/^(\d{1,6}-)?\d{2,10}$/.test(rawAccNum)) {
-      setErrorField('customerAccountNumber');
-      setErrorMsg('Číslo účtu má neplatný formát (např. 123456789 nebo 19-123456789).');
-      return;
-    }
-    if (!rawBankCode) {
-      setErrorField('customerBankCode');
-      setErrorMsg('Kód banky je povinný.');
-      return;
-    }
-    if (!/^\d{4}$/.test(rawBankCode)) {
-      setErrorField('customerBankCode');
-      setErrorMsg('Kód banky musí mít 4 číslice.');
+    const draftError = bankAccountDraftError(rawAccNum, rawBankCode, { number: 'customerAccountNumber', code: 'customerBankCode' });
+    if (draftError) {
+      setErrorField(draftError.field);
+      setErrorMsg(draftError.message);
       return;
     }
 
-    const fullAccountNumber = rawBankCode ? `${rawAccNum}/${rawBankCode}` : rawAccNum;
+    const fullAccountNumber = `${rawAccNum}/${rawBankCode}`;
 
     if (accounts.some((a) => a.accountNumber.trim().toLowerCase() === fullAccountNumber.toLowerCase())) {
       setErrorField('customerAccountNumber');
@@ -211,13 +211,49 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
   const handleRemoveAccount = (id: string) => {
     confirmClose.markDirty();
+    if (editingAccountId === id) setEditingAccountId(null);
     setAccounts(accounts.filter((a) => a.id !== id));
+  };
+
+  const startAccountEdit = (account: AccountEntry) => {
+    const [number, code = ''] = account.accountNumber.split('/');
+    setEditingAccountId(account.id);
+    setEditAccNumber(number);
+    setEditBankCode(code);
+    setEditPayerName(account.payerName);
+    setErrorMsg(null);
+    setErrorField('');
+  };
+
+  const handleConfirmAccountEdit = () => {
+    if (!editingAccountId) return;
+    const draftError = bankAccountDraftError(editAccNumber, editBankCode, { number: 'editAccountNumber', code: 'editBankCode' });
+    if (draftError) {
+      setErrorField(draftError.field);
+      setErrorMsg(draftError.message);
+      return;
+    }
+    const fullAccountNumber = `${editAccNumber.trim()}/${editBankCode.trim()}`;
+    if (accounts.some((account) => account.id !== editingAccountId && account.accountNumber.trim().toLowerCase() === fullAccountNumber.toLowerCase())) {
+      setErrorField('editAccountNumber');
+      setErrorMsg('Tento bankovní účet již v seznamu existuje.');
+      return;
+    }
+    const combinedName = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
+    confirmClose.markDirty();
+    setAccounts(accounts.map((account) => account.id === editingAccountId
+      ? { ...account, accountNumber: fullAccountNumber, payerName: editPayerName.trim() || combinedName || 'Klient' }
+      : account));
+    setEditingAccountId(null);
+    setErrorMsg(null);
+    setErrorField('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (isSubmitting) return;
+    if (editingAccountId) { setErrorMsg('Rozepsanou úpravu účtu nejprve potvrďte, nebo ji zrušte.'); return; }
     if (newAccNumber.trim() || newBankCode.trim()) { setErrorMsg('Rozepsaný bankovní účet nejprve potvrďte tlačítkem Přidat účet, nebo jeho pole vyprázdněte.'); return; }
     if (!isNew && currentSignature === baselineSignature.current) {
       confirmClose.markClean();
@@ -642,6 +678,58 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             ) : (
               <div className="divide-y divide-rule border border-rule rounded-md bg-surface overflow-hidden">
                 {accounts.map((acc) => (
+                  editingAccountId === acc.id ? (
+                    <div key={acc.id} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 px-2.5 py-2">
+                      <div className="flex-[4] min-w-[140px]">
+                        <label className="sr-only" htmlFor={`edit-account-${acc.id}`}>Číslo účtu</label>
+                        <input
+                          id={`edit-account-${acc.id}`}
+                          type="text"
+                          value={editAccNumber}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            if (!value.includes('/')) { setEditAccNumber(value); return; }
+                            const [number, code = ''] = value.split('/');
+                            setEditAccNumber(number.trim());
+                            if (code.trim()) setEditBankCode(code.replace(/\D/g, '').slice(0, 4));
+                          }}
+                          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
+                          aria-invalid={!!errorMsg && errorField === 'editAccountNumber'}
+                          className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs focus:border-primary focus:outline-hidden"
+                        />
+                      </div>
+                      <span className="text-muted font-semibold text-sm select-none">/</span>
+                      <div className="w-16 sm:w-20 shrink-0">
+                        <label className="sr-only" htmlFor={`edit-bank-${acc.id}`}>Kód banky</label>
+                        <input
+                          id={`edit-bank-${acc.id}`}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={editBankCode}
+                          onChange={(event) => setEditBankCode(event.target.value.replace(/\D/g, '').slice(0, 4))}
+                          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
+                          aria-invalid={!!errorMsg && errorField === 'editBankCode'}
+                          className="w-full px-2 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs text-center focus:border-primary focus:outline-hidden"
+                        />
+                      </div>
+                      <div className="flex-[5] min-w-[140px]">
+                        <label className="sr-only" htmlFor={`edit-owner-${acc.id}`}>Majitel účtu</label>
+                        <input
+                          id={`edit-owner-${acc.id}`}
+                          type="text"
+                          value={editPayerName}
+                          onChange={(event) => setEditPayerName(event.target.value)}
+                          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
+                          className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-md text-xs focus:border-primary focus:outline-hidden"
+                        />
+                      </div>
+                      <button type="button" onClick={() => { setEditingAccountId(null); setErrorMsg(null); setErrorField(''); }} className="p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md shrink-0 cursor-pointer" title="Zrušit úpravu">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                      <button type="button" onClick={handleConfirmAccountEdit} className="px-3 py-1.5 bg-surface hover:bg-surface-hover text-ink border border-rule-strong rounded-md font-semibold text-xs shrink-0 cursor-pointer">Potvrdit</button>
+                    </div>
+                  ) : (
                   <div
                     key={acc.id}
                     className="w-full grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-xs hover:bg-surface-subtle transition-colors"
@@ -655,15 +743,26 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                       {acc.payerName}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveAccount(acc.id)}
-                      className="col-start-2 row-start-1 row-span-2 justify-self-end p-1 text-muted hover:text-danger hover:bg-danger-soft/40 rounded transition-colors sm:col-start-3 sm:row-span-1 cursor-pointer"
-                      title="Odebrat účet"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="col-start-2 row-start-1 row-span-2 flex items-center justify-self-end sm:col-start-3 sm:row-span-1">
+                      <button
+                        type="button"
+                        onClick={() => startAccountEdit(acc)}
+                        className="p-1 text-muted hover:text-ink hover:bg-surface-subtle rounded transition-colors cursor-pointer"
+                        title="Upravit účet"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAccount(acc.id)}
+                        className="p-1 text-muted hover:text-danger hover:bg-danger-soft/40 rounded transition-colors cursor-pointer"
+                        title="Odebrat účet"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
+                  )
                 ))}
               </div>
             )}

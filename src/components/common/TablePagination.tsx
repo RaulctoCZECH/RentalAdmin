@@ -11,6 +11,7 @@ export interface TablePaginationProps {
   pageSizeOptions?: number[];
   className?: string;
   itemLabel?: string;
+  variant?: 'full' | 'compact';
 }
 
 export const TablePagination: React.FC<TablePaginationProps> = ({
@@ -22,6 +23,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   pageSizeOptions = PAGE_SIZES,
   className = '',
   itemLabel = 'záznamů',
+  variant = 'full',
 }) => {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -53,53 +55,43 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
     if (currentPage > totalPages) onPageChange(totalPages);
   }, [currentPage, onPageChange, totalPages]);
 
-  if (totalItems === 0) return null;
-  const singlePage = totalPages <= 1;
+  const compact = variant === 'compact';
+  if (totalItems === 0 && !compact) return null;
+  const showPageSize = Boolean(onPageSizeChange);
 
-  return (
-    <div
-      className={`border-t border-rule px-3.5 py-2.5 bg-surface-subtle/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-secondary ${className}`}
-    >
-      {/* Left: Textual Info */}
-      <div className="flex items-center gap-1.5 font-medium select-none">
-        <span>Zobrazeno</span>
-        <strong className="tabular-nums text-ink tabular-nums">
-          {totalItems === 0 ? '0' : `${startIndex}–${endIndex}`}
-        </strong>
-        <span>z celkem</span>
-        <strong className="tabular-nums text-ink tabular-nums">{totalItems}</strong>
-        <span>{itemLabel}</span>
+  const pageSizeSelector = showPageSize && onPageSizeChange ? (
+    <div className="flex items-center gap-1.5 select-none">
+      {compact ? null : <span className="text-xs text-muted font-medium" id={pageSizeLabelId}>Zobrazit:</span>}
+      <div
+        className="inline-flex items-center bg-surface border border-rule rounded-lg p-0.5 shadow-2xs gap-0.5"
+        role="group"
+        aria-label={compact ? 'Počet řádků na stránku' : undefined}
+        aria-labelledby={compact ? undefined : pageSizeLabelId}
+      >
+        {pageSizeOptions.map((opt) => (
+          <button
+            key={opt}
+            type="button"
+            aria-pressed={pageSize === opt}
+            aria-label={`${opt} ${itemLabel} na stránku`}
+            onClick={() => {
+              onPageSizeChange(opt);
+              onPageChange(1); // reset to page 1 when page size changes
+            }}
+            className={`transition-colors cursor-pointer focus:outline-none ${
+              pageSize === opt
+                ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
+                : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
+            }`}
+          >
+            {opt}
+          </button>
+        ))}
       </div>
+    </div>
+  ) : null;
 
-      {/* Center: Page Size Selector */}
-      {onPageSizeChange && (
-        <div className="flex items-center gap-1.5 select-none">
-          <span className="text-xs text-muted font-medium" id={pageSizeLabelId}>Zobrazit:</span>
-          <div className="inline-flex items-center bg-surface border border-rule rounded-lg p-0.5 shadow-2xs gap-0.5" role="group" aria-labelledby={pageSizeLabelId}>
-            {pageSizeOptions.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                aria-pressed={pageSize === opt}
-                aria-label={`${opt} ${itemLabel} na stránku`}
-                onClick={() => {
-                  onPageSizeChange(opt);
-                  onPageChange(1); // reset to page 1 when page size changes
-                }}
-                className={`transition-colors cursor-pointer focus:outline-none ${
-                  pageSize === opt
-                    ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
-                }`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {singlePage ? null : (
+  const pageSelector = (
       <div className="flex items-center gap-1 self-end sm:self-auto select-none" role="group" aria-label="Stránky">
         {/* Previous Page Button */}
         <button
@@ -161,7 +153,30 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
-      )}
+  );
+
+  return (
+    <div
+      className={`border-t border-rule px-3.5 py-2.5 bg-surface-subtle/60 grid grid-cols-1 items-center gap-3 text-xs text-ink-secondary sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${className}`}
+    >
+      <div className={`flex items-center gap-1.5 select-none ${compact ? '' : 'font-medium'}`}>
+        {compact ? (
+          <span className="tabular-nums text-ink">{totalItems === 0 ? '0 z 0' : `${startIndex}–${endIndex} z ${totalItems}`}</span>
+        ) : (
+          <>
+            <span>Zobrazeno</span>
+            <strong className="tabular-nums text-ink tabular-nums">
+              {`${startIndex}–${endIndex}`}
+            </strong>
+            <span>z celkem</span>
+            <strong className="tabular-nums text-ink tabular-nums">{totalItems}</strong>
+            <span>{itemLabel}</span>
+          </>
+        )}
+      </div>
+
+      <div className="justify-self-center">{pageSizeSelector}</div>
+      <div className="justify-self-end">{pageSelector}</div>
     </div>
   );
 };

@@ -1,8 +1,10 @@
+import './modal-workspace.css';
 import { ErrorState } from '../ui/AsyncState';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle, Link2 } from 'lucide-react';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { apiClient, ApiDocument } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone, AttachedDocument, formatFileSize } from '../common/FileDropzone';
@@ -57,7 +59,6 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   const [typeFilter, setTypeFilter] = useState('all');
   const [rentalFilter, setRentalFilter] = useState('all');
 
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -65,6 +66,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   const rentalById = useMemo(() => new Map(rentals.map((r) => [r.id, r])), [rentals]);
 
@@ -82,7 +84,6 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setUploadOpen(false);
     setAttachedDocs([]);
     setDocCategory('contract');
     setUploadRentalId('');
@@ -174,58 +175,59 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const selectClass = 'h-8 px-2 bg-surface border border-rule-strong rounded text-xs text-ink-secondary focus:border-primary focus:outline-hidden';
+  const selectClass = 'w-full min-w-0 h-[34px] px-3 bg-surface border border-rule-strong rounded-control text-xs text-ink focus:border-primary focus:outline-hidden';
 
-  return (
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-label="Dokumenty zákazníka" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto">
-        <div className="dialog-heading flex items-center justify-between   border-b border-rule bg-surface-subtle shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-md bg-surface border border-rule text-ink-secondary">
-              <FileText className="w-4 h-4" />
+  return createPortal(
+    <div className="workspace-drawer-overlay">
+      <div ref={modalRef} role="dialog" aria-labelledby="customer-documents-title" aria-modal="true" className="workspace-drawer documents-drawer">
+        <div className="dialog-heading flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+              <FileText className="w-4 h-4" aria-hidden="true" />
             </div>
-            <div>
-              <h2 className="text-base font-semibold text-ink">
-                Správa dokumentů
-              </h2>
-              <p className="text-xs text-muted">Zákazník: <strong className="text-ink-secondary font-medium">{customerName}</strong></p>
+            <div className="min-w-0">
+              <h2 id="customer-documents-title" className="text-base font-semibold text-ink">Správa dokumentů</h2>
+              <p className="text-xs text-muted mt-0.5 truncate">{customerName}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-2 rounded-lg text-muted hover:text-ink hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="dialog-body  flex-1 overflow-y-auto space-y-5 min-h-0 text-xs">
-          {/* 1. Primary section: Existing Documents & Filters */}
+        <div className="dialog-body flex-1 overflow-y-auto space-y-5 min-h-0 text-xs">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-ink text-xs flex items-center gap-2">
-                <span>Dokumenty zákazníka</span>
-                <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary tabular-nums font-semibold">
-                  {visibleDocuments.length}{visibleDocuments.length !== documents.length ? ` z ${documents.length}` : ''}
-                </span>
-              </h3>
-              <div className="flex flex-wrap items-center gap-2" data-no-dirty>
+            <div className="flex items-center gap-2">
+              <h3 className="font-semibold text-ink text-sm">Dokumenty</h3>
+              <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary tabular-nums font-semibold">
+                {visibleDocuments.length}{visibleDocuments.length !== documents.length ? ` z ${documents.length}` : ''}
+              </span>
+            </div>
+            <div className="grid gap-3" data-no-dirty>
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-ink-secondary">Kategorie</span>
                 <select aria-label="Filtrovat podle kategorie" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={selectClass}>
                   <option value="all">Všechny kategorie</option>
                   {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
                 </select>
-                <select aria-label="Filtrovat podle pronájmu" value={rentalFilter} onChange={(e) => setRentalFilter(e.target.value)} className={`${selectClass} max-w-64`}>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-xs font-medium text-ink-secondary">Pronájem</span>
+                <select aria-label="Filtrovat podle pronájmu" value={rentalFilter} onChange={(e) => setRentalFilter(e.target.value)} className={selectClass}>
                   <option value="all">Všechny pronájmy</option>
                   <option value="none">Bez vazby na pronájem</option>
                   {rentals.map((r) => (
                     <option key={r.id} value={r.id}>{describeRental(r)}</option>
                   ))}
                 </select>
-              </div>
+              </label>
             </div>
 
             {loadError ? <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => void loadDocuments()} /> : isLoading ? (
@@ -312,62 +314,57 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
             )}
           </div>
 
+          <section className="space-y-3 pt-4 border-t border-rule" aria-label="Nahrát dokument">
+            <h3 className="font-semibold text-ink text-sm">Nahrát dokument</h3>
+            <label htmlFor="document-upload-rental" className="font-medium text-ink-secondary flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 text-muted" aria-hidden="true" /> Vazba na pronájem
+            </label>
+            <select
+              id="document-upload-rental"
+              value={uploadRentalId}
+              onChange={(e) => setUploadRentalId(e.target.value)}
+              className={selectClass}
+            >
+              <option value="">Bez vazby na pronájem</option>
+              {rentals.map((r) => (
+                <option key={r.id} value={r.id}>{r.equipmentName || 'Pronájem'}</option>
+              ))}
+            </select>
+            <FileDropzone
+              variant="compact"
+              files={attachedDocs}
+              onAddFile={handleAddFile}
+              onRemoveFile={(index) => setAttachedDocs((prev) => prev.filter((_, i) => i !== index))}
+              onUpdateCategory={(index, category) =>
+                setAttachedDocs((prev) => prev.map((d, i) => (i === index ? { ...d, category } : d)))
+              }
+              category={docCategory}
+              onCategoryChange={setDocCategory}
+              accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
+              maxSizeMb={10}
+              label="Nahrát soubor (PDF, obrázky)"
+              formatHint="PDF, obrázky (max. 10 MB)"
+              disabled={isUploading}
+            />
+          </section>
         </div>
 
-        <div className="border-t border-rule bg-surface-subtle shrink-0">
-          <details open={uploadOpen || attachedDocs.length > 0}>
-            <summary className="dialog-actions cursor-pointer font-semibold text-ink text-sm" onClick={(event) => { event.preventDefault(); setUploadOpen((open) => !open); }}>Nahrát dokument</summary>
-            <div className="px-4 pb-3 space-y-3">
-              <label htmlFor="document-upload-rental" className="font-medium text-ink-secondary flex items-center gap-1.5">
-                <Link2 className="w-3.5 h-3.5 text-muted" /> Vazba na pronájem
-              </label>
-              <select
-                id="document-upload-rental"
-                value={uploadRentalId}
-                onChange={(e) => setUploadRentalId(e.target.value)}
-                className="w-full min-w-0 px-2.5 py-1.5 bg-surface border border-rule-strong rounded-control text-xs text-ink focus:border-primary focus:outline-hidden"
-              >
-                <option value="">Bez vazby na pronájem</option>
-                {rentals.map((r) => (
-                  <option key={r.id} value={r.id}>{r.equipmentName || 'Pronájem'}</option>
-                ))}
-              </select>
-              <FileDropzone
-                variant="compact"
-                files={attachedDocs}
-                onAddFile={handleAddFile}
-                onRemoveFile={(index) => setAttachedDocs((prev) => prev.filter((_, i) => i !== index))}
-                onUpdateCategory={(index, category) =>
-                  setAttachedDocs((prev) => prev.map((d, i) => (i === index ? { ...d, category } : d)))
-                }
-                category={docCategory}
-                onCategoryChange={setDocCategory}
-                accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
-                maxSizeMb={10}
-                label="Nahrát soubor (PDF, obrázky)"
-                formatHint="PDF, obrázky (max. 10 MB)"
-                disabled={isUploading}
-              />
-              {attachedDocs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleUpload}
-                  disabled={isUploading}
-                  className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 rounded-control inline-flex items-center gap-1.5"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  {isUploading ? 'Nahrávám...' : attachedDocs.length > 1 ? `Nahrát dokumenty (${attachedDocs.length})` : 'Nahrát dokument'}
-                </button>
-              )}
-            </div>
-          </details>
-          <div className="dialog-actions flex justify-end border-t border-rule">
-            <button type="button" onClick={confirmClose} className="px-4 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-control">
-              Zavřít
-            </button>
-          </div>
+        <div className="dialog-actions flex items-center justify-between gap-3">
+          <button type="button" onClick={confirmClose} className="px-3.5 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-control">
+            Zavřít
+          </button>
+          <button
+            type="button"
+            onClick={handleUpload}
+            disabled={attachedDocs.length === 0 || isUploading}
+            className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 rounded-control inline-flex items-center gap-1.5"
+          >
+            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+            {isUploading ? 'Nahrávám...' : attachedDocs.length > 1 ? `Nahrát dokumenty (${attachedDocs.length})` : 'Nahrát dokument'}
+          </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
