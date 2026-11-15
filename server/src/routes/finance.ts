@@ -7,7 +7,7 @@ import { cents, decimal, multiplyMoney, maxCents, minCents } from '../shared/mon
 import { pairPayment, PaymentError } from '../services/payment.service.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { bankTransactions, customerCreditLedger, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts } from '../db/schema.js';
+import { bankTransactions, customerCreditLedger, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts, users } from '../db/schema.js';
 import { eq, sql, and, ne, gt, inArray, asc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -213,6 +213,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     for (const {id:scheduleId} of ordered) {
       const [schedule] = await db.select().from(paymentSchedules).where(eq(paymentSchedules.id, scheduleId)).for('update');
       if (!schedule || schedule.status === 'cancelled') throw new PaymentError('Předpis neexistuje nebo je stornovaný.');
+      if (isPeriodBeyondHorizon(schedule.period)) throw new PaymentError('Kredit lze čerpat nejvýše na aktuální měsíc.');
       if (cents(schedule.remainingAmount) <= 0n) continue;
       const [payer] = await db.select().from(customers).where(eq(customers.id, schedule.customerId)).for('update');
       const applied = parsed.data.useAvailableCredit ? minCents(cents(schedule.remainingAmount), cents(payer?.creditBalance ?? '0')) : cents(schedule.remainingAmount);
@@ -340,7 +341,19 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       // Fetch active customers and their bank accounts for the matching engine
       const allCustomers = await db.select().from(customers).where(eq(customers.isArchived, false));
       const allAccounts = await db.select().from(customerBankAccounts);
-      const openSchedules = await db.select().from(paymentSchedules).where(and(ne(paymentSchedules.status, 'paid'), ne(paymentSchedules.status, 'cancelled'), gt(paymentSchedules.remainingAmount, '0')));
+      const openSchedules = (await db.select().from(paymentSchedules).where(and(ne(paymentSchedules.status, 'paid'), ne(paymentSchedules.status, 'cancelled'), gt(paymentSchedules.remainingAmount, '0')))).filter(schedule => !isPeriodBeyondHorizon(schedule.period));
+
+      const actors = await db.select({ id: users.id, email: users.email, name: users.fullName }).from(users);
+      const actorEvents = await db.execute(sql`
+        SELECT DISTINCT ON (new_row->>'id', operation, new_row->>'status')
+          new_row->>'id' AS payment_id, operation, new_row->>'status' AS status, actor
+        FROM audit_events WHERE table_name = 'bank_transactions'
+          AND (operation = 'INSERT' OR (operation = 'UPDATE' AND new_row->>'status' = 'cancelled' AND old_row->>'status' <> 'cancelled'))
+        ORDER BY new_row->>'id', operation, new_row->>'status', created_at, id
+      `);
+      const username = (identity: unknown) => actors.find(user => user.id === identity || user.email === identity || (user.name && user.name === identity))?.name.trim() || 'Neznámý uživatel';
+      const receivedBy = new Map(actorEvents.filter(row => row.operation === 'INSERT').map(row => [String(row.payment_id), username(row.actor)]));
+      const cancelledBy = new Map(actorEvents.filter(row => row.operation === 'UPDATE' && row.status === 'cancelled').map(row => [String(row.payment_id), username(row.actor)]));
 
       const sourceCredits = await db.select().from(customerCreditLedger).where(sql`${customerCreditLedger.entryType} IN ('bank_payment','overpayment')`);
       const txsWithAllocations = allTransactions.map(tx => {
@@ -439,10 +452,12 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         
         return {
           ...tx,
+          receivedByUsername: receivedBy.get(tx.id) || username(tx.cashierName),
+          cancelledByUsername: cancelledBy.get(tx.id) || 'Neznámý uživatel',
           customerId: tx.customerId ?? txAllocs[0]?.customerId ?? txCredits[0]?.customerId ?? null,
           creditAmount: Number(decimal(txCredits.reduce((sum, entry) => sum + cents(entry.amount), 0n))),
           clientNote: tx.message,
-          systemNote: tx.pairingReason,
+          systemNote: tx.status === 'cancelled' ? `PPD stornováno uživatelem ${cancelledBy.get(tx.id) || 'Neznámý uživatel'}.` : tx.pairingReason,
           cancelledAt: tx.status === 'cancelled' ? tx.updatedAt : null,
           allocations: txAllocs,
           matchSuggestion
@@ -697,11 +712,32 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         })
         .from(paymentSchedules)
         .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id));
-      // Nedotčené předpisy za vzdálená období (starší data) se do plateb ani dluhů netáhnou.
+      // A manual write-off is a schedule cancellation, not an incoming payment.
+      // Read its original outstanding amount from the immutable audit record.
+      const cancelledIds = allSchedules.filter(schedule => schedule.status === 'cancelled' && schedule.cancelledBy).map(schedule => schedule.id);
+      const writeOffRows = cancelledIds.length ? await db.execute(sql`
+        SELECT DISTINCT ON (new_row->>'id') new_row->>'id' AS schedule_id,
+          old_row->>'remaining_amount' AS amount,
+          COALESCE(new_row->>'cancelled_at', created_at::text) AS occurred_at,
+          new_row->>'note' AS reason
+        FROM audit_events
+        WHERE table_name = 'payment_schedules' AND operation = 'UPDATE'
+          AND new_row->>'status' = 'cancelled' AND old_row->>'status' <> 'cancelled'
+          AND NULLIF(new_row->>'cancelled_by', '') IS NOT NULL
+          AND new_row->>'id' IN (${sql.join(cancelledIds.map(id => sql`${id}`), sql`, `)})
+        ORDER BY new_row->>'id', created_at, id
+      `) : [];
+      const writeOffs = new Map(writeOffRows.filter(row => cents(String(row.amount ?? '0')) > 0n).map(row => [String(row.schedule_id), {
+        amount: Number(decimal(cents(String(row.amount)))),
+        occurredAt: new Date(String(row.occurred_at)).toISOString(),
+        reason: String(row.reason ?? ''),
+      }]));
+      // Preserve existing historical rows, but do not offer untouched future rent.
       return allSchedules.filter((schedule) =>
         !(isPeriodBeyondHorizon(schedule.period)
           && (schedule.status === 'unpaid' || schedule.status === 'overdue')
-          && cents(schedule.paidAmount) === 0n));
+          && cents(schedule.paidAmount) === 0n))
+        .map(schedule => ({ ...schedule, writeOff: writeOffs.get(schedule.id) }));
     } catch (error: unknown) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);

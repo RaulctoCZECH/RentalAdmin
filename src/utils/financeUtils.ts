@@ -8,11 +8,8 @@ const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const getCurrentBillingPeriod = (): string => todayInPrague().slice(0, 7);
 
-/** Nejzazší období, na které se smí předepisovat a přijímat platba (aktuální měsíc + 1). */
-export const getMaxBillingPeriod = (): string => {
-  const [year, month] = todayInPrague().split('-').map(Number);
-  return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
-};
+/** Přeplatek zůstává kreditem; budoucí měsíce se předem nehradí. */
+export const getMaxBillingPeriod = getCurrentBillingPeriod;
 
 export const isBeyondBillingHorizon = (schedule: Pick<PaymentSchedule, 'period'>): boolean =>
   PERIOD_PATTERN.test(schedule.period) && schedule.period > getMaxBillingPeriod();

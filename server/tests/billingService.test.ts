@@ -194,15 +194,16 @@ test('dueDate oprava funguje přes přelom roku (pronájem 20. 12., splatnost 10
 });
 
 // ---------------------------------------------------------------------------
-// Horizont předpisů: maximálně aktuální měsíc + 1
+// Horizont předpisů: maximálně aktuální měsíc
 // ---------------------------------------------------------------------------
 
 import { maxBillingPeriod, isPeriodBeyondHorizon } from '../src/utils/billingHorizon.js';
 
-test('horizont předpisů: v září je maximum říjen, prosinec je za horizontem', () => {
+test('horizont předpisů: v září je maximum září, říjen už je za horizontem', () => {
   const now = new Date('2026-09-20T10:00:00Z');
-  assert.equal(maxBillingPeriod(now), '2026-10');
-  assert.equal(isPeriodBeyondHorizon('2026-10', now), false);
+  assert.equal(maxBillingPeriod(now), '2026-09');
+  assert.equal(isPeriodBeyondHorizon('2026-09', now), false);
+  assert.equal(isPeriodBeyondHorizon('2026-10', now), true);
   assert.equal(isPeriodBeyondHorizon('2026-11', now), true);
   assert.equal(isPeriodBeyondHorizon('2026-12', now), true);
   assert.equal(isPeriodBeyondHorizon('ODKUP', now), false);
@@ -210,5 +211,6 @@ test('horizont předpisů: v září je maximum říjen, prosinec je za horizont
 
 test('horizont předpisů: přechod přes konec roku', () => {
   const now = new Date('2026-12-05T10:00:00Z');
-  assert.equal(maxBillingPeriod(now), '2027-01');
+  assert.equal(maxBillingPeriod(now), '2026-12');
+  assert.equal(isPeriodBeyondHorizon('2027-01', now), true);
 });

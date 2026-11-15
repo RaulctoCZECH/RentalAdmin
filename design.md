@@ -25,7 +25,7 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 - panel/section-heading/filter-bar: obsah, hlavička sekce a filtry.
 - Tabulky: klidné vodorovné linky, čitelné řádky, částky vpravo, první sloupec na mobilu přichycený.
 - Primární tlačítka modrá, ostatní neutrální. Pole a ovladače 36–40 px, dotykové 44 px.
-- Dialogy zachovávají focus trap, Escape, dirty guard a portálové dropdowny.
+- Dialogy a drawery zachovávají focus trap, Escape, dirty guard a portálové dropdowny.
 - Formuláře, handlery, routy, test hooky, formátovače a finanční pravidla zůstávají zachovány.
 
 ## Pohyb a přístupnost
@@ -42,6 +42,7 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 
 ## Pracovní rozložení
 
-- Detail zákazníka má na širokém displeji poměr 7:3. Hlavní sloupec obsahuje tři finanční souhrny a pracovní záložky; kontextový panel kontakty, dokumenty a bankovní účty. Na mobilu se sloupce skládají.
+- Detail zákazníka má na širokém displeji poměr 7:3. Hlavní sloupec obsahuje finanční souhrny (včetně zeleného *Volného kreditu*) a pracovní záložky; kontextový panel kontakty, dokumenty a bankovní účty. Na mobilu se sloupce skládají.
 - KPI zákazníků a zařízení přímo filtrují tabulky. Rychlé akce jsou dostupné na hover, při fokusu a trvale na dotykových rozměrech.
-- Přiřazení a hotovost používají pravý panel s jedním posuvným tělem a pevnou patičkou. Párování odděluje bankovní zdroj a návrh přiřazení; finanční patičky zobrazují aktuální bilanci.
+- Překryvy používají dvoustupňový systém: pravý `.workspace-drawer` (`34rem` pro detail předpisu/platby a pokladnu, `48rem` pro párování, pronájmy a formuláře entit) má jednotně čistou hlavičku, posuvné tělo i pevnou patičku na `surface` (`.payment-balance-strip` přímo nad patičkou); centrovaný modal je vyhrazen pro krátká potvrzení, mini-akce a široké náhledy/tisk dokumentů.
+- Záložka *Platby* u stavů čekajících na spárování (`requires_confirmation`, `unassigned`) otevírá rovnou párovací drawer místo prázdného detailu platby; plně spárovaná platba k jednomu předpisu bez kreditu otevírá přímo detail předpisu.

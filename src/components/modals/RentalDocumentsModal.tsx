@@ -21,7 +21,7 @@ export interface RentalDocumentsModalProps {
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   contract: 'Smlouva',
   handover_protocol: 'Předávací protokol',
-  return_protocol: 'Vratkový protokol',
+  return_protocol: 'Protokol o vrácení',
   purchase_agreement: 'Kupní smlouva',
   other: 'Ostatní',
 };

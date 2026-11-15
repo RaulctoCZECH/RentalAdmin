@@ -235,16 +235,16 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
     <div className="workspace-drawer-overlay">
       <div ref={modalRef} role="dialog" aria-label="Ukončení pronájmu" aria-modal="true" className="workspace-drawer">
         {/* Header */}
-        <div className="dialog-heading border-b border-rule flex items-center justify-between shrink-0 bg-surface-subtle">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
-              {isBuyout ? <ShoppingBag className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
+        <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+              {isBuyout ? <ShoppingBag className="w-4 h-4" aria-hidden="true" /> : <Archive className="w-4 h-4" aria-hidden="true" />}
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-ink tracking-tight">
                 {isBuyout ? 'Ukončení pronájmu & Odkup zařízení' : 'Ukončení pronájmu & přesun na sklad'}
               </h3>
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted mt-0.5 truncate">
                 Zařízení: <strong className="text-ink font-medium">{device.name}</strong>
                 <span className="tabular-nums"> ({device.code || device.internalCode})</span>
               </p>
@@ -254,15 +254,15 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             type="button"
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[32px] min-h-[32px] inline-flex items-center justify-center"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="dialog-body space-y-4 text-xs overflow-y-auto min-h-0 flex-1">
+          <div className="dialog-body space-y-5 text-xs overflow-y-auto min-h-0 flex-1 bg-surface">
             {/* Section A — Rental context & Section B — Termination date */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
               <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg flex flex-col justify-center space-y-1.5">
@@ -588,24 +588,24 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
           {/* Sticky Footer */}
           {submitError && <p role="alert" className="px-5 py-2 text-xs text-danger bg-danger-soft border-t border-danger-border">{submitError}</p>}
-          <div className="border-t border-rule bg-surface-subtle shrink-0">
+          <div className="bg-surface shrink-0">
             <div aria-live="polite" aria-atomic="true" className="payment-balance-strip payment-balance-inline tabular-nums">
               <div><span>Doplatek nájmu</span><strong className={settlementAmount > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(settlementAmount)}</strong></div>
               {isBuyout && <div><span>Odkup</span><strong className="text-ink">{formatCurrency(buyoutAmt)}</strong></div>}
               <div><span>Celkem při ukončení</span><strong className={totalDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalDue)}</strong></div>
             </div>
-            <div className="dialog-actions flex flex-wrap items-center justify-between gap-2">
+            <div className="dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={confirmClose}
-                className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer"
               >
                 Zrušit
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting || !!returnDateError || (isBuyout && (!parsedBuyoutPrice.success || buyoutAmount <= 0))}
-                className="px-4 py-2 text-xs font-semibold text-on-solid rounded-md transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
+                className="px-4 py-1.5 text-xs font-semibold text-on-solid rounded-control transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
               >
                 {isBuyout ? <ShoppingBag className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
                 <span>

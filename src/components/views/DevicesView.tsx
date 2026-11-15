@@ -1,4 +1,5 @@
 import { matchesSearch, normalizeSearch } from '../../utils/search';
+import { readPageSize, writePageSize } from '../../utils/pageSize';
 import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { EmptyState, ErrorState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -145,7 +146,8 @@ export const DevicesView: React.FC = () => {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(10);
+  const [pageSize, setPageSizeState] = useState<number>(readPageSize);
+  const setPageSize = (value: number) => setPageSizeState(writePageSize(value));
 
   // Reset pagination to page 1 on filter changes
   useEffect(() => {

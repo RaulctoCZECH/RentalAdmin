@@ -1,36 +1,39 @@
-import React, { useRef, useState } from 'react';
+import { hideInternalIds, paymentConfirmationNumber, storedPaymentDocumentNumber, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   X,
   CreditCard,
-  AlertCircle,
   Link,
   Unlink,
   Banknote,
-  Printer
+  Printer,
+  User,
+  ChevronRight,
+  AlertTriangle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 import { Button } from '../ui/Button';
+import './modal-workspace.css';
 
 export const TransactionDetailModal: React.FC = () => {
   const {
     selectedTransactionId,
     setSelectedTransactionId,
+    setSelectedScheduleId,
     setGlobalReceiptData,
     transactions,
     customers,
     devices,
     schedules,
-    currentUser,
     formatCurrency,
     formatDate,
     formatPeriod,
     setPairingTransaction,
-    navigateToCustomer,
-    navigateToDevice,
     navigateToSchedule,
+    navigateToCustomer,
     unpairBankPayment,
     cancelCashPayment,
     addToast,
@@ -40,6 +43,12 @@ export const TransactionDetailModal: React.FC = () => {
   const [isUnpairing, setIsUnpairing] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setIsConfirmingUnpair(false);
+    setIsUnpairing(false);
+  }, [selectedTransactionId]);
+
   useOnClickOutside(modalRef, () => {
     setSelectedTransactionId(null);
     setIsConfirmingUnpair(false);
@@ -49,6 +58,12 @@ export const TransactionDetailModal: React.FC = () => {
     setIsConfirmingUnpair(false);
   }, Boolean(selectedTransactionId));
   useFocusTrap(modalRef, Boolean(selectedTransactionId));
+
+  const unifiedScheduleId = unifiedScheduleForPayment(transactions.find(t => t.id === selectedTransactionId), schedules);
+  useEffect(() => {
+    if (selectedTransactionId && unifiedScheduleId) { setSelectedTransactionId(null); setSelectedScheduleId(unifiedScheduleId); }
+  }, [selectedTransactionId, unifiedScheduleId, setSelectedTransactionId, setSelectedScheduleId]);
+  if (unifiedScheduleId) return null;
 
   if (!selectedTransactionId) return null;
 
@@ -60,14 +75,21 @@ export const TransactionDetailModal: React.FC = () => {
   const hasCreditHistory = creditAmount > 0;
   const arithmeticRemainder = Math.max(0, transaction.amount - totalAllocated - creditAmount);
   const remainingToAllocate = transaction.status === 'cancelled' || hasCreditHistory ? 0 : arithmeticRemainder;
+  const storedReceipt = storedPaymentDocumentNumber(transaction);
+  const receiptNumber = paymentConfirmationNumber(transaction);
+  const hasReceipt = Boolean(receiptNumber);
   const isCash = transaction.paymentType === 'cash';
+  const canUnpair = transaction.status !== 'cancelled' && (transaction.status === 'paired' || transaction.status === 'partially_allocated');
+  const displayNote = getPaymentDisplayNote(transaction);
+  const cleanedSystemNote = transaction.systemNote ? hideInternalIds(transaction.systemNote) : '';
+  const hasDistinctSystemNote = Boolean(cleanedSystemNote && cleanedSystemNote !== displayNote);
 
   const handleOpenPairing = () => {
     setSelectedTransactionId(null);
     setPairingTransaction(transaction);
   };
 
-  // Printable receipt metadata if cash
+  // Printable receipt metadata
   const firstAlloc = transaction.allocations[0];
   const primaryCustomer = customers.find(c => c.id === (transaction.customerId || firstAlloc?.customerId));
   const receiptItems = transaction.allocations.filter(Boolean).map((alloc) => {
@@ -86,14 +108,14 @@ export const TransactionDetailModal: React.FC = () => {
   });
 
   const receiptData = {
-    receiptNumber: transaction.receiptNumber || (isCash ? `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-HOTOVOST` : `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-BANKA`),
+    receiptNumber: receiptNumber || '',
     date: transaction.date,
     totalAmount: transaction.amount,
-    cashierName: transaction.cashierName || currentUser?.fullName || 'Uživatel',
+    cashierName: transaction.receivedByUsername || 'Neznámý uživatel',
     payerName: primaryCustomer?.name || transaction.counterAccountName || 'Plátce',
     payerIc: primaryCustomer?.ic,
     payerAddress: [primaryCustomer?.street, primaryCustomer?.city, primaryCustomer?.zip].filter(Boolean).join(', '),
-    purpose: getPaymentDisplayNote(transaction) || (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet'),
+    purpose: displayNote !== '—' ? displayNote : (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet'),
     paymentType: (isCash ? 'cash' : 'bank') as 'cash' | 'bank',
     bankTransactionId: transaction.id,
     items: receiptItems,
@@ -101,314 +123,332 @@ export const TransactionDetailModal: React.FC = () => {
   };
 
   return (
-    <>
-        <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-        <div ref={modalRef} role="dialog" aria-label="Detail platby" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-          {/* Header */}
-          <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className={`p-1.5 rounded-md border ${isCash ? 'bg-success-soft text-success border-success-border' : 'bg-primary-soft text-primary-ink border-primary/20'}`}>
-                {isCash ? (
-                  <Banknote className="w-4 h-4" />
+    <div className="workspace-drawer-overlay">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-label="Detail platby"
+        aria-modal="true"
+        className="workspace-drawer schedule-detail"
+      >
+        {/* Header */}
+        <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className={`p-2 rounded-md border shrink-0 ${
+              isCash
+                ? 'bg-success-soft text-success border-success-border'
+                : 'bg-primary-soft text-primary-ink border-primary/20'
+            }`}>
+              {isCash ? <Banknote className="w-4 h-4" aria-hidden="true" /> : <CreditCard className="w-4 h-4" aria-hidden="true" />}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-semibold text-ink tracking-tight">
+                  {isCash ? 'Detail hotovostní platby' : 'Detail bankovní platby'}
+                </h3>
+                <StatusBadge type="transaction" status={transaction.status} />
+              </div>
+              <p className="text-xs text-muted mt-0.5 tabular-nums truncate">
+                {storedReceipt ? `${storedReceipt} · ` : ''}{formatDate(transaction.date)}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedTransactionId(null)}
+            aria-label="Zavřít dialog"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
+          {/* Summary + metadata */}
+          <div className="space-y-4">
+            <div className="schedule-detail-summary">
+              <div>
+                <span className="text-muted text-xs font-medium">Částka platby</span>
+                <strong className="text-base font-semibold text-ink">{formatCurrency(transaction.amount)}</strong>
+              </div>
+              <div>
+                <span className="text-muted text-xs font-medium">Na předpisy</span>
+                <strong className={`text-base font-semibold ${totalAllocated > 0 ? 'text-success' : 'text-ink'}`}>
+                  {formatCurrency(totalAllocated)}
+                </strong>
+              </div>
+              <div>
+                {hasCreditHistory ? (
+                  <>
+                    <span className="text-muted text-xs font-medium">Do kreditu</span>
+                    <strong className="text-base font-semibold text-success">{formatCurrency(creditAmount)}</strong>
+                  </>
+                ) : transaction.status === 'cancelled' ? (
+                  <>
+                    <span className="text-muted text-xs font-medium">Stornováno</span>
+                    <strong className="text-base font-semibold text-danger">{formatCurrency(transaction.amount)}</strong>
+                  </>
                 ) : (
-                  <CreditCard className="w-4 h-4" />
+                  <>
+                    <span className="text-muted text-xs font-medium">Zbývá přiřadit</span>
+                    <strong className={`text-base font-semibold ${remainingToAllocate > 0 ? 'text-warning' : 'text-muted'}`}>
+                      {formatCurrency(remainingToAllocate)}
+                    </strong>
+                  </>
                 )}
               </div>
-              <div>
-                <h3 className="text-base font-semibold text-ink tracking-tight">
-                  {isCash
-                    ? `Příjmový pokladní doklad (PPD); ${transaction.receiptNumber || transaction.id}`
-                    : `Detail bankovní transakce; ${transaction.id}`}
-                </h3>
-                <p className="text-xs text-muted tabular-nums">
-                  Datum platby: {formatDate(transaction.date)}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => setSelectedTransactionId(null)}
-              aria-label="Zavřít dialog"
-              className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Content */}
-          <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
-            {/* Status & Financial Summary Banner */}
-            <div className="p-3 bg-surface-subtle border border-rule rounded-lg flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-muted font-medium block">Stav:</span>
-                <div className="mt-1 flex items-center">
-                  <StatusBadge type="transaction" status={transaction.status} size="md" />
-                </div>
-              </div>
-              <div>
-                <span className="text-muted font-medium block">Původní částka:</span>
-                <span className="text-base tabular-nums font-bold text-ink">
-                  {formatCurrency(transaction.amount)}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted font-medium block">Na předpisy:</span>
-                <span className="text-sm tabular-nums font-bold text-ink">
-                  {formatCurrency(totalAllocated)}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted font-medium block">Do kreditu:</span>
-                <span className="text-sm tabular-nums font-bold text-ink">
-                  {formatCurrency(creditAmount)}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted font-medium block">Zbývá přiřadit:</span>
-                <span className={`text-sm tabular-nums font-bold ${remainingToAllocate > 0 ? 'text-warning' : 'text-ink-secondary'}`}>
-                  {formatCurrency(remainingToAllocate)}
-                </span>
-              </div>
             </div>
 
-            {hasCreditHistory && <p className="p-3 bg-surface-subtle border border-rule text-ink">Z této platby bylo do kreditu převedeno <strong>{formatCurrency(creditAmount)}</strong>. Jde o historický převod této platby, ne o aktuální zůstatek zákazníka ani o vratku. {remainingToAllocate === 0 && arithmeticRemainder === 0 ? 'Další přiřazení na předpis u ní není.' : 'Další přiřazení server nepřijme, dokud platbu neodpárujete.'}</p>}
-            {transaction.status === 'cancelled' && (
-              <p className="p-3 border border-rule rounded-lg text-ink-secondary">
-                Platba je stornovaná a tento detail je jen ke čtení.
-                {transaction.cancelledAt ? ` Čas poslední změny záznamu: ${formatDate(transaction.cancelledAt)}.` : ' Samostatný čas storna v datech platby není.'}
-                {' '}Důvod storna ani jeho autor v datech platby nejsou.
-              </p>
-            )}
-            {!isCash && transaction.rawCsvRow && <details className="border border-rule rounded-lg p-3 bg-surface-subtle text-xs space-y-2">
-              <summary className="cursor-pointer font-semibold">Původní bankovní řádek a zaokrouhlení</summary>
-              {/^075.{45}\d{12}/.test(transaction.rawCsvRow) && <p>Původní částka: {Number(transaction.rawCsvRow.slice(48,60))} haléřů. Zaúčtováno: {formatCurrency(transaction.amount)}. Rozdíl zaokrouhlení: {Math.round(transaction.amount*100)-Number(transaction.rawCsvRow.slice(48,60))} haléřů.</p>}
-              <pre className="overflow-x-auto whitespace-pre p-2 bg-surface rounded border">{transaction.rawCsvRow}</pre>
-            </details>}
-            {/* Raw Bank / Cash Data */}
-            <div className="border border-rule rounded-lg p-3 bg-surface space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="font-bold text-ink text-xs ">
-                  {isCash ? 'Údaje o pokladní úhradě' : 'Údaje z bankovního výpisu'}
-                </div>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 px-0.5">
+              <div className="min-w-0">
+                <dt className="text-muted mb-0.5">{isCash ? 'Zákazník' : 'Plátce'}</dt>
+                <dd className="min-w-0">
+                  {primaryCustomer ? (
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedTransactionId(null); navigateToCustomer(primaryCustomer.id); }}
+                      className="group inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
+                    >
+                      <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{primaryCustomer.name}</span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted group-hover:text-primary-ink group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink">
+                      <User className="w-3.5 h-3.5 shrink-0 text-muted" aria-hidden="true" />
+                      <span className="truncate">{transaction.counterAccountName || 'Neznámý plátce'}</span>
+                    </span>
+                  )}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-muted mb-0.5">Způsob úhrady</dt>
+                <dd className="text-xs font-semibold text-ink">
+                  {isCash ? 'Hotovost' : 'Bankovní převod'}
+                </dd>
               </div>
 
               {isCash ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-ink-secondary tabular-nums">
+                <>
                   <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Číslo dokladu (PPD)</span>
-                    <span className="font-bold tabular-nums text-success">{transaction.receiptNumber || `PD${new Date(transaction.date).getFullYear()}${transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001'}-HOTOVOST`}</span>
+                    <dt className="text-muted mb-0.5">Přijal</dt>
+                    <dd className="text-xs font-semibold text-ink">
+                      {transaction.receivedByUsername || 'Neznámý uživatel'}
+                    </dd>
                   </div>
-                  <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Plátce (Zákazník)</span>
-                    <span className="font-semibold text-ink">{primaryCustomer?.name || transaction.counterAccountName || 'Neuvedeno'}</span>
+                  <div className="tabular-nums">
+                    <dt className="text-muted mb-0.5">Číslo dokladu (PPD)</dt>
+                    <dd className="text-xs font-semibold text-ink">{storedReceipt || '—'}</dd>
                   </div>
-                  <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Variabilní symbol</span>
-                    <span className="font-bold text-primary-ink">{transaction.vs || 'Neuveden'}</span>
-                  </div>
-                  <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Pokladník / Zapsal</span>
-                    <span className="font-semibold text-ink">{transaction.cashierName || currentUser?.fullName || 'Uživatel'}</span>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Účel platby / Poznámka</span>
-                    <span className="font-sans italic text-ink">"{transaction.message || '—'}"</span>
-                  </div>
-                </div>
+                </>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-ink-secondary tabular-nums">
-                  <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Číslo protiúčtu</span>
-                    <span className="font-semibold text-ink">{transaction.counterAccount}</span>
+                <>
+                  <div className="tabular-nums min-w-0">
+                    <dt className="text-muted mb-0.5">Protiúčet</dt>
+                    <dd className="text-xs font-semibold text-ink truncate">{transaction.counterAccount || '—'}</dd>
                   </div>
-                  <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Název účtu plátce</span>
-                    <span className="font-semibold text-ink">{transaction.counterAccountName || 'Neuvedeno'}</span>
+                  <div className="tabular-nums">
+                    <dt className="text-muted mb-0.5">Variabilní symbol</dt>
+                    <dd className="text-xs font-semibold text-ink">{transaction.vs || '—'}</dd>
                   </div>
-                  <div>
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Variabilní symbol</span>
-                    <span className="font-bold text-primary-ink">{transaction.vs || 'Neuveden'}</span>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <span className="text-ink-secondary block text-xs font-sans font-semibold">Zpráva pro příjemce</span>
-                    <span className="font-sans italic text-ink break-words whitespace-pre-wrap">"{transaction.message || '—'}"</span>
-                  </div>
-                </div>
+                </>
               )}
-            </div>
-
-            {/* Allocations / Linked Items */}
-            <div>
-              <div className="font-bold text-ink text-xs mb-2 flex items-center justify-between">
-                <span>Přiřazeno k (Zákazník → Zařízení → Předpis)</span>
-              </div>
-
-              {transaction.allocations.length === 0 ? (
-                hasCreditHistory ? (
-                  <div className="p-4 border border-rule bg-surface-subtle rounded-lg space-y-2">
-                    <div className="font-semibold text-ink">Převedeno do kreditu</div>
-                    <p className="text-ink-secondary text-xs">
-                      Platba nemá přímé přiřazení na předpis. {formatCurrency(creditAmount)} bylo převedeno do kreditu zákazníka {primaryCustomer?.name || transaction.counterAccountName || 'neuvedeného zákazníka'}.
-                    </p>
-                  </div>
-                ) : transaction.status === 'cancelled' ? (
-                  <div className="p-4 border border-rule bg-surface-subtle rounded-lg">
-                    <p className="text-ink-secondary text-xs">Stornovaná platba nemá v datech přiřazení na předpis.</p>
-                  </div>
-                ) : (
-                <div className="p-4 border border-dashed border-warning-border bg-warning-soft/50 rounded-lg text-center space-y-2">
-                  <AlertCircle className="w-4 h-4 text-warning mx-auto" />
-                  <div className="font-semibold text-ink">Tato platba zatím není přiřazena k žádnému předpisu</div>
-                  <p className="text-ink-secondary text-xs max-w-md mx-auto">
-                    {remainingToAllocate > 0
-                      ? 'Použijte tlačítko Přiřadit k zákazníkovi a předpisu.'
-                      : 'K této platbě není uložené přiřazení na předpis.'}
-                  </p>
-                </div>
-                )
-              ) : (
-                <div className="space-y-2">
-                  {transaction.allocations.filter(Boolean).map((alloc) => {
-                    const cust = customers.find((c) => c.id === alloc.customerId);
-                    const dev = devices.find((d) => d.id === alloc.deviceId);
-                    const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
-
-                    return (
-                      <div
-                        key={alloc.id}
-                        className="p-3 border border-rule rounded-lg bg-surface-subtle hover:bg-surface-raised/80 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                      >
-                        <div>
-                          <div className="flex items-center gap-2 font-semibold text-ink">
-                            <button
-                              onClick={() => {
-                                setSelectedTransactionId(null);
-                                if (cust) navigateToCustomer(cust.id);
-                              }}
-                              className="hover:text-primary-ink hover:underline"
-                            >
-                              {cust?.name || 'Zákazník'}
-                            </button>
-                            <span className="text-ink-secondary">→</span>
-                            <button
-                              onClick={() => {
-                                setSelectedTransactionId(null);
-                                if (dev) navigateToDevice(dev.id);
-                              }}
-                              className="hover:text-primary-ink hover:underline"
-                            >
-                              {dev?.name || 'Zařízení'}
-                            </button>
-                            <span className="text-ink-secondary">→</span>
-                            <button
-                              onClick={() => {
-                                setSelectedTransactionId(null);
-                                if (sch) navigateToSchedule(sch.id);
-                              }}
-                              className="hover:text-primary-ink hover:underline tabular-nums"
-                            >
-                              {sch ? formatPeriod(sch.period) : 'Předpis'}
-                            </button>
-                          </div>
-                          <div className="text-xs text-muted tabular-nums mt-0.5">
-                            Alokováno: {formatDate(alloc.allocatedAt)}; {getPaymentDisplayNote(transaction, alloc.note)}
-                          </div>
-                        </div>
-
-                        <div className="text-right tabular-nums">
-                          <span className="font-bold text-success text-sm">
-                            {formatCurrency(alloc.amount)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            </dl>
           </div>
 
-          {/* Footer */}
-          <div className="dialog-actions border-t border-rule bg-surface-subtle flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <button
-              onClick={() => setSelectedTransactionId(null)}
-              className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
-            >
-              Zavřít
-            </button>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer ${
-                  isCash
-                    ? 'text-success bg-success-soft hover:bg-success-soft border border-success-border'
-                    : 'text-primary-ink bg-primary-soft hover:bg-primary-soft border border-primary'
-                }`}
-              >
-                <Printer className="w-4 h-4" />
-                <span>{isCash ? 'Stáhnout / Tisknout PPD' : 'Doklad o úhradě převodem'}</span>
-              </button>
-              {transaction.status !== 'cancelled' && (transaction.status === 'paired' || transaction.status === 'partially_allocated') && (
-                isConfirmingUnpair ? (
-                  <div className="flex flex-col items-stretch gap-2 bg-warning-soft border border-warning-border rounded-control px-2 py-2 max-w-md">
-                    <span className="text-xs text-warning">{isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} {formatCurrency(transaction.amount)}? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.</span>
-                    <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      className="gap-1.5"
-                      isLoading={isUnpairing}
-                      loadingText={isCash ? 'Stornuji PPD' : 'Odpáruji platbu'}
-                      onClick={async () => {
-                        setIsUnpairing(true);
-                        try {
-                          const success = isCash ? await cancelCashPayment(transaction.id) : await unpairBankPayment(transaction.id);
-                          if (success) setSelectedTransactionId(null);
-                        } catch (err: any) {
-                          addToast(err.message || 'Chyba při odpárování', 'error');
-                        } finally {
-                          setIsUnpairing(false);
-                          setIsConfirmingUnpair(false);
-                        }
-                      }}
+          {transaction.status === 'cancelled' && (
+            <div className="px-3.5 py-3 rounded-md border border-danger-border bg-danger-soft text-danger flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-semibold">Stornovaná platba</div>
+                <p className="text-ink-secondary">
+                  Stornoval: <strong className="text-ink">{transaction.cancelledByUsername || 'Neznámý uživatel'}</strong>
+                  {transaction.cancelledAt ? ` · ${formatDate(transaction.cancelledAt)}` : ''}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {(displayNote !== '—' || hasDistinctSystemNote) && (
+            <section aria-label="Poznámka platby" className="px-3.5 py-3 rounded-[var(--radius-control)] border border-rule bg-surface-subtle/40 space-y-1.5">
+              <h4 className="text-xs font-medium text-muted">{isCash ? 'Poznámka' : 'Zpráva z banky / poznámka'}</h4>
+              {displayNote !== '—' && (
+                <p className="text-xs text-ink-secondary whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                  {displayNote}
+                </p>
+              )}
+              {hasDistinctSystemNote && (
+                <p className="text-xs text-muted whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                  {cleanedSystemNote}
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Related schedules */}
+          <section aria-label="Související předpisy" className="pt-4 border-t border-rule space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold text-ink">Související předpisy</h4>
+              <span className="text-xs text-muted tabular-nums">
+                {transaction.allocations.length === 0
+                  ? 'Žádné předpisy'
+                  : transaction.allocations.length === 1
+                    ? '1 předpis'
+                    : `${transaction.allocations.length} předpisy`}
+              </span>
+            </div>
+
+            {transaction.allocations.length === 0 ? (
+              <div className="py-5 px-4 rounded-[var(--radius-control)] border border-dashed border-rule-strong text-center bg-surface-subtle/35 space-y-1">
+                <div className="font-medium text-ink-secondary">
+                  {hasCreditHistory
+                    ? `Převedeno do volného kreditu (${formatCurrency(creditAmount)})`
+                    : 'Bez přiřazených předpisů'}
+                </div>
+                <p className="text-muted">
+                  {hasCreditHistory
+                    ? 'Platba navýšila kredit klienta a lze ji započítat v detailu neuhrazeného předpisu.'
+                    : transaction.status === 'cancelled'
+                      ? 'Úhrady z této platby byly stornem zrušeny.'
+                      : 'Platbu lze přiřadit k zákazníkovi a předpisům.'}
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-2.5">
+                {transaction.allocations.map((alloc) => {
+                  const schedule = schedules.find(s => s.id === alloc.paymentScheduleId);
+                  const device = devices.find(d => d.id === (alloc.deviceId || schedule?.deviceId));
+                  return (
+                    <li
+                      key={alloc.id}
+                      className="rounded-[var(--radius-control)] border border-rule bg-surface p-3.5 flex items-center justify-between gap-3"
                     >
-                      {isCash ? 'Stornovat PPD' : 'Odpárovat platbu'}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={isUnpairing}
-                      onClick={() => setIsConfirmingUnpair(false)}
-                    >
-                      {isCash ? 'Ponechat platbu' : 'Zpět'}
-                    </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <Button
-                    variant={isCash ? 'danger' : 'secondary'}
-                    size="sm"
-                    className="gap-1.5"
-                    onClick={() => setIsConfirmingUnpair(true)}
-                  >
-                    <Unlink className="w-4 h-4" />
-                    <span>{isCash ? 'Stornovat PPD' : 'Odpárovat platbu'}</span>
-                  </Button>
-                )
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="font-semibold text-ink truncate">
+                          {device?.name || 'Zařízení neuvedeno'}
+                        </div>
+                        <div className="text-xs text-muted">
+                          {schedule ? formatPeriod(schedule.period) : 'Období neuvedeno'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <strong className="text-sm font-semibold text-ink tabular-nums">
+                          {formatCurrency(alloc.originalAmount ?? alloc.amount)}
+                        </strong>
+                        {schedule && (
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
+                            onClick={() => { setSelectedTransactionId(null); navigateToSchedule(schedule.id); }}
+                          >
+                            <span>Detail předpisu</span>
+                            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {isConfirmingUnpair && canUnpair && (
+            <div className="px-3.5 py-3 rounded-[var(--radius-control)] border border-warning-border bg-warning-soft/60 space-y-2.5">
+              <p className="text-xs text-warning leading-relaxed">
+                {isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} <strong className="text-ink">{formatCurrency(transaction.amount)}</strong>? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isUnpairing}
+                  onClick={() => setIsConfirmingUnpair(false)}
+                >
+                  {isCash ? 'Ponechat platbu' : 'Zpět'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  className="gap-1.5"
+                  isLoading={isUnpairing}
+                  loadingText={isCash ? 'Stornuji PPD…' : 'Odpáruji platbu…'}
+                  onClick={async () => {
+                    setIsUnpairing(true);
+                    try {
+                      const success = isCash ? await cancelCashPayment(transaction.id) : await unpairBankPayment(transaction.id);
+                      if (success) setSelectedTransactionId(null);
+                    } catch (err: any) {
+                      addToast(err.message || 'Chyba při odpárování', 'error');
+                    } finally {
+                      setIsUnpairing(false);
+                      setIsConfirmingUnpair(false);
+                    }
+                  }}
+                >
+                  {isCash ? 'Stornovat PPD' : 'Odpárovat platbu'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className={`dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 ${(hasReceipt || canUnpair || remainingToAllocate > 0) ? 'justify-between' : 'justify-end'}`}>
+          <button
+            type="button"
+            onClick={() => setSelectedTransactionId(null)}
+            className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
+          >
+            Zavřít
+          </button>
+          {(hasReceipt || canUnpair || remainingToAllocate > 0) && (
+            <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
+              {hasReceipt && (
+                <button
+                  type="button"
+                  onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-control transition-colors flex items-center gap-1.5 cursor-pointer border shrink-0 ${
+                    isCash
+                      ? 'text-success bg-success-soft hover:bg-success-soft/80 border-success-border'
+                      : 'text-primary-ink bg-primary-soft hover:bg-primary-soft/80 border-primary/30'
+                  }`}
+                >
+                  <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isCash ? 'Náhled PPD' : 'Potvrzení o platbě'}</span>
+                </button>
+              )}
+              {canUnpair && !isConfirmingUnpair && (
+                <Button
+                  type="button"
+                  variant={isCash ? 'danger' : 'secondary'}
+                  size="sm"
+                  className="gap-1.5 shrink-0"
+                  onClick={() => setIsConfirmingUnpair(true)}
+                >
+                  <Unlink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{isCash ? 'Stornovat PPD' : 'Odpárovat platbu'}</span>
+                </Button>
               )}
               {remainingToAllocate > 0 && (
                 <Button
+                  type="button"
                   size="sm"
-                  className="gap-1.5"
+                  className="gap-1.5 shrink-0"
                   onClick={handleOpenPairing}
                 >
-                  <Link className="w-4 h-4" />
-                  <span>Přiřadit k zákazníkovi a předpisu</span>
+                  <Link className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Přiřadit</span>
                 </Button>
               )}
             </div>
-          </div>
+          )}
         </div>
       </div>
-    </>
+    </div>
   );
 };

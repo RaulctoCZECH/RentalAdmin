@@ -247,6 +247,39 @@ button.kpi-tile[aria-pressed="true"] {
 }
 .payments-mobile-list { display: none; }
 .payments-desktop-table { display: block; }
+.customer-identity-bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.customer-identity-bar > :first-child { flex: 1 1 200px; }
+.customer-primary-action { white-space: nowrap; }
+.customer-secondary-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.customer-secondary-actions > button { flex-shrink: 0; }
+.customer-sidebar-section > summary { list-style: none; }
+.customer-sidebar-section > summary > button { flex-shrink: 0; }
+.customer-sidebar-section > summary::-webkit-details-marker { display: none; }
+.customer-sidebar-section[open] > summary .customer-section-chevron { transform: rotate(90deg); }
+.customer-detail-workspace .data-table :is(th, td) { padding-inline: 8px; }
+.customer-detail-workspace .data-table th,
+.customer-detail-workspace .data-table th button,
+.customer-detail-workspace .data-table td:first-child button { white-space: normal; }
+.customer-detail-workspace .data-table td:first-child { overflow-wrap: anywhere; }
+.device-create-subtitle { display: none; }
+.device-create-dialog .dialog-heading,
+.device-create-dialog .dialog-body,
+.device-create-dialog .dialog-actions { padding-block: 8px; }
+.device-create-dialog .dialog-body p { margin-top: 2px; }
+@media (min-width: 1600px) and (min-height: 1000px) {
+  .device-create-dialog .device-create-body { overflow: visible; }
+}
+@media (max-width: 720px) {
+  .customer-secondary-actions { justify-content: flex-start; }
+}
 .payments-kpi-extra { display: contents; }
 .payments-page button.kpi-tile { height: auto; min-height: 60px; max-height: none; }
 .payments-page button.kpi-tile .kpi-label { white-space: normal; }
@@ -285,3 +318,50 @@ button.kpi-tile[aria-pressed="true"] {
   #printable-receipt-card { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: var(--space-lg) !important; background: var(--color-print-paper) !important; color: var(--color-print-ink) !important; border: 2px solid var(--color-print-ink) !important; border-radius: 4px !important; box-shadow: none !important; page-break-inside: avoid; }
   #printable-receipt-card :is(th, td):first-child { position: static; }
 }
+
+/* One shared visual recipe for all four customer lists. */
+.customer-ledger-header { border-bottom: 1px solid var(--color-rule); background: var(--color-surface); }
+.customer-ledger-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: var(--color-surface-subtle); }
+.customer-ledger-heading h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); }
+.customer-ledger-summary { font-size: var(--text-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.customer-ledger-summary strong { color: var(--color-ink); font-weight: 600; white-space: nowrap; }
+.customer-ledger-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
+.customer-ledger-filters select { height: 32px; min-height: 32px; width: 148px; min-width: 0; max-width: 100%; border-radius: var(--radius-control); font-size: var(--text-xs); color: var(--color-ink-secondary); }
+.customer-ledger-filters select[aria-label="Období předpisů"] { width: 124px; }
+.customer-ledger-filters > button { height: 32px; min-height: 32px; }
+.customer-ledger-segments { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; max-width: 100%; border: 1px solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-surface-subtle); }
+.customer-ledger-segments button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; min-height: 26px; padding: 0 8px; border-radius: var(--radius-control); font-size: var(--text-xs); font-weight: 600; color: var(--color-muted); }
+.customer-ledger-segments button[aria-pressed="true"] { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 1px 2px var(--color-rule); }
+.customer-ledger-segments button:hover { color: var(--color-ink); }
+.customer-ledger-segments span { font-variant-numeric: tabular-nums; }
+.customer-ledger-panel .data-table thead,
+.customer-ledger-panel .data-table thead th { background: var(--color-surface-subtle); }
+.customer-detail-workspace .data-table :is(th, td) { padding-block: 6px; }
+.customer-detail-workspace .data-table td.tabular-nums,
+.customer-detail-workspace .data-table td.text-right { white-space: nowrap; }
+.customer-schedules-table td:nth-child(5) { white-space: nowrap; }
+.customer-schedules-table td:nth-child(2) { overflow-wrap: anywhere; }
+.customer-schedules-table td:nth-child(8) { white-space: nowrap; }
+.customer-ledger-pagination { padding: 8px 12px; gap: 8px; background: var(--color-surface-subtle); }
+
+.customer-payments-table { table-layout: fixed; min-width: 640px; }
+.customer-payments-table td { vertical-align: middle; }
+.customer-payments-table td:nth-child(2), .customer-payments-table td:nth-child(3) { overflow: hidden; }
+.customer-payments-table .customer-payment-cancelled { background: var(--color-surface-subtle); color: var(--color-muted); }
+.customer-payment-cancelled td:nth-child(2) > button { color: var(--color-muted); }
+.customer-cancelled-label { display: inline-flex; padding: 2px 5px; border: 1px solid var(--color-rule); border-radius: var(--radius-control); color: var(--color-muted); font-size: var(--text-xs); font-weight: 500; }
+.customer-payment-writeoff { background: var(--color-surface); }
+
+.schedule-detail-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px 14px; border: 1px solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-surface-subtle); font-variant-numeric: tabular-nums; }
+.schedule-detail-summary > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+@media (max-width: 479px) {
+  .schedule-detail-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .schedule-detail-summary > div:first-child { grid-column: 1 / -1; }
+}
+.customer-payments-table { min-width: 700px; }
+
+.customer-ledger-panel .data-table tbody tr { height: 48px; }
+.customer-ledger-panel .data-table :is(td, th) { line-height: 17px; vertical-align: middle; }
+.customer-ledger-panel .data-table td[colspan] { height: 80px; }
+.customer-schedules-table td:nth-child(2) { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customer-schedules-table td:first-child button { white-space: nowrap; }

@@ -1,7 +1,7 @@
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ShoppingBag, HardDrive, CheckCircle2, Search, User, MapPin, Building, Phone, Mail } from 'lucide-react';
+import { X, ShoppingBag, HardDrive, CheckCircle2, Search, User, MapPin, Phone, Mail } from 'lucide-react';
 import { Device, Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
@@ -338,7 +338,6 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                                   </div>
                                   <div className="text-xs text-muted mt-0.5 space-x-2 tabular-nums">
                                     {cust.phone && <span>Tel: {cust.phone}</span>}
-                                    {cust.ic && <span>IČO: {cust.ic}</span>}
                                   </div>
                                 </button>
                               </li>
@@ -362,19 +361,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                         value={newCustomer.name}
                         onChange={e => setNewCustomer({...newCustomer, name: e.target.value})}
                         className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
-                        placeholder="Firma s.r.o. / Jan Novák"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-ink-secondary font-semibold mb-1">IČO</label>
-                    <div className="relative">
-                      <Building className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
-                      <input
-                        value={newCustomer.ic}
-                        onChange={e => setNewCustomer({...newCustomer, ic: e.target.value})}
-                        className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink tabular-nums"
-                        placeholder="12345678"
+                        placeholder="Jan Novák"
                       />
                     </div>
                   </div>

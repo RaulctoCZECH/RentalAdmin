@@ -1,3 +1,4 @@
+import { isPeriodBeyondHorizon } from '../utils/billingHorizon.js';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from '../db/index.js';
@@ -25,6 +26,7 @@ export async function pairPayment(id: string, input: z.infer<typeof pairPaymentS
       const amount = cents(item.amount);
       const [schedule] = await tx.select().from(paymentSchedules).where(eq(paymentSchedules.id, item.scheduleId)).for('update');
       if (!schedule) throw new PaymentError('Předpis nebyl nalezen.', 404);
+      if (isPeriodBeyondHorizon(schedule.period)) throw new PaymentError('Budoucí období nelze hradit předem. Přeplatek ponechte jako kredit.');
       if (schedule.status === 'cancelled') throw new PaymentError('Stornovaný předpis nelze uhradit.');
       if (input.customerId && schedule.customerId !== input.customerId) throw new PaymentError('Předpis patří jinému zákazníkovi.');
       if (amount <= 0n || amount > available || amount > cents(schedule.remainingAmount)) throw new PaymentError('Částka přesahuje zůstatek platby nebo předpisu.');
