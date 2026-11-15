@@ -19,8 +19,18 @@ export function assertVariableSymbolFormat(value: string): void {
 }
 
 /**
- * Variabilní symbol identifikuje plátce při párování bankovních plateb. Jeden VS smí používat
- * jen jeden zákazník (více jeho pronájmů může sdílet stejný VS).
+ * Variabilní symbol identifikuje plátce, ne zařízení. Patří zákazníkovi a je společný
+ * pro všechny jeho pronájmy. Kopie na pronájmu a na vystaveném předpisu zůstávají,
+ * aby starší platba s původním symbolem pořád došla ke stejnému zákazníkovi.
+ */
+export function payerVariableSymbol(customerSymbol: string | null | undefined, rentalSymbol?: string | null): string {
+  const customer = customerSymbol?.trim();
+  if (customer) return customer;
+  return rentalSymbol?.trim() || '';
+}
+
+/**
+ * Jeden VS smí používat jen jeden zákazník.
  */
 export async function assertVariableSymbolAvailable(executor: DbOrTx, variableSymbol: string, ownerCustomerId?: string): Promise<void> {
   const normalized = normalizeVariableSymbolValue(variableSymbol);

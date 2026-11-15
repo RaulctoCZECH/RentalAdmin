@@ -20,6 +20,11 @@ import {
   UserRole,
   ReceiptData,
 } from '../types';
+
+function payerVariableSymbol(customer: { variableSymbol?: string | null } | undefined, rentalSymbol?: string | null): string {
+  return customer?.variableSymbol || rentalSymbol || '';
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
   companyName: '',
   ico: '',
@@ -388,9 +393,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (cancelled) return;
         setSettings((previous) => ({ ...previous, ...storedSettings }));
+        const customersById = new Map((apiCustomers || []).map((customer) => [customer.id, customer]));
         // Merge equipment and rentals to match frontend Device interface
         const mergedDevices: Device[] = apiEquipment.map((equipment) => {
           const activeRental = apiRentals.find((rental) => rental.equipmentId === equipment.id && rental.status === 'active');
+          const payerVs = payerVariableSymbol(activeRental ? customersById.get(activeRental.customerId) : undefined, activeRental?.variableSymbol);
           return {
             id: equipment.id,
             name: equipment.name,
@@ -402,7 +409,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             rentalId: activeRental?.id || null,
             customerId: activeRental?.customerId || null,
             customerName: activeRental?.customerName || null,
-            variableSymbol: activeRental?.variableSymbol || null,
+            variableSymbol: payerVs || null,
             monthlyPrice: activeRental ? activeRental.monthlyPrice : equipment.monthlyPrice,
             monthlyRent: activeRental ? activeRental.monthlyPrice : equipment.monthlyPrice,
             paymentDay: activeRental ? (activeRental.billingDayInMonth || 15) : null,
@@ -414,7 +421,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             installationAddress: activeRental?.installationAddress || null,
             location: activeRental?.installationAddress || undefined,
             protocolFile: equipment.protocolFile ?? null,
-            vs: activeRental?.variableSymbol || '',
+            vs: payerVs,
             archivedAt: equipment.archivedAt,
             archiveReason: equipment.archiveReason,
             soldPrice: equipment.salePrice,
@@ -424,7 +431,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         });
 
-        const equipmentlessRentals: Device[] = apiRentals.filter((rental) => !rental.equipmentId && rental.status === 'active').map((rental) => ({
+        const equipmentlessRentals: Device[] = apiRentals.filter((rental) => !rental.equipmentId && rental.status === 'active').map((rental) => {
+          const payerVs = payerVariableSymbol(customersById.get(rental.customerId), rental.variableSymbol);
+          return {
           id: rental.id,
           name: rental.note || 'Služba',
           type: 'Služba',
@@ -433,7 +442,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           rentalId: rental.id,
           customerId: rental.customerId,
           customerName: rental.customerName ?? null,
-          variableSymbol: rental.variableSymbol,
+          variableSymbol: payerVs || null,
           monthlyPrice: rental.monthlyPrice,
           monthlyRent: rental.monthlyPrice,
           paymentDay: rental.billingDayInMonth,
@@ -445,8 +454,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           installationAddress: rental.installationAddress,
           location: rental.installationAddress ?? undefined,
           protocolFile: null,
-          vs: rental.variableSymbol || '',
-        }));
+          vs: payerVs,
+        };
+        });
 
         setCustomers(apiCustomers || []);
         setDevices([...mergedDevices, ...equipmentlessRentals]);
@@ -792,7 +802,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         rentalId: newDeviceFromApi.initialRental?.rental.id ?? null,
         customerId: deviceData.customerId,
         customerName: null,
-        variableSymbol: deviceData.vs || null,
+        variableSymbol: newDeviceFromApi.initialRental?.rental.variableSymbol || deviceData.vs || null,
         paymentDay: deviceData.customerId ? (deviceData.dueDay ?? null) : null,
         rentStartDate: deviceData.customerId ? (deviceData.startDate || null) : null,
         rentEndDate: deviceData.endDate || null,
@@ -800,7 +810,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         protocolFile: null,
         monthlyRent: Number(newDeviceFromApi.monthlyPrice ?? deviceData.monthlyRent),
         startDate: deviceData.customerId ? deviceData.startDate : '',
-        vs: deviceData.vs,
+        vs: newDeviceFromApi.initialRental?.rental.variableSymbol || deviceData.vs,
       };
       setDevices((prev) => [newDevice, ...prev]);
       if (newDeviceFromApi.initialRental) setSchedules(previous => [...previous, ...newDeviceFromApi.initialRental!.schedules]);
@@ -1025,7 +1035,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               customerId: data.customerId,
               customerName: targetCust?.name || result.rental.customerName || null,
               status: 'rented',
-              variableSymbol: data.vs,
+              variableSymbol: result.rental.variableSymbol || targetCust?.variableSymbol || data.vs,
               monthlyPrice: Math.max(0, data.monthlyRent),
               paymentDay: dueDay,
               rentStartDate: data.startDate,
@@ -1035,7 +1045,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               endDate: cleanEndDate || undefined,
               monthlyRent: Math.max(0, data.monthlyRent),
               dueDay,
-              vs: data.vs,
+              vs: result.rental.variableSymbol || targetCust?.variableSymbol || data.vs,
               location: cleanLocation || undefined,
               handoverProtocol: (data.protocols && data.protocols[0]) || data.protocol,
             };
@@ -1110,13 +1120,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await apiClient.customers.update(updatedCustomer.id, updatedCustomer);
       setCustomers((prev) => prev.map((c) => (c.id === updatedCustomer.id ? updatedCustomer : c)));
 
-      // Update customer name in devices if it changed
       setDevices((prev) =>
         prev.map((d) => {
-          if (d.customerId === updatedCustomer.id && d.customerName !== updatedCustomer.name) {
-            return { ...d, customerName: updatedCustomer.name };
-          }
-          return d;
+          if (d.customerId !== updatedCustomer.id) return d;
+          return {
+            ...d,
+            customerName: updatedCustomer.name,
+            vs: updatedCustomer.variableSymbol || d.vs,
+            variableSymbol: updatedCustomer.variableSymbol || d.variableSymbol,
+          };
         })
       );
     } catch (error: unknown) {
@@ -1312,8 +1324,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       apiClient.rentals.getAll(),
     ]);
 
+    const customersById = new Map(customers.map((customer) => [customer.id, customer]));
     const mergedDevices: Device[] = freshEquipment.map((eq) => {
       const activeRental = freshRentals.find((r) => r.equipmentId === eq.id && r.status === 'active');
+      const payerVs = payerVariableSymbol(activeRental ? customersById.get(activeRental.customerId) : undefined, activeRental?.variableSymbol);
       return {
         id: eq.id,
         name: eq.name,
@@ -1325,7 +1339,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         rentalId: activeRental?.id || null,
         customerId: activeRental?.customerId || null,
         customerName: activeRental?.customerName || null,
-        variableSymbol: activeRental?.variableSymbol || null,
+        variableSymbol: payerVs || null,
         monthlyPrice: activeRental ? activeRental.monthlyPrice : eq.monthlyPrice,
         monthlyRent: activeRental ? activeRental.monthlyPrice : eq.monthlyPrice,
         paymentDay: activeRental ? (activeRental.billingDayInMonth || 15) : null,
@@ -1337,7 +1351,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         installationAddress: activeRental?.installationAddress || null,
         location: activeRental?.installationAddress || undefined,
         protocolFile: eq.protocolFile ?? null,
-        vs: activeRental?.variableSymbol || '',
+        vs: payerVs,
         archivedAt: eq.archivedAt,
         archiveReason: eq.archiveReason,
         soldPrice: eq.salePrice,

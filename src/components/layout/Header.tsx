@@ -86,7 +86,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     if (!query || query.length < 2) return null;
 
     const matchedCustomers = customers
-      .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))));
+      .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email, c.variableSymbol, c.vs].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))));
 
     const matchedDevices = devices
       .filter(

@@ -516,7 +516,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
             </div>
             <p className="text-xs text-muted -mt-2">
-              Změna výchozího VS zákazníka nemění VS již vystavených předpisů ani smluv. VS konkrétního pronájmu upravíte u zařízení.
+              Tento symbol používají všechny pronájmy zákazníka. Nové předpisy ho přebírají. Už vystavené předpisy a doklady si nechávají symbol, se kterým byly vydány.
             </p>
 
             {/* Řádek 4: Adresa */}

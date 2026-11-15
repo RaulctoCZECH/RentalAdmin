@@ -1,5 +1,7 @@
 # Aktuální stav projektu
 
+**15. 11. 2026 – VS patří zákazníkovi:** nový pronájem i nový předpis přebírají symbol zákazníka, změna symbolu srovná jeho aktivní pronájmy. Vystavené předpisy zůstávají. Formuláře zařízení už samostatný VS nezadávají. Existující řádky pronájmů se hromadně nepřepisovaly. Lint, server TypeScript a izolované testy 66/66 prošly. Prohlížečové ověření neproběhlo, cloudcli-browser není dostupné.
+
 **14. 11. 2026 – korekce skutečně jednotného detailu:** odstraněna Správa platby otevírající druhý podobný dialog. Storno/odpárování je přímo u úhrady s potvrzením uvnitř společného detailu. Číslo předpisu a platby jsou jasně popsané; datum úhrady pochází z transakce, nikoli importu alokace. Lint/build, izolované testy 64/64 a 6 UI kontrol prošly. Žádný reset databáze ani změna reálných dat.
 
 **14. 11. 2026 – audit a opravy karty zákazníka:** přehled předpisů má jedinou částku, tabulky společnou hustotu; PPD jsou dostupné i u kreditních příjmů a historických alokací. Kreditní kniha používá stabilní stavy/cache; editace je drawer s no-op uložením bez API zápisu a bez velkého success banneru. Lint/build, 8 jednotkových a 31 společných UI kontrol prošlo, editor navíc 5+2. [Nálezy, opravy a omezení](CUSTOMER_CARD_AUDIT_2026-11-14.md). Backend ani reálná data se neměnily.

@@ -359,7 +359,7 @@ export const CustomersView: React.FC = () => {
   const setHistoryPageSize = (value: number) => setHistoryPageSizeState(writePageSize(value));
   const [historyDeviceFilter, setHistoryDeviceFilter] = useState('all');
   const [historyMethodFilter, setHistoryMethodFilter] = useState<PaymentMethodFilter>('all');
-  const [scheduleSort, setScheduleSort] = useState<{ key: 'date' | 'amount' | 'device'; direction: SortDirection }>({ key: 'date', direction: 'asc' });
+  const [scheduleSort, setScheduleSort] = useState<{ key: 'date' | 'amount' | 'device'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
   const [paymentSort, setPaymentSort] = useState<{ key: 'date' | 'amount' | 'device'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
   const [customerRentals, setCustomerRentals] = useState<Rental[]>([]);
   const [rentalRefresh, setRentalRefresh] = useState(0);
@@ -405,6 +405,13 @@ export const CustomersView: React.FC = () => {
   }, [selectedCustomerId, customerScheduleFilter, searchParams]);
 
   // Reset history pagination on filter or customer change
+  useEffect(() => {
+    setScheduleSort({
+      key: 'date',
+      direction: historyStatusFilter === 'unpaid' || historyStatusFilter === 'overdue' ? 'asc' : 'desc',
+    });
+  }, [historyStatusFilter]);
+
   useEffect(() => {
     setHistoryPage(1);
     setRentalPage(1);
@@ -648,13 +655,10 @@ export const CustomersView: React.FC = () => {
     if (target) setSelectedScheduleId(target); else setSelectedTransactionId(transactionId);
   };
 
-  const schedulePageSize = sortedCustomerSchedules.length > 0 && sortedCustomerSchedules.length <= 12
-    ? sortedCustomerSchedules.length
-    : historyPageSize;
   const paginatedCustomerSchedules = useMemo(() => {
-    const start = (historyPage - 1) * schedulePageSize;
-    return sortedCustomerSchedules.slice(start, start + schedulePageSize);
-  }, [sortedCustomerSchedules, historyPage, schedulePageSize]);
+    const start = (historyPage - 1) * historyPageSize;
+    return sortedCustomerSchedules.slice(start, start + historyPageSize);
+  }, [sortedCustomerSchedules, historyPage, historyPageSize]);
 
 
 
@@ -835,19 +839,19 @@ export const CustomersView: React.FC = () => {
     const overdueCount = eligibleCustomerSchedules.filter((schedule) => isPayableSchedule(schedule) && schedule.dueDate < today).length;
     const paidCount = eligibleCustomerSchedules.filter(isActuallyPaidSchedule).length;
 
-    const historyQuickFilters = (
-      <>
-        <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
-          <option value="all">Všechny úhrady</option>
-          <option value="cash">Hotovost</option>
-          <option value="bank">Bankovní převod</option>
-        </select>
-        <select aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary max-w-52">
-          <option value="all">Všechna zařízení</option>
-          {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}; {device.code || device.internalCode}</option>)}
-        </select>
-      </>
+    const paymentMethodFilter = (
+      <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
+        <option value="all">Všechny úhrady</option>
+        <option value="cash">Hotovost</option>
+        <option value="bank">Bankovní převod</option>
+      </select>
     );
+    const deviceFilter = historyDeviceOptions.length > 1 ? (
+      <select aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
+        <option value="all">Všechna zařízení</option>
+        {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}; {device.code || device.internalCode}</option>)}
+      </select>
+    ) : null;
     const customerVs = selectedCustomer.variableSymbol || customerSchedules.find((schedule) => schedule.vs)?.vs || activeCustomerDevices.find((device) => device.vs)?.vs || '';
     const scheduleDeviceIds = [...new Set(filteredCustomerSchedules.map((schedule) => schedule.deviceId))];
     const soleScheduleDevice = scheduleDeviceIds.length === 1 ? devices.find((device) => device.id === scheduleDeviceIds[0]) : undefined;
@@ -1024,7 +1028,6 @@ export const CustomersView: React.FC = () => {
                   <tr>
                     <th className="py-2 px-3">Zařízení</th>
                     <th className="py-2 px-3">Typ</th>
-                    <th className="py-2 px-3">VS</th>
                     <th className="py-2 px-3 text-right">Měsíční nájem</th>
                     <th className="py-2 px-3" title="Řídí se zúčtovacím obdobím v horní liště">Platba za {formatPeriod(selectedPeriod)}</th>
                     <th className="py-2 px-3 text-center">Akce</th>
@@ -1033,7 +1036,7 @@ export const CustomersView: React.FC = () => {
                 <tbody className="divide-y divide-rule text-ink">
                   {activeCustomerDevices.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-6 text-center text-muted">
+                      <td colSpan={5} className="p-6 text-center text-muted">
                         <HardDrive className="w-6 h-6 text-ink-secondary mx-auto mb-1.5" />
                         Tento zákazník nemá aktuálně přiřazené žádné aktivní zařízení.
                         <div className="mt-2">
@@ -1059,7 +1062,6 @@ export const CustomersView: React.FC = () => {
                             <button type="button" onClick={event => { event.stopPropagation(); navigateToDevice(d.id); }} className="text-left focus:underline">{d.name}</button>
                           </td>
                           <td className="py-1.5 px-3 text-ink-secondary">{d.type}</td>
-                          <td className="py-1.5 px-3 tabular-nums font-bold text-primary-ink">{d.vs || '—'}</td>
                           <td className="py-1.5 px-3 text-right tabular-nums font-bold text-ink">
                             {formatCurrency(d.monthlyRent)}
                           </td>
@@ -1122,7 +1124,8 @@ export const CustomersView: React.FC = () => {
                     </tr>
                   ) : (
                     terminatedCustomerRentals.slice((rentalPage - 1) * historyPageSize, rentalPage * historyPageSize).map(({ rental, device: d }) => {
-                      const vsDisplay = rental.variableSymbol || d?.vs || selectedCustomer.variableSymbol || '—';
+                      const historicalVs = (rental.variableSymbol || '').replace(/^0+/, '');
+                      const currentVs = (selectedCustomer.variableSymbol || '').replace(/^0+/, '');
                       const rentDisplay = rental.monthlyPrice ?? d?.monthlyRent;
                       const endDate = rental.returnedAt || rental.endDate;
                       const dateDisplay = rental.startDate && endDate
@@ -1138,9 +1141,11 @@ export const CustomersView: React.FC = () => {
                         >
                           <td className="py-1.5 px-3 font-semibold text-ink group-hover:text-primary-ink">
                             {d?.name || rental.equipmentName || 'Neznámé zařízení'}
-                            <div className="text-xs text-ink-secondary tabular-nums font-normal">
-                              VS: {vsDisplay}
-                            </div>
+                            {historicalVs && historicalVs !== currentVs && (
+                              <div className="text-xs text-ink-secondary tabular-nums font-normal">
+                                VS dokladů: {rental.variableSymbol}
+                              </div>
+                            )}
                           </td>
                           <td className="py-1.5 px-3 text-ink-secondary">
                             {d?.type || rental.equipmentType || '—'}
@@ -1203,7 +1208,8 @@ export const CustomersView: React.FC = () => {
                 <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
                 <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
               </select>
-              {historyQuickFilters}
+              {paymentMethodFilter}
+              {deviceFilter}
               {(historyStatusFilter !== 'all' || historyPeriodFilter !== 'all' || historyDeviceFilter !== 'all' || historyMethodFilter !== 'all') && (
                 <button type="button" onClick={() => { setHistoryStatusFilter('all'); setHistoryPeriodFilter('all'); setHistoryDeviceFilter('all'); setHistoryMethodFilter('all'); }} className="text-xs font-semibold text-primary-ink">Obnovit filtry</button>
               )}
@@ -1258,9 +1264,9 @@ export const CustomersView: React.FC = () => {
                           />
                         </td>
                         <td className="py-1.5 px-3 text-ink-secondary align-middle whitespace-nowrap">{formatDate(sch.dueDate)}</td>
-                        <td className="py-1.5 px-3 text-right tabular-nums text-ink align-middle">
-                          <div className="font-semibold">{formatCurrency(sch.remainingAmount)}</div>
-                          {partial && <div className="text-xs text-muted font-normal">z {formatCurrency(sch.scheduledAmount)}</div>}
+                        <td className="py-1.5 px-3 text-right tabular-nums text-ink align-middle whitespace-nowrap">
+                          <span className="font-semibold">{formatCurrency(sch.remainingAmount)}</span>
+                          {partial && <span className="text-xs text-muted font-normal"> z {formatCurrency(sch.scheduledAmount)}</span>}
                         </td>
                         <td className="py-1.5 px-3 align-middle">
                           {schedulePaymentMethod(sch, customerAllocations, transactions)}
@@ -1276,7 +1282,7 @@ export const CustomersView: React.FC = () => {
           <TablePagination className="customer-ledger-pagination"
             currentPage={historyPage}
             totalItems={filteredCustomerSchedules.length}
-            pageSize={schedulePageSize}
+            pageSize={historyPageSize}
             onPageChange={setHistoryPage}
             onPageSizeChange={setHistoryPageSize}
             itemLabel="předpisů"
@@ -1288,7 +1294,8 @@ export const CustomersView: React.FC = () => {
         {financeTab === 'payments' && (
         <div className="panel customer-ledger-panel overflow-hidden">
           <CustomerLedgerHeader title="Platby a pokladna" summary={<>Přijaté platby: <strong>{formatCurrency(customerPaymentEvents.filter(e => e.kind === 'payment' && transactions.find(t => t.id === e.allocation.bankTransactionId)?.status !== 'cancelled').reduce((sum, e) => sum + e.amount, 0))}</strong></>}>
-            {historyQuickFilters}
+            {paymentMethodFilter}
+            {deviceFilter}
           </CustomerLedgerHeader>
 
           <div className="customer-payments-scroll overflow-x-auto">

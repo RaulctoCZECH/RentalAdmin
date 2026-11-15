@@ -8,6 +8,7 @@ import { db } from '../db/index.js';
 import { customerCreditLedger, customers, paymentSchedules, rentals } from '../db/schema.js';
 import { currentBillingPeriod, maxBillingPeriod } from '../utils/billingHorizon.js';
 import { todayInPrague } from '../shared/dates.js';
+import { payerVariableSymbol } from '../services/variableSymbol.service.js';
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -35,7 +36,7 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
       const customer=allCustomers.find(c=>c.id===rental.customerId);
       if(!customer||customer.isArchived||!['active','terminated','ended'].includes(rental.status)||rental.startDate>bounds.end||(rental.endDate&&rental.endDate<bounds.start))continue;
       const stored=existing.find(s=>s.rentalId===rental.id&&s.period===period);
-      const row=stored ?? generateBillingSchedule({rentalId:rental.id,customerId:rental.customerId,startDate:rental.startDate,endDate:rental.endDate||undefined,monthlyPrice:multiplyMoney(rental.monthlyPrice,rental.quantity),billingDayInMonth:rental.billingDayInMonth,variableSymbol:rental.variableSymbol||customer.variableSymbol,firstMonthMode:rental.firstMonthMode as FirstMonthMode,throughDate:bounds.end}).find(s=>s.period===period);
+      const row=stored ?? generateBillingSchedule({rentalId:rental.id,customerId:rental.customerId,startDate:rental.startDate,endDate:rental.endDate||undefined,monthlyPrice:multiplyMoney(rental.monthlyPrice,rental.quantity),billingDayInMonth:rental.billingDayInMonth,variableSymbol:payerVariableSymbol(customer.variableSymbol, rental.variableSymbol),firstMonthMode:rental.firstMonthMode as FirstMonthMode,throughDate:bounds.end}).find(s=>s.period===period);
       if(!row)continue;
       if(!stored){created++;total+=cents(row.scheduledAmount);}
       if(row.status==='cancelled'||cents(row.remainingAmount)<=0n)continue;
@@ -115,7 +116,7 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
           const row = generateBillingSchedule({
             rentalId: rental.id, customerId: rental.customerId, startDate: rental.startDate,
             endDate: rental.endDate ?? undefined, monthlyPrice: multiplyMoney(rental.monthlyPrice, rental.quantity),
-            billingDayInMonth: rental.billingDayInMonth, variableSymbol: rental.variableSymbol || customer.variableSymbol,
+            billingDayInMonth: rental.billingDayInMonth, variableSymbol: payerVariableSymbol(customer.variableSymbol, rental.variableSymbol),
             firstMonthMode: rental.firstMonthMode as FirstMonthMode, throughDate: bounds.end,
           }).find(row => row.period === period);
           if (!row) continue;

@@ -7,13 +7,13 @@ import { multiplyMoney } from '../shared/money.js';
 import { generateBillingSchedule } from './billing.service.js';
 import { PaymentError } from './payment.service.js';
 import { monthsBetween, todayInPrague } from '../utils/dates.js';
-import { assertVariableSymbolAvailable, assertVariableSymbolFormat } from './variableSymbol.service.js';
+import { assertVariableSymbolFormat, normalizeVariableSymbolValue } from './variableSymbol.service.js';
 export async function createRental(body: unknown) {
   const raw = createRentalSchema.parse(body);
   const { customerId, startDate, monthlyPrice, billingDayInMonth, firstMonthMode, quantity } = raw;
   const equipmentId = raw.equipmentId ?? null;
   const endDate = raw.endDate ?? null;
-  const variableSymbol = raw.variableSymbol || null;
+  const requestedSymbol = raw.variableSymbol?.trim() || '';
   const installationAddress = raw.installationAddress || null;
   const note = raw.note || null;
 
@@ -30,7 +30,7 @@ export async function createRental(body: unknown) {
   return db.transaction(async (tx) => {
     // 1. Ověření zákazníka
     const custRows = await tx
-      .select({ id: customers.id, isArchived: customers.isArchived })
+      .select({ id: customers.id, isArchived: customers.isArchived, variableSymbol: customers.variableSymbol })
       .from(customers)
       .where(eq(customers.id, customerId))
       .for('update')
@@ -42,9 +42,12 @@ export async function createRental(body: unknown) {
     if (custRows[0].isArchived) {
       throw new PaymentError('Archivovaný zákazník nemůže mít nový pronájem.');
     }
-    if (variableSymbol) {
-      assertVariableSymbolFormat(variableSymbol);
-      await assertVariableSymbolAvailable(tx, variableSymbol, customerId);
+    const variableSymbol = custRows[0].variableSymbol;
+    if (requestedSymbol) {
+      assertVariableSymbolFormat(requestedSymbol);
+      if (normalizeVariableSymbolValue(requestedSymbol) !== normalizeVariableSymbolValue(variableSymbol)) {
+        throw new PaymentError('Variabilní symbol patří zákazníkovi a platí pro všechny jeho pronájmy.', 409);
+      }
     }
 
     // 2. Ověření zařízení (pokud je zadáno)
