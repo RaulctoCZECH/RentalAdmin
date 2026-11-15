@@ -28,7 +28,9 @@
 .workspace-drawer.cash-collection,
 [role="dialog"].workspace-drawer.cash-collection,
 .workspace-drawer.schedule-detail,
-[role="dialog"].workspace-drawer.schedule-detail {
+[role="dialog"].workspace-drawer.schedule-detail,
+.workspace-drawer.documents-drawer,
+[role="dialog"].workspace-drawer.documents-drawer {
   width: min(100%, 34rem);
 }
 .workspace-drawer .dialog-heading {

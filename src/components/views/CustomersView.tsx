@@ -903,13 +903,6 @@ export const CustomersView: React.FC = () => {
               <RotateCcw className="w-3.5 h-3.5" />
               Obnovit zákazníka
             </button>
-            <Link
-              to="/customers"
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-warning-soft hover:bg-warning-soft text-warning rounded-lg text-xs font-semibold transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Zpět na seznam
-            </Link>
           </div>
         )}
 
@@ -941,6 +934,7 @@ export const CustomersView: React.FC = () => {
                 <button type="button" onClick={() => { setCashModalInitialScheduleId(null); setIsCashModalOpen(true); }} className="customer-primary-action px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5"><Banknote className="w-4 h-4" />Přijmout hotovost</button>
                 <button type="button" onClick={() => { setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Upravit údaje</button>
                 <button type="button" onClick={() => setIsAssignModalOpen(true)} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Přiřadit zařízení</button>
+                <button type="button" onClick={() => archiveCustomer(selectedCustomer)} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-danger rounded-control font-semibold text-xs">Archivovat</button>
                 <details className="customer-more-menu">
                   <summary>Další</summary>
                   <div>
@@ -1789,7 +1783,7 @@ export const CustomersView: React.FC = () => {
                       if (showAddAccount && editingAccountId === null) closeAccountForm();
                       else startAddAccount();
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-subtle hover:text-ink"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-subtle hover:text-ink"
                   >
                     {showAddAccount && editingAccountId === null ? 'Skrýt formulář' : 'Přidat účet'}
                   </button>
@@ -1841,7 +1835,7 @@ export const CustomersView: React.FC = () => {
                             <span className="text-muted">/</span>
                             <span className={`tabular-nums font-semibold text-xs ${acc.bankCode ? 'text-ink' : 'text-warning'}`}>{acc.bankCode || 'chybí kód'}</span>
                           </div>
-                          <div className="text-ink-secondary text-xs truncate" title={acc.payerName}>
+                          <div className="text-ink-secondary text-xs whitespace-normal break-words" title={acc.payerName}>
                             <span className="text-muted">Majitel: </span>{acc.payerName || <span className="text-warning">neuveden</span>}
                           </div>
                           <div className={`inline-flex items-center gap-1 text-xs font-medium ${acc.verificationSource === 'automatic' ? 'text-success' : 'text-muted'}`}>

@@ -28,7 +28,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
     return <span className={`whitespace-nowrap ${statusTextTones[tone]}`}>{label}</span>;
   }
   if (appearance === 'chip') {
-    return <span className={`inline-flex items-center font-semibold rounded-md border whitespace-nowrap px-2 py-0.5 text-xs ${statusTones[tone]}`}>{label}</span>;
+    return <span className={`status-chip inline-flex items-center font-semibold rounded-md border whitespace-nowrap px-2 py-0.5 text-xs ${statusTones[tone]}`}>{label}</span>;
   }
   const Icon = { green: CheckCircle2, red: CircleAlert, amber: Clock3, gray: MinusCircle }[tone];
   const sizeClass = size === 'md' ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-xs';

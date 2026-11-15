@@ -522,3 +522,31 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Po splatnosti a Celkem k úhradě otevírají Předpisy a odkup s odpovídajícím filtrem a zároveň ruší období, způsob úhrady i zařízení. Měsíční nájem otevírá aktivní pronájmy, Volný kredit kreditní knihu. Karta má jemnou šipku a při fokusu klávesnicí viditelný rámeček.
 - **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: všechny čtyři prokliky otevřou cílovou záložku, u předpisů se vyčistí období a způsob úhrady, fokus karty má plný rámeček 2 px. cloudcli-browser není dostupný. Živá data se neměnila.
 - **Zbývá / rizika:** Žádné.
+
+### 2026-11-15 · agent · Období, záložky a majitel účtu
+- **Úkol:** Po auditu karty opravit zalamování měsíce, oříznuté záložky na úzké šířce a zkrácený řádek majitele účtu.
+- **Změněné soubory:** `src/index.css`, `src/components/views/CustomersView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Sloupec období vešel nejdelší název měsíce na jeden řádek a zařízení si nechalo zbytek. Záložky financí se na úzké šířce posouvají, stránka nepřetéká. Řádek majitele účtu se zalomí.
+- **Ověření:** Checkpoint před změnou je `3292fcb`. `npm run lint` prošel. Na vývojovém webu u zákazníka se dvěma pronájmy: Červenec 2026 i názvy zařízení se vejdou, záložky jdou posunout na 390 px a řádek majitele není oříznutý. cloudcli-browser není dostupný. Žádný záznam se nemazal.
+- **Zbývá / rizika:** Žádné.
+
+### 2026-11-15 · agent · Správa dokumentů jako drawer
+- **Úkol:** Upravit správu dokumentů zákazníka a odstranit zkušební vložení vzorového protokolu.
+- **Změněné soubory:** `src/components/modals/CustomerDocumentsModal.tsx`, `src/components/modals/AssignDeviceToCustomerModal.tsx`, `src/components/modals/modal-workspace.css`, `src/components/common/FileDropzone.tsx`, `docs/DESIGN_RULES.md`, `docs/WORKLOG.md`.
+- **Provedeno:** Seznam dokumentů a nahrání jsou pravý panel 34 rem, karta zákazníka zůstává vidět. Filtry kategorie a pronájmu jsou pod sebou a text se neořezává. Vložení vzorového protokolu bez souboru je pryč z přiřazení zařízení.
+- **Ověření:** `npm run lint` prošel. Na vývojovém webu se správa dokumentů otevře vpravo (544 px, pravý okraj 1440), v panelu není vzorový protokol a Zavřít ho zavře. Soubor se nenahrával. cloudcli-browser není dostupný. Žádný záznam se nemazal.
+- **Zbývá / rizika:** Nahrání skutečného souboru se v prohlížeči nezkoušelo.
+
+### 2026-11-15 · agent · Archivace, účet a sonda Vite
+- **Úkol:** Uvolnit Přidat účet, nahradit menu Další přímou archivací, ubrat druhé Zpět na seznam a zastavit občasnou červenou Vite hlášku.
+- **Změněné soubory:** `src/components/views/CustomersView.tsx`, `src/index.css`, `vite.config.ts`, `docs/WORKLOG.md`.
+- **Provedeno:** Na široké obrazovce je Archivovat přímo vedle ostatních akcí; na úzké zůstává v Další spolu s úpravou a přiřazením. Archivní lišta má jen Obnovit zákazníka. Tlačítko Přidat účet má větší vnitřní odstup. Požadavky se `import.meta.glob` a známými sondami se odmítnou a jejich chyba se neposílá do překryvu.
+- **Ověření:** `npx tsc --noEmit` prošel. Na vývojovém webu je Archivovat viditelné a Další má `display: none` při 1440 px. Sonda s glob v adrese vrací HTTP 403, běžná stránka zákazníků 200. Archivace ani obnova se neklikaly. cloudcli-browser není dostupný.
+- **Zbývá / rizika:** Obnova archivovaného zákazníka se v tomto kole neproklikávala.
+
+### 2026-11-15 · agent · Zarovnání textu stavu po splatnosti
+- **Úkol:** Text „Po splatnosti“ má začínat na stejné úrovni jako text ostatních stavů.
+- **Změněné soubory:** `src/components/common/StatusBadge.tsx`, `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Červený štítek je posunutý doleva o své vnitřní odsazení a rámeček, takže text sedí v jedné lince s „Čeká na úhradu“ a „Zaplaceno“.
+- **Ověření:** `npm run lint` prošel. Lokální Playwright proti Vite s mockovaným API: levý okraj textu všech tří stavů je 474 px. cloudcli-browser není dostupný.
+- **Zbývá / rizika:** Žádné.

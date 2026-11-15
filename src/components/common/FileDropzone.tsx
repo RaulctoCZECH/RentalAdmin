@@ -82,7 +82,7 @@ export interface FileDropzoneProps {
   label?: string;
   /** Format and size constraints hint. Defaults to 'PDF, obrázky (max. 10 MB)' */
   formatHint?: string;
-  /** Optional secondary action button displayed adjacent to or inside the dropzone (e.g. '+ Vložit vzorový protokol') */
+  /** Optional secondary action next to the dropzone. */
   actionButton?: React.ReactNode;
   /** External error message string to display */
   error?: string | null;
@@ -101,7 +101,7 @@ export interface FileDropzoneProps {
 
 /**
  * Standard secondary action button with unified border, rounded corners, and hover states.
- * Used for actions like "+ Vložit vzorový protokol" or quick file generation.
+ * Secondary action beside a dropzone.
  */
 export interface DropzoneSecondaryButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {

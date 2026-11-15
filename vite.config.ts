@@ -52,17 +52,30 @@ export default defineConfig(() => {
       {
         name: 'block-scanner-probes',
         configureServer(server) {
+          const send = server.ws.send.bind(server.ws);
+          server.ws.send = ((payload: Parameters<typeof send>[0]) => {
+            const text = typeof payload === 'string' ? payload : JSON.stringify(payload ?? '');
+            if (text.includes('import-glob') || text.includes('import.meta.glob') || text.includes('getBuiltinModule') || text.includes('inflateRawSync') || text.includes('LB64_')) return;
+            send(payload);
+          }) as typeof server.ws.send;
           server.middlewares.use((req, res, next) => {
             const rawUrl = req.url || '';
+            let decoded = rawUrl;
+            try { decoded = decodeURIComponent(rawUrl); } catch { /* Ponechat původní řetězec. */ }
+            const haystack = `${rawUrl}\n${decoded}`;
             if (
-              rawUrl.includes('/etc/') ||
-              rawUrl.includes('/proc/') ||
-              rawUrl.includes('/sys/') ||
-              rawUrl.includes('/root/') ||
-              rawUrl.includes('..') ||
-              rawUrl.includes('.env') ||
-              rawUrl.includes('169.254.169.254') ||
-              rawUrl.includes('metadata.google.internal')
+              haystack.includes('/etc/') ||
+              haystack.includes('/proc/') ||
+              haystack.includes('/sys/') ||
+              haystack.includes('/root/') ||
+              haystack.includes('..') ||
+              haystack.includes('.env') ||
+              haystack.includes('169.254.169.254') ||
+              haystack.includes('metadata.google.internal') ||
+              haystack.includes('import.meta.glob') ||
+              haystack.includes('getBuiltinModule') ||
+              haystack.includes('inflateRawSync') ||
+              haystack.includes('LB64_')
             ) {
               res.statusCode = 403;
               res.end('Forbidden');
