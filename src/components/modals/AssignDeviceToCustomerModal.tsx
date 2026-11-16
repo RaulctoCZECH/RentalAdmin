@@ -58,7 +58,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   const [isSubmitting, setIsSubmitting] = useState(false);
   const monthsBack = startDate ? monthsBetween(startDate, todayInPrague()) : 0;
   const [endDate, setEndDate] = useState('');
-  const [monthlyRent, setMonthlyRent] = useState<number | string>(selectedDevice?.monthlyRent || 5000);
+  const [monthlyRent, setMonthlyRent] = useState<number | string>('');
   const [dueDay, setDueDay] = useState<number | string>(selectedDevice?.dueDay ? Math.min(28, Math.max(1, selectedDevice.dueDay)) : 15);
   const [location, setLocation] = useState('');
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
@@ -156,7 +156,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     setSelectedDeviceId(devId);
     const dev = devices.find((d) => d.id === devId);
     if (dev) {
-      if (dev.monthlyRent !== undefined) setMonthlyRent(dev.monthlyRent);
+      setMonthlyRent(dev.monthlyRent ?? '');
       if (dev.dueDay !== undefined) setDueDay(Math.min(28, Math.max(1, dev.dueDay)));
     }
   };

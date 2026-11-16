@@ -1,0 +1,16 @@
+{
+  "scanned": "2026-11-15",
+  "scope": "Device detail and payment/debt dashboard, app screens",
+  "findings": {
+    "system": "Locked Cobalt × Dusk, design.md:5-10",
+    "fonts": "IBM Plex Sans, src/tokens.css:52-55",
+    "palette": "Existing semantic light/dark tokens, src/tokens.css:4-46",
+    "spacing": "Existing shared scale, src/tokens.css:73",
+    "framework": "React 19 / Vite / Tailwind, package.json",
+    "reference": "Customer identity, tabs, summary shortcuts and context rail, src/components/views/CustomersView.tsx:865",
+    "liveExposure": "Source checkout serves live DEV, AGENTS.md:30",
+    "verification": "cloudcli-browser unavailable; local intercepted synthetic fixtures"
+  },
+  "preserve": ["customer card", "tokens and shell", "financial calculations", "routes, actions, forms and API", "whole CZK and Czech copy"],
+  "introduce": ["shared 7:3 workspace anatomy", "direct device schedule/payment drawers", "contextual payment queue", "mobile customer/debt rows"]
+}

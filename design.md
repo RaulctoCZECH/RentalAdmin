@@ -17,6 +17,7 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 - success: zaplaceno/aktivní; warning: čeká/částečně; danger: dluh/storno/chyba; info: informace.
 - Každý stav má soft, border a solid variantu. Barvu doprovází text a případně významová ikona.
 - Písmo: IBM Plex Sans, self-hosted s českými znaky, systémová záloha. Částky mají tabulkové číslice.
+- Desktopové měřítko: nativní `rem` na Full HD i QHD, bez plošného zmenšování kořenového písma nebo CSS zoomu. Rozvržení reaguje na dostupnou šířku, důležité údaje ani formuláře se pro Full HD nezmenšují na 9px text. Sloupce pracovních tabulek mají explicitní rozdělení nezávislé na počtu aktuálně zobrazených řádků.
 - Pole a tlačítka: radius 6 px, panely 10 px. Bez dekorativních gradientů a teček.
 
 ## Komponenty

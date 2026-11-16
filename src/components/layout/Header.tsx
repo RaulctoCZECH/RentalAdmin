@@ -113,6 +113,21 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       truncated: total > shown,
     };
   }, [query, customers, devices, schedules]);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
+  const searchOptionIds = searchResults ? [...searchResults.customers.map(c => `global-customer-${c.id}`), ...searchResults.devices.map(d => `global-device-${d.id}`), ...searchResults.schedules.map(s => `global-schedule-${s.id}`)] : [];
+  const activeSearchId = isSearchOpen ? searchOptionIds[activeSearchIndex] : undefined;
+  useEffect(() => { if (activeSearchId) document.getElementById(activeSearchId)?.scrollIntoView({ block: 'nearest' }); }, [activeSearchId]);
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape' && isSearchOpen) { event.stopPropagation(); setIsSearchOpen(false); setActiveSearchIndex(-1); return; }
+    if (!searchOptionIds.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault(); setIsSearchOpen(true);
+      setActiveSearchIndex(index => event.key === 'ArrowDown' ? (index + 1) % searchOptionIds.length : (index <= 0 ? searchOptionIds.length : index) - 1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      document.getElementById(searchOptionIds[activeSearchIndex] ?? searchOptionIds[0])?.click();
+    }
+  };
   useEffect(() => { document.title = `${title} | Správa pronájmů`; }, [title]);
 
 
@@ -139,12 +154,19 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
             <Search className="w-3.5 h-3.5 text-ink-secondary absolute left-2.5 pointer-events-none" />
             <input
               id="global-search-input"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={Boolean(isSearchOpen && searchResults)}
+              aria-controls={isSearchOpen && searchResults ? 'global-search-results' : undefined}
+              aria-activedescendant={activeSearchId}
+              onKeyDown={handleSearchKeyDown}
               aria-label="Hledat v celé evidenci: zařízení, zákazník, telefon nebo variabilní symbol"
               type="text"
               placeholder="Hledat…"
               value={globalSearchQuery}
               onChange={(e) => {
                 setGlobalSearchQuery(e.target.value);
+                setActiveSearchIndex(-1);
                 setIsSearchOpen(true);
               }}
               onFocus={() => setIsSearchOpen(true)}
@@ -166,7 +188,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
           {/* Search Dropdown Overlay */}
           {isSearchOpen && searchResults && (
-            <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-[min(24rem,calc(100%_-_2rem))] max-h-[420px] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50">
+            <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-[min(24rem,calc(100%_-_2rem))] max-h-[26.25rem] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50" id="global-search-results" role="listbox" aria-label="Výsledky hledání">
               <div className="px-3 py-1 text-xs font-semibold text-ink-secondary border-b border-rule flex items-center justify-between gap-2">
                 <span>Hledání v celé evidenci</span>
                 <span className="tabular-nums text-ink-secondary">{czechCount(searchResults.total, 'výsledek', 'výsledky', 'výsledků')}</span>
@@ -188,12 +210,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                       {searchResults.customers.map((c) => (
                         <button
                           key={c.id}
+                          id={`global-customer-${c.id}`}
+                          role="option"
+                          aria-selected={activeSearchId === `global-customer-${c.id}`}
+                          tabIndex={-1}
+                          onMouseEnter={() => setActiveSearchIndex(searchOptionIds.indexOf(`global-customer-${c.id}`))}
                           onClick={() => {
                             navigateToCustomer(c.id);
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
                           <div>
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
@@ -218,12 +245,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                       {searchResults.devices.map((d) => (
                         <button
                           key={d.id}
+                          id={`global-device-${d.id}`}
+                          role="option"
+                          aria-selected={activeSearchId === `global-device-${d.id}`}
+                          tabIndex={-1}
+                          onMouseEnter={() => setActiveSearchIndex(searchOptionIds.indexOf(`global-device-${d.id}`))}
                           onClick={() => {
                             navigateToDevice(d.id);
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
                           <div>
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
@@ -248,12 +280,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                       {searchResults.schedules.map((s) => (
                         <button
                           key={s.id}
+                          id={`global-schedule-${s.id}`}
+                          role="option"
+                          aria-selected={activeSearchId === `global-schedule-${s.id}`}
+                          tabIndex={-1}
+                          onMouseEnter={() => setActiveSearchIndex(searchOptionIds.indexOf(`global-schedule-${s.id}`))}
                           onClick={() => {
                             navigateToSchedule(s.id);
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
                           <div>
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">

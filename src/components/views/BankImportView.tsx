@@ -172,7 +172,7 @@ export const BankImportView: React.FC = () => {
 
   return (
     <div className="workspace-page">
-      <div className="page-heading page-toolbar">
+      <div className="page-heading">
         <div>
           <h2 className="page-title">Import bankovního výpisu</h2>
           <p className="page-description">
@@ -308,7 +308,7 @@ export const BankImportView: React.FC = () => {
           </section>
 
           <div className="panel max-h-[65vh] overflow-auto overscroll-contain">
-            <table className="data-table min-w-[1120px] w-full border-collapse text-sm">
+            <table className="data-table min-w-[70rem] w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-surface-subtle text-left text-xs font-semibold text-muted shadow-card">
                 <tr>
                   <th className="whitespace-nowrap px-3 py-2">Datum</th>
@@ -333,19 +333,19 @@ export const BankImportView: React.FC = () => {
                     <td className="whitespace-nowrap px-3 py-2">
                       <div className="tabular-nums font-medium text-ink-secondary">{transaction.counterAccount || '—'}</div>
                       {transaction.counterAccountName && (
-                        <div className="mt-0.5 max-w-[220px] truncate text-xs text-muted" title={transaction.counterAccountName}>
+                        <div className="mt-0.5 max-w-[13.75rem] truncate text-xs text-muted" title={transaction.counterAccountName}>
                           {transaction.counterAccountName}
                         </div>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums font-semibold text-ink">{transaction.vs || '—'}</td>
                     <td className="px-3 py-2 text-ink-secondary">
-                      <div className="max-w-[240px] truncate" title={transaction.message ?? undefined}>
+                      <div className="max-w-[15rem] truncate" title={transaction.message ?? undefined}>
                         {transaction.message || '—'}
                       </div>
                     </td>
                     <td className="px-3 py-2 text-ink-secondary">
-                      <div className="max-w-[220px] truncate" title={transaction.customerName ?? undefined}>
+                      <div className="max-w-[13.75rem] truncate" title={transaction.customerName ?? undefined}>
                         {transaction.customerName || '—'}
                       </div>
                     </td>

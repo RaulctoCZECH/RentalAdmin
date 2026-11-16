@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { createRentalSchema, createEquipmentSchema, pairPaymentSchema, type CreateRentalInput, type RentalAttachment } from '../../server/src/shared/contracts';
+import { createRentalSchema, createEquipmentSchema, pairPaymentSchema, scheduleAdjustmentSchema, type ScheduleAdjustmentInput, type CreateRentalInput, type RentalAttachment } from '../../server/src/shared/contracts';
 import type {
   AppSettings,
   BankTransaction,
@@ -507,6 +507,8 @@ export const apiClient = {
       fetchApi<BankTransactionDto>(`/finance/transactions/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseTransaction),
     createSchedules: (schedules: CreateScheduleInput[]) =>
       fetchApi<PaymentScheduleDto[]>('/finance/schedules', { method: 'POST', body: JSON.stringify(schedules) }).then((rows) => rows.map(parseSchedule)),
+    adjustSchedule: (id: string, data: ScheduleAdjustmentInput) =>
+      fetchApi<PaymentScheduleDto>(`/finance/schedules/${id}/adjustments`, { method: 'POST', body: JSON.stringify(scheduleAdjustmentSchema.parse(data)) }).then(parseSchedule),
     updateSchedule: (id: string, data: UpdateScheduleInput) =>
       fetchApi<PaymentScheduleDto>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
     pairPayment: (id: string, payload: PairPaymentPayload) =>

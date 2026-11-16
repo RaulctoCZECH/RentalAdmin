@@ -31,6 +31,7 @@ export async function repriceUntouchedSchedules(tx: Tx, rentalId: string, fromPe
     .set({ scheduledAmount: amount, remainingAmount: amount, updatedAt: new Date() })
     .where(and(
       untouched(rentalId),
+      sql`not exists (select 1 from schedule_adjustments where schedule_id = ${paymentSchedules.id})`,
       gte(paymentSchedules.period, fromPeriod),
       sql`${paymentSchedules.periodStartDate} = date_trunc('month', ${paymentSchedules.periodStartDate})::date`,
       sql`${paymentSchedules.periodEndDate} = (date_trunc('month', ${paymentSchedules.periodStartDate}) + interval '1 month - 1 day')::date`,

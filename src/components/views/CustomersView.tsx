@@ -1,3 +1,4 @@
+import './list-workspace.css';
 import { schedulePaymentMethod, paymentDocumentLabel, hideInternalIds, unifiedScheduleForPayment, storedPaymentDocumentNumber } from '../../utils/paymentPresentation';
 import { customerPaymentHistory } from '../../utils/customerPaymentHistory';
 import { matchesSearch } from '../../utils/search';
@@ -444,11 +445,21 @@ export const CustomersView: React.FC = () => {
 
   const { sort: customerSort, toggle: toggleCustomerSort } = useTableSort<'name' | 'devices' | 'debt'>();
 
+  const customerActiveDeviceCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    devices.forEach((device) => {
+      if (device.customerId && device.status === 'rented') {
+        counts.set(device.customerId, (counts.get(device.customerId) || 0) + 1);
+      }
+    });
+    return counts;
+  }, [devices]);
+
   const sortedCustomers = useMemo(() => sortRows(filteredCustomers, customerSort, {
     name: (c) => c.name,
-    devices: (c) => c.activeDevicesCount ?? c.devices?.length ?? 0,
+    devices: (c) => customerActiveDeviceCounts.get(c.id) || 0,
     debt: (c) => calculateCustomerDebt(c.id, schedules, selectedPeriod).totalDebtAmount,
-  }), [filteredCustomers, customerSort, schedules, selectedPeriod]);
+  }), [filteredCustomers, customerSort, schedules, selectedPeriod, customerActiveDeviceCounts]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -862,7 +873,7 @@ export const CustomersView: React.FC = () => {
           <span>Zpět na seznam zákazníků</span>
         </Link>
 
-        <div className="grid grid-cols-1 min-[1440px]:grid-cols-[minmax(0,7fr)_minmax(360px,3fr)] gap-5 items-start">
+        <div className="record-workspace-grid grid grid-cols-1 min-[1440px]:grid-cols-[minmax(0,7fr)_minmax(22.5rem,3fr)] gap-5 items-start">
         <div className="min-w-0 space-y-5">
         <div className="customer-sticky-chrome">
           <div className="customer-identity-bar bg-surface p-4 sm:p-5">
@@ -1344,11 +1355,11 @@ export const CustomersView: React.FC = () => {
                       const device = devices.find(d => d.id === event.deviceId);
                       return <tr key={event.id} className="customer-payment-writeoff">
                         <td className="whitespace-nowrap">{formatDate(event.date)}</td>
-                        <td><div className="font-semibold truncate">Odpis pohledávky</div><div className="text-muted truncate" title={schedule.invoiceNumber}>{schedule.invoiceNumber || 'Bez peněžního pohybu'}</div></td>
+                        <td><div className="font-semibold truncate">{event.adjustmentKind === 'discount' ? 'Sleva / částečný odpis' : 'Odpis pohledávky'}</div><div className="text-muted truncate" title={schedule.invoiceNumber}>{schedule.invoiceNumber || 'Bez peněžního pohybu'}</div></td>
                         <td className="text-muted">—</td>
-                        <td><div className="truncate" title={device?.name}>{device?.name || '—'}</div><div className="text-muted truncate" title={hideInternalIds(schedule.writeOff?.reason)}>{formatScheduleLabel(schedule, formatPeriod)} · {hideInternalIds(schedule.writeOff?.reason)}</div></td>
+                        <td><div className="truncate" title={device?.name}>{device?.name || '—'}</div><div className="text-muted truncate" title={hideInternalIds(event.reason)}>{formatScheduleLabel(schedule, formatPeriod)} · {hideInternalIds(event.reason)}</div></td>
                         <td className="text-right tabular-nums whitespace-nowrap font-semibold">{formatCurrency(event.amount)}</td>
-                        <td className="text-right"><button type="button" className="text-primary-ink font-semibold" onClick={() => setSelectedScheduleId(schedule.id)}>Detail odpisu</button></td>
+                        <td className="text-right"><button type="button" className="text-primary-ink font-semibold" onClick={() => setSelectedScheduleId(schedule.id)}>Detail předpisu</button></td>
                       </tr>;
                     }
                     const alloc = event.allocation;
@@ -1376,7 +1387,7 @@ export const CustomersView: React.FC = () => {
                           </button>
                         </td>
                         <td>{isCash ? 'Hotovost' : 'Převod'}</td>
-                        <td className="py-1.5 px-3 min-w-0 max-w-[280px]">
+                        <td className="py-1.5 px-3 min-w-0 max-w-[17.5rem]">
                           <div className="truncate text-ink" title={deviceNames.join(', ')}>{deviceLabel}</div>
                           <div className="text-xs text-muted truncate" >
                             {periodLabel}
@@ -1555,7 +1566,7 @@ export const CustomersView: React.FC = () => {
         <aside className="min-w-0" aria-label="Vizitka zákazníka">
         {/* C & D: 3 Balanced Columns: Kontaktní údaje, Dokumenty a smlouvy, Bankovní účty */}
         <div className="panel overflow-hidden">
-          <div className="grid grid-cols-1 divide-y divide-rule text-sm">
+          <div className="record-sidebar-grid text-sm">
             {/* Box 1: KONTAKTNÍ ÚDAJE & ADRESA */}
             <div className="p-4 sm:p-5 min-w-0 flex flex-col justify-between space-y-3">
               <div className="space-y-3">
@@ -1635,7 +1646,7 @@ export const CustomersView: React.FC = () => {
 
             {/* Box 2: DOKUMENTY A SMLOUVY */}
             <details className="customer-sidebar-section p-4 min-w-0">
-                <summary className="flex items-center justify-between gap-2 cursor-pointer">
+                <summary className="flex flex-wrap items-center justify-between gap-2 cursor-pointer">
                   <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
                     <ChevronRight className="customer-section-chevron w-3.5 h-3.5 text-muted shrink-0" />
                     <span>Dokumenty a smlouvy</span>
@@ -1683,7 +1694,7 @@ export const CustomersView: React.FC = () => {
                                   {rental?.equipmentName && (
                                     <>
                                       <span className="sr-only">, </span>
-                                      <span className="bg-surface-raised border border-rule text-ink-secondary px-1.5 py-0.5 rounded text-xs truncate max-w-[120px]" title={rental.equipmentName}>
+                                      <span className="bg-surface-raised border border-rule text-ink-secondary px-1.5 py-0.5 rounded text-xs truncate max-w-[7.5rem]" title={rental.equipmentName}>
                                         {rental.equipmentName}
                                       </span>
                                     </>
@@ -1882,13 +1893,16 @@ export const CustomersView: React.FC = () => {
 
   // Customers Table View (List of all clients)
   return (
-    <div className="workspace-page">
+    <div className="workspace-page customer-list-page list-workspace">
       {/* Title Bar */}
-      <div className="page-heading page-toolbar">
+      <div className="page-heading">
         <div>
           <h2 className="page-title">
             <span>Zákazníci</span>
           </h2>
+          <p className="page-description">
+            Kontakty, pronájmy a pohledávky za období {formatPeriod(selectedPeriod)} (souhrn nezahrnuje archiv)
+          </p>
         </div>
 
         <button
@@ -1904,132 +1918,137 @@ export const CustomersView: React.FC = () => {
         </button>
       </div>
 
-      <div className="panel overflow-hidden" aria-label="Rychlé finanční filtry">
-        <div className="kpi-strip kpi-strip--5">
-        {([
-          ['all', 'Zákazníků celkem', customers.length, 'v evidenci', 'text-ink'],
-          ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, 'text-danger'],
-          ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-ink'],
-          ['paid', 'Bez dluhu', paidCount, 'bez pohledávky', 'text-ink'],
-          ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), `${czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků')} · starší dluh i období`, 'text-ink'],
-        ] as const).map(([id, label, value, description, tone]) => (
-          <button key={id} type="button" aria-pressed={customerTab === id} onClick={() => setCustomerTab(id)} className="kpi-tile">
-            <span className="kpi-label">{label}</span>
-            <strong className={`kpi-value ${tone}`}>{value}</strong>
-            <span className="kpi-sub" title={description}>{description}</span>
-          </button>
-        ))}
+      <section className="panel overflow-hidden" aria-label="Rychlé finanční filtry">
+        <div className="list-summary-grid" role="group" aria-label="Filtrovat zákazníky podle pohledávek">
+          {([
+            ['all', 'Zákazníci mimo archiv', customers.length, 'v aktivní evidenci', 'text-ink'],
+            ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, overdueCount > 0 ? 'text-danger' : 'text-ink'],
+            ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-ink'],
+            ['paid', 'Bez dluhu', paidCount, 'bez pohledávky', paidCount > 0 ? 'text-success' : 'text-ink'],
+            ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků'), 'text-ink'],
+          ] as const).map(([id, label, value, description, tone]) => (
+            <button key={id} type="button" aria-pressed={filterStatus !== 'archived' && customerTab === id} onClick={() => { setCustomerTab(id); if (filterStatus === 'archived') setFilterStatus(''); }} className="customer-summary-shortcut list-summary-item">
+              <span className="list-summary-copy"><span className="text-xs text-muted">{label}</span><strong className={`list-summary-value ${tone}`}>{value}</strong><span className="text-xs text-muted">{description}</span></span>
+            </button>
+          ))}
         </div>
-      </div>
+      </section>
 
       {/* Main Customers Panel: Unified Filter Toolbar + Table + Pagination */}
-      <div className="panel overflow-hidden">
-        {/* Compact Unified Filter Toolbar */}
-        <div className="p-3 border-b border-rule bg-surface-subtle/40 space-y-2.5">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <div className="grid w-full grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
-              {/* 1. Search Input */}
-              <div className="relative sm:col-span-3">
-                <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-2.5 pointer-events-none" />
-                <input
-                  id="filter-customer-search"
-                  aria-label="Hledat zákazníka, telefon nebo variabilní symbol"
-                  type="text"
-                  placeholder="Hledat zákazníka, telefon, VS..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className={`w-full h-8.5 pl-8.5 pr-8 bg-surface border rounded-control focus:bg-surface focus:outline-hidden text-xs transition-colors ${
-                    searchTerm
-                      ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
-                      : 'border-rule-strong text-ink focus:border-primary'
-                  }`}
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm('')}
-                    className="absolute right-2 top-1.5 p-1 text-ink-secondary hover:text-ink hover:bg-surface-hover/60 rounded-full transition-colors cursor-pointer"
-                    title="Zrušit vyhledávání" aria-label="Zrušit vyhledávání"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {/* 2. Status Filter Dropdown */}
-              <div className="relative sm:col-span-2">
-                <Filter className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5 pointer-events-none" />
-                <select
-                  id="filter-customer-status"
-                  aria-label="Filtrovat podle stavu zákazníka"
-                  value={filterStatus}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setFilterStatus(value);
-                    if (value === 'archived') setCustomerTab('all');
-                  }}
-                  className={`w-full h-8.5 pl-8 pr-7 bg-surface border rounded-control focus:bg-surface focus:outline-hidden text-xs transition-colors cursor-pointer appearance-none ${
-                    filterStatus
-                      ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
-                      : 'border-rule-strong text-ink focus:border-primary'
-                  }`}
-                >
-                  <option value="">Všechny stavy</option>
-                  <option value="active">Aktivní</option>
-                  <option value="inactive">Neaktivní</option>
-                  <option value="paused">Pozastaveno</option>
-                  <option value="archived">Archiv</option>
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-muted absolute right-2.5 top-2.5 pointer-events-none" />
-              </div>
+      <div className="panel customer-ledger-panel overflow-hidden">
+        <header className="section-toolbar">
+          <div className="section-toolbar-row">
+            <div className="section-toolbar-title">
+              <h3>{filterStatus === 'archived' ? 'Archiv zákazníků' : 'Přehled zákazníků'}</h3>
+              <span className="section-count-pill">Celkem {filteredCustomers.length}</span>
             </div>
+            {(searchTerm || filterStatus || customerTab !== 'all') && (
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <span className="text-muted">
+                  Aktivní filtry: {searchTerm && <span className="font-medium text-ink-secondary">„{searchTerm}“ </span>}
+                  {filterStatus && <span className="font-medium text-ink-secondary">Stav: {filterStatus === 'active' ? 'Aktivní' : filterStatus === 'inactive' ? 'Neaktivní' : filterStatus === 'paused' ? 'Pozastaveno' : 'Archiv'} </span>}
+                  {customerTab !== 'all' && (
+                    <span className="font-medium text-ink-secondary">
+                      {customerTab === 'debt' ? 'Pohledávky' : customerTab === 'overdue' ? 'Po splatnosti' : customerTab === 'unpaid' ? 'V termínu' : 'Bez dluhu'}
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setFilterStatus('');
+                    setCustomerTab('all');
+                  }}
+                  className="inline-flex items-center gap-1 text-primary-ink hover:underline font-medium text-xs cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Resetovat filtry</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Reset filters bar if active */}
-          {(searchTerm || filterStatus || customerTab !== 'all') && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-rule text-xs">
-              <div className="text-muted">
-                Aktivní filtry: {searchTerm && <span className="font-medium text-ink-secondary">„{searchTerm}“ </span>}
-                {filterStatus && <span className="font-medium text-ink-secondary">Stav: {filterStatus === 'active' ? 'Aktivní' : filterStatus === 'inactive' ? 'Neaktivní' : filterStatus === 'paused' ? 'Pozastaveno' : 'Archiv'} </span>}
-                {customerTab !== 'all' && (
-                  <span className="font-medium text-ink-secondary">
-                    {customerTab === 'debt' ? 'Pohledávky' : customerTab === 'overdue' ? 'Po splatnosti' : customerTab === 'unpaid' ? 'V termínu' : 'Bez dluhu'}
-                  </span>
-                )}
-              </div>
-              <button
-                onClick={() => {
-                  setSearchTerm('');
-                  setFilterStatus('');
-                  setCustomerTab('all');
-                }}
-                className="flex items-center gap-1 text-ink-secondary hover:text-primary-ink font-semibold text-xs cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Resetovat filtry</span>
-              </button>
+          <div className="grid w-full grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+            {/* 1. Search Input */}
+            <div className="relative sm:col-span-3">
+              <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                data-no-dirty
+                id="filter-customer-search"
+                aria-label="Hledat zákazníka, telefon nebo variabilní symbol"
+                type="text"
+                placeholder="Hledat zákazníka, telefon, VS..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className={`w-full h-8.5 pl-8.5 pr-8 bg-surface border rounded-control focus:bg-surface focus:outline-hidden text-xs transition-colors ${
+                  searchTerm
+                    ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
+                    : 'border-rule-strong text-ink focus:border-primary'
+                }`}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2 top-1.5 p-1 text-ink-secondary hover:text-ink hover:bg-surface-hover/60 rounded-full transition-colors cursor-pointer"
+                  title="Zrušit vyhledávání" aria-label="Zrušit vyhledávání"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-          )}
-        </div>
 
-        <div className="overflow-x-auto">
-          <table className="data-table w-full text-left text-xs border-collapse">
-            <thead className="bg-surface-subtle/60 border-b border-rule">
+            {/* 2. Status Filter Dropdown */}
+            <div className="relative sm:col-span-2">
+              <Filter className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5 pointer-events-none" />
+              <select
+                id="filter-customer-status"
+                aria-label="Filtrovat podle stavu zákazníka"
+                value={filterStatus}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setFilterStatus(value);
+                  if (value === 'archived') setCustomerTab('all');
+                }}
+                className={`w-full h-8.5 pl-8 pr-7 bg-surface border rounded-control focus:bg-surface focus:outline-hidden text-xs transition-colors cursor-pointer appearance-none ${
+                  filterStatus
+                    ? 'border-primary text-primary-ink font-semibold bg-primary-soft/20'
+                    : 'border-rule-strong text-ink focus:border-primary'
+                }`}
+              >
+                <option value="">Všechny stavy</option>
+                <option value="active">Aktivní</option>
+                <option value="inactive">Neaktivní</option>
+                <option value="paused">Pozastaveno</option>
+                <option value="archived">Archiv</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-muted absolute right-2.5 top-2.5 pointer-events-none" />
+            </div>
+          </div>
+        </header>
+
+        <div className="list-mobile-sort list-customer-mobile-sort" role="group" aria-label="Řazení zákazníků"><span>Řadit:</span>{([['name','Jméno'],['debt','Dluh'],['devices','Zařízení']] as const).map(([id,label]) => <button type="button" key={id} aria-pressed={customerSort?.key === id} onClick={() => toggleCustomerSort(id)}>{label}{customerSort?.key === id && <span aria-label={customerSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{customerSort.direction === 'asc' ? '↑' : '↓'}</span>}</button>)}</div>
+        <div className="overflow-x-auto customer-list-scroll">
+          <table className="data-table customer-list-table w-full text-left border-collapse">
+            <colgroup className="customer-list-columns"><col /><col /><col /><col /><col /><col /></colgroup>
+            <thead className="border-b border-rule">
               <tr>
-                <SortableHeader label="Zákazník" active={customerSort?.key === 'name'} direction={customerSort?.direction ?? 'asc'} onClick={() => toggleCustomerSort('name')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-ink-secondary align-middle" />
-                <th className="px-4 py-2.5 text-xs font-semibold text-ink-secondary align-middle">Kontakt</th>
-                <SortableHeader label="Počet zařízení" active={customerSort?.key === 'devices'} direction={customerSort?.direction ?? 'asc'} onClick={() => toggleCustomerSort('devices')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-ink-secondary text-center align-middle" />
-                <th className="px-4 py-2.5 text-xs font-semibold text-ink-secondary align-middle">Stav</th>
-                <SortableHeader label="Finanční status" active={customerSort?.key === 'debt'} direction={customerSort?.direction ?? 'asc'} onClick={() => toggleCustomerSort('debt')} align="right" paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-ink-secondary align-middle" />
+                <SortableHeader label="Zákazník" active={customerSort?.key === 'name'} direction={customerSort?.direction ?? 'asc'} onClick={() => toggleCustomerSort('name')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted align-middle" />
+                <th className="px-4 py-2.5 text-xs font-semibold text-muted align-middle">Kontakt</th>
+                <SortableHeader label="Aktivní pronájmy" active={customerSort?.key === 'devices'} direction={customerSort?.direction ?? 'asc'} onClick={() => toggleCustomerSort('devices')} paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted text-center align-middle" />
+                <th className="px-4 py-2.5 text-xs font-semibold text-muted align-middle">Stav</th>
+                <SortableHeader label="Pohledávky" active={customerSort?.key === 'debt'} direction={customerSort?.direction ?? 'asc'} onClick={() => toggleCustomerSort('debt')} align="right" paddingClassName="px-4 py-2.5" className="text-xs font-semibold text-muted align-middle" />
+                <th className="px-4 py-2.5 text-xs font-semibold text-muted text-right align-middle">Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink">
               {filterStatus === 'archived' && archiveError ? (
-                <tr><td colSpan={5}><ErrorState message="Archivované zákazníky se nepodařilo načíst." onRetry={() => setArchiveVersion((value) => value + 1)} /></td></tr>
+                <tr><td colSpan={6}><ErrorState message="Archivované zákazníky se nepodařilo načíst." onRetry={() => setArchiveVersion((value) => value + 1)} /></td></tr>
               ) : isLoading || (filterStatus === 'archived' && archiveLoading) ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`skel-${i}`} className="hover:bg-surface-subtle transition-colors">
-                    <td className="py-2.5 px-4 align-middle">
+                    <td className="py-3 px-4 align-middle">
                       <div className="flex items-center gap-3">
                         <Skeleton className="w-8 h-8 rounded-full shrink-0" />
                         <div className="space-y-1.5">
@@ -2038,32 +2057,35 @@ export const CustomersView: React.FC = () => {
                         </div>
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 align-middle">
+                    <td className="py-3 px-4 align-middle">
                       <div className="space-y-1.5">
                         <Skeleton className="h-3 w-28" />
                         <Skeleton className="h-3 w-36" />
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 text-center align-middle">
+                    <td className="py-3 px-4 text-center align-middle">
                       <Skeleton className="h-4 w-6 mx-auto" />
                     </td>
-                    <td className="py-2.5 px-4 align-middle">
+                    <td className="py-3 px-4 align-middle">
                       <Skeleton className="h-5 w-16 rounded-full" />
                     </td>
-                    <td className="py-2.5 px-4 text-right align-middle">
+                    <td className="py-3 px-4 text-right align-middle">
                       <Skeleton className="h-6 w-24 ml-auto rounded-md" />
+                    </td>
+                    <td className="py-3 px-4 text-right align-middle">
+                      <Skeleton className="h-7 w-28 ml-auto rounded-md" />
                     </td>
                   </tr>
                 ))
               ) : filteredCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted font-sans align-middle">
+                  <td colSpan={6} className="py-8 text-center text-muted font-sans align-middle">
                     <EmptyState onCreate={() => { setCustomerToEdit(null); setIsEditModalOpen(true); }}>Nenalezeni žádní zákazníci vyhovující zadaným filtrům.</EmptyState>
                   </td>
                 </tr>
               ) : (
                 paginatedCustomers.map((c) => {
-                  const activeDevCount = c.activeDevicesCount ?? c.devices?.length ?? 0;
+                  const activeDevCount = customerActiveDeviceCounts.get(c.id) || 0;
 
                   const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
 
@@ -2079,9 +2101,9 @@ export const CustomersView: React.FC = () => {
                       title="Kliknutím otevřete kartu klienta"
                     >
                       {/* 1. Zákazník: [Příjmení Jméno] + VS přímo pod ním */}
-                      <td className="py-2.5 px-4 align-middle">
-                        <div className="flex items-center gap-2">
-                          <Link to={`/customers/${c.id}`} onClick={event => event.stopPropagation()} className="font-semibold text-ink group-hover:text-primary-ink transition-colors text-sm focus:underline">
+                      <td className="py-3 px-4 align-middle">
+                        <div className="list-customer-name">
+                          <Link to={`/customers/${c.id}`} onClick={event => event.stopPropagation()} className="list-record-link group-hover:text-primary-ink transition-colors focus:underline">
                             {c.name}
                           </Link>
                           {Number(c.creditBalance) > 0 && (
@@ -2091,8 +2113,8 @@ export const CustomersView: React.FC = () => {
                           )}
                         </div>
                         {customerVs ? (
-                          <div className="text-xs text-ink-secondary tabular-nums font-medium mt-0.5">
-                            VS: <span className="text-primary-ink">{customerVs}</span>
+                          <div className="text-xs text-muted tabular-nums font-medium mt-0.5">
+                            VS <span className="text-primary-ink">{customerVs}</span>
                           </div>
                         ) : (
                           <div className="text-xs text-muted tabular-nums mt-0.5">
@@ -2102,26 +2124,26 @@ export const CustomersView: React.FC = () => {
                       </td>
 
                       {/* 2. Kontakt: Telefon (primárně) + E-mail (menším písmem pod telefonem) */}
-                      <td className="py-2.5 px-4 align-middle text-ink-secondary">
+                      <td data-label="Kontakt" className="py-3 px-4 align-middle text-ink-secondary">
                         <div className="tabular-nums text-ink font-medium text-sm">{c.phone || '—'}</div>
                         {c.email && (
-                          <div className="text-xs text-ink-secondary font-normal truncate mt-0.5">{c.email}</div>
+                          <div className="text-xs text-muted font-normal truncate mt-0.5">{c.email}</div>
                         )}
                       </td>
 
                       {/* 3. Počet zařízení */}
-                      <td className={`py-2.5 px-4 align-middle text-center tabular-nums text-sm ${activeDevCount > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
+                      <td data-label="Aktivní pronájmy" className={`py-3 px-4 align-middle text-center tabular-nums text-sm ${activeDevCount > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
                         {activeDevCount}
                       </td>
 
                       {/* 4. Stav: Aktivní / Neaktivní dle výběru ve formuláři */}
-                      <td className="py-2.5 px-4 align-middle">
+                      <td className="py-3 px-4 align-middle">
                         <StatusBadge type="customer" status={c.status || 'active'} />
                       </td>
 
-                      {/* 5. Finanční status: Zelený badge / Červený badge / Neutrální badge */}
-                      <td className="py-2.5 px-4 align-middle text-right">
-                        <div className="flex items-center justify-end gap-2.5">
+                      {/* 5. Pohledávky: Srovnaný stavový štítek */}
+                      <td data-label="Pohledávky" className="py-3 px-4 align-middle text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end">
                           {debtInfo.overallStatus === 'overdue' ? (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-danger-soft text-danger border border-danger-border text-xs font-semibold tabular-nums">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -2135,11 +2157,42 @@ export const CustomersView: React.FC = () => {
                           ) : (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-soft text-success border border-success-border text-xs font-semibold">
                               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                              <span>Vše uhrazeno</span>
+                              <span>Bez dluhu</span>
                             </div>
                           )}
-                          {!c.isArchived && debtInfo.totalDebtAmount > 0 && <button type="button" className="inline-flex items-center gap-1 rounded-control border border-rule-strong bg-surface px-2 py-1.5 text-xs text-primary-ink hover:bg-primary-soft transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 focus-visible:opacity-100" onClick={event => { event.stopPropagation(); const payable = custSchedules.filter(isCurrentDebtSchedule).sort((a, b) => a.dueDate.localeCompare(b.dueDate)); setCashModalInitialScheduleId(payable[0]?.id ?? null); setIsCashModalOpen(true); }}><Banknote className="w-3.5 h-3.5" />Přijmout platbu</button>}
-                          <ChevronRight className="w-4 h-4 text-faint group-hover:text-ink-secondary group-hover:translate-x-0.5 transition-colors" />
+                        </div>
+                      </td>
+
+                      {/* 6. Akce: Přímá úhrada hotovostí nebo otevření karty */}
+                      <td className="py-3 px-4 align-middle text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {!c.isArchived && debtInfo.totalDebtAmount > 0 ? (
+                            <button
+                              type="button"
+                              className="list-row-action"
+                              onClick={event => {
+                                event.stopPropagation();
+                                const payable = custSchedules.filter(isCurrentDebtSchedule).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+                                setCashModalInitialScheduleId(payable[0]?.id ?? null);
+                                setIsCashModalOpen(true);
+                              }}
+                            >
+                              <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Přijmout hotovost</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="list-text-action"
+                              onClick={event => {
+                                event.stopPropagation();
+                                navigate(`/customers/${c.id}`);
+                              }}
+                            >
+                              <span>Otevřít</span>
+                              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -2151,7 +2204,7 @@ export const CustomersView: React.FC = () => {
         </div>
 
         {/* Pagination */}
-        <TablePagination
+        <TablePagination className="customer-ledger-pagination"
           currentPage={currentPage}
           totalItems={filteredCustomers.length}
           pageSize={pageSize}

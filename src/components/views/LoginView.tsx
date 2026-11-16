@@ -42,15 +42,15 @@ export const LoginView: React.FC = () => {
   const fieldClass = 'block w-full px-3 py-2 border border-field-border rounded-lg bg-surface text-ink';
   return <div className="auth-layout">
     <section className="auth-intro" aria-label="Správa pronájmů a plateb">
-      <div className="flex items-center gap-3 text-ink font-semibold"><div className="brand-mark"><Layers size={20} aria-hidden="true" /></div>Správa pronájmů</div>
+      <div className="flex items-center gap-3 text-ink font-semibold"><div className="brand-mark"><Layers size="1.25rem" aria-hidden="true" /></div>Správa pronájmů</div>
       <div>
         <h2>Pronájmy a platby na jednom místě.</h2>
         <p>Interní systém pro evidenci zařízení, zákazníků a úhrad.</p>
       </div>
       <div className="auth-topics">
-        <span className="flex items-center gap-2"><HardDrive size={16} aria-hidden="true" />Zařízení</span>
-        <span className="flex items-center gap-2"><Users size={16} aria-hidden="true" />Zákazníci</span>
-        <span className="flex items-center gap-2"><CreditCard size={16} aria-hidden="true" />Platby</span>
+        <span className="flex items-center gap-2"><HardDrive size="1rem" aria-hidden="true" />Zařízení</span>
+        <span className="flex items-center gap-2"><Users size="1rem" aria-hidden="true" />Zákazníci</span>
+        <span className="flex items-center gap-2"><CreditCard size="1rem" aria-hidden="true" />Platby</span>
       </div>
     </section>
     <div className="auth-form-area">

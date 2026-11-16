@@ -1,3 +1,4 @@
+import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { normalizeSearch } from '../../utils/search';
@@ -34,7 +35,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const { customers, addDevice, navigateToDevice } = useApp();
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, () => { resetForm(); onClose(); }, isOpen);
+  const submitLock = useRef(false);
+  const confirmClose = useDirtyForm(modalRef, () => { if (!submitLock.current) { resetForm(); onClose(); } }, isOpen);
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -96,12 +98,12 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   };
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
-  useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef]);
+  useOnClickOutside(modalRef, () => { if (!submitLock.current) void confirmClose(); }, isOpen, [customerMenuRef]);
   useOnEscape(() => {
 
     setIsCustomerDropdownOpen(false);
   }, isCustomerDropdownOpen);
-  useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
+  useOnEscape(() => { if (!submitLock.current) void confirmClose(); }, isOpen && !isCustomerDropdownOpen);
 
   // Format phone helper for display
 
@@ -132,7 +134,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     if (parts.length > 0) return parts.join(', ');
     if (cust.street) return cust.street.trim();
     if (cust.city) return cust.city.trim();
-    return '';
+    return cust.address?.trim() || '';
   };
 
   const handleSelectCustomer = (cust: Customer) => {
@@ -166,7 +168,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       setUploadError(null);
     } else if (customerId) {
       const currentCust = customers.find((c) => c.id === customerId);
-      if (currentCust && normalizeSearch(currentCust.name) !== val.toLowerCase().trim()) {
+      if (currentCust && normalizeSearch(currentCust.name) !== normalizeSearch(val)) {
         setCustomerId('');
         setLocation('');
         setAttachedDocs([]);
@@ -239,6 +241,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setDocCategory('handover_protocol');
     setAttachedDocs([]);
     setUploadError(null);
+    setFormError(null);
+    setIsCustomerDropdownOpen(false);
   };
 
   const handleClose = () => {
@@ -248,7 +252,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const submitLock = useRef(false);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitLock.current) return;
@@ -278,6 +281,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       }
       if (!startDate) {
         setFormError('Zadejte datum začátku pronájmu.');
+        return;
+      }
+      if (endDate && endDate < startDate) {
+        setFormError('Plánovaný konec pronájmu nemůže předcházet jeho začátku.');
         return;
       }
     }
@@ -332,20 +339,20 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className="workspace-drawer-overlay">
       <div
         ref={modalRef}
         role="dialog" aria-label="Přidat zařízení"
         aria-modal="true"
-        className="device-create-dialog bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-1rem)] my-auto flex flex-col overflow-hidden"
+        className="workspace-drawer device-workspace device-create-dialog"
       >
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
-          <div className="flex items-center gap-2.5">
+        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
               <HardDrive className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-ink tracking-tight">
                 Přidat nové zařízení
               </h3>
@@ -355,6 +362,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </div>
           </div>
           <button
+            type="button"
+            disabled={isSubmitting}
             onClick={confirmClose}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center"
@@ -376,6 +385,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </label>
             <input
               id="add-device-name"
+              data-initial-focus
               type="text"
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
               name="name" aria-invalid={!!validation.errors.name || formError === 'Zadejte název zařízení.'} value={name}
@@ -648,9 +658,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-end gap-2.5 shrink-0">
+          <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={confirmClose}
               className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >

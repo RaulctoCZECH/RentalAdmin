@@ -3,6 +3,44 @@
   "mode": "redesign",
   "depth": "full",
   "scope": "app",
+  "theme": "Cobalt × Dusk (locked design.md)",
+  "genre": "modern-minimal",
+  "shape": "app screen",
+  "axes": "light+dark/grotesk-sans/cool",
+  "hero": "not applicable: internal CRM",
+  "nav": "existing responsive sidebar",
+  "footer": "existing ledger pagination",
+  "imagery": "synthetic captures of running frontend",
+  "photos": [],
+  "entry": "src/components/views/DevicesView.tsx, src/components/views/DashboardView.tsx",
+  "fingerprint": [
+   "customer identity and ledger anatomy",
+   "7:3 contextual rail",
+   "interactive debt summaries",
+   "direct schedule/payment drawers",
+   "payment assignment queue",
+   "mobile customer with visible debt"
+  ],
+  "sections": [
+   "device identity and tabs",
+   "device financial ledger",
+   "rental context rail",
+   "payment/debt dashboard",
+   "unassigned payment queue"
+  ],
+  "signature": "rental payment ledger with contextual rail",
+  "waived": [
+   "39b multiline summary shortcuts and transaction rows"
+  ],
+  "prompt": "Redesign device card and payment/debt dashboard to match customer card, without operations metrics",
+  "verification": "lint/build pass; 51 targeted synthetic browser checks pass; scoped Hallmark render 0 FAIL / 0 open REFLEX / 0 WARN; independent finish-review ship; cloudcli-browser unavailable; no real financial writes",
+  "date": "2026-11-15",
+  "evidence": "docs/DEVICE_DASHBOARD_UI_2026-11-15.md"
+ },
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
   "theme": "Cobalt × Dusk (locked)",
   "genre": "modern-minimal",
   "shape": "app screen",

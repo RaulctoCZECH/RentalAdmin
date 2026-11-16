@@ -16,6 +16,13 @@ export const sourceMoneySchema = z.union([z.string(), z.number()]).transform((va
 });
 /** All operator-entered amounts are whole crowns. Only bank source data may contain fractions. */
 export const moneySchema = sourceMoneySchema.refine(value => cents(value) % 100n === 0n, 'Zadejte částku v celých korunách.');
+export const scheduleAdjustmentSchema = z.object({
+  kind: z.enum(['discount', 'writeoff']),
+  amount: moneySchema.refine(value => cents(value) > 0n, 'Zadejte částku vyšší než nula.'),
+  expectedRemainingAmount: moneySchema,
+  reason: z.string().trim().min(1, 'Uveďte důvod slevy nebo odpisu.').max(1000, 'Důvod může mít nejvýše 1000 znaků.'),
+}).strict();
+export type ScheduleAdjustmentInput = z.infer<typeof scheduleAdjustmentSchema>;
 export const rentalAttachmentSchema = z.object({
   fileName: z.string().trim().min(1).max(255),
   fileUrl: z.string().min(1).max(20_000_000).refine(value => /^(data:|https?:\/\/|\/)/i.test(value), 'Neplatný odkaz na dokument.'),

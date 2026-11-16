@@ -70,22 +70,8 @@ export const SettingsView: React.FC = () => {
         <div>
           <h2 className="page-title">Nastavení systému</h2>
           <p className="page-description">Údaje společnosti, doklady a zabezpečení účtu.</p>
-          <div className="settings-tabs mt-3">
-            <button 
-              onClick={() => setActiveTab('general')}
-              className={`pb-2 text-sm font-semibold border-b-2 transition-colors ${activeTab === 'general' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
-            >
-              Obecné nastavení
-            </button>
-            <button 
-              onClick={() => setActiveTab('security')}
-              className={`pb-2 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${activeTab === 'security' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
-            >
-              <Shield className="w-4 h-4" /> Zabezpečení
-            </button>
-          </div>
         </div>
-        
+
         <div className="flex items-center gap-3 flex-wrap">
           {savedSuccess && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-success-soft text-success border border-success-border rounded-md text-sm font-semibold shadow-sm animate-in fade-in slide-in-from-top-2">
@@ -94,6 +80,27 @@ export const SettingsView: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="settings-tabs" role="tablist" aria-label="Sekce nastavení">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'general'}
+          onClick={() => setActiveTab('general')}
+          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'general' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
+        >
+          Obecné nastavení
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'security'}
+          onClick={() => setActiveTab('security')}
+          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'security' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
+        >
+          <Shield className="w-4 h-4" aria-hidden="true" /> Zabezpečení
+        </button>
       </div>
 
       {activeTab === 'security' ? (

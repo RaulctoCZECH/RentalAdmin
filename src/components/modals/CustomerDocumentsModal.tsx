@@ -175,7 +175,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const selectClass = 'w-full min-w-0 h-[34px] px-3 bg-surface border border-rule-strong rounded-control text-xs text-ink focus:border-primary focus:outline-hidden';
+  const selectClass = 'w-full min-w-0 h-[2.125rem] px-3 bg-surface border border-rule-strong rounded-control text-xs text-ink focus:border-primary focus:outline-hidden';
 
   return createPortal(
     <div className="workspace-drawer-overlay">

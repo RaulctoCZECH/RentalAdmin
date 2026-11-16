@@ -23,7 +23,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   pageSizeOptions = PAGE_SIZES,
   className = '',
   itemLabel = 'záznamů',
-  variant = 'full',
+  variant = 'compact',
 }) => {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -78,7 +78,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
               onPageSizeChange(opt);
               onPageChange(1); // reset to page 1 when page size changes
             }}
-            className={`transition-colors cursor-pointer focus:outline-none ${
+            className={`transition-colors cursor-pointer tabular-nums min-w-[2.125rem] ${
               pageSize === opt
                 ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
                 : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
@@ -129,7 +129,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 onClick={() => onPageChange(pageNum)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={`Stránka ${pageNum}`}
-                className={`min-w-[28px] h-[28px] flex items-center justify-center transition-colors cursor-pointer focus:outline-none ${
+                className={`min-w-[1.75rem] h-[1.75rem] flex items-center justify-center transition-colors cursor-pointer focus:outline-none ${
                   isActive
                     ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
                     : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'

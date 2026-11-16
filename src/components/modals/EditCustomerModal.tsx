@@ -379,13 +379,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   };
 
   return (
-    <div className={isNew ? 'fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto' : 'workspace-drawer-overlay'}>
+    <div className="workspace-drawer-overlay">
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={isNew ? 'bg-surface rounded-lg shadow-popover border border-rule w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150' : 'workspace-drawer'}
+        className="workspace-drawer"
       >
         {/* Header */}
         <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
@@ -589,7 +589,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             <div className="w-full p-2.5 bg-surface-subtle border border-rule rounded-lg">
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                 {/* 1. Číslo účtu */}
-                <div className="flex-[4] min-w-[140px]">
+                <div className="flex-[4] min-w-[8.75rem]">
                   <label className="sr-only" htmlFor="customerAccountNumber">Číslo účtu</label>
                   <input
                     type="text"
@@ -635,7 +635,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 </div>
 
                 {/* 4. Majitel účtu */}
-                <div className="flex-[5] min-w-[140px]">
+                <div className="flex-[5] min-w-[8.75rem]">
                   <label className="sr-only" htmlFor="customerAccountOwner">Majitel účtu</label>
                   <input
                     type="text"
@@ -680,7 +680,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 {accounts.map((acc) => (
                   editingAccountId === acc.id ? (
                     <div key={acc.id} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 px-2.5 py-2">
-                      <div className="flex-[4] min-w-[140px]">
+                      <div className="flex-[4] min-w-[8.75rem]">
                         <label className="sr-only" htmlFor={`edit-account-${acc.id}`}>Číslo účtu</label>
                         <input
                           id={`edit-account-${acc.id}`}
@@ -713,7 +713,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                           className="w-full px-2 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs text-center focus:border-primary focus:outline-hidden"
                         />
                       </div>
-                      <div className="flex-[5] min-w-[140px]">
+                      <div className="flex-[5] min-w-[8.75rem]">
                         <label className="sr-only" htmlFor={`edit-owner-${acc.id}`}>Majitel účtu</label>
                         <input
                           id={`edit-owner-${acc.id}`}

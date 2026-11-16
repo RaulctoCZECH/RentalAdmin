@@ -525,7 +525,7 @@ export const ManualPairingModal: React.FC = () => {
                   )}
                 </div>
 
-                <div className="border border-rule rounded-lg max-h-[260px] overflow-y-auto divide-y divide-rule bg-surface">
+                <div className="border border-rule rounded-lg max-h-[16.25rem] overflow-y-auto divide-y divide-rule bg-surface">
                   {availableSchedules.length === 0 ? (
                     <div className="p-3 text-xs">
                       {!selectedCustomerId

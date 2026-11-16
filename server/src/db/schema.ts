@@ -329,6 +329,19 @@ export const paymentSchedules = pgTable(
   }),
 );
 
+/** Immutable concessions on a single charge; these never represent received money. */
+export const scheduleAdjustments = pgTable('schedule_adjustments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  scheduleId: uuid('schedule_id').notNull().references(() => paymentSchedules.id, { onDelete: 'restrict' }),
+  kind: varchar('kind', { length: 16 }).notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  scheduledBefore: numeric('scheduled_before', { precision: 12, scale: 2 }).notNull(),
+  scheduledAfter: numeric('scheduled_after', { precision: 12, scale: 2 }).notNull(),
+  reason: text('reason').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, t => ({ scheduleIdx: index('idx_schedule_adjustments_schedule').on(t.scheduleId) }));
+
 // ---------------------------------------------------------------------------
 // Bank Transactions
 // ---------------------------------------------------------------------------

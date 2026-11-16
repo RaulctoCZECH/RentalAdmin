@@ -11,7 +11,7 @@ import { apiClient } from '../../api/client';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { dateOnlySchema, moneySchema } from '../../../server/src/shared/contracts';
 import { terminationRentCents } from '../../../server/src/shared/terminationSettlement';
-import { cents, maxCents } from '../../../server/src/shared/money';
+import { cents, maxCents, minCents } from '../../../server/src/shared/money';
 import { getErrorMessage } from '../../utils/errors';
 import './modal-workspace.css';
 
@@ -112,14 +112,17 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
     schedule.rentalId === targetRentalId && schedule.period === returnPeriod && schedule.status !== 'cancelled'
   );
   const alreadyPaidThisPeriod = returnPeriodSchedule?.paidAmount ?? 0;
-  const settlementTarget = returnDateError ? 0n : terminationRentCents(
+  const agreedReduction = (returnPeriodSchedule?.adjustments ?? []).reduce((sum, adjustment) => sum + cents(adjustment.amount), 0n);
+  const discountedTarget = returnDateError ? 0n : maxCents(0n, terminationRentCents(
     device.monthlyRent || 0, 1, settlementMode, new Date(`${returnDate}T00:00:00Z`), rentStartIso || undefined,
-  );
+  ) - agreedReduction);
+  const settlementTarget = agreedReduction > 0n && returnPeriodSchedule ? minCents(discountedTarget, cents(returnPeriodSchedule.scheduledAmount)) : discountedTarget;
   const settlementAmount = Number(maxCents(0n, settlementTarget - cents(alreadyPaidThisPeriod))) / 100;
   const futurePaid = schedules.filter(schedule => schedule.rentalId === targetRentalId && schedule.status !== 'cancelled' && /^\d{4}-\d{2}$/.test(schedule.period) && schedule.period > returnPeriod).reduce((sum, schedule) => sum + cents(schedule.paidAmount), 0n);
   const creditAmount = Number(maxCents(0n, cents(alreadyPaidThisPeriod) - settlementTarget) + futurePaid) / 100;
   const buyoutAmt = isBuyout ? buyoutAmount : 0;
   const totalDue = Number(cents(settlementAmount) + cents(buyoutAmt.toFixed(2))) / 100;
+  const totalCustomerDue = Number(cents(totalDue) + cents(unpaidTotal)) / 100;
   const methodLabel =
     settlementMode === 'prorated'
       ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
@@ -549,7 +552,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   Přehled před potvrzením
                 </span>
                 <span className={`tabular-nums font-semibold text-sm ${totalDue > 0 ? 'text-ink' : 'text-success'}`}>
-                  {returnDateError ? 'Náhled vyžaduje platné datum' : `Doplatek při ukončení: ${formatCurrency(totalDue)}`}
+                  {returnDateError ? 'Náhled vyžaduje platné datum' : `Celkem k úhradě za pronájem: ${formatCurrency(totalCustomerDue)}`}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-surface px-3.5 py-2.5 rounded-md border border-rule">
@@ -579,7 +582,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                 )}
               </div>
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-muted">
-                <span>Závěrečné nájemné se zaokrouhluje na celé Kč.</span>
+                <span>Závěrečné nájemné se zaokrouhluje na celé Kč.{agreedReduction > 0n && ` Zohledňuje slevu / odpis ${formatCurrency(Number(agreedReduction) / 100)} za tento měsíc.`}</span>
                 {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
               </div>
             </div>
@@ -592,8 +595,11 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             <div aria-live="polite" aria-atomic="true" className="payment-balance-strip payment-balance-inline tabular-nums">
               <div><span>Doplatek nájmu</span><strong className={settlementAmount > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(settlementAmount)}</strong></div>
               {isBuyout && <div><span>Odkup</span><strong className="text-ink">{formatCurrency(buyoutAmt)}</strong></div>}
-              <div><span>Celkem při ukončení</span><strong className={totalDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalDue)}</strong></div>
+              <div><span>Nové vyúčtování</span><strong className={totalDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalDue)}</strong></div>
+              {unpaidTotal > 0 && <div><span>Starší dluh</span><strong className="text-warning">{formatCurrency(unpaidTotal)}</strong></div>}
+              <div><span>Celkem k úhradě za pronájem</span><strong className={totalCustomerDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalCustomerDue)}</strong></div>
             </div>
+            {unpaidTotal > 0 && <p className="px-5 pb-3 text-xs text-ink-secondary leading-relaxed">Požadujte úhradu celé částky včetně staršího dluhu. Potvrzení ukončení starší dluh neuhradí ani neodpustí; dále zůstane v neuhrazených předpisech. Zvolený způsob úhrady se týká jen nového vyúčtování.</p>}
             <div className="dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"

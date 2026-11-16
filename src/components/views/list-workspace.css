@@ -1,0 +1,101 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Cobalt × Dusk (locked design.md) · signature: actionable customer and payment ledgers · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, the lists intentionally share the customer card's working hierarchy; mobile puts debt and payment actions in view */
+/* Hallmark · waive 39b · financial summaries are multiline data shortcuts, not ordinary buttons · the complete figure, label and scope share one accessible hit target */
+
+.list-workspace { gap: var(--page-gap, var(--space-sm)); }
+.list-summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.list-summary-grid > .list-summary-item { display: flex; gap: var(--space-xs); min-width: 0; min-height: var(--kpi-min-height, 4.25rem); padding: var(--kpi-padding, 0.625rem 0.875rem); border-bottom: 2px solid transparent; white-space: normal; }
+.list-summary-item + .list-summary-item { border-inline-start: 1px solid var(--color-rule); }
+.list-summary-item[aria-pressed="true"] { border-bottom-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary-soft) 45%, transparent); }
+.list-summary-item[aria-pressed="true"] .list-summary-copy > :first-child { color: var(--color-primary-ink); font-weight: 600; }
+.list-summary-copy { display: flex; flex: 1; flex-direction: column; gap: 0.125rem; min-width: 0; text-align: left; overflow-wrap: break-word; }
+.list-summary-value { font-size: var(--text-kpi, 1.125rem); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.list-filter-grid { display: grid; gap: var(--space-sm); align-items: end; }
+.list-payment-filters { grid-template-columns: minmax(12rem, 1fr) minmax(9rem, 12rem) auto; }
+.list-field { display: flex; flex-direction: column; gap: var(--space-2xs); min-width: 0; color: var(--color-muted); font-size: var(--text-xs); }
+.list-field > span:first-child { font-weight: 500; }
+.list-input-wrap { display: flex; position: relative; align-items: center; min-width: 0; }
+.list-input-wrap > svg { position: absolute; left: var(--space-sm); color: var(--color-muted); pointer-events: none; }
+.list-input-wrap input { width: 100%; min-width: 0; height: 2.125rem; min-height: 2.125rem; padding-inline: calc(var(--space-lg) + var(--space-xs)); border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); font-size: var(--text-xs); }
+.list-input-clear { display: inline-flex; align-items: center; justify-content: center; position: absolute; right: var(--space-2xs); min-height: 1.875rem; width: 1.875rem; color: var(--color-muted); cursor: pointer; }
+.list-workspace .list-field select { flex: 0 0 auto; width: 100%; max-width: none; height: 2.125rem; min-height: 2.125rem; padding-inline: var(--space-xs); border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); font-size: var(--text-xs); }
+.list-period-segments { min-height: 2.125rem; }
+.list-workspace .list-period-segments button { white-space: nowrap; min-height: 1.75rem; }
+.list-filter-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); color: var(--color-muted); font-size: var(--text-xs); }
+.list-text-action { display: inline-flex; align-items: center; gap: var(--space-2xs); color: var(--color-primary-ink); cursor: pointer; font-size: var(--text-xs); font-weight: 500; }
+.list-text-action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.list-row-action { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 1.875rem; padding: 0.3125rem 0.625rem; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink-secondary); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.list-row-action:hover { background: var(--color-surface-subtle); color: var(--color-ink); }
+.list-record-link { display: inline-block; max-width: 100%; text-align: left; color: var(--color-ink); font-size: var(--text-md); font-weight: 600; line-height: 1.35; cursor: pointer; overflow-wrap: break-word; }
+.list-record-link:hover { color: var(--color-primary-ink); text-decoration: underline; }
+.list-payment-method { margin-inline-start: var(--space-sm); }
+.list-mobile-sort { display: none; }
+.list-customer-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; }
+.list-payment-cancelled { background: var(--color-surface-subtle); color: var(--color-muted); }
+.list-payment-cancelled :is(.list-record-link, .tabular-nums) { color: var(--color-muted); }
+.list-workspace :is(.list-record-link, .list-text-action, .list-row-action, .list-input-clear, .list-mobile-sort button):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.list-mobile-sort button:active, .list-text-action:active { background: var(--color-primary-soft); }
+
+/* Stable columns: filtering, sorting and page size never redistribute them. */
+.customer-list-table { table-layout: fixed; min-width: 66rem; }
+.customer-list-columns col:nth-child(1) { width: 28%; }
+.customer-list-columns col:nth-child(2) { width: 21%; }
+.customer-list-columns col:nth-child(3) { width: 12%; }
+.customer-list-columns col:nth-child(4) { width: 10%; }
+.customer-list-columns col:nth-child(5) { width: 15%; }
+.customer-list-columns col:nth-child(6) { width: 14%; }
+.customer-list-table td:nth-child(-n+2) { overflow-wrap: anywhere; }
+.payments-desktop-table table { table-layout: fixed; min-width: 78rem; }
+.payment-list-columns col:nth-child(1) { width: 6rem; }
+.payment-list-columns col:nth-child(2) { width: 5.5rem; }
+.payment-list-columns col:nth-child(3) { width: 7rem; }
+.payment-list-columns col:nth-child(5) { width: 6.25rem; }
+.payment-list-columns col:nth-child(8) { width: 21rem; }
+@media (max-width: 1100px) {
+  .list-payment-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .list-payment-filters > :first-child { grid-column: 1 / -1; }
+  .list-workspace .list-period-segments { flex-wrap: wrap; }
+}
+@media (max-width: 767px) {
+  .list-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .list-summary-grid > .list-summary-item { padding: var(--space-sm); }
+  .list-summary-grid > :nth-child(odd) { border-inline-start: 0; }
+  .list-summary-grid > :nth-child(n+3) { border-top: 1px solid var(--color-rule); }
+  .list-summary-grid > :last-child { grid-column: 1 / -1; }
+  .list-mobile-sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); padding-top: var(--space-sm); color: var(--color-muted); font-size: var(--text-xs); }
+  .list-mobile-sort button { display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 2.125rem; padding: var(--space-2xs) var(--space-xs); border: 1px solid var(--color-rule); border-radius: var(--radius-control); color: var(--color-ink-secondary); cursor: pointer; }
+  .list-mobile-sort button[aria-pressed="true"] { background: var(--color-primary-soft); border-color: var(--color-primary); color: var(--color-primary-ink); }
+  .list-customer-mobile-sort { padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+  .list-workspace .customer-list-scroll { overflow: visible; }
+  .list-workspace .customer-list-table { display: block; min-width: 0; }
+  .list-workspace .customer-list-table thead { display: none; }
+  .list-workspace .customer-list-table tbody { display: block; }
+  .list-workspace .customer-list-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-sm); height: auto; padding: var(--space-md) var(--space-sm); }
+  .list-workspace .customer-list-table :is(th, td):first-child { position: static; min-width: 0; box-shadow: none; background-color: transparent; }
+  .list-workspace .customer-list-table td { display: block; min-width: 0; padding: 0; border: 0; }
+  .list-workspace .customer-list-table td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .list-workspace .customer-list-table td:nth-child(5) { grid-column: 2; grid-row: 1; text-align: right; }
+  .list-workspace .customer-list-table td:nth-child(5) > div { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-xs); }
+  .list-workspace .customer-list-table td:nth-child(5) > div > div { padding: var(--space-2xs) var(--space-xs); font-weight: 500; }
+  .list-workspace .customer-list-table td:nth-child(2) { grid-column: 1; grid-row: 2; overflow-wrap: anywhere; }
+  .list-workspace .customer-list-table td:nth-child(2) > div { white-space: normal; }
+  .list-workspace .customer-list-table td:nth-child(3) { grid-column: 2; grid-row: 2; text-align: right; }
+  .list-workspace .customer-list-table td:nth-child(4) { grid-column: 1 / -1; grid-row: 3; }
+  .list-workspace .customer-list-table td:nth-child(6) { grid-column: 1 / -1; grid-row: 4; text-align: left; }
+  .list-workspace .customer-list-table td:nth-child(6) > div { display: flex; justify-content: flex-start; }
+  .list-workspace .customer-list-table td:nth-child(6) .list-row-action { width: 100%; min-height: 2.5rem; }
+  .list-workspace .customer-list-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--space-2xs); font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); }
+  .list-workspace .customer-list-table td[colspan] { grid-column: 1 / -1; height: auto; }
+}
+@media (max-width: 479px) {
+  .list-payment-filters { grid-template-columns: minmax(0, 1fr); }
+  .list-workspace .list-period-segments { width: 100%; }
+  .list-workspace .list-period-segments button { flex: 1; }
+}
+@media (pointer: coarse) {
+  .list-workspace :is(.list-record-link, .list-mobile-sort button, .list-text-action, .list-input-clear) { min-height: 2.75rem; }
+  .list-workspace .list-period-segments button { min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .list-workspace * { scroll-behavior: auto; }
+}
