@@ -1,3 +1,4 @@
+import { scheduleReduction } from '../services/scheduleAdjustment.service.js';
 import { todayInPrague } from '../utils/dates.js';
 import { reconcileSettlementAllocations } from '../services/settlementAllocation.service.js';
 import { reserveCashDocument } from '../services/cashDocument.service.js';
@@ -263,7 +264,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               eq(paymentSchedules.rentalId, rentalId),
               eq(paymentSchedules.period, period),
             )).limit(1);
-            const proratedAmount = terminationRentCents(rental.monthlyPrice, rental.quantity, 'prorated', returnedDate, rental.startDate);
+            const reduction = scheduleRows[0] ? await scheduleReduction(tx, scheduleRows[0].id) : 0n;
+            const proratedTarget = maxCents(0n, terminationRentCents(rental.monthlyPrice, rental.quantity, 'prorated', returnedDate, rental.startDate) - reduction);
+            const proratedAmount = reduction > 0n ? minCents(proratedTarget, cents(scheduleRows[0].scheduledAmount)) : proratedTarget;
 
             if (scheduleRows.length) {
               const schedule = scheduleRows[0];
@@ -350,7 +353,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               eq(paymentSchedules.rentalId, rentalId),
               eq(paymentSchedules.period, period),
             )).limit(1);
-            const fullAmount = terminationRentCents(rental.monthlyPrice, rental.quantity, 'end_of_month', returnedDate);
+            const reduction = scheduleRows[0] ? await scheduleReduction(tx, scheduleRows[0].id) : 0n;
+            const fullTarget = maxCents(0n, terminationRentCents(rental.monthlyPrice, rental.quantity, 'end_of_month', returnedDate) - reduction);
+            const fullAmount = reduction > 0n ? minCents(fullTarget, cents(scheduleRows[0].scheduledAmount)) : fullTarget;
             if (scheduleRows.length) {
               const schedule = scheduleRows[0];
               targetScheduleId = schedule.id;

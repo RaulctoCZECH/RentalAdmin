@@ -2,7 +2,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { LoadingState, ErrorState } from './components/ui/AsyncState';
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { useFocusTrap } from './hooks/useDismiss';
-import { Routes, Route, Navigate, Link } from 'react-router-dom';
+import { Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginView } from './components/views/LoginView';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { TopProgressBar } from './components/ui/TopProgressBar';
+import { ViewErrorBoundary } from './components/common/AppErrorBoundary';
 
 const DashboardView = lazy(() => import('./components/views/DashboardView').then((module) => ({ default: module.DashboardView })));
 const DevicesView = lazy(() => import('./components/views/DevicesView').then((module) => ({ default: module.DevicesView })));
@@ -64,6 +65,8 @@ const ToastContainer: React.FC = () => {
 
 const MainLayout: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
   useEffect(() => {
     const query = window.matchMedia('(min-width: 1024px)');
     const close = () => { if (query.matches) setMenuOpen(false); };
@@ -88,22 +91,39 @@ const MainLayout: React.FC = () => {
         <Header menuOpen={menuOpen} onMenuClick={() => setMenuOpen(true)} />
 
         <main id="main-content" tabIndex={-1} className="workspace-main flex-1 overflow-y-auto bg-transparent">
-          {loadError ? <ErrorState message={loadError} onRetry={retryLoad} /> : isLoading ? <LoadingState /> : <Suspense fallback={<ViewFallback />}>
-            <Routes>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard" element={<DashboardView />} />
-              <Route path="/devices" element={<DevicesView />} />
-              <Route path="/devices/:deviceId" element={<DevicesView />} />
-              {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
-              <Route path="/customers" element={<CustomersView />} />
-              <Route path="/customers/:customerId" element={<CustomersView />} />
-              <Route path="/payments" element={<PaymentsView />} />
-              <Route path="/import" element={<BankImportView />} />
-              <Route path="/settings" element={<SettingsView />} />
-              {/* Preserve the unknown URL and offer an explicit way back. */}
-              <Route path="*" element={<div className="p-8 space-y-3"><h2 className="text-xl font-bold">Stránka nebyla nalezena</h2><p>Zkontrolujte adresu nebo se vraťte na přehled.</p><Link className="text-primary-ink underline" to="/dashboard">Otevřít přehled</Link></div>} />
-            </Routes>
-          </Suspense>}
+          {loadError ? <ErrorState message={loadError} onRetry={retryLoad} /> : isLoading ? <LoadingState /> : (
+            <ViewErrorBoundary
+              resetKey={`${location.pathname}${location.search}`}
+              onNavigateDashboard={() => navigate('/dashboard')}
+            >
+              <Suspense fallback={<ViewFallback />}>
+                <Routes>
+                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                  <Route path="/dashboard" element={<DashboardView />} />
+                  <Route path="/devices" element={<DevicesView />} />
+                  <Route path="/devices/:deviceId" element={<DevicesView />} />
+                  {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
+                  <Route path="/customers" element={<CustomersView />} />
+                  <Route path="/customers/:customerId" element={<CustomersView />} />
+                  <Route path="/payments" element={<PaymentsView />} />
+                  <Route path="/import" element={<BankImportView />} />
+                  <Route path="/settings" element={<SettingsView />} />
+                  {/* Preserve the unknown URL and offer an explicit way back. */}
+                  <Route path="*" element={
+                    <div className="workspace-page items-center justify-center py-12">
+                      <section className="panel w-full max-w-lg p-6 space-y-3">
+                        <h2 className="text-lg font-semibold text-ink">Stránka nebyla nalezena</h2>
+                        <p className="text-sm text-ink-secondary">Zkontrolujte adresu v prohlížeči nebo se vraťte na hlavní přehled.</p>
+                        <div className="pt-1">
+                          <Link className="page-action inline-flex" to="/dashboard">Otevřít přehled</Link>
+                        </div>
+                      </section>
+                    </div>
+                  } />
+                </Routes>
+              </Suspense>
+            </ViewErrorBoundary>
+          )}
         </main>
       </div>
 

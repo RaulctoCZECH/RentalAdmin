@@ -257,6 +257,7 @@ export interface Rental {
 }
 
 export interface PaymentSchedule {
+  adjustments?: { id: string; kind: 'discount' | 'writeoff'; amount: number; occurredAt: string; reason: string }[];
   writeOff?: { amount: number; occurredAt: string; reason: string };
   rentalId?: string;
   id: string;

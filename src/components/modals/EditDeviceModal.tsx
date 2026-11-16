@@ -1,3 +1,4 @@
+import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
@@ -77,7 +78,18 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  const saveLock = useRef(false);
+  const hasDeviceChanges = () => name.trim() !== device.name.trim()
+    || type !== device.type
+    || attachedDocs.some(doc => Boolean(doc.file))
+    || (isAssigned && (
+      Number(monthlyRent) !== Number(device.monthlyRent || 0)
+      || Number(dueDay) !== (device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15)
+      || startDate !== (device.startDate || new Date().toISOString().slice(0, 10))
+      || endDate !== (device.endDate || '')
+      || location.trim() !== (device.location || '').trim()
+    ));
+  const confirmClose = useDirtyForm(modalRef, () => { if (!saveLock.current) onClose(); }, isOpen, hasDeviceChanges);
 
   // Sync state when device prop changes
   useEffect(() => {
@@ -112,8 +124,8 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
     }
   }, [device, isOpen]);
 
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
+  useOnClickOutside(modalRef, () => { if (!saveLock.current) void confirmClose(); }, isOpen);
+  useOnEscape(() => { if (!saveLock.current) void confirmClose(); }, isOpen);
 
   const handleDueDayChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -194,7 +206,13 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saveLock.current) return;
     setFormError(null);
+    if (!hasDeviceChanges()) {
+      confirmClose.markClean();
+      onClose();
+      return;
+    }
     if (!name.trim()) {
       setFormError('Zadejte název zařízení.');
       return;
@@ -211,6 +229,10 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       }
       if (!startDate) {
         setFormError('Zadejte datum začátku pronájmu.');
+        return;
+      }
+      if (endDate && endDate < startDate) {
+        setFormError('Plánovaný konec pronájmu nemůže předcházet jeho začátku.');
         return;
       }
     }
@@ -244,38 +266,39 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       handoverProtocol: isAssigned ? firstProtocol : undefined,
     };
 
+    saveLock.current = true;
     setIsSaving(true);
     try {
-      await updateDevice(updated, attachedDocs.filter(doc => !!doc.fileDataUrl).map(doc => ({ fileName: doc.name, fileUrl: doc.fileDataUrl!, documentType: doc.category })));
+      await updateDevice(updated, attachedDocs.filter(doc => Boolean(doc.file && doc.fileDataUrl)).map(doc => ({ fileName: doc.name, fileUrl: doc.fileDataUrl!, documentType: doc.category })));
       if (onSuccess) onSuccess();
       confirmClose.markClean();
       onClose();
     } catch {
       // AppContext displays the error; keep the form and its edits open.
-    } finally { setIsSaving(false); }
+    } finally { saveLock.current = false; setIsSaving(false); }
   };
 
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className="workspace-drawer-overlay">
       <div
         ref={modalRef}
         role="dialog" aria-label="Úprava zařízení"
         aria-modal="true"
-        className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-2xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="workspace-drawer device-workspace"
       >
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
+        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
               <Edit className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-semibold text-ink tracking-tight truncate">
+              <h3 className="text-base font-semibold text-ink tracking-tight">
                 Úprava údajů zařízení
               </h3>
-              <p className="text-xs text-muted tabular-nums truncate">
+              <p className="text-xs text-muted tabular-nums">
                 {getDeviceStatusLabel(device.status)}
                 {isAssigned && assignedCustomer && (
                   <span className="text-ink-secondary font-sans font-medium">; {assignedCustomer.name}</span>
@@ -284,9 +307,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            disabled={isSaving}
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[32px] min-h-[32px] inline-flex items-center justify-center"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -305,6 +330,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             </label>
             <input
               id="edit-device-name"
+              data-initial-focus
               type="text"
               name="name" aria-invalid={!!validation.errors.name || formError === 'Zadejte název zařízení.'} value={name}
               onChange={(e) => setName(e.target.value)}
@@ -315,11 +341,15 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
 
             <DeviceTypeSelect id="edit-device-type-input" value={type} onChange={value => { setType(value); confirmClose.markDirty(); }} />
+            <div className="col-span-full device-evidence">
+              <span>Kód zařízení: <strong>{device.code || device.internalCode || 'Neuveden'}</strong></span>
+              <span>Sériové číslo: <strong>{device.serialNumber || 'Neuvedeno'}</strong></span>
+            </div>
           </div>
 
           {/* 4. NÁJEMNÍ SEKCE (Zobrazena pouze pokud je zařízení pronajato) */}
           {isAssigned ? (
-            <div className="space-y-3.5 bg-surface-subtle p-4 rounded-lg border border-rule">
+            <div className="device-section space-y-3.5">
               <div className="flex items-center justify-between pb-2 border-b border-rule">
                 <span className="font-semibold text-ink flex items-center gap-1.5 text-xs">
                   <HardDrive className="w-3.5 h-3.5 text-ink-secondary" />
@@ -335,11 +365,12 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               {/* Řádek: Měsíční nájem bez DPH (Kč) * & Den splatnosti v měsíci (1–28) * */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="edit-device-monthly-rent" className="block text-ink-secondary font-semibold mb-1">
                     Měsíční nájem bez DPH (Kč) <span className="text-danger">*</span>
                   </label>
                   <div className="relative">
                     <input
+                      id="edit-device-monthly-rent"
                       type="number"
                       required
                       min={0}
@@ -356,11 +387,12 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="edit-device-due-day" className="block text-ink-secondary font-semibold mb-1">
                     Den splatnosti v měsíci (1–28) <span className="text-danger">*</span>
                   </label>
                   <div className="relative flex rounded-md border border-rule-strong bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
                     <input
+                      id="edit-device-due-day"
                       type="number"
                       required
                       min={1}
@@ -386,10 +418,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               {/* Řádek: Datum začátku pronájmu * & Konec pronájmu (nepovinné) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="edit-device-start-date" className="block text-ink-secondary font-semibold mb-1">
                     Datum začátku pronájmu <span className="text-danger">*</span>
                   </label>
                   <CzechDateInput
+                    id="edit-device-start-date"
                     required
                     value={startDate}
                     onChange={setStartDate}
@@ -397,10 +430,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="edit-device-end-date" className="block text-ink-secondary font-semibold mb-1">
                     Plánovaný konec pronájmu <span className="text-muted font-normal">(nepovinné)</span>
                   </label>
                   <CzechDateInput
+                    id="edit-device-end-date"
                     value={endDate}
                     onChange={setEndDate}
                     placeholder="DD. MM. YYYY"
@@ -413,12 +447,13 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
               {/* Místo instalace / umístění zařízení */}
               <div>
-                <label className="block text-ink-secondary font-semibold mb-1">
+                <label htmlFor="edit-device-location" className="block text-ink-secondary font-semibold mb-1">
                   Místo instalace / umístění zařízení <span className="text-muted font-normal">(nepovinné)</span>
                 </label>
                 <div className="relative">
                   <MapPin className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    id="edit-device-location"
                     type="text"
                     name="installationAddress"
                     autoComplete="street-address"
@@ -462,16 +497,21 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             <div className="p-3.5 bg-surface-subtle border border-rule rounded-lg flex items-center gap-2.5 text-xs text-ink-secondary">
               <AlertCircle className="w-4 h-4 text-primary-ink shrink-0" />
               <span>
-                Zařízení je aktuálně vedeno <strong className="text-ink">na skladě</strong> (nemá přiřazeného zákazníka). Pokud jej chcete pronajmout, použijte tlačítko <em>„Přiřadit zákazníkovi“</em> v detailu zařízení.
+                {device.status === 'sold'
+                  ? 'Zařízení bylo prodáno. Zde upravujete pouze jeho evidenční údaje; údaje prodeje a historie úhrad zůstávají zachovány.'
+                  : device.archivedAt || ['archived', 'retired', 'Vyřazeno'].includes(device.status)
+                    ? 'Zařízení je archivované. Zde upravujete evidenční údaje; před dalším pronájmem je nejprve obnovte na sklad.'
+                    : 'Zařízení je na skladě bez aktivního nájmu. Nový pronájem zahájíte akcí Přiřadit zákazníkovi v kartě zařízení.'}
               </span>
             </div>
           )}
           </div>
 
           {/* Pinned Footer */}
-          <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
+          <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-between shrink-0">
             <button
               type="button"
+              disabled={isSaving}
               onClick={confirmClose}
               className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >

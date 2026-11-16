@@ -66,7 +66,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
           <button
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[32px] min-h-[32px] inline-flex items-center justify-center"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>

@@ -3,7 +3,7 @@ import type { SortDirection } from '../components/common/SortableHeader';
 
 export type CustomerPaymentEvent =
   | { kind: 'payment'; id: string; date: string; amount: number; deviceId: string; allocation: PaymentAllocation }
-  | { kind: 'writeoff'; id: string; date: string; amount: number; deviceId: string; schedule: PaymentSchedule };
+  | { kind: 'writeoff'; id: string; date: string; amount: number; deviceId: string; schedule: PaymentSchedule; reason?: string; adjustmentKind?: 'discount' | 'writeoff' };
 
 /** Write-offs belong in the timeline, but are never fabricated cash receipts. */
 export function customerPaymentHistory(
@@ -38,9 +38,9 @@ export function customerPaymentHistory(
     }
   }
   if (method === 'all') for (const schedule of schedules) {
-    if (schedule.customerId !== customerId || schedule.status !== 'cancelled' || !schedule.writeOff || schedule.writeOff.amount <= 0) continue;
-    if (deviceId !== 'all' && deviceId !== schedule.deviceId) continue;
-    events.push({ kind: 'writeoff', id: `writeoff-${schedule.id}`, date: schedule.writeOff.occurredAt, amount: schedule.writeOff.amount, deviceId: schedule.deviceId, schedule });
+    if (schedule.customerId !== customerId || (deviceId !== 'all' && deviceId !== schedule.deviceId)) continue;
+    if (schedule.status === 'cancelled' && schedule.writeOff && schedule.writeOff.amount > 0) events.push({ kind: 'writeoff', id: `writeoff-${schedule.id}`, date: schedule.writeOff.occurredAt, amount: schedule.writeOff.amount, deviceId: schedule.deviceId, schedule, reason: schedule.writeOff.reason, adjustmentKind: 'writeoff' });
+    for (const adjustment of schedule.adjustments ?? []) events.push({ kind: 'writeoff', id: `adjustment-${adjustment.id}`, date: adjustment.occurredAt, amount: adjustment.amount, deviceId: schedule.deviceId, schedule, reason: adjustment.reason, adjustmentKind: adjustment.kind });
   }
   const sign = sort.direction === 'asc' ? 1 : -1;
   return events.sort((a, b) => {

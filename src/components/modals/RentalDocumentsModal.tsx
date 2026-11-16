@@ -139,7 +139,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
             type="button"
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-2 rounded-lg text-muted hover:text-ink hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[36px] min-h-[36px] inline-flex items-center justify-center"
+            className="p-2 rounded-lg text-muted hover:text-ink hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[2.25rem] min-h-[2.25rem] inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>

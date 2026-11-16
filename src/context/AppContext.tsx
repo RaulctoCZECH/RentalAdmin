@@ -1,3 +1,4 @@
+import type { ScheduleAdjustmentInput } from '../../server/src/shared/contracts';
 import { isPayableSchedule, isActuallyPaidSchedule } from '../utils/financeUtils';
 import { todayInPrague } from '../../server/src/shared/dates';
 import type { RentalAttachment } from '../../server/src/shared/contracts';
@@ -159,7 +160,7 @@ export interface AppContextType {
 
   batchMarkSchedulesPaid: (scheduleIds: string[], note?: string, useAvailableCredit?: boolean) => Promise<void>;
   manualMarkSchedulePaid: (scheduleId: string, note?: string) => Promise<void>;
-  writeOffSchedule: (scheduleId: string, reason: string) => Promise<boolean>;
+  adjustSchedule: (scheduleId: string, input: ScheduleAdjustmentInput) => Promise<void>;
   cancelCashPayment: (transactionId: string) => Promise<boolean>;
   unpairBankPayment: (transactionId: string) => Promise<boolean>;
   updateSettings: (newSettings: Partial<AppSettings>) => Promise<void>;
@@ -1206,43 +1207,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await batchMarkSchedulesPaid([scheduleId], note || 'Ruční vyrovnání / Zápočet');
   };
 
-  const writeOffSchedule = async (scheduleId: string, reason: string): Promise<boolean> => {
-    try {
-      const sch = schedules.find((s) => s.id === scheduleId);
-      if (!sch) return false;
-      const now = new Date().toISOString();
-      const userEmail = currentUser?.email || 'Neznámý uživatel';
-      await apiClient.finance.updateSchedule(scheduleId, {
-        paidAmount: String(sch.paidAmount),
-        remainingAmount: '0',
-        status: 'cancelled',
-        note: reason,
-        cancelledBy: userEmail,
-        cancelledAt: now,
-      });
-      setSchedules((prev) =>
-        prev.map((s) => {
-          if (s.id === scheduleId) {
-            return {
-              ...s,
-              paidAmount: 0,
-              remainingAmount: 0,
-              status: 'cancelled',
-              note: reason,
-              cancelledBy: userEmail,
-              cancelledAt: now,
-            };
-          }
-          return s;
-        })
-      );
-      await reloadFinanceAfterPaymentChange().catch(() => addToast('Odpis byl uložen. Přehled obnovte opětovným načtením stránky.', 'info'));
-      addToast('Pohledávka byla úspěšně odepsána.', 'success');
-      return true;
-    } catch (error: unknown) {
-      addToast(`Nepodařilo se odepsat pohledávku: ${getErrorMessage(error)}`, 'error');
-      return false;
-    }
+  const adjustSchedule = async (scheduleId: string, input: ScheduleAdjustmentInput): Promise<void> => {
+    const updated = await apiClient.finance.adjustSchedule(scheduleId, input);
+    setSchedules(previous => previous.map(schedule => schedule.id === scheduleId ? { ...schedule, ...updated, deviceId: schedule.deviceId, vs: schedule.vs } : schedule));
+    await reloadFinanceAfterPaymentChange().catch(() => addToast('Změna byla uložena. Přehled obnovte opětovným načtením stránky.', 'info'));
+    addToast(input.kind === 'discount' ? 'Sleva / částečný odpis byly uloženy pro tento předpis.' : 'Zbývající nedoplatek byl odepsán.', 'success');
   };
 
   const reloadFinanceAfterPaymentChange = async (): Promise<void> => {
@@ -1452,7 +1421,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         allocateTransactionToMultipleSchedules,
         batchMarkSchedulesPaid,
         manualMarkSchedulePaid,
-        writeOffSchedule,
+        adjustSchedule,
         cancelCashPayment,
         unpairBankPayment,
         updateSettings,

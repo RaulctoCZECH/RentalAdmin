@@ -71,33 +71,33 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true }:
             setActive(i => optionCount ? (i + (e.key === 'ArrowDown' ? 1 : -1) + optionCount) % optionCount : 0);
           } else if (e.key === 'Enter' && open) { e.preventDefault(); if (optionCount) chooseIndex(active); }
         }} className="w-full min-w-0 pl-3 pr-10 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
-      <ChevronsUpDown size={16} aria-hidden="true" className="absolute right-3 top-3 pointer-events-none text-muted" />
+      <ChevronsUpDown size="1rem" aria-hidden="true" className="absolute right-3 top-3 pointer-events-none text-muted" />
       {open && <FloatingDropdown anchorRef={anchorRef} menuRef={menuRef} className="bg-surface border border-rule-strong rounded-lg shadow-popover" maxHeight={280}>
         <div id={`${id}-options`} role="listbox" aria-label="Kategorie zařízení">
           {filtered.map((type, index) => <div key={type} id={`${id}-option-${index}`} role="option" aria-selected={value === type}
             onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => choose(type)}
             className={`flex items-center justify-between gap-2 px-3 py-3 cursor-pointer ${active === index ? 'bg-primary-soft text-primary-ink' : 'text-ink hover:bg-surface-subtle'}`}>
-            {type}{value === type && <Check size={16} aria-hidden="true" />}
+            {type}{value === type && <Check size="1rem" aria-hidden="true" />}
           </div>)}
-          {canCreate && <div id={`${id}-option-${filtered.length}`} role="option" aria-selected={false} onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(filtered.length)} onClick={() => chooseIndex(filtered.length)} className={`flex items-center gap-2 px-3 py-3 cursor-pointer text-primary-ink border-t border-rule ${active === filtered.length ? 'bg-primary-soft' : 'hover:bg-surface-subtle'}`}><Plus size={16} aria-hidden="true" />Vytvořit kategorii „{query.trim()}“</div>}
+          {canCreate && <div id={`${id}-option-${filtered.length}`} role="option" aria-selected={false} onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(filtered.length)} onClick={() => chooseIndex(filtered.length)} className={`flex items-center gap-2 px-3 py-3 cursor-pointer text-primary-ink border-t border-rule ${active === filtered.length ? 'bg-primary-soft' : 'hover:bg-surface-subtle'}`}><Plus size="1rem" aria-hidden="true" />Vytvořit kategorii „{query.trim()}“</div>}
           {!optionCount && <p className="px-3 py-3 text-muted">Napište název nové kategorie.</p>}
         </div>
       </FloatingDropdown>}
     </div>
     {showManagement && <>
-    <button type="button" aria-expanded={expanded} aria-controls={`${id}-management`} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-[44px] text-primary-ink font-medium text-left">{expanded ? 'Zavřít správu kategorií' : 'Spravovat kategorie'}</button>
+    <button type="button" aria-expanded={expanded} aria-controls={`${id}-management`} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-[2.75rem] text-primary-ink font-medium text-left">{expanded ? 'Zavřít správu kategorií' : 'Spravovat kategorie'}</button>
     <div id={`${id}-management`} hidden={!expanded} className="mt-1 p-3 border border-rule rounded-md space-y-3">
       <p className="text-ink-secondary">Kategorie se ukládají ihned v tomto prohlížeči, nezávisle na uložení zařízení.</p>
       <div>
         <label htmlFor={`${id}-new`} className="block font-semibold text-ink-secondary mb-1">Nová kategorie</label>
         <input id={`${id}-new`} name={`${id}-new`} value={draft} onChange={e => { setDraft(e.target.value); setMessage(''); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
         {duplicate && <p className="mt-1 text-ink-secondary">Tato kategorie už existuje.</p>}
-        <button type="button" disabled={!draft.trim() || duplicate} onClick={add} className="mt-2 px-3 min-h-[44px] border border-rule-strong rounded-md text-primary-ink disabled:opacity-50">Přidat kategorii</button>
+        <button type="button" disabled={!draft.trim() || duplicate} onClick={add} className="mt-2 px-3 min-h-[2.75rem] border border-rule-strong rounded-md text-primary-ink disabled:opacity-50">Přidat kategorii</button>
       </div>
       <ul className="max-h-52 overflow-y-auto divide-y divide-rule">
         {deviceTypes.map(type => <li key={type} className="flex items-center justify-between gap-2 py-2">
           <span className="min-w-0 break-words text-ink">{type}{used(type) && <span className="block text-muted">Používá se u zařízení</span>}</span>
-          <button type="button" disabled={used(type)} aria-label={`Odebrat kategorii ${type}`} onClick={() => void remove(type)} className="shrink-0 min-h-[44px] px-2 text-danger disabled:text-muted disabled:opacity-60">Odebrat</button>
+          <button type="button" disabled={used(type)} aria-label={`Odebrat kategorii ${type}`} onClick={() => void remove(type)} className="shrink-0 min-h-[2.75rem] px-2 text-danger disabled:text-muted disabled:opacity-60">Odebrat</button>
         </li>)}
       </ul>
     </div>

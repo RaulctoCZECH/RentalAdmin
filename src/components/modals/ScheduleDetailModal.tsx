@@ -1,3 +1,4 @@
+import { ScheduleAdjustmentDrawer } from './ScheduleAdjustmentDrawer';
 import { PaymentInlineActions } from '../common/PaymentInlineActions';
 import { PaymentReceiptButton } from '../common/PaymentReceiptButton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
@@ -18,7 +19,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   CalendarDays,
-  Check,
   AlertTriangle,
   Banknote,
   CreditCard,
@@ -47,17 +47,19 @@ export const ScheduleDetailModal: React.FC = () => {
     formatPeriod,
     navigateToCustomer,
     navigateToDevice,
-    writeOffSchedule,
     batchMarkSchedulesPaid,
   } = useApp();
 
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [isWriteOffModalOpen, setIsWriteOffModalOpen] = useState(false);
-  const [writeOffReason, setWriteOffReason] = useState('');
   const [isConfirmingCredit, setIsConfirmingCredit] = useState(false);
   const [isApplyingCredit, setIsApplyingCredit] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
-  const writeOffDialogRef = useRef<HTMLDivElement>(null);
+  const adjustmentTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeAdjustment = () => {
+    setIsWriteOffModalOpen(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => adjustmentTriggerRef.current?.focus({ preventScroll: true })));
+  };
 
   useEffect(() => {
     setIsConfirmingCredit(false);
@@ -72,10 +74,7 @@ export const ScheduleDetailModal: React.FC = () => {
   const hasNestedModal = isCashModalOpen || isWriteOffModalOpen;
   useOnClickOutside(modalRef, () => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
   useOnEscape(() => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
-  useOnClickOutside(writeOffDialogRef, () => setIsWriteOffModalOpen(false), isWriteOffModalOpen);
-  useOnEscape(() => setIsWriteOffModalOpen(false), isWriteOffModalOpen);
   useFocusTrap(modalRef, Boolean(selectedScheduleId) && !hasNestedModal);
-  useFocusTrap(writeOffDialogRef, isWriteOffModalOpen);
 
   if (!selectedScheduleId || !schedule) return null;
 
@@ -99,6 +98,8 @@ export const ScheduleDetailModal: React.FC = () => {
         <div className="workspace-drawer-overlay">
           <div
             ref={modalRef}
+            inert={hasNestedModal}
+            aria-hidden={hasNestedModal || undefined}
             role="dialog"
             aria-label="Detail předpisu"
             aria-modal="true"
@@ -161,6 +162,12 @@ export const ScheduleDetailModal: React.FC = () => {
                     </strong>
                   </div>
                 </div>
+                {!!schedule.adjustments?.length && <section className="space-y-2 rounded-lg border border-rule p-3" aria-label="Historie slev a odpisů">
+                  <h4 className="font-semibold text-ink">Slevy a odpisy tohoto předpisu</h4>
+                  {schedule.adjustments.map(adjustment => <div key={adjustment.id} className="flex justify-between gap-3 text-xs"><div className="min-w-0"><p className="font-medium text-ink">{adjustment.kind === 'discount' ? 'Sleva / částečný odpis' : 'Odpis nedoplatku'} · {formatDate(adjustment.occurredAt)}</p><p className="text-muted break-words">{adjustment.reason}</p></div><strong className="tabular-nums whitespace-nowrap">−{formatCurrency(adjustment.amount)}</strong></div>)}
+                  <p className="text-muted">Částka „Předepsáno“ již zohledňuje tyto úpravy. Nejde o přijaté platby.</p>
+                </section>}
+
 
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 px-0.5">
                   <div className="min-w-0">
@@ -440,11 +447,12 @@ export const ScheduleDetailModal: React.FC = () => {
                   {canWriteOff && (
                     <button
                       type="button"
+                      ref={adjustmentTriggerRef}
                       onClick={() => setIsWriteOffModalOpen(true)}
                       className="px-3.5 py-1.5 text-xs font-semibold text-danger bg-surface border border-danger-border rounded-control hover:bg-danger-soft transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-                      <span>Odpis / Storno pohledávky</span>
+                      <span>Odpis / sleva</span>
                     </button>
                   )}
                 </div>
@@ -462,68 +470,7 @@ export const ScheduleDetailModal: React.FC = () => {
         />
       )}
 
-      {isWriteOffModalOpen && (
-        <div className="fixed inset-0 z-[70] bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div ref={writeOffDialogRef} role="dialog" aria-label="Odpis nedoplatku" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden">
-            <div className="p-4 space-y-3">
-              <div className="flex items-start gap-2.5">
-                <div className="p-2.5 rounded-full bg-danger-soft text-danger shrink-0">
-                  <AlertTriangle className="w-4 h-4" />
-                </div>
-                <div className="space-y-1 w-full">
-                  <h3 className="text-sm font-semibold text-ink">
-                    Odpis / Storno pohledávky
-                  </h3>
-                  <p className="text-xs text-ink-secondary leading-relaxed">
-                    Opravdu chcete odepsat tuto pohledávku ve výši <strong className="text-danger font-bold">{formatCurrency(schedule.remainingAmount)}</strong>?
-                  </p>
-                  <div className="mt-3">
-                    <label htmlFor="schedule-writeoff-reason" className="block text-xs font-semibold text-ink-secondary mb-1">Důvod odpisu (povinné)</label>
-                    <input
-                      id="schedule-writeoff-reason"
-                      type="text"
-                      required
-                      value={writeOffReason}
-                      onChange={(e) => setWriteOffReason(e.target.value)}
-                      placeholder="např. Neoprávněný předpis, Prominutí nájmu..."
-                      className="w-full px-3 py-2 border border-rule-strong rounded font-sans text-xs focus:border-danger-border focus:outline-hidden"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3 bg-surface-raised border-t border-rule flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsWriteOffModalOpen(false);
-                  setWriteOffReason('');
-                }}
-                className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors shadow-2xs cursor-pointer"
-              >
-                Zrušit
-              </button>
-              <button
-                type="button"
-                disabled={!writeOffReason.trim()}
-                onClick={async () => {
-                  const success = await writeOffSchedule(schedule.id, writeOffReason.trim());
-                  if (success) {
-                    setIsWriteOffModalOpen(false);
-                    setWriteOffReason('');
-                    setSelectedScheduleId(null);
-                  }
-                }}
-                className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-destructive hover:bg-destructive-hover disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Potvrdit odpis</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {isWriteOffModalOpen && <ScheduleAdjustmentDrawer schedule={schedule} onClose={closeAdjustment} />}
     </>
   );
 };

@@ -39,7 +39,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { addToast, customers, assignDeviceToCustomer, formatCurrency } = useApp();
+  const { customers, assignDeviceToCustomer, formatCurrency } = useApp();
 
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
@@ -198,8 +198,6 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     if (e.key === 'Enter') {
       if (isCustomerDropdownOpen && filteredCustomers.length > 0) {
         e.preventDefault();
-    const amountCheck = equipmentSchema.shape.monthlyPrice.safeParse(monthlyRent);
-    if (!amountCheck.success) { addToast(amountCheck.error.issues[0].message, 'error'); return; }
         handleSelectCustomer(filteredCustomers[0]);
       }
     } else if (e.key === 'Escape' && isCustomerDropdownOpen) {
@@ -287,6 +285,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
     setFieldErrors({});
     
     const errors: Record<string, string> = {};
+    const amountCheck = equipmentSchema.shape.monthlyPrice.safeParse(monthlyRent);
+    if (!amountCheck.success) errors.monthlyPrice = amountCheck.error.issues[0].message;
     if (!customerId) errors.customerId = 'Vyberte zákazníka ze seznamu.';
     if (!startDate) errors.startDate = 'Datum začátku je povinné.';
     if (endDate && startDate && endDate < startDate) {

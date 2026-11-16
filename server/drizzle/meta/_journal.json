@@ -218,6 +218,13 @@
       "when": 1800000000003,
       "tag": "0030_inclusive_rental_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1800000000004,
+      "tag": "0031_schedule_adjustments",
+      "breakpoints": true
     }
   ]
 }

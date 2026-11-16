@@ -7,6 +7,14 @@ const payment = { id: 'payment', customerId: 'customer', deviceId: 'device', pay
 const schedule = { id: 'schedule', customerId: 'customer', deviceId: 'device', status: 'cancelled', writeOff: { amount: 700, occurredAt: '2026-11-02', reason: 'Testovací odpis' } } as PaymentSchedule;
 const sort = { key: 'date' as const, direction: 'desc' as const };
 
+test('partial discounts on active charges appear once without increasing received payments', () => {
+  const active = { ...schedule, status: 'partially_paid' as const, writeOff: undefined, adjustments: [{ id: 'discount', kind: 'discount' as const, amount: 500, occurredAt: '2026-11-03', reason: 'Sleva pouze za listopad' }] };
+  const events = customerPaymentHistory([payment], [active], [], 'customer', 'all', 'all', sort);
+  assert.deepEqual(events.map(event => [event.kind, event.amount]), [['writeoff', 500], ['payment', 300]]);
+  assert.equal(events[0].kind === 'writeoff' && events[0].reason, 'Sleva pouze za listopad');
+  assert.equal(customerPaymentHistory([payment], [active], [], 'customer', 'bank', 'all', sort).length, 1);
+});
+
 test('customer history mixes payments and write-offs without fabricating an allocation', () => {
   const events = customerPaymentHistory([payment], [schedule], [], 'customer', 'all', 'all', sort);
   assert.deepEqual(events.map(e => [e.kind, e.amount]), [['writeoff', 700], ['payment', 300]]);

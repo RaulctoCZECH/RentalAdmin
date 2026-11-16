@@ -1,0 +1,36 @@
+/* Hallmark · shape: app screen · theme: Cobalt × Dusk (locked) · signature: device lifecycle workspace · states: existing loading, error, full · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, intentional reuse of the customer editor and rental drawer recipes */
+@import './modal-workspace.css';
+
+.device-workspace .dialog-heading { align-items: flex-start; gap: var(--space-sm); }
+.device-workspace .dialog-heading h3 { min-width: 0; overflow-wrap: break-word; }
+.device-workspace .dialog-heading p { white-space: normal; overflow-wrap: break-word; }
+.device-workspace form { min-width: 0; }
+.device-workspace .dialog-body { display: flex; flex-direction: column; gap: var(--space-md); }
+.device-workspace.device-create-dialog .device-create-body { overflow-y: auto; }
+.device-workspace .dialog-body > * { margin-block: 0; min-width: 0; }
+.device-workspace .dialog-body input,
+.device-workspace .dialog-body select,
+.device-workspace .dialog-body textarea { min-width: 0; max-width: 100%; }
+.device-workspace .dialog-body .form-panel { padding: 0; border: 0; border-radius: 0; background: var(--color-surface); }
+.device-workspace .dialog-actions { gap: var(--space-xs); flex-wrap: wrap; }
+.device-workspace .dialog-actions button { min-height: 2.25rem; }
+.device-workspace .device-evidence { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); padding-block: var(--space-xs); color: var(--color-muted); font-size: var(--text-xs); }
+.device-workspace .device-evidence strong { color: var(--color-ink-secondary); font-weight: 500; }
+.device-workspace .device-section { padding-top: var(--space-md); border-top: 1px solid var(--color-rule); }
+.device-workspace .device-feedback { padding: var(--space-sm); color: var(--color-danger); background: var(--color-danger-soft); border: 1px solid var(--color-danger-border); border-radius: var(--radius-control); font-size: var(--text-xs); }
+.device-workspace .device-choice:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.device-workspace .device-choice input { position: static; width: 1rem; height: 1rem; margin-bottom: var(--space-xs); }
+.device-workspace .device-form-label { display: block; margin-bottom: var(--space-2xs); color: var(--color-ink-secondary); font-size: var(--text-xs); font-weight: 600; }
+@media (max-width: 639px) {
+  .device-workspace .dialog-heading,
+  .device-workspace .dialog-body,
+  .device-workspace .dialog-actions { padding: var(--space-md); }
+  .device-workspace .dialog-actions button { min-height: 2.75rem; flex: 1 1 auto; }
+  .device-workspace .dialog-actions button[type='submit'] { white-space: normal; }
+  .device-workspace .dialog-body .grid > * { min-width: 0; }
+}
+@media (max-height: 600px) {
+  .device-workspace .dialog-heading,
+  .device-workspace .dialog-actions { padding-block: var(--space-xs); }
+}

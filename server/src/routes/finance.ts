@@ -1,8 +1,9 @@
+import { adjustSchedule, getScheduleAdjustments } from '../services/scheduleAdjustment.service.js';
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
 import { todayInPrague } from '../utils/dates.js';
 import { reconcileSettlementAllocations } from '../services/settlementAllocation.service.js';
 import { reserveCashDocument } from '../services/cashDocument.service.js';
-import { pairPaymentSchema, moneySchema, dateOnlySchema } from '../shared/contracts.js';
+import { pairPaymentSchema, moneySchema, dateOnlySchema, scheduleAdjustmentSchema } from '../shared/contracts.js';
 import { cents, decimal, multiplyMoney, maxCents, minCents } from '../shared/money.js';
 import { pairPayment, PaymentError } from '../services/payment.service.js';
 import { FastifyInstance } from 'fastify';
@@ -712,6 +713,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         })
         .from(paymentSchedules)
         .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id));
+      const adjustments = await getScheduleAdjustments();
       // A manual write-off is a schedule cancellation, not an incoming payment.
       // Read its original outstanding amount from the immutable audit record.
       const cancelledIds = allSchedules.filter(schedule => schedule.status === 'cancelled' && schedule.cancelledBy).map(schedule => schedule.id);
@@ -737,7 +739,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         !(isPeriodBeyondHorizon(schedule.period)
           && (schedule.status === 'unpaid' || schedule.status === 'overdue')
           && cents(schedule.paidAmount) === 0n))
-        .map(schedule => ({ ...schedule, writeOff: writeOffs.get(schedule.id) }));
+        .map(schedule => ({ ...schedule, writeOff: writeOffs.get(schedule.id), adjustments: adjustments.get(schedule.id) ?? [] }));
     } catch (error: unknown) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
@@ -816,6 +818,21 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       const message = getErrorMessage(error);
       const isValidationError = message.includes('must') || message.includes('required');
       return reply.status(isValidationError ? 400 : 500).send({ error: isValidationError ? message : 'Failed to create schedules' });
+    }
+  });
+
+  fastify.post<{ Params: { id: string } }>('/schedules/:id/adjustments', async (request, reply) => {
+    const input = scheduleAdjustmentSchema.safeParse(request.body);
+    if (!input.success) return reply.code(400).send({ error: input.error.issues[0].message });
+    if (!z.uuid().safeParse(request.params.id).success) return reply.code(400).send({ error: 'Neplatný předpis.' });
+    try {
+      const schedule = await adjustSchedule(request.params.id, input.data, request.user.userId);
+      const adjustments = await getScheduleAdjustments();
+      return { ...schedule, adjustments: adjustments.get(schedule.id) ?? [] };
+    } catch (error) {
+      if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
+      request.log.error(error);
+      return reply.code(500).send({ error: 'Slevu nebo odpis se nepodařilo uložit.' });
     }
   });
 

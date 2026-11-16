@@ -1,9 +1,17 @@
+import './overview-workspace.css';
+import './dashboard-workspace.css';
+import { CashPaymentModal } from '../modals/CashPaymentModal';
+import { useSearchParams } from 'react-router-dom';
+import { matchesSearch } from '../../utils/search';
 import { useConfirmation } from '../common/ConfirmDialog';
-import { isPayableSchedule } from '../../utils/financeUtils';
+import { isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
+import { czechCount, czechCountGenitive, formatPhone } from '../../utils/formatters';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
+  Banknote,
+  Search,
   CheckCircle2,
-  Link
+  Link as LinkIcon
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
@@ -26,21 +34,22 @@ const formatDueDateShort = (dateStr?: string | null) => {
   }
 };
 
-const getMonthNameUpper = (period: string) => {
+const getMonthNameLower = (period: string) => {
   const parts = period.split('-');
-  if (parts.length !== 2) return 'AKTUÁLNĚ';
+  if (parts.length !== 2) return 'aktuálně';
   const m = parseInt(parts[1], 10);
-  const months = ['LEDEN', 'ÚNOR', 'BŘEZEN', 'DUBEN', 'KVĚTEN', 'ČERVEN', 'ČERVENEC', 'SRPEN', 'ZÁŘÍ', 'ŘÍJEN', 'LISTOPAD', 'PROSINEC'];
-  return (months[m - 1] || 'AKTUÁLNĚ').toLocaleLowerCase('cs-CZ');
+  const months = ['leden', 'únor', 'březen', 'duben', 'květen', 'červen', 'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec'];
+  return months[m - 1] || 'aktuálně';
 };
-
-import { calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
-import { czechCount, czechCountGenitive } from '../../utils/formatters';
 
 export const DashboardView: React.FC = () => {
   const confirmBilling = useConfirmation();
-  const [isPreparingPeriod,setIsPreparingPeriod]=useState(false);
-  const billingApp=useApp();
+  const [isPreparingPeriod, setIsPreparingPeriod] = useState(false);
+  const [cashCustomerId, setCashCustomerId] = useState<string | null>(null);
+  const [isCashOpen, setIsCashOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const billingApp = useApp();
   const {
     isLoading,
     selectedPeriod,
@@ -55,23 +64,31 @@ export const DashboardView: React.FC = () => {
     navigateToCustomer,
   } = useApp();
 
-  // Pagination states for schedules
   const [pageActionable, setPageActionable] = useState(1);
   const [pageSizeActionable, setPageSizeActionableState] = useState(readPageSize);
   const setPageSizeActionable = (value: number) => setPageSizeActionableState(writePageSize(value));
 
-  // Pagination states for unassigned transactions
   const [pageUnassigned, setPageUnassigned] = useState(1);
   const [pageSizeUnassigned, setPageSizeUnassignedState] = useState(readPageSize);
   const setPageSizeUnassigned = (value: number) => setPageSizeUnassignedState(writePageSize(value));
 
-  // Filters for actionable list
-  const [filterActionStatus, setFilterActionStatus] = useState<'all' | 'overdue' | 'unpaid' | 'paid'>('all');
+  const requestedFilter = searchParams.get('filter');
+  const filterActionStatus = requestedFilter === 'overdue' || requestedFilter === 'unpaid' || requestedFilter === 'paid' ? requestedFilter : 'all';
+  const setFilterActionStatus = (filter: 'all' | 'overdue' | 'unpaid' | 'paid') => {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (filter === 'all') next.delete('filter'); else next.set('filter', filter);
+      return next;
+    }, { replace: true, preventScrollReset: true });
+  };
+  const openCash = (customerId: string | null = null) => {
+    setCashCustomerId(customerId);
+    setIsCashOpen(true);
+  };
 
-  // Reset pagination when filters change
   useEffect(() => {
     setPageActionable(1);
-  }, [selectedPeriod, filterActionStatus]);
+  }, [selectedPeriod, filterActionStatus, search]);
 
   useEffect(() => {
     setPageUnassigned(1);
@@ -92,10 +109,8 @@ export const DashboardView: React.FC = () => {
     return { scheduledAmount, paidAmount, totalSchedules, customerCount: customerIds.size };
   }, [schedules, selectedPeriod]);
 
-  // All schedules relevant for selectedPeriod + overdue carry-overs from past
   const allPeriodSchedules = useMemo(() => {
     return schedules.filter((s) => {
-
       const accountingPeriod = getScheduleAccountingPeriod(s);
       const isCurrent = accountingPeriod === selectedPeriod;
       const isPastOverdue = accountingPeriod < selectedPeriod && isPayableSchedule(s);
@@ -103,8 +118,6 @@ export const DashboardView: React.FC = () => {
     });
   }, [schedules, selectedPeriod]);
 
-
-  // Group schedules by customer for the main table
   const aggregatedCustomers = useMemo(() => {
     interface CustomerAggregate {
       customerId: string;
@@ -117,7 +130,6 @@ export const DashboardView: React.FC = () => {
 
     const map = new Map<string, CustomerAggregate>();
 
-    // We process ALL relevant schedules, not just filtered ones, to get accurate totals per customer
     allPeriodSchedules.forEach((s) => {
       if (!map.has(s.customerId)) {
         const cust = customers.find((c) => c.id === s.customerId);
@@ -169,29 +181,29 @@ export const DashboardView: React.FC = () => {
       }
       return (a.currentDueDate || '9999').localeCompare(b.currentDueDate || '9999');
     });
-  }, [allPeriodSchedules, customers, devices, selectedPeriod]);
+  }, [allPeriodSchedules, customers, devices, schedules, selectedPeriod]);
 
   const displayedCustomers = useMemo(() => {
     return aggregatedCustomers.filter((r) => {
+      if (!matchesSearch(search, r.customerName, r.customerPhone, ...r.deviceNames)) return false;
       switch (filterActionStatus) {
         case 'all': return true;
         case 'paid': return r.overallStatus === 'paid';
-        case 'overdue': return r.overallStatus === 'overdue';
-        case 'unpaid': return r.overallStatus === 'unpaid';
+        case 'overdue': return r.overdueDebtAmount > 0;
+        case 'unpaid': return r.inTermDebtAmount > 0;
       }
     });
-  }, [aggregatedCustomers, filterActionStatus]);
+  }, [aggregatedCustomers, filterActionStatus, search]);
 
-  // Dynamic counts for filter badges (based on customers)
   const customerCounts = useMemo(() => {
     let overdue = 0;
     let unpaid = 0;
     let paid = 0;
 
     aggregatedCustomers.forEach((c) => {
-      if (c.overallStatus === 'overdue') overdue++;
-      else if (c.overallStatus === 'unpaid') unpaid++;
-      else if (c.overallStatus === 'paid') paid++;
+      if (c.overdueDebtAmount > 0) overdue++;
+      if (c.inTermDebtAmount > 0) unpaid++;
+      if (c.totalDebtAmount <= 0) paid++;
     });
 
     return {
@@ -206,8 +218,8 @@ export const DashboardView: React.FC = () => {
     let overdueAmount = 0;
     let inTermAmount = 0;
     aggregatedCustomers.forEach((row) => {
-      if (row.overallStatus === 'overdue') overdueAmount += row.overdueDebtAmount;
-      if (row.overallStatus === 'unpaid') inTermAmount += row.inTermDebtAmount;
+      overdueAmount += row.overdueDebtAmount;
+      inTermAmount += row.inTermDebtAmount;
     });
     return { overdueAmount, inTermAmount };
   }, [aggregatedCustomers]);
@@ -217,7 +229,6 @@ export const DashboardView: React.FC = () => {
     return displayedCustomers.slice(start, start + pageSizeActionable);
   }, [displayedCustomers, pageActionable, pageSizeActionable]);
 
-  // Unassigned & Confirmation-Required bank transactions
   const unassignedTransactions = useMemo(() => {
     return transactions
       .filter((t) => t.status === 'requires_confirmation' || t.status === 'unassigned' || t.status === 'partially_allocated')
@@ -235,24 +246,49 @@ export const DashboardView: React.FC = () => {
   }, [unassignedTransactions, pageUnassigned, pageSizeUnassigned]);
 
   return (
-    <div className="workspace-page dashboard-page">
-      <div className="page-heading page-toolbar">
+    <div className="workspace-page dashboard-page overview-workspace">
+      <div className="page-heading">
         <div className="min-w-0">
           <h2 className="page-title">Přehled plateb</h2>
-          <p className="page-description tabular-nums" title={`Zaplaceno ${formatCurrency(periodPrescription.paidAmount)} na předpisy tohoto období`}>Zaplaceno {formatCurrency(periodPrescription.paidAmount)} na předpisy tohoto období</p>
+          <p className="page-description tabular-nums">
+            {formatPeriod(selectedPeriod)} · Zaplaceno <strong className="font-semibold text-ink">{formatCurrency(periodPrescription.paidAmount)}</strong> na předpisy tohoto období
+          </p>
         </div>
-      <button type="button" disabled={isPreparingPeriod} className="page-action" onClick={async()=>{
-        setIsPreparingPeriod(true);
-        try {
-          const preview=await apiClient.billing.previewPeriod(selectedPeriod);
-          if(!await confirmBilling({title:`Vytvořit předpisy pro ${formatPeriod(selectedPeriod)}?`,message:`Vznikne ${preview.created} nových předpisů za ${formatCurrency(Number(preview.scheduledAmount))}. Z kreditu se automaticky použije až ${formatCurrency(Number(preview.creditApplied))}. Starší dluh má přednost; jeho kredit započtete v kartě klienta. Údaje se při potvrzení znovu ověří.`,confirmLabel:'Vytvořit předpisy'}))return;
-          const result=await apiClient.billing.ensurePeriod(selectedPeriod);
-          await billingApp.refreshFinanceData();
-          billingApp.addToast(`Vytvořeno ${result.created} předpisů, z kreditu použito ${formatCurrency(Number(result.creditApplied))}.`,'success');
-        }catch(error){billingApp.addToast(error instanceof Error?error.message:'Předpisy se nepodařilo připravit.','error');}finally{setIsPreparingPeriod(false);}
-      }}>{isPreparingPeriod?'Připravuji…':'Vytvořit chybějící předpisy'}</button>
+        <div className="record-actions">
+          <button type="button" className="page-action" onClick={() => openCash()}>
+            <Banknote className="w-4 h-4" aria-hidden="true" />
+            <span>Přijmout hotovost</span>
+          </button>
+          <button
+            type="button"
+            disabled={isPreparingPeriod}
+            aria-busy={isPreparingPeriod}
+            className="record-action"
+            onClick={async () => {
+              setIsPreparingPeriod(true);
+              try {
+                const preview = await apiClient.billing.previewPeriod(selectedPeriod);
+                if (!await confirmBilling({
+                  title: `Vytvořit předpisy pro ${formatPeriod(selectedPeriod)}?`,
+                  message: `Vznikne ${preview.created} nových předpisů za ${formatCurrency(Number(preview.scheduledAmount))}. Z kreditu se automaticky použije až ${formatCurrency(Number(preview.creditApplied))}. Starší dluh má přednost; jeho kredit započtete v kartě klienta. Údaje se při potvrzení znovu ověří.`,
+                  confirmLabel: 'Vytvořit předpisy',
+                })) return;
+                const result = await apiClient.billing.ensurePeriod(selectedPeriod);
+                await billingApp.refreshFinanceData();
+                billingApp.addToast(`Vytvořeno ${result.created} předpisů, z kreditu použito ${formatCurrency(Number(result.creditApplied))}.`, 'success');
+              } catch (error) {
+                billingApp.addToast(error instanceof Error ? error.message : 'Předpisy se nepodařilo připravit.', 'error');
+              } finally {
+                setIsPreparingPeriod(false);
+              }
+            }}
+          >
+            {isPreparingPeriod ? 'Připravuji…' : 'Vytvořit chybějící předpisy'}
+          </button>
+        </div>
       </div>
-      {/* Compact Top Header & Interactive KPI Tiles */}
+
+      {/* Interactive 5-tile KPI strip */}
       <section className="panel overflow-hidden" aria-label="Souhrn a filtry vybraného období">
         <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat přehled podle stavu">
           {([
@@ -267,22 +303,22 @@ export const DashboardView: React.FC = () => {
               id: 'overdue' as const,
               label: 'Po splatnosti',
               value: formatCurrency(filteredDebt.overdueAmount),
-              sub: `${czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků')} · jen starší dluh`,
+              sub: `${czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků')} s dluhem po splatnosti`,
               tone: filteredDebt.overdueAmount > 0 ? 'text-danger' : 'text-ink',
             },
             {
               id: 'unpaid' as const,
               label: 'V termínu',
               value: formatCurrency(filteredDebt.inTermAmount),
-              sub: `${czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků')} · bez staršího dluhu`,
+              sub: `${czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků')} s částkou v termínu`,
               tone: 'text-ink',
             },
             {
               id: 'paid' as const,
               label: 'Bez dluhu',
               value: String(customerCounts.paid),
-              sub: 'v tomto přehledu',
-              tone: 'text-ink',
+              sub: 'uhrazeno v tomto přehledu',
+              tone: customerCounts.paid > 0 ? 'text-success' : 'text-ink',
             },
           ]).map((tile) => (
             <button
@@ -294,73 +330,113 @@ export const DashboardView: React.FC = () => {
             >
               <span className="kpi-label">{tile.label}</span>
               {isLoading ? (
-                <Skeleton className="h-5 w-24" />
+                <Skeleton className="h-6 w-24 my-0.5" />
               ) : (
                 <strong className={`kpi-value ${tile.tone}`}>{tile.value}</strong>
               )}
-              <span className="kpi-sub" title={tile.sub}>{tile.sub}</span>
+              <span className="kpi-sub">{tile.sub}</span>
             </button>
           ))}
 
           {/* 5th Tile: Unassigned Bank Payments */}
           <button
             type="button"
-            onClick={() => document.getElementById('unassigned-transactions-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onClick={() => {
+              const panel = document.getElementById('unassigned-transactions-panel');
+              panel?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+              panel?.focus({ preventScroll: true });
+            }}
             className="kpi-tile col-span-2 lg:col-span-1"
           >
             <span className="kpi-label">Platby k přiřazení</span>
             {isLoading ? (
-              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-6 w-24 my-0.5" />
             ) : (
-              <strong className="kpi-value text-ink">{formatCurrency(unassignedListedAmount)}</strong>
+              <strong className={`kpi-value ${unassignedTransactions.length > 0 ? 'text-warning' : 'text-ink'}`}>
+                {formatCurrency(unassignedListedAmount)}
+              </strong>
             )}
-            <span className="kpi-sub" title={czechCount(unassignedTransactions.length, 'platba k dořešení', 'platby k dořešení', 'plateb k dořešení')}>
+            <span className="kpi-sub">
               {czechCount(unassignedTransactions.length, 'platba k dořešení', 'platby k dořešení', 'plateb k dořešení')}
             </span>
           </button>
         </div>
       </section>
 
-      {/* Main Section: TABULKA „Předpisy nájemného“ */}
-      <div className="panel overflow-hidden">
-        {/* Section Header */}
-        <div className="section-heading bg-surface-subtle/40">
-          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-ink">
-                Zákazníci s předpisem nebo dluhem
-              </h2>
-              <span className="text-xs tabular-nums text-muted">{displayedCustomers.length}</span>
+      {/* Panel 1: Zákazníci s předpisem nebo dluhem */}
+      <section className="panel overflow-hidden" aria-label="Zákazníci s předpisem nebo dluhem">
+        <header className="section-toolbar">
+          <div className="section-toolbar-row">
+            <div className="section-toolbar-title">
+              <h3>Zákazníci s předpisem nebo dluhem</h3>
+              <span className="section-count-pill">
+                {czechCount(displayedCustomers.length, 'zákazník', 'zákazníci', 'zákazníků')}
+              </span>
             </div>
-            {filterActionStatus !== 'all' && (
+            {(filterActionStatus !== 'all' || search) && (
               <button
                 type="button"
-                onClick={() => setFilterActionStatus('all')}
-                className="text-xs font-medium text-primary-ink hover:underline cursor-pointer"
+                onClick={() => { setFilterActionStatus('all'); setSearch(''); }}
+                className="record-text-action"
               >
                 Zrušit filtr
               </button>
             )}
           </div>
-        </div>
+          <div className="dashboard-filter-row">
+            <label className="dashboard-customer-search">
+              <Search className="w-3.5 h-3.5" aria-hidden="true" />
+              <input
+                type="search"
+                aria-label="Hledat zákazníka nebo zařízení v přehledu"
+                placeholder="Hledat zákazníka nebo zařízení…"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                data-no-dirty
+              />
+            </label>
+            <div className="customer-ledger-segments" role="group" aria-label="Stav zákazníků">
+              {([['all', 'Vše'], ['overdue', 'Po splatnosti'], ['unpaid', 'V termínu'], ['paid', 'Bez dluhu']] as const).map(([id, label]) => (
+                <button
+                  type="button"
+                  key={id}
+                  aria-pressed={filterActionStatus === id}
+                  onClick={() => setFilterActionStatus(id)}
+                >
+                  {label} <span>{customerCounts[id]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </header>
 
         <p className="scroll-hint">Tabulku lze posouvat do strany. Dluh a stav jsou ve sloupcích vpravo.</p>
         <div className="overflow-x-auto">
-          <table className="data-table w-full text-left text-sm border-collapse">
-            <thead className="bg-surface-subtle/60 border-b border-rule">
+          <table className="data-table dashboard-customers-table text-left border-collapse">
+            <colgroup className="dashboard-customer-columns"><col /><col /><col /><col /><col /><col /><col /></colgroup>
+            <thead className="border-b border-rule">
               <tr>
-                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Zákazník</th>
-                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Zařízení</th>
-                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary text-right">Předpis ({getMonthNameUpper(selectedPeriod)})</th>
-                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary text-right">Dlužno celkem</th>
-                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary text-center">Stav</th>
-                <th className="px-3.5 py-2.5 text-xs font-semibold text-ink-secondary">Nejstarší dluh</th>
+                <th>Zákazník</th>
+                <th>Zařízení</th>
+                <th className="text-right">Předpis ({getMonthNameLower(selectedPeriod)})</th>
+                <th className="text-right">Dlužno celkem</th>
+                <th className="text-center">Stav</th>
+                <th>Nejstarší dluh</th>
+                <th className="text-right">Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink-secondary">
-              {displayedCustomers.length === 0 ? (
+              {isLoading ? (
+                Array.from({ length: 3 }, (_, index) => (
+                  <tr key={index}>
+                    {Array.from({ length: 7 }, (_, column) => (
+                      <td key={column}><Skeleton className="h-5 w-full" /></td>
+                    ))}
+                  </tr>
+                ))
+              ) : displayedCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-muted">
+                  <td colSpan={7} className="py-10 text-center text-muted">
                     <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" />
                     <span className="text-sm">V tomto filtru se nenachází žádní zákazníci.</span>
                   </td>
@@ -368,6 +444,7 @@ export const DashboardView: React.FC = () => {
               ) : (
                 paginatedActionableCustomers.map((row) => {
                   const isOverdue = row.overallStatus === 'overdue';
+                  const isArchived = customers.find(customer => customer.id === row.customerId)?.isArchived;
 
                   return (
                     <tr
@@ -380,33 +457,32 @@ export const DashboardView: React.FC = () => {
                           navigateToCustomer(row.customerId, isOverdue ? 'unpaid' : 'all');
                         }
                       }}
-                      className={`group cursor-pointer hover:bg-surface-subtle/80 transition-colors duration-150 ${
-                        isOverdue ? 'bg-danger-soft/20' : ''
-                      }`}
+                      className={`group cursor-pointer hover:bg-surface-subtle transition-colors duration-150 ${isOverdue ? 'dashboard-row-overdue' : ''}`}
                     >
-                      {/* Customer */}
-                      <td className="py-2.5 px-3.5 align-middle">
-                        <div className="font-semibold text-ink text-sm group-hover:text-primary-ink transition-colors">{row.customerName}</div>
-                        <div className="text-xs text-ink-secondary tabular-nums mt-0.5">
-                          {row.customerPhone !== '—' 
-                            ? row.customerPhone.replace(/\D/g, '').length === 9 
-                              ? row.customerPhone.replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')
-                              : row.customerPhone.replace(/\D/g, '').length === 12
-                                ? `+${row.customerPhone.replace(/\D/g, '').substring(0, 3)} ${row.customerPhone.replace(/\D/g, '').substring(3, 6)} ${row.customerPhone.replace(/\D/g, '').substring(6, 9)} ${row.customerPhone.replace(/\D/g, '').substring(9, 12)}`
-                                : row.customerPhone
-                            : '—'}
+                      <td className="align-middle">
+                        <button
+                          type="button"
+                          className="record-table-link"
+                          onClick={event => {
+                            event.stopPropagation();
+                            navigateToCustomer(row.customerId, isOverdue ? 'unpaid' : 'all');
+                          }}
+                        >
+                          {row.customerName}
+                        </button>
+                        <div className="text-xs text-muted tabular-nums mt-0.5">
+                          {formatPhone(row.customerPhone)}
                         </div>
                       </td>
 
-                      {/* Device */}
-                      <td className="py-2.5 px-3.5 align-middle">
+                      <td data-label="Zařízení" className="align-middle">
                         {row.deviceNames.length > 0 ? (
                           <div className="flex flex-col gap-0.5">
-                            <span className="font-medium text-ink text-xs">
+                            <span className="font-medium text-ink text-sm">
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
-                              <span className="w-fit rounded bg-surface-raised border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium tabular-nums">
+                              <span className="w-fit whitespace-nowrap rounded bg-surface-subtle border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium tabular-nums">
                                 {czechCount(row.currentDeviceCount, 'zařízení', 'zařízení', 'zařízení')} / {czechCount(row.currentPrescriptionCount, 'předpis', 'předpisy', 'předpisů')}
                               </span>
                             )}
@@ -416,10 +492,9 @@ export const DashboardView: React.FC = () => {
                         )}
                       </td>
 
-                      {/* Předpis (Current Scheduled) */}
-                      <td className="py-2.5 px-3.5 text-right align-middle">
+                      <td data-label={`Předpis (${getMonthNameLower(selectedPeriod)})`} className="text-right align-middle">
                         {row.currentScheduledAmount > 0 ? (
-                          <span className="tabular-nums font-semibold text-ink text-sm">
+                          <span className="tabular-nums font-semibold text-ink text-md">
                             {formatCurrency(row.currentScheduledAmount)}
                           </span>
                         ) : (
@@ -427,10 +502,9 @@ export const DashboardView: React.FC = () => {
                         )}
                       </td>
 
-                      {/* Dlužno celkem */}
-                      <td className="py-2.5 px-3.5 text-right align-middle">
+                      <td data-label="Dlužno celkem" className="text-right align-middle">
                         {row.totalDebtAmount > 0 ? (
-                          <span className="tabular-nums font-semibold text-danger text-sm">
+                          <span className={`tabular-nums font-semibold text-md ${isOverdue ? 'text-danger' : 'text-ink'}`}>
                             {formatCurrency(row.totalDebtAmount)}
                           </span>
                         ) : (
@@ -438,30 +512,58 @@ export const DashboardView: React.FC = () => {
                         )}
                       </td>
 
-                      {/* Status */}
-                      <td className="py-2.5 px-3.5 text-center align-middle">
+                      <td className="text-center align-middle">
                         {row.badgeType === 'past_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex min-h-6 items-center text-xs font-medium text-danger tabular-nums hover:underline">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigateToCustomer(row.customerId, 'unpaid');
+                            }}
+                            className="inline-flex items-center px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold tabular-nums hover:underline"
+                          >
                             Dluží z minulosti, {row.pastOverdueCount}×
                           </button>
                         ) : row.badgeType === 'current_overdue' ? (
-                          <button type="button" onClick={(event) => { event.stopPropagation(); navigateToCustomer(row.customerId, 'unpaid'); }} className="inline-flex min-h-6 items-center text-xs font-medium text-danger hover:underline">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigateToCustomer(row.customerId, 'unpaid');
+                            }}
+                            className="inline-flex items-center px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold hover:underline"
+                          >
                             Po splatnosti
                           </button>
                         ) : row.badgeType === 'in_term' ? (
-                          <span className="text-xs text-ink-secondary tabular-nums">
+                          <span className="text-xs font-medium text-ink-secondary tabular-nums">
                             {row.currentDueDate
                               ? `V termínu do ${formatDueDateShort(row.currentDueDate)}`
                               : 'V termínu'}
                           </span>
                         ) : (
-                          <span className="text-xs text-success">Uhrazeno</span>
+                          <span className="text-xs font-medium text-success">Uhrazeno</span>
                         )}
                       </td>
 
-                      {/* Oldest Debt */}
-                      <td className="py-2.5 px-3.5 text-xs align-middle tabular-nums text-ink-secondary">
+                      <td data-label="Nejstarší dluh" className="text-xs align-middle tabular-nums text-ink-secondary">
                         {row.oldestDebtPeriod ? formatPeriod(row.oldestDebtPeriod) : '—'}
+                      </td>
+
+                      <td className="dashboard-row-action text-right align-middle">
+                        {row.totalDebtAmount > 0 && !isArchived && (
+                          <button
+                            type="button"
+                            className="record-action"
+                            onClick={event => {
+                              event.stopPropagation();
+                              openCash(row.customerId);
+                            }}
+                          >
+                            <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Přijmout hotovost</span>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -471,8 +573,8 @@ export const DashboardView: React.FC = () => {
           </table>
         </div>
 
-        {/* Pagination */}
         <TablePagination
+          className="customer-ledger-pagination"
           currentPage={pageActionable}
           totalItems={displayedCustomers.length}
           pageSize={pageSizeActionable}
@@ -480,84 +582,70 @@ export const DashboardView: React.FC = () => {
           onPageSizeChange={setPageSizeActionable}
           itemLabel="zákazníků"
         />
-      </div>
+      </section>
 
-      {/* Section: „Platby k vyřešení a schválení párování“ */}
-      <div id="unassigned-transactions-panel" className="panel overflow-hidden">
-        <div className="section-heading flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-ink">
-                Platby k vyřešení a schválení párování
-              </h2>
-              <span className="px-2 py-0.5 rounded-full bg-surface-raised text-ink-secondary text-xs tabular-nums font-semibold border border-rule">
-                {unassignedTransactions.length}
-              </span>
+      {/* Panel 2: Platby k vyřešení a schválení párování */}
+      <section
+        id="unassigned-transactions-panel"
+        tabIndex={-1}
+        aria-label="Platby k vyřešení a schválení párování"
+        className="panel dashboard-queue-panel overflow-hidden"
+      >
+        <header className="section-toolbar">
+          <div className="section-toolbar-row">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <div className="section-toolbar-title">
+                <h3>Platby k vyřešení a schválení párování</h3>
+                <span className="section-count-pill">{unassignedTransactions.length}</span>
+              </div>
+              <p className="text-xs text-muted">
+                Bez páru, ke schválení i částečně spárované napříč všemi obdobími
+              </p>
             </div>
-            <div className="text-xs text-muted">
-              Bez páru, ke schválení i částečně spárované
+            <div className="dashboard-queue-summary-pill">
+              <span>Součet v seznamu</span>
+              {isLoading ? (
+                <Skeleton className="h-4 w-20" />
+              ) : (
+                <strong>{formatCurrency(unassignedListedAmount)}</strong>
+              )}
             </div>
           </div>
-
-          <div className="text-xs font-medium text-muted bg-surface-subtle border border-rule px-3 py-1.5 rounded-lg">
-            Součet v seznamu: <strong className="text-ink font-bold tabular-nums ml-1">{formatCurrency(unassignedListedAmount)}</strong>
-          </div>
-        </div>
+        </header>
 
         <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
-          <table className="data-table w-full text-left text-sm border-collapse">
-            <thead className="bg-surface-subtle/80 border-b border-rule font-semibold text-muted select-none text-xs">
+          <table className="data-table dashboard-queue-table text-left border-collapse">
+            <colgroup className="dashboard-queue-columns"><col /><col /><col /><col /><col /><col /></colgroup>
+            <thead className="border-b border-rule">
               <tr>
-                <th className="px-3 py-2.5">Datum</th>
-                <th className="px-3 py-2.5 text-right">Částka</th>
-                <th className="px-3 py-2.5">Protiúčet plátce</th>
-                <th className="px-3 py-2.5">Stav & Návrh párování</th>
-                <th className="px-3 py-2.5">VS / Zpráva</th>
-                <th className="px-3 py-2.5 text-right">Akce</th>
+                <th>Datum</th>
+                <th className="text-right">Částka</th>
+                <th>Protiúčet plátce</th>
+                <th>Stav a návrh párování</th>
+                <th>VS / Zpráva</th>
+                <th className="text-right">Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink-secondary">
               {isLoading ? (
-                Array.from({ length: 3 }).map((_, i) => (
-                  <tr key={`skel-tx-${i}`} className="hover:bg-surface-subtle/70 transition-colors">
-                    <td className="py-2 px-3"><Skeleton className="h-4 w-16" /></td>
-                    <td className="py-2 px-3 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
-                    <td className="py-2 px-3">
-                      <div className="flex items-center gap-1.5">
-                        <Skeleton className="h-4 w-24" />
-                        <Skeleton className="h-3 w-32" />
-                      </div>
-                    </td>
-                    <td className="py-2 px-3">
-                      <div className="flex items-center gap-2">
-                        <Skeleton className="h-5 w-24 rounded-full" />
-                        <Skeleton className="h-4 w-32 rounded-sm" />
-                      </div>
-                    </td>
-                    <td className="py-2 px-3">
-                      <div className="flex items-center gap-2">
-                        <Skeleton className="h-4 w-20" />
-                        <Skeleton className="h-3 w-40" />
-                      </div>
-                    </td>
-                    <td className="py-2 px-3 text-right">
-                      <Skeleton className="h-8 w-20 rounded-lg ml-auto" />
-                    </td>
+                Array.from({ length: 3 }, (_, index) => (
+                  <tr key={`skel-tx-${index}`}>
+                    {Array.from({ length: 6 }, (_, column) => (
+                      <td key={column}><Skeleton className="h-5 w-full" /></td>
+                    ))}
                   </tr>
                 ))
               ) : unassignedTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-muted">
+                  <td colSpan={6} className="py-10 text-center text-muted">
                     <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" />
                     <span className="text-sm">Všechny příchozí platby jsou kompletně spárovány.</span>
                   </td>
                 </tr>
               ) : (
                 paginatedUnassignedTransactions.map((tx) => {
-                  const evalResult = { topCandidate: tx.matchSuggestion };
-                  const cand = evalResult.topCandidate;
-
+                  const candidate = tx.matchSuggestion;
                   return (
                     <tr
                       key={tx.id}
@@ -569,60 +657,57 @@ export const DashboardView: React.FC = () => {
                           setPairingTransaction(tx);
                         }
                       }}
-                      className="hover:bg-surface-subtle/70 cursor-pointer transition-colors"
+                      className="hover:bg-surface-subtle cursor-pointer transition-colors"
                     >
-                      {/* Date */}
-                      <td className="py-2 px-3 tabular-nums font-medium text-ink tabular-nums text-xs">
+                      <td data-label="Datum" className="tabular-nums font-medium text-ink text-sm align-middle">
                         {formatDate(tx.date)}
                       </td>
 
-                      {/* Amount */}
-                      <td className="py-2 px-3 text-right font-semibold text-ink tabular-nums">
+                      <td data-label="Částka" className="text-right font-semibold text-ink text-md tabular-nums align-middle">
                         {formatCurrency(tx.amount)}
                       </td>
 
-                      {/* Counter Account */}
-                      <td className="py-2 px-3">
-                        <span className="tabular-nums font-semibold text-ink block">{tx.counterAccount || 'Neznámý účet'}</span>
+                      <td data-label="Protiúčet plátce" className="align-middle">
+                        <span className="tabular-nums font-semibold text-ink text-sm block">
+                          {tx.counterAccount || 'Neznámý účet'}
+                        </span>
                         {tx.counterAccountName && (
                           <span className="text-xs text-muted block mt-0.5">{tx.counterAccountName}</span>
                         )}
                       </td>
 
-                      {/* Status & Recommendation */}
-                      <td className="py-2 px-3">
-                        <div className="flex items-center gap-2">
+                      <td data-label="Stav a návrh párování" className="align-middle">
+                        <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge type="transaction" status={tx.status} size="sm" />
-                          {cand && (
-                            <span className="text-xs text-warning bg-warning-soft px-2.5 py-0.5 rounded-full border border-warning-border font-medium truncate max-w-xs">
-                              {cand.customerName}
+                          {candidate && (
+                            <span className="text-xs text-warning bg-warning-soft px-2 py-0.5 rounded-md border border-warning-border font-medium truncate max-w-xs">
+                              Návrh: {candidate.customerName}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      {/* VS / Message */}
-                      <td className="py-2 px-3">
+                      <td data-label="VS / Zpráva" className="align-middle">
                         <span className="tabular-nums font-semibold text-ink-secondary block text-xs">
-                          {tx.vs ? `VS: ${tx.vs}` : <span className="text-muted font-normal italic">Bez VS</span>}
+                          {tx.vs ? `VS ${tx.vs}` : <span className="text-muted font-normal">Bez VS</span>}
                         </span>
                         {tx.message && (
-                          <span className="text-xs text-muted italic truncate max-w-xs block mt-0.5">
-                            "{tx.message}"
+                          <span className="text-xs text-muted truncate max-w-xs block mt-0.5">
+                            {tx.message}
                           </span>
                         )}
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-2 px-3 text-right">
-                        <button type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
+                      <td className="text-right align-middle">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
                             setPairingTransaction(tx);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ink-secondary bg-surface hover:bg-surface-subtle border border-rule-strong rounded-lg shadow-xs transition-colors"
+                          className="record-action"
                         >
-                          <Link className="w-3.5 h-3.5" />
+                          <LinkIcon className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : 'Přiřadit'}</span>
                         </button>
                       </td>
@@ -634,8 +719,8 @@ export const DashboardView: React.FC = () => {
           </table>
         </div>
 
-        {/* Pagination */}
         <TablePagination
+          className="customer-ledger-pagination"
           currentPage={pageUnassigned}
           totalItems={unassignedTransactions.length}
           pageSize={pageSizeUnassigned}
@@ -643,7 +728,18 @@ export const DashboardView: React.FC = () => {
           onPageSizeChange={setPageSizeUnassigned}
           itemLabel="plateb k vyřešení"
         />
-      </div>
+      </section>
+
+      {isCashOpen && (
+        <CashPaymentModal
+          isOpen
+          initialCustomerId={cashCustomerId}
+          onClose={() => {
+            setIsCashOpen(false);
+            setCashCustomerId(null);
+          }}
+        />
+      )}
     </div>
   );
 };

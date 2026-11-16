@@ -22,9 +22,12 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
       if (!owner.id) owner.id = `dropdown-modal-${scopeId}`;
       if (menuRef.current) menuRef.current.dataset.dialogOwner = owner.id;
     }
-    const gap = 4;
-    const margin = 8;
     const updatePosition = () => {
+      // Scale menu dimensions with the UI; measured anchor coordinates remain viewport pixels.
+      const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+      const gap = 4 * scale;
+      const margin = 8 * scale;
+      const menuMaxHeight = maxHeight * scale;
       const rect = anchor.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
       const viewportHeight = window.innerHeight;
@@ -55,11 +58,11 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
       const spaceAbove = Math.max(0, rect.top - topLimit - gap);
 
       // Prefer opening above if space below is too small (e.g. less than 170px or less than maxHeight) and above has more space
-      const openAbove = spaceBelow < Math.min(maxHeight, 170) && spaceAbove > spaceBelow;
+      const openAbove = spaceBelow < Math.min(menuMaxHeight, 170 * scale) && spaceAbove > spaceBelow;
 
       // Constrain maxHeight so dropdown never overflows the detected bounds
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
-      const effectiveMaxHeight = Math.max(70, Math.min(maxHeight, availableSpace));
+      const effectiveMaxHeight = Math.max(70 * scale, Math.min(menuMaxHeight, availableSpace));
 
       const width = Math.min(rect.width, viewportWidth - margin * 2);
 

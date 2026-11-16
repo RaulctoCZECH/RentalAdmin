@@ -1,3 +1,8 @@
+import './device-workspace.css';
+import { FloatingDropdown } from '../common/FloatingDropdown';
+import { normalizeSearch } from '../../utils/search';
+import { wholeCrownsError } from '../../utils/formatters';
+import { todayInPrague } from '../../../server/src/shared/dates';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,8 +30,9 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   const { customers, sellDevice, addCustomer, addToast, refreshFinanceData, refreshDevices } = useApp();
 
   const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  const submitLock = useRef(false);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
+  const customerMenuRef = useRef<HTMLDivElement>(null);
 
   const [customerId, setCustomerId] = useState('');
   const [customerSearchInput, setCustomerSearchInput] = useState('');
@@ -45,31 +51,38 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
   const [buyoutPrice, setBuyoutPrice] = useState<string>('');
   const [buyoutPaymentMethod, setBuyoutPaymentMethod] = useState<'cash' | 'bank'>('cash');
-  const [soldAt, setSoldAt] = useState(new Date().toISOString().slice(0, 10));
+  const [soldAt, setSoldAt] = useState(todayInPrague);
 
   // Attached documents state (multi-upload)
   const [docCategory, setDocCategory] = useState<DocumentType>('purchase_agreement');
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const initialSaleDate = useRef(soldAt);
+  const confirmClose = useDirtyForm(modalRef, () => { if (!submitLock.current) onClose(); }, isOpen, () =>
+    Boolean(customerId || buyoutPrice || attachedDocs.length || isCreatingNewCustomer
+      || Object.values(newCustomer).some(value => value.trim())
+      || buyoutPaymentMethod !== 'cash' || soldAt !== initialSaleDate.current));
 
-  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
+  useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
+  useOnClickOutside(modalRef, () => { if (!submitLock.current) void confirmClose(); }, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
+  useOnEscape(() => { if (!submitLock.current) void confirmClose(); }, isOpen && !isCustomerDropdownOpen);
 
   // Filtered customers based on search input
   const filteredCustomers = useMemo(() => {
-    if (!customerSearchInput.trim()) return customers;
-    const q = customerSearchInput.toLowerCase().trim();
+    const eligible = customers.filter(customer => !customer.isArchived);
+    if (!customerSearchInput.trim()) return eligible;
+    const q = normalizeSearch(customerSearchInput);
     const cleanQ = q.replace(/\s+/g, '');
 
     const currentCust = customers.find((c) => c.id === customerId);
-    if (currentCust && currentCust.name.toLowerCase() === q) {
-      return customers;
+    if (currentCust && normalizeSearch(currentCust.name) === q) {
+      return eligible;
     }
 
-    return customers.filter((c) => {
-      const matchName = c.name?.toLowerCase().includes(q);
+    return eligible.filter((c) => {
+      const matchName = normalizeSearch(c.name || '').includes(q);
       const phone = c.phone || '';
       const matchPhone = phone.toLowerCase().includes(q) || phone.replace(/\s+/g, '').includes(cleanQ);
       return matchName || matchPhone;
@@ -77,12 +90,14 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   }, [customers, customerSearchInput, customerId]);
 
   const handleSelectCustomer = (cust: Customer) => {
+    confirmClose.markDirty();
     setCustomerId(cust.id);
     setCustomerSearchInput(cust.name);
     setIsCustomerDropdownOpen(false);
   };
 
   const handleClearCustomer = () => {
+    confirmClose.markDirty();
     setCustomerId('');
     setCustomerSearchInput('');
     setIsCustomerDropdownOpen(false);
@@ -91,18 +106,26 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   const handleCustomerInputChange = (val: string) => {
     setCustomerSearchInput(val);
     setIsCustomerDropdownOpen(true);
-    if (!val.trim()) {
+    if (!val.trim() || normalizeSearch(val) !== normalizeSearch(customers.find(customer => customer.id === customerId)?.name || '')) {
       setCustomerId('');
     }
   };
 
   const handleCustomerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setIsCustomerDropdownOpen(true);
+      requestAnimationFrame(() => {
+        const options = customerMenuRef.current?.querySelectorAll<HTMLButtonElement>('button');
+        (e.key === 'ArrowUp' ? options?.[options.length - 1] : options?.[0])?.focus();
+      });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
       if (isCustomerDropdownOpen && filteredCustomers.length > 0) {
-        e.preventDefault();
         handleSelectCustomer(filteredCustomers[0]);
       }
     } else if (e.key === 'Escape') {
+      e.stopPropagation();
       setIsCustomerDropdownOpen(false);
     }
   };
@@ -141,26 +164,31 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (submitLock.current) return;
+    setSubmitError(null);
 
     if (!isCreatingNewCustomer && !customerId) {
-      addToast('Vyberte zákazníka nebo vytvořte nového.', 'error');
+      setSubmitError('Vyberte zákazníka nebo vytvořte nového.');
       return;
     }
 
-    if (!buyoutPrice || !Number.isFinite(Number(buyoutPrice)) || Number(buyoutPrice) <= 0) {
-      addToast('Zadejte platnou kupní cenu.', 'error');
+    const priceError = wholeCrownsError(buyoutPrice);
+    if (priceError || Number(buyoutPrice) <= 0) {
+      setSubmitError(priceError || 'Kupní cena musí být větší než nula.');
       return;
     }
+    if (!soldAt) { setSubmitError('Vyplňte datum prodeje.'); return; }
+    if (isCreatingNewCustomer && !newCustomer.name.trim()) { setSubmitError('Vyplňte jméno kupujícího.'); return; }
 
+    submitLock.current = true;
     setIsSubmitting(true);
     try {
       let finalCustomerId = customerId;
 
       if (isCreatingNewCustomer) {
-        if (!newCustomer.name) throw new Error('Zadejte jméno zákazníka.');
+        if (!newCustomer.name.trim()) throw new Error('Zadejte jméno zákazníka.');
         const createdCust = await addCustomer({
-          name: newCustomer.name,
+          name: newCustomer.name.trim(),
           email: newCustomer.email,
           phone: newCustomer.phone,
           ic: newCustomer.ic,
@@ -175,6 +203,10 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
           documents: [],
         });
         finalCustomerId = createdCust.id;
+        // Keep the created customer on a failed sale so retry cannot create a duplicate.
+        setCustomerId(createdCust.id);
+        setCustomerSearchInput(createdCust.name);
+        setIsCreatingNewCustomer(false);
       }
 
       // Prodej
@@ -186,6 +218,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
       });
 
       // Upload documents to the customer
+      let failedUploads = 0;
       for (const doc of attachedDocs) {
         try {
           await apiClient.documents.create({
@@ -197,18 +230,19 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             documentType: doc.category,
           });
         } catch {
-          // ignore doc upload fail
+          failedUploads += 1;
         }
       }
 
       await Promise.allSettled([refreshDevices(), refreshFinanceData()]);
-      addToast(`Zařízení bylo úspěšně prodáno.`, 'success');
+      if (failedUploads) addToast(`Prodej je uložený, ale ${failedUploads} dokumentů se nepodařilo přiložit. Nahrajte je ve správě dokumentů zákazníka.`, 'info');
       if (onSuccess) onSuccess();
       confirmClose.markClean();
-    onClose();
-    } catch (err: any) {
-      // toast error inside sellDevice / addCustomer
+      onClose();
+    } catch (error: unknown) {
+      setSubmitError(error instanceof Error ? error.message : 'Prodej se nepodařilo uložit. Zkontrolujte údaje a zkuste to znovu.');
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -216,15 +250,15 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-label="Prodej a odkup zařízení" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-3xl max-h-[calc(100dvh-2rem)] my-auto flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="workspace-drawer-overlay">
+      <div ref={modalRef} role="dialog" aria-label="Prodej a odkup zařízení" aria-modal="true" className="workspace-drawer device-workspace">
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between shrink-0 bg-surface-subtle">
-          <div className="flex items-center gap-2.5">
+        <div className="dialog-heading   border-b border-rule flex items-center justify-between shrink-0 bg-surface">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
               <ShoppingBag className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-ink tracking-tight">
                 Přímý prodej / Odkup zařízení
               </h3>
@@ -235,9 +269,10 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
           </div>
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[32px] min-h-[32px] inline-flex items-center justify-center"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -246,6 +281,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
         {/* Form body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="dialog-body flex-1 overflow-y-auto  space-y-5 text-xs min-h-0">
+            {submitError && <p role="alert" className="device-feedback">{submitError}</p>}
             {/* Device Summary Card */}
             <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -269,6 +305,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 <div className="flex items-center bg-surface-subtle border border-rule p-0.5 rounded-md">
                   <button
                     type="button"
+                    aria-pressed={!isCreatingNewCustomer}
                     onClick={() => setIsCreatingNewCustomer(false)}
                     className={`px-3 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer ${!isCreatingNewCustomer ? 'bg-surface shadow-2xs text-ink' : 'text-muted hover:text-ink-secondary'}`}
                   >
@@ -276,6 +313,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={isCreatingNewCustomer}
                     onClick={() => setIsCreatingNewCustomer(true)}
                     className={`px-3 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer ${isCreatingNewCustomer ? 'bg-surface shadow-2xs text-ink' : 'text-muted hover:text-ink-secondary'}`}
                   >
@@ -293,10 +331,16 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       id="purchase-device-customer"
+                      data-initial-focus
                       type="text"
                       value={customerSearchInput ?? ''}
                       onChange={(e) => handleCustomerInputChange(e.target.value)}
                       onFocus={() => setIsCustomerDropdownOpen(true)}
+                      onClick={() => setIsCustomerDropdownOpen(true)}
+                      role="combobox"
+                      aria-expanded={isCustomerDropdownOpen}
+                      aria-controls="purchase-customer-options"
+                      aria-autocomplete="list"
                       onKeyDown={handleCustomerKeyDown}
                       placeholder="Začněte psát jméno nebo telefon zákazníka..."
                       className={`w-full py-2 pl-9 pr-9 bg-surface border rounded-md focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
@@ -317,18 +361,20 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     )}
 
                     {/* Našeptávač */}
-                    {isCustomerDropdownOpen && customerSearchInput && (
-                      <div className="absolute z-10 w-full mt-1 bg-surface border border-rule rounded-lg shadow-popover max-h-64 overflow-y-auto overflow-x-hidden animate-in fade-in slide-in-from-top-1">
+                    {isCustomerDropdownOpen && (
+                      <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-control shadow-popover">
                         {filteredCustomers.length === 0 ? (
                           <div className="p-3 text-xs text-muted text-center">
                             Žádný zákazník nebyl nalezen.
                           </div>
                         ) : (
-                          <ul className="py-1 divide-y divide-rule">
+                          <ul id="purchase-customer-options" role="listbox" aria-label="Zákazníci pro odkup" className="py-1 divide-y divide-rule">
                             {filteredCustomers.map((cust) => (
                               <li key={cust.id}>
                                 <button
                                   type="button"
+                                  role="option"
+                                  aria-selected={customerId === cust.id}
                                   className="w-full text-left px-3.5 py-2 hover:bg-surface-subtle flex flex-col transition-colors"
                                   onClick={() => handleSelectCustomer(cust)}
                                 >
@@ -344,20 +390,22 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                             ))}
                           </ul>
                         )}
-                      </div>
+                      </FloatingDropdown>
                     )}
                   </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 animate-in fade-in zoom-in-95 duration-200">
                   <div>
-                    <label className="block text-ink-secondary font-semibold mb-1">
+                    <label htmlFor="purchase-new-name" className="block text-ink-secondary font-semibold mb-1">
                       Název / Jméno <span className="text-danger">*</span>
                     </label>
                     <div className="relative">
                       <User className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
                       <input
                         required={isCreatingNewCustomer}
+                        id="purchase-new-name"
+                        name="buyerName"
                         value={newCustomer.name}
                         onChange={e => setNewCustomer({...newCustomer, name: e.target.value})}
                         className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
@@ -366,11 +414,13 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-ink-secondary font-semibold mb-1">E-mail</label>
+                    <label htmlFor="purchase-new-email" className="block text-ink-secondary font-semibold mb-1">E-mail</label>
                     <div className="relative">
                       <Mail className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
                       <input
                         type="email"
+                        id="purchase-new-email"
+                        name="buyerEmail"
                         value={newCustomer.email}
                         onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
                         className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
@@ -379,10 +429,12 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-ink-secondary font-semibold mb-1">Telefon</label>
+                    <label htmlFor="purchase-new-phone" className="block text-ink-secondary font-semibold mb-1">Telefon</label>
                     <div className="relative">
                       <Phone className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
                       <input
+                        id="purchase-new-phone"
+                        name="buyerPhone"
                         value={newCustomer.phone}
                         onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
                         className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink tabular-nums"
@@ -391,10 +443,12 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     </div>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-ink-secondary font-semibold mb-1">Adresa</label>
+                    <label htmlFor="purchase-new-address" className="block text-ink-secondary font-semibold mb-1">Adresa</label>
                     <div className="relative">
                       <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
                       <input
+                        id="purchase-new-address"
+                        name="buyerAddress"
                         value={newCustomer.address}
                         onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
                         className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
@@ -414,8 +468,10 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">Kupní cena (Kč) <span className="text-danger">*</span></label>
+                    <label htmlFor="purchase-price" className="block text-ink-secondary font-semibold mb-1">Kupní cena (Kč) <span className="text-danger">*</span></label>
                   <input
+                    id="purchase-price"
+                    name="salePrice"
                     type="number"
                     required
                     min="1"
@@ -427,10 +483,11 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-ink-secondary font-semibold mb-1">
+                  <label htmlFor="purchase-sale-date" className="block text-ink-secondary font-semibold mb-1">
                     Datum prodeje <span className="text-danger">*</span>
                   </label>
                   <CzechDateInput
+                    id="purchase-sale-date"
                     required
                     value={soldAt}
                     onChange={setSoldAt}
@@ -441,7 +498,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
               <div>
                 <label className="block text-ink-secondary font-semibold mb-1.5">Způsob úhrady</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                  <label className={`device-choice p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     buyoutPaymentMethod === 'cash'
                       ? 'border-primary bg-primary-soft/50 shadow-2xs'
                       : 'border-rule bg-surface hover:border-rule-strong'
@@ -458,7 +515,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                       <span className="block text-xs text-ink-secondary mt-1">Vystavit příjmový pokladní doklad</span>
                     </div>
                   </label>
-                  <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
+                  <label className={`device-choice p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     buyoutPaymentMethod === 'bank'
                       ? 'border-primary bg-primary-soft/50 shadow-2xs'
                       : 'border-rule bg-surface hover:border-rule-strong'
@@ -503,9 +560,10 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
           </div>
 
           {/* Footer */}
-          <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
+          <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-between shrink-0">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={confirmClose}
               className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
@@ -513,6 +571,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             </button>
             <button
               type="submit"
+              aria-busy={isSubmitting}
               disabled={isSubmitting || (!buyoutPrice || !Number.isFinite(Number(buyoutPrice)) || Number(buyoutPrice) <= 0)}
               className="px-4 py-2 text-xs font-semibold text-on-solid rounded-md transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
             >
