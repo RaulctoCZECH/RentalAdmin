@@ -123,12 +123,6 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const buyoutAmt = isBuyout ? buyoutAmount : 0;
   const totalDue = Number(cents(settlementAmount) + cents(buyoutAmt.toFixed(2))) / 100;
   const totalCustomerDue = Number(cents(totalDue) + cents(unpaidTotal)) / 100;
-  const methodLabel =
-    settlementMode === 'prorated'
-      ? `Poměrná část do ${proratedInfo.formattedDate} (${proratedInfo.days}/${proratedInfo.totalDays} dní)`
-      : settlementMode === 'end_of_month'
-      ? 'Celý aktuální měsíc'
-      : 'Odpuštěno – žádná úhrada';
 
   const handleAddFile = async (file: File, category: DocumentType) => {
     const custId = customer?.id || device.customerId;
@@ -544,47 +538,10 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               )}
             </div>
 
-            {/* Section G — Detailed recap inside scrollable body */}
-            <div className="p-3.5 rounded-lg border border-rule bg-surface-subtle text-xs">
-              <div className="flex items-center justify-between font-semibold text-ink-secondary mb-2 text-xs">
-                <span className="flex items-center gap-1.5">
-                  <Archive className="w-3.5 h-3.5 text-muted" />
-                  Přehled před potvrzením
-                </span>
-                <span className={`tabular-nums font-semibold text-sm ${totalDue > 0 ? 'text-ink' : 'text-success'}`}>
-                  {returnDateError ? 'Náhled vyžaduje platné datum' : `Celkem k úhradě za pronájem: ${formatCurrency(totalCustomerDue)}`}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-surface px-3.5 py-2.5 rounded-md border border-rule">
-                <div>
-                  <span className="text-muted block text-xs">Způsob vyúčtování</span>
-                  <span className="font-semibold text-ink line-clamp-1" title={methodLabel}>{methodLabel}</span>
-                </div>
-                <div>
-                  <span className="text-muted block text-xs">Doplatek nájmu</span>
-                  <span className={`tabular-nums font-semibold ${settlementAmount > 0 ? 'text-ink' : 'text-success'}`}>
-                    {returnDateError ? '—' : settlementAmount > 0 ? formatCurrency(settlementAmount) : settlementMode === 'none' ? '0 Kč (odpuštěno)' : '0 Kč (uhrazeno)'}
-                  </span>
-                </div>
-                {isBuyout && (
-                  <div>
-                    <span className="text-muted block text-xs">Kupní cena odkupu</span>
-                    <span className="tabular-nums font-semibold text-ink">{formatCurrency(buyoutAmt)}</span>
-                  </div>
-                )}
-                {unpaidSchedules.length > 0 && unpaidTotal > 0 && (
-                  <div>
-                    <span className="text-warning block text-xs">Neuhrazené předpisy</span>
-                    <span className="tabular-nums font-semibold text-warning">
-                      {formatCurrency(unpaidTotal)} ({unpaidSchedules.length})
-                    </span>
-                  </div>
-                )}
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-muted">
-                <span>Závěrečné nájemné se zaokrouhluje na celé Kč.{agreedReduction > 0n && ` Zohledňuje slevu / odpis ${formatCurrency(Number(agreedReduction) / 100)} za tento měsíc.`}</span>
-                {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
-              </div>
+            {/* Rounding & credit note */}
+            <div className="px-3.5 py-2.5 rounded-lg border border-rule bg-surface-subtle text-xs flex flex-wrap items-center justify-between gap-2 text-muted">
+              <span>Závěrečné nájemné se zaokrouhluje na celé Kč.{agreedReduction > 0n && ` Zohledňuje slevu / odpis ${formatCurrency(Number(agreedReduction) / 100)} za tento měsíc.`}</span>
+              {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
             </div>
 
           </div>

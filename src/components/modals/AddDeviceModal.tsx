@@ -1,6 +1,6 @@
 import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
-import { todayInPrague } from '../../../server/src/shared/dates';
+import { monthsBetween, todayInPrague } from '../../../server/src/shared/dates';
 import { normalizeSearch } from '../../utils/search';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
@@ -24,7 +24,7 @@ import { Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useFocusTrap, useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AddDeviceModalProps {
   isOpen: boolean;
@@ -97,6 +97,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     }
   };
 
+  useFocusTrap(modalRef, isOpen);
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
   useOnClickOutside(modalRef, () => { if (!submitLock.current) void confirmClose(); }, isOpen, [customerMenuRef]);
   useOnEscape(() => {
@@ -526,7 +527,12 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     </div>
                   )}
                   <p className="text-xs text-ink-secondary mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p>
-                  <label className="flex items-center gap-2 mt-2"><input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců</label>
+                  {startDate && monthsBetween(startDate, todayInPrague()) > 12 && (
+                    <label className="flex items-center gap-2 mt-2 text-warning font-medium">
+                      <input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>
+                      Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců
+                    </label>
+                  )}
                 </div>
                 <div className="col-span-full rounded-md border border-rule bg-surface-subtle px-3 py-2">
                   <p className="text-xs font-semibold text-ink">VS zákazníka</p>

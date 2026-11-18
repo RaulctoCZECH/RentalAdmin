@@ -8,7 +8,9 @@ import { Button } from '../ui/Button';
 
 export const SecurityTab: React.FC = () => {
   const { user, setUser } = useAuth();
-  const [loading, setLoading] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isTwoFactorLoading, setIsTwoFactorLoading] = useState(false);
   const [qrCode, setQrCode] = useState('');
   const [secret, setSecret] = useState('');
   const [code, setCode] = useState('');
@@ -22,7 +24,7 @@ export const SecurityTab: React.FC = () => {
   const [message, setMessage] = useState('');
 
   const startSetup = async () => {
-    setLoading(true);
+    setIsTwoFactorLoading(true);
     setError('');
     try {
       const res = await api.post<TwoFactorSetupResponse>('/auth/2fa/setup', { password });
@@ -31,12 +33,12 @@ export const SecurityTab: React.FC = () => {
     } catch (setupError: unknown) {
       setError(getErrorMessage(setupError, 'Nepodařilo se zahájit nastavení 2FA.'));
     } finally {
-      setLoading(false);
+      setIsTwoFactorLoading(false);
     }
   };
 
   const handleEnable = async () => {
-    setLoading(true);
+    setIsTwoFactorLoading(true);
     setError('');
     try {
       const result = await api.post<{ recoveryCodes: string[] }>('/auth/2fa/enable', { code });
@@ -51,7 +53,7 @@ export const SecurityTab: React.FC = () => {
     } catch (verificationError: unknown) {
       setError(getErrorMessage(verificationError, 'Nesprávný ověřovací kód.'));
     } finally {
-      setLoading(false);
+      setIsTwoFactorLoading(false);
     }
   };
 
@@ -83,7 +85,7 @@ export const SecurityTab: React.FC = () => {
             return;
           }
           setError('');
-          setLoading(true);
+          setIsSavingProfile(true);
           try {
             const response = await api.post<{ user: NonNullable<typeof user> }>('/auth/profile', { fullName: fullName.trim() });
             setUser(response.user);
@@ -91,7 +93,7 @@ export const SecurityTab: React.FC = () => {
           } catch (cause) {
             setError(getErrorMessage(cause));
           } finally {
-            setLoading(false);
+            setIsSavingProfile(false);
           }
         }}
       >
@@ -112,7 +114,7 @@ export const SecurityTab: React.FC = () => {
           />
         </div>
         <div className="pt-3 border-t border-rule flex justify-end">
-          <Button type="submit" isLoading={loading}>
+          <Button type="submit" isLoading={isSavingProfile}>
             Uložit jméno
           </Button>
         </div>
@@ -146,7 +148,7 @@ export const SecurityTab: React.FC = () => {
               return;
             }
             setError('');
-            setLoading(true);
+            setIsChangingPassword(true);
             try {
               await api.post('/auth/password', { currentPassword: password, newPassword });
               setPassword('');
@@ -156,7 +158,7 @@ export const SecurityTab: React.FC = () => {
             } catch (cause) {
               setError(getErrorMessage(cause));
             } finally {
-              setLoading(false);
+              setIsChangingPassword(false);
             }
           }}
         >
@@ -205,7 +207,7 @@ export const SecurityTab: React.FC = () => {
           </div>
 
           <div className="pt-3 border-t border-rule flex justify-end">
-            <Button type="submit" disabled={!password} isLoading={loading}>
+            <Button type="submit" disabled={!password} isLoading={isChangingPassword}>
               Změnit heslo
             </Button>
           </div>
@@ -257,7 +259,7 @@ export const SecurityTab: React.FC = () => {
                 <Button
                   onClick={startSetup}
                   disabled={!password}
-                  isLoading={loading}
+                  isLoading={isTwoFactorLoading}
                   loadingText="Generování..."
                 >
                   Zabezpečit účet pomocí 2FA
@@ -298,7 +300,7 @@ export const SecurityTab: React.FC = () => {
                     <Button
                       onClick={handleEnable}
                       disabled={code.length !== 6}
-                      isLoading={loading}
+                      isLoading={isTwoFactorLoading}
                       loadingText="Ověřování..."
                     >
                       Potvrdit

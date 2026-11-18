@@ -2,6 +2,7 @@ import './modal-workspace.css';
 import { canonicalBankAccount } from '../../../server/src/shared/accounts';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Edit,
@@ -19,7 +20,7 @@ import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface AccountEntry {
   id: string;
@@ -133,6 +134,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, hasUnsavedChanges);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -378,7 +380,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div className="workspace-drawer-overlay">
       <div
         ref={modalRef}
@@ -811,6 +813,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

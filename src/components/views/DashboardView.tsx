@@ -1,3 +1,4 @@
+import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './overview-workspace.css';
 import './dashboard-workspace.css';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
@@ -9,7 +10,6 @@ import { czechCount, czechCountGenitive, formatPhone } from '../../utils/formatt
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Banknote,
-  Search,
   CheckCircle2,
   Link as LinkIcon
 } from 'lucide-react';
@@ -296,7 +296,7 @@ export const DashboardView: React.FC = () => {
               id: 'all' as const,
               label: 'Předepsáno v období',
               value: formatCurrency(periodPrescription.scheduledAmount),
-              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}`,
+              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}${aggregatedCustomers.length > periodPrescription.customerCount ? ` (v přehledu ${aggregatedCustomers.length})` : ''}`,
               tone: 'text-ink',
             },
             {
@@ -346,7 +346,7 @@ export const DashboardView: React.FC = () => {
               panel?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
               panel?.focus({ preventScroll: true });
             }}
-            className="kpi-tile col-span-2 lg:col-span-1"
+            className="kpi-tile"
           >
             <span className="kpi-label">Platby k přiřazení</span>
             {isLoading ? (
@@ -365,52 +365,14 @@ export const DashboardView: React.FC = () => {
 
       {/* Panel 1: Zákazníci s předpisem nebo dluhem */}
       <section className="panel overflow-hidden" aria-label="Zákazníci s předpisem nebo dluhem">
-        <header className="section-toolbar">
-          <div className="section-toolbar-row">
-            <div className="section-toolbar-title">
-              <h3>Zákazníci s předpisem nebo dluhem</h3>
-              <span className="section-count-pill">
-                {czechCount(displayedCustomers.length, 'zákazník', 'zákazníci', 'zákazníků')}
-              </span>
-            </div>
-            {(filterActionStatus !== 'all' || search) && (
-              <button
-                type="button"
-                onClick={() => { setFilterActionStatus('all'); setSearch(''); }}
-                className="record-text-action"
-              >
-                Zrušit filtr
-              </button>
-            )}
-          </div>
-          <div className="dashboard-filter-row">
-            <label className="dashboard-customer-search">
-              <Search className="w-3.5 h-3.5" aria-hidden="true" />
-              <input
-                type="search"
-                aria-label="Hledat zákazníka nebo zařízení v přehledu"
-                placeholder="Hledat zákazníka nebo zařízení…"
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-                data-no-dirty
-              />
-            </label>
-            <div className="customer-ledger-segments" role="group" aria-label="Stav zákazníků">
-              {([['all', 'Vše'], ['overdue', 'Po splatnosti'], ['unpaid', 'V termínu'], ['paid', 'Bez dluhu']] as const).map(([id, label]) => (
-                <button
-                  type="button"
-                  key={id}
-                  aria-pressed={filterActionStatus === id}
-                  onClick={() => setFilterActionStatus(id)}
-                >
-                  {label} <span>{customerCounts[id]}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </header>
+        <WorkspaceTableToolbar
+          title="Zákazníci"
+          count={displayedCustomers.length}
+          onReset={filterActionStatus !== 'all' || search ? () => { setFilterActionStatus('all'); setSearch(''); } : undefined}
+        >
+          <WorkspaceTableSearch label="Hledat zákazníka nebo zařízení v přehledu" placeholder="Hledat zákazníka nebo zařízení…" value={search} onChange={setSearch} />
+        </WorkspaceTableToolbar>
 
-        <p className="scroll-hint">Tabulku lze posouvat do strany. Dluh a stav jsou ve sloupcích vpravo.</p>
         <div className="overflow-x-auto">
           <table className="data-table dashboard-customers-table text-left border-collapse">
             <colgroup className="dashboard-customer-columns"><col /><col /><col /><col /><col /><col /><col /></colgroup>

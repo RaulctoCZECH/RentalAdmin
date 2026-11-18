@@ -1,12 +1,11 @@
+import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import { useSearchParams } from 'react-router-dom';
 import './list-workspace.css';
 import { matchesSearch } from '../../utils/search';
 import { StatusBadge } from '../common/StatusBadge';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  Search,
   Plus,
-  X,
   ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -258,7 +257,7 @@ export const PaymentsView: React.FC = () => {
       </div>
 
       <section className="panel overflow-hidden" aria-label="Rychlé filtry transakcí">
-        <div className="list-summary-grid" role="group" aria-label="Filtrovat platby podle stavu">
+        <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat platby podle stavu">
           {([
             ['all', periodScope === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, `Bez storen ${formatCurrency(counts.allAmount)}`, 'text-ink'],
             ['pending', 'K přiřazení', counts.pending, `Všechna období; ${formatCurrency(counts.pendingAmount)}`, counts.pending > 0 ? 'text-warning' : 'text-ink'],
@@ -266,40 +265,32 @@ export const PaymentsView: React.FC = () => {
             ['partial', 'Částečně přiřazeno', counts.partial, `Původní objem ${formatCurrency(counts.partialAmount)}`, counts.partial > 0 ? 'text-warning' : 'text-ink'],
             ['cancelled', 'Stornované platby', counts.cancelled, `Objem storen ${formatCurrency(counts.cancelledAmount)}`, counts.cancelled > 0 ? 'text-danger' : 'text-ink'],
           ] as const).map(([id, label, value, description, tone]) => (
-            <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)} className="customer-summary-shortcut list-summary-item">
-              <span className="list-summary-copy"><span className="text-xs text-muted">{label}</span><strong className={`list-summary-value ${tone}`}>{value}</strong><span className="text-xs text-muted">{description}</span></span>
+            <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)} className="kpi-tile">
+              <span className="kpi-label">{label}</span><strong className={`kpi-value ${tone}`}>{value}</strong><span className="kpi-sub">{description}</span>
             </button>
           ))}
         </div>
       </section>
 
       <section className="panel customer-ledger-panel overflow-hidden">
-        <header className="section-toolbar">
-          <div className="section-toolbar-row">
-            <div className="section-toolbar-title">
-              <h3>{activeTab === 'pending' ? 'Platby k přiřazení' : activeTab === 'paired' ? 'Spárované platby' : activeTab === 'partial' ? 'Částečně přiřazené platby' : activeTab === 'cancelled' ? 'Stornované platby' : 'Přehled plateb'}</h3>
-              <span className="section-count-pill">Celkem {filteredTransactions.length}</span>
-            </div>
-            {(searchTerm || activeTab !== 'all' || filterMethod !== 'all' || periodScope !== 'selected') && (
-              <button type="button" onClick={() => updateFilters({ q: '', method: '', tab: 'all', scope: '', sort: '', dir: '' })} className="list-text-action text-xs">
-                Zrušit filtry
-              </button>
-            )}
-          </div>
-          <div className="list-filter-grid list-payment-filters">
-            <label className="list-field">
-              <span>Hledání</span>
-              <span className="list-input-wrap">
-                <Search className="w-3.5 h-3.5" aria-hidden="true" />
-                <input id="filter-device-search" aria-label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" data-no-dirty type="text" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} />
-                {searchTerm && <button type="button" className="list-input-clear" onClick={() => setSearchTerm('')} aria-label="Zrušit hledání plateb"><X className="w-3.5 h-3.5" /></button>}
-              </span>
-            </label>
-            <label className="list-field"><span>Způsob úhrady</span><select aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={(event) => setFilterMethod(event.target.value)}><option value="all">Všechny způsoby</option><option value="bank">Bankovní převod</option><option value="cash">Hotovost</option></select></label>
-            <div className="list-field"><span>Období podle data platby</span><div className="customer-ledger-segments list-period-segments" role="group" aria-label="Rozsah období podle data platby"><button type="button" onClick={() => setPeriodScope('selected')} disabled={activeTab === 'pending'} aria-pressed={activeTab !== 'pending' && periodScope === 'selected'}>{formatPeriod(selectedPeriod)}</button><button type="button" onClick={() => setPeriodScope('all')} aria-pressed={effectivePeriodAll}>Všechna období</button></div></div>
-          </div>
+        <WorkspaceTableToolbar
+          title={activeTab === 'pending' ? 'Platby k přiřazení' : activeTab === 'paired' ? 'Spárované platby' : activeTab === 'partial' ? 'Částečně přiřazené platby' : activeTab === 'cancelled' ? 'Stornované platby' : 'Přehled plateb'}
+          count={filteredTransactions.length}
+          onReset={searchTerm || activeTab !== 'all' || filterMethod !== 'all' || periodScope !== 'selected'
+            ? () => updateFilters({ q: '', method: '', tab: 'all', scope: '', sort: '', dir: '' }) : undefined}
+        >
+          <WorkspaceTableSearch id="filter-device-search" label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={setSearchTerm} />
+          <select aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={event => setFilterMethod(event.target.value)}>
+            <option value="all">Všechny způsoby úhrady</option>
+            <option value="bank">Bankovní převod</option>
+            <option value="cash">Hotovost</option>
+          </select>
+          <select aria-label="Rozsah období podle data platby" data-no-dirty value={effectivePeriodAll ? 'all' : 'selected'} disabled={activeTab === 'pending'} onChange={event => setPeriodScope(event.target.value === 'all' ? 'all' : 'selected')}>
+            <option value="selected">{formatPeriod(selectedPeriod)}</option>
+            <option value="all">Všechna období</option>
+          </select>
+        </WorkspaceTableToolbar>
           <div className="list-mobile-sort" role="group" aria-label="Řazení plateb"><span>Řadit:</span>{([['date','Datum'],['amount','Částka'],['payer','Plátce']] as const).map(([id,label]) => <button type="button" key={id} aria-pressed={paymentSort?.key === id} onClick={() => togglePaymentSort(id)}>{label}{paymentSort?.key === id && <span aria-label={paymentSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{paymentSort.direction === 'asc' ? '↑' : '↓'}</span>}</button>)}</div>
-        </header>
 
         <div className="payments-mobile-list">
           {isLoading ? (
@@ -416,14 +407,14 @@ export const PaymentsView: React.FC = () => {
                     <tr
                       key={tx.id}
                       onClick={() => openTransactionDrawer(tx)}
-                      className={`group cursor-pointer hover:bg-surface-subtle/80 transition-colors border-b border-rule ${tx.status === 'cancelled' ? 'list-payment-cancelled' : ''}`}
+                      className={`group cursor-pointer hover:bg-surface-subtle/80 transition-colors ${tx.status === 'cancelled' ? 'list-payment-cancelled' : ''}`}
                     >
                       {/* Datum */}
-                      <td className="py-2.5 pl-3.5 pr-2.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap w-[5.5rem]">
+                      <td className="py-2.5 pl-3.5 pr-2.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap">
                         <button type="button" className="list-record-link !text-xs" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{formatDate(tx.date)}</button>
                       </td>
                       {/* Typ úhrady */}
-                      <td className="py-2.5 px-2.5 align-middle text-xs whitespace-nowrap w-[4.875rem]">
+                      <td className="py-2.5 px-2.5 align-middle text-xs whitespace-nowrap">
                         {isCash ? (
                           <span title="Hotovost" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-xs font-medium text-ink-secondary">
                             Hotovost
@@ -435,11 +426,11 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* Částka */}
-                      <td className={`py-2.5 px-2.5 align-middle text-right tabular-nums whitespace-nowrap w-[6rem] font-semibold ${tx.status === 'cancelled' ? 'text-danger' : 'text-ink'}`}>
+                      <td className={`py-2.5 px-2.5 align-middle text-right tabular-nums whitespace-nowrap font-semibold ${tx.status === 'cancelled' ? 'text-danger' : 'text-ink'}`}>
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
-                      <td className="py-2.5 px-2.5 align-middle text-xs max-w-[9.25rem]">
+                      <td className="py-2.5 px-2.5 align-middle text-xs min-w-0">
                         <div className="tabular-nums font-semibold text-ink text-xs truncate">
                           {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : tx.counterAccount}
                         </div>
@@ -450,17 +441,17 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* VS */}
-                      <td className="py-2.5 px-2.5 align-middle tabular-nums font-medium text-primary-ink text-xs whitespace-nowrap w-[5.125rem]">
+                      <td className="py-2.5 px-2.5 align-middle tabular-nums font-medium text-primary-ink text-xs whitespace-nowrap">
                         {tx.vs || <span className="text-muted font-normal font-sans">Neuveden</span>}
                       </td>
                       {/* Zpráva — kliknutím rozbalit celý text bez duplikace */}
                       {(() => {
-                        const NOTE_THRESHOLD = 45;
+                        const NOTE_THRESHOLD = 70;
                         const isLong = displayNote.length > NOTE_THRESHOLD && displayNote !== '—';
                         const isExpanded = expandedNoteId === tx.id;
                         return (
                           <td
-                            className="py-2.5 px-2.5 align-middle text-ink-secondary text-xs max-w-[9.25rem]"
+                            className="py-2.5 px-2.5 align-middle text-ink-secondary text-xs min-w-0"
                           >
                             {isLong ? (
                               <div className="space-y-1">
@@ -487,7 +478,7 @@ export const PaymentsView: React.FC = () => {
                                 </div>
                               </div>
                             ) : (
-                              <span className="truncate block max-w-[8.75rem] text-ink-secondary" title={displayNote}>
+                              <span className="truncate block text-ink-secondary" title={displayNote}>
                                 {displayNote}
                               </span>
                             )}
@@ -495,7 +486,7 @@ export const PaymentsView: React.FC = () => {
                         );
                       })()}
                       {/* Přiřazeno k */}
-                      <td className="py-2.5 px-2.5 align-middle max-w-[9.6875rem]">
+                      <td className="py-2.5 px-2.5 align-middle min-w-0">
                         {(tx.allocations || []).length > 0 ? (
                           <div className="space-y-0.5 min-w-0">
                             {(tx.allocations || []).filter(Boolean).map((alloc) => {

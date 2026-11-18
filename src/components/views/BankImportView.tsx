@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import { useApp } from '../../context/AppContext';
+import { useOnEscape } from '../../hooks/useDismiss';
 import type { GpcCommitResult, GpcPreviewTransaction, GpcStatementPreview } from '../../types';
 
 type PreviewFilter = 'all' | 'matched' | 'unmatched';
@@ -155,6 +156,12 @@ export const BankImportView: React.FC = () => {
     setImportOutcome(null);
   };
 
+  useOnEscape(() => {
+    if (importOutcome) {
+      navigateAfterImport(importOutcome.unmatched > 0 ? 'payments' : 'dashboard');
+    }
+  }, Boolean(importOutcome));
+
   const onDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
@@ -246,9 +253,11 @@ export const BankImportView: React.FC = () => {
           <div><dt className="text-xs text-muted">Již importované</dt><dd className="mt-1 text-xl font-semibold tabular-nums text-ink">{transactions.filter(row=>row.isDuplicate).length}</dd></div>
           <div><dt className="text-xs text-muted">Vynechané</dt><dd className="mt-1 text-xl font-semibold tabular-nums text-ink">{statementInfo.ignoredRecords.length}</dd></div>
         </dl>
-        <p>Příchozí bankovní zdroj: {statementInfo.sourceIncomingHellers} haléřů. V evidenci po zaokrouhlení: {formatCurrency(statementInfo.roundedIncomingHellers/100)}. Rozdíl zaokrouhlení: {statementInfo.roundingDeltaHellers} haléřů.</p>
-        {transactions.length>0&&transactions.every(row=>row.isDuplicate)&&<p role="status">Všechny příchozí platby již byly importovány. Žádná nová platba se nezaúčtuje.</p>}
-        {statementInfo.ignoredRecords.length>0&&<details><summary>Vynechané řádky výpisu</summary><ul>{statementInfo.ignoredRecords.map(row=><li key={row.line}>Řádek {row.line}: {row.reason}; zdroj {row.sourceAmountHellers} haléřů.<pre className="overflow-auto whitespace-pre text-xs">{row.rawLine}</pre></li>)}</ul></details>}
+        <p className="text-xs text-ink-secondary pt-2 border-t border-rule tabular-nums">
+          Příchozí bankovní zdroj: <strong className="text-ink">{formatCurrency(statementInfo.sourceIncomingHellers / 100)}</strong> ({statementInfo.sourceIncomingHellers} haléřů). V evidenci po zaokrouhlení: <strong className="text-ink">{formatCurrency(statementInfo.roundedIncomingHellers / 100)}</strong>. Rozdíl zaokrouhlení: <strong className="text-ink">{statementInfo.roundingDeltaHellers} haléřů</strong>.
+        </p>
+        {transactions.length>0&&transactions.every(row=>row.isDuplicate)&&<p role="status" className="rounded-control border border-warning-border/60 bg-warning-soft px-3 py-2 text-xs font-medium text-warning">Všechny příchozí platby již byly importovány. Žádná nová platba se nezaúčtuje.</p>}
+        {statementInfo.ignoredRecords.length>0&&<details className="text-xs text-ink-secondary"><summary className="cursor-pointer font-semibold text-ink hover:text-primary-ink">Vynechané řádky výpisu ({statementInfo.ignoredRecords.length})</summary><ul className="mt-2 space-y-1.5 pl-4 list-disc">{statementInfo.ignoredRecords.map(row=><li key={row.line}>Řádek {row.line}: {row.reason}; zdroj {row.sourceAmountHellers} haléřů.<pre className="mt-1 rounded bg-surface-subtle p-1.5 overflow-auto whitespace-pre text-xs text-muted">{row.rawLine}</pre></li>)}</ul></details>}
       </section>}
       {transactions.length > 0 && (
         <div className="space-y-3">

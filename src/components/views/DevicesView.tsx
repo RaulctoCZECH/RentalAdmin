@@ -1,3 +1,4 @@
+import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './overview-workspace.css';
 import './device-list-workspace.css';
 import { CustomerLedgerHeader } from '../common/CustomerLedgerHeader';
@@ -8,7 +9,6 @@ import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from
 import { EmptyState, ErrorState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Search,
   Plus,
   ArrowLeft,
   RotateCcw,
@@ -68,7 +68,8 @@ export const DevicesView: React.FC = () => {
     formatCurrency,
     formatDate,
     formatPeriod,
-    restoreDevice
+    restoreDevice,
+    addToast
   } = useApp();
 
   // Modals state
@@ -894,7 +895,14 @@ export const DevicesView: React.FC = () => {
                   <div><dt>Sériové číslo</dt><dd>{selectedDevice.serialNumber || 'Neuvedeno'}</dd></div>
                   <div><dt>Interní ID</dt><dd>{selectedDevice.id}</dd></div>
                 </dl>
-                <button type="button" className="record-text-action" onClick={() => navigator.clipboard?.writeText(selectedDevice.id)}>
+                <button
+                  type="button"
+                  className="record-text-action"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(selectedDevice.id);
+                    addToast('Interní ID bylo zkopírováno do schránky.', 'info');
+                  }}
+                >
                   Kopírovat interní ID
                 </button>
               </details>
@@ -910,7 +918,7 @@ export const DevicesView: React.FC = () => {
             isOpen={!!terminatingDevice}
             onClose={() => setTerminatingDevice(null)}
             onSuccess={(isBuyout) => {
-              if (isBuyout) setStockTab('archived');
+              if (isBuyout) setStockTab('sold');
               else setStockTab('stock');
               setHistoryAttempt(value => value + 1);
             }}
@@ -943,7 +951,7 @@ export const DevicesView: React.FC = () => {
             device={purchasingDevice}
             isOpen={!!purchasingDevice}
             onClose={() => setPurchasingDevice(null)}
-            onSuccess={() => setStockTab('archived')}
+            onSuccess={() => setStockTab('sold')}
           />
         )}
 
@@ -997,31 +1005,26 @@ export const DevicesView: React.FC = () => {
         <button type="button" id="btn-add-device" onClick={() => setIsAddModalOpen(true)} className="page-action"><Plus aria-hidden="true" />Přidat zařízení</button>
       </div>
       <section className="panel devices-scope-summary" aria-label="Souhrn zařízení">
-        <div className="devices-scope-grid" role="group" aria-label="Filtrovat zařízení podle stavu">
-          {listTabs.map(item => <button type="button" key={item.id} className="devices-scope-shortcut" aria-pressed={stockTab === item.id} onClick={() => changeDeviceScope(item.id)}>
-            <span className="text-xs text-muted">{item.label}</span><strong className="record-summary-value">{item.count}</strong><span className="text-xs text-muted">{item.detail}</span>
+        <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat zařízení podle stavu">
+          {listTabs.map(item => <button type="button" key={item.id} className="kpi-tile" aria-pressed={stockTab === item.id} onClick={() => changeDeviceScope(item.id)}>
+            <span className="kpi-label">{item.label}</span><strong className="kpi-value text-ink">{item.count}</strong><span className="kpi-sub">{item.detail}</span>
           </button>)}
         </div>
       </section>
       <section className="panel customer-ledger-panel devices-list-panel" aria-label="Seznam zařízení">
-        <header className="section-toolbar">
-          <div className="section-toolbar-row">
-            <div className="section-toolbar-title">
-              <h3>{listTabs.find(item => item.id === stockTab)?.label || 'Zařízení'}</h3>
-              <span className="section-count-pill">Celkem {filteredDevices.length}</span>
-            </div>
-            {hasActiveFilters && <button type="button" className="record-text-action" onClick={handleResetFilters}>Zrušit filtry</button>}
-          </div>
-          <div className="devices-list-filters">
-            <label className="devices-list-search"><span>Hledat zařízení</span><span className="devices-search-field"><Search className="w-3.5 h-3.5" aria-hidden="true" /><input id="filter-device-search" type="search" aria-label="Hledat zařízení" placeholder="Název, kód, S/N nebo zákazník" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></span></label>
-            <label><span>Zákazník</span><select id="filter-device-customer" aria-label="Filtrovat podle zákazníka" value={filterCustomer} onChange={event => {
+        <WorkspaceTableToolbar
+          title={listTabs.find(item => item.id === stockTab)?.label || 'Zařízení'}
+          count={filteredDevices.length}
+          onReset={hasActiveFilters ? handleResetFilters : undefined}
+        >
+          <WorkspaceTableSearch id="filter-device-search" label="Hledat zařízení" placeholder="Název, kód, S/N nebo zákazník…" value={searchTerm} onChange={setSearchTerm} />
+            <select id="filter-device-customer" aria-label="Filtrovat podle zákazníka" value={filterCustomer} onChange={event => {
               const next = event.target.value; setFilterCustomer(next);
               if (next === '__UNASSIGNED__') setStockTab('stock');
               else if (next && stockTab === 'stock') setStockTab('rented');
-            }}><option value="">Všichni zákazníci</option><option value="__UNASSIGNED__">Skladem (bez zákazníka)</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label>
-            <label><span>Kategorie</span><select id="filter-device-type" aria-label="Filtrovat podle typu zařízení" value={filterType} onChange={event => setFilterType(event.target.value)}><option value="">Všechny kategorie</option>{[...new Set([...deviceTypes, ...devices.map(device => device.type)])].filter(Boolean).sort((a,b) => a.localeCompare(b, 'cs')).map(type => <option key={type} value={type}>{type}</option>)}</select></label>
-          </div>
-        </header>
+            }}><option value="">Všichni zákazníci</option><option value="__UNASSIGNED__">Skladem (bez zákazníka)</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select>
+            <select id="filter-device-type" aria-label="Filtrovat podle typu zařízení" value={filterType} onChange={event => setFilterType(event.target.value)}><option value="">Všechny kategorie</option>{[...new Set([...deviceTypes, ...devices.map(device => device.type)])].filter(Boolean).sort((a,b) => a.localeCompare(b, 'cs')).map(type => <option key={type} value={type}>{type}</option>)}</select>
+        </WorkspaceTableToolbar>
         <div className="overflow-x-auto devices-list-scroll">
           <table className="data-table devices-list-table">
             <colgroup className="device-list-columns"><col /><col /><col /><col /><col /><col /></colgroup>
@@ -1066,7 +1069,7 @@ export const DevicesView: React.FC = () => {
           isOpen={!!terminatingDevice}
           onClose={() => setTerminatingDevice(null)}
           onSuccess={(isBuyout) => {
-            if (isBuyout) setStockTab('archived');
+            if (isBuyout) setStockTab('sold');
             else setStockTab('stock');
           }}
         />
@@ -1101,7 +1104,7 @@ export const DevicesView: React.FC = () => {
           device={purchasingDevice}
           isOpen={!!purchasingDevice}
           onClose={() => setPurchasingDevice(null)}
-          onSuccess={() => setStockTab('archived')}
+          onSuccess={() => setStockTab('sold')}
         />
       )}
 

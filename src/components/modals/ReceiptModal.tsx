@@ -1,9 +1,10 @@
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Printer, Banknote, Building2, RefreshCw } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { ReceiptData } from '../../types';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface ReceiptModalProps {
   receiptData: ReceiptData;
@@ -25,6 +26,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -98,11 +100,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const cashierOrProcessor = receiptData.cashierName || currentUser?.fullName || 'Uživatel';
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4 print:bg-transparent print:p-0 print:block print:inset-0">
       <div ref={modalRef} role="dialog" aria-label="Náhled dokladu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:w-full print:static print:bg-surface print:block print:z-9999">
         {/* Header - Non-printable controls */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between print:hidden shrink-0 bg-surface-subtle">
+        <div className="dialog-heading border-b border-rule flex items-center justify-between print:hidden shrink-0 bg-surface">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
               {isBankTransfer ? (
@@ -324,7 +326,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         </div>
 
         {/* Footer - Non-printable */}
-        <div className="px-3 py-2 border-t border-rule bg-surface-subtle flex items-center justify-between print:hidden shrink-0">
+        <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between print:hidden shrink-0">
           <button
             onClick={confirmClose}
             className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors cursor-pointer"
@@ -346,7 +348,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               className={`flex items-center gap-1.5 px-3 py-1.5 text-on-solid rounded text-xs font-semibold transition-colors shadow-sm cursor-pointer ${
                 isBankTransfer
                   ? 'bg-primary hover:bg-primary-hover'
-                  : 'bg-success-solid hover:bg-success-solid'
+                  : 'bg-success-solid hover:brightness-95'
               }`}
             >
               <Printer className="w-4 h-4" />
@@ -355,6 +357,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

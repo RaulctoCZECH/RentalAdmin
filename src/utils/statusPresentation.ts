@@ -1,13 +1,13 @@
 export const statusTones = {
-  green: 'border-success-border bg-success-soft text-success',
-  red: 'border-danger-border bg-danger-soft text-danger',
-  amber: 'border-warning-border bg-warning-soft text-warning',
-  gray: 'border-rule-strong bg-surface-raised text-ink-secondary',
+  green: 'border-success-border/60 bg-success-soft text-success',
+  red: 'border-danger-border/60 bg-danger-soft text-danger',
+  amber: 'border-warning-border/60 bg-warning-soft text-warning',
+  gray: 'border-rule bg-surface-raised text-ink-secondary',
 } as const;
 export const statusTextTones = {
   green: 'text-success',
   red: 'text-danger',
-  amber: 'text-ink',
+  amber: 'text-warning',
   gray: 'text-muted',
 } as const;
 export const statusDots = { green: 'bg-success-solid', red: 'bg-danger-solid', amber: 'bg-warning-solid', gray: 'bg-muted' } as const;
