@@ -426,6 +426,7 @@ export const DashboardView: React.FC = () => {
                         <button
                           type="button"
                           className="record-table-link"
+                          title={row.customerName}
                           onClick={event => {
                             event.stopPropagation();
                             navigateToCustomer(row.customerId, isOverdue ? 'unpaid' : 'all');
@@ -433,19 +434,19 @@ export const DashboardView: React.FC = () => {
                         >
                           {row.customerName}
                         </button>
-                        <div className="text-xs text-muted tabular-nums mt-0.5">
+                        <div className="text-xs text-muted tabular-nums truncate mt-px">
                           {formatPhone(row.customerPhone)}
                         </div>
                       </td>
 
                       <td data-label="Zařízení" className="align-middle">
                         {row.deviceNames.length > 0 ? (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-medium text-ink text-sm">
+                          <div className="flex flex-col gap-px min-w-0">
+                            <span className="block truncate font-medium text-ink text-sm" title={row.deviceNames.join(', ')}>
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
-                              <span className="w-fit whitespace-nowrap rounded bg-surface-subtle border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium tabular-nums">
+                              <span className="w-fit whitespace-nowrap rounded bg-surface-subtle border border-rule px-1.5 py-0 leading-[1.35] text-xs text-ink-secondary font-medium tabular-nums">
                                 {czechCount(row.currentDeviceCount, 'zařízení', 'zařízení', 'zařízení')} / {czechCount(row.currentPrescriptionCount, 'předpis', 'předpisy', 'předpisů')}
                               </span>
                             )}
@@ -483,7 +484,7 @@ export const DashboardView: React.FC = () => {
                               event.stopPropagation();
                               navigateToCustomer(row.customerId, 'unpaid');
                             }}
-                            className="inline-flex items-center px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold tabular-nums hover:underline"
+                            className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold tabular-nums hover:underline"
                           >
                             Dluží z minulosti, {row.pastOverdueCount}×
                           </button>
@@ -494,18 +495,18 @@ export const DashboardView: React.FC = () => {
                               event.stopPropagation();
                               navigateToCustomer(row.customerId, 'unpaid');
                             }}
-                            className="inline-flex items-center px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold hover:underline"
+                            className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold hover:underline"
                           >
                             Po splatnosti
                           </button>
                         ) : row.badgeType === 'in_term' ? (
-                          <span className="text-xs font-medium text-ink-secondary tabular-nums">
+                          <span className="text-xs font-medium text-ink-secondary tabular-nums whitespace-nowrap">
                             {row.currentDueDate
                               ? `V termínu do ${formatDueDateShort(row.currentDueDate)}`
                               : 'V termínu'}
                           </span>
                         ) : (
-                          <span className="text-xs font-medium text-success">Uhrazeno</span>
+                          <span className="text-xs font-medium text-success whitespace-nowrap">Uhrazeno</span>
                         )}
                       </td>
 
@@ -630,32 +631,32 @@ export const DashboardView: React.FC = () => {
                         {formatCurrency(tx.amount)}
                       </td>
 
-                      <td data-label="Protiúčet plátce" className="align-middle">
-                        <span className="tabular-nums font-semibold text-ink text-sm block">
+                      <td data-label="Protiúčet plátce" className="align-middle min-w-0">
+                        <span className="tabular-nums font-semibold text-ink text-sm block truncate" title={tx.counterAccount || undefined}>
                           {tx.counterAccount || 'Neznámý účet'}
                         </span>
                         {tx.counterAccountName && (
-                          <span className="text-xs text-muted block mt-0.5">{tx.counterAccountName}</span>
+                          <span className="text-xs text-muted block truncate mt-px" title={tx.counterAccountName}>{tx.counterAccountName}</span>
                         )}
                       </td>
 
-                      <td data-label="Stav a návrh párování" className="align-middle">
-                        <div className="flex flex-wrap items-center gap-2">
+                      <td data-label="Stav a návrh párování" className="align-middle min-w-0">
+                        <div className="flex flex-nowrap items-center gap-1.5 min-w-0">
                           <StatusBadge type="transaction" status={tx.status} size="sm" />
                           {candidate && (
-                            <span className="text-xs text-warning bg-warning-soft px-2 py-0.5 rounded-md border border-warning-border font-medium truncate max-w-xs">
+                            <span className="text-xs text-warning bg-warning-soft px-1.5 py-0 leading-[1.35] rounded-md border border-warning-border font-medium truncate min-w-0" title={`Návrh: ${candidate.customerName}`}>
                               Návrh: {candidate.customerName}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      <td data-label="VS / Zpráva" className="align-middle">
-                        <span className="tabular-nums font-semibold text-ink-secondary block text-xs">
+                      <td data-label="VS / Zpráva" className="align-middle min-w-0">
+                        <span className="tabular-nums font-semibold text-ink-secondary block truncate text-xs">
                           {tx.vs ? `VS ${tx.vs}` : <span className="text-muted font-normal">Bez VS</span>}
                         </span>
                         {tx.message && (
-                          <span className="text-xs text-muted truncate max-w-xs block mt-0.5">
+                          <span className="text-xs text-muted truncate max-w-full block mt-px" title={tx.message}>
                             {tx.message}
                           </span>
                         )}

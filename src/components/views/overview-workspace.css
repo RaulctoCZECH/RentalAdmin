@@ -46,17 +46,27 @@
 .overview-workspace .record-ledger-filters { flex-wrap: wrap; overflow: visible; gap: var(--space-xs); }
 .overview-workspace .customer-ledger-segments { max-width: 100%; flex-wrap: wrap; }
 .overview-workspace .customer-ledger-segments button { white-space: nowrap; }
-.overview-workspace .data-table :is(th, td) { padding: var(--cell-pad-y, 0.5rem) var(--space-sm); font-size: var(--text-sm); }
+.overview-workspace .data-table :is(th, td) { padding: var(--cell-pad-y, 0.3125rem) var(--space-sm); font-size: var(--text-sm); line-height: 1.25; vertical-align: middle; }
 .overview-workspace .data-table :is(th, td):first-child { padding-inline-start: var(--space-md); }
 .overview-workspace .data-table :is(th, td):last-child { padding-inline-end: var(--space-md); }
-.overview-workspace .data-table th { padding-block: var(--cell-pad-y, 0.5rem); font-size: var(--text-xs); color: var(--color-muted); font-weight: 600; }
-.overview-workspace .data-table tbody tr { height: var(--row-height, 2.875rem); }
-.overview-workspace .data-table td[colspan] { height: 6rem; white-space: normal; }
+.overview-workspace .data-table thead tr { height: 2.5rem; }
+.overview-workspace .data-table thead th { height: 2.5rem; padding-block: 0; font-size: var(--text-xs); color: var(--color-muted); font-weight: 600; }
+.overview-workspace .data-table tbody tr { height: var(--row-height, 3rem); }
+.overview-workspace .data-table tbody tr:has(> td[colspan]) { height: 5rem; }
+.overview-workspace .data-table td[colspan] { height: 5rem; white-space: normal; }
 .record-schedules-table { min-width: 42rem; }
 .record-schedules-table td:first-child { width: 30%; }
-.record-table-link { display: block; max-width: 100%; color: var(--color-ink); text-align: left; font-size: var(--text-md); font-weight: 600; line-height: 1.35; cursor: pointer; overflow-wrap: break-word; }
+.record-table-link { display: block; max-width: 100%; color: var(--color-ink); text-align: left; font-size: var(--text-md); font-weight: 600; line-height: 1.25; cursor: pointer; overflow-wrap: break-word; }
 .record-table-link:hover { color: var(--color-primary-ink); text-decoration: underline; text-underline-offset: 3px; }
-.record-row-context { display: block; max-width: 100%; margin-top: var(--space-3xs); font-size: var(--text-xs); font-weight: 400; text-align: left; color: var(--color-muted); }
+.record-row-context { display: block; max-width: 100%; margin-top: 0.0625rem; font-size: var(--text-xs); font-weight: 400; line-height: 1.25; text-align: left; color: var(--color-muted); }
+@media (min-width: 768px) {
+  .overview-workspace :is(.record-table-link, .record-row-context) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+  }
+}
 button.record-row-context { cursor: pointer; }
 button.record-row-context:hover { color: var(--color-primary-ink); text-decoration: underline; }
 .record-sidebar { min-width: 0; }

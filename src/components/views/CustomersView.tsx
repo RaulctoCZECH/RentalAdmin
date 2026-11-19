@@ -1049,8 +1049,8 @@ export const CustomersView: React.FC = () => {
                           onClick={() => navigateToDevice(d.id)}
                           className="hover:bg-surface-subtle cursor-pointer transition-colors group"
                         >
-                          <td className="py-1.5 px-3 font-semibold text-ink group-hover:text-primary-ink">
-                            <button type="button" onClick={event => { event.stopPropagation(); navigateToDevice(d.id); }} className="text-left focus:underline">{d.name}</button>
+                          <td className="py-1.5 px-3 max-w-[16rem] font-semibold text-ink group-hover:text-primary-ink">
+                            <button type="button" onClick={event => { event.stopPropagation(); navigateToDevice(d.id); }} title={d.name} className="block max-w-full truncate text-left focus:underline">{d.name}</button>
                           </td>
                           <td className="py-1.5 px-3 text-ink-secondary">{d.type}</td>
                           <td className="py-1.5 px-3 text-right tabular-nums font-bold text-ink">
@@ -1074,7 +1074,7 @@ export const CustomersView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setTerminatingDevice(d)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-warning-soft hover:bg-warning-soft border border-warning-border text-warning rounded-sm text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-warning-soft hover:bg-warning-soft border border-warning-border text-warning rounded-sm text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                               title="Ukončit pronájem a vrátit zařízení na sklad"
                             >
                               <Archive className="w-3 h-3 text-warning" />
@@ -1123,6 +1123,7 @@ export const CustomersView: React.FC = () => {
                         ? `${formatDate(rental.startDate)} — ${formatDate(endDate)}`
                         : '—';
                       const isBuyout = d?.status === 'sold' && d.soldToCustomerId === selectedCustomer.id;
+                      const deviceName = d?.name || rental.equipmentName || 'Neznámé zařízení';
 
                       return (
                         <tr
@@ -1130,10 +1131,10 @@ export const CustomersView: React.FC = () => {
                           onClick={() => { if (d) navigateToDevice(d.id); }}
                           className="hover:bg-surface-subtle cursor-pointer transition-colors group bg-surface-subtle/30"
                         >
-                          <td className="py-1.5 px-3 font-semibold text-ink group-hover:text-primary-ink">
-                            {d?.name || rental.equipmentName || 'Neznámé zařízení'}
+                          <td className="py-1.5 px-3 max-w-[16rem] font-semibold text-ink group-hover:text-primary-ink">
+                            <div className="truncate" title={deviceName}>{deviceName}</div>
                             {historicalVs && historicalVs !== currentVs && (
-                              <div className="text-xs text-ink-secondary tabular-nums font-normal">
+                              <div className="text-xs text-ink-secondary tabular-nums font-normal truncate leading-tight">
                                 VS dokladů: {rental.variableSymbol}
                               </div>
                             )}
@@ -1148,11 +1149,11 @@ export const CustomersView: React.FC = () => {
                             {formatCurrency(rentDisplay)}
                           </td>
                           <td className="py-1.5 px-3">
-                            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded-sm border ${isBuyout ? 'bg-contrast text-on-solid border-muted' : 'bg-surface-raised text-ink-secondary border-rule-strong'}`}>
+                            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0 leading-[1.35] rounded-sm border ${isBuyout ? 'bg-contrast text-on-solid border-muted' : 'bg-surface-raised text-ink-secondary border-rule-strong'}`}>
                               {isBuyout ? 'Odkoupeno' : 'Vráceno na sklad'}
                             </span>
                             {(rental.installationAddress || d?.location) && (
-                              <div className="text-xs text-muted truncate max-w-xs">
+                              <div className="text-xs text-muted truncate max-w-xs leading-tight mt-px" title={rental.installationAddress || d?.location}>
                                 {rental.installationAddress || d?.location}
                               </div>
                             )}
@@ -1265,7 +1266,7 @@ export const CustomersView: React.FC = () => {
                           <button type="button" onClick={event => { event.stopPropagation(); setSelectedScheduleId(sch.id); }} className="text-left hover:underline">{formatScheduleLabel(sch, formatPeriod)}</button>
                         </td>
                         {showScheduleDeviceColumn && (
-                          <td className="customer-schedule-device py-1.5 px-3 font-sans font-medium text-ink align-middle">
+                          <td className="customer-schedule-device py-1.5 px-3 font-sans font-medium text-ink align-middle" title={dev?.name}>
                             {dev?.name}
                           </td>
                         )}
@@ -1537,11 +1538,13 @@ export const CustomersView: React.FC = () => {
               <table className="data-table w-full text-left text-xs">
                 <thead className="bg-surface-raised border-b border-rule text-ink-secondary"><tr><th className="py-2 px-3">Datum</th><th className="py-2 px-3">Typ</th><th className="py-2 px-3">Reference / poznámka</th><th className="py-2 px-3 text-right">Částka</th></tr></thead>
                 <tbody className="divide-y divide-rule">
-                  {creditLedger.length === 0 ? <tr><td colSpan={4} className="p-8 text-center text-muted">Kreditní kniha zatím neobsahuje žádné pohyby.</td></tr> : creditLedger.slice((creditPage - 1) * historyPageSize, creditPage * historyPageSize).map((entry) => (
+                  {creditLedger.length === 0 ? <tr><td colSpan={4} className="p-8 text-center text-muted">Kreditní kniha zatím neobsahuje žádné pohyby.</td></tr> : creditLedger.slice((creditPage - 1) * historyPageSize, creditPage * historyPageSize).map((entry) => {
+                    const noteText = hideInternalIds(entry.note) || '—';
+                    return (
                     <tr key={entry.id} className="hover:bg-surface-subtle">
-                      <td className="py-2 px-3 tabular-nums">{formatDate(entry.createdAt)}</td>
-                      <td className="py-2 px-3 font-semibold">{{ overpayment: 'Vznik přeplatku', bank_payment: 'Příchozí platba', applied: 'Započteno na předpis', credit_applied: 'Automaticky započteno na předpis', credit_released: 'Vrácení zápočtu do kreditu', refund: 'Vrácení přeplatku' }[entry.entryType]}</td>
-                      <td className="py-2 px-3 text-ink-secondary">{hideInternalIds(entry.note) || '—'}{entry.receiptNumber && <button type="button" className="block text-primary-ink underline mt-1" onClick={() => {
+                      <td className="py-1.5 px-3 tabular-nums whitespace-nowrap">{formatDate(entry.createdAt)}</td>
+                      <td className="py-1.5 px-3 font-semibold whitespace-nowrap">{{ overpayment: 'Vznik přeplatku', bank_payment: 'Příchozí platba', applied: 'Započteno na předpis', credit_applied: 'Automaticky započteno na předpis', credit_released: 'Vrácení zápočtu do kreditu', refund: 'Vrácení přeplatku' }[entry.entryType]}</td>
+                      <td className="py-1.5 px-3 text-ink-secondary max-w-[20rem]"><div className="flex items-center gap-2 min-w-0"><span className="truncate" title={noteText !== '—' ? noteText : undefined}>{noteText}</span>{entry.receiptNumber && <button type="button" className="shrink-0 text-primary-ink underline" onClick={() => {
                         const targetCustomer = customers.find(customer => customer.id === entry.customerId);
                         setGlobalReceiptData({
                           receiptKind: 'expense',
@@ -1557,10 +1560,10 @@ export const CustomersView: React.FC = () => {
                           purpose: entry.note || 'Vratka přeplatku',
                           items: [],
                         });
-                      }}>Doklad {entry.receiptNumber}</button>}</td>
-                      <td className={`py-2 px-3 text-right tabular-nums font-bold ${entry.amount > 0 ? 'text-success' : 'text-ink'}`}>{entry.amount > 0 ? '+' : ''}{formatCurrency(entry.amount)}</td>
+                      }}>Doklad {entry.receiptNumber}</button>}</div></td>
+                      <td className={`py-1.5 px-3 text-right tabular-nums font-bold whitespace-nowrap ${entry.amount > 0 ? 'text-success' : 'text-ink'}`}>{entry.amount > 0 ? '+' : ''}{formatCurrency(entry.amount)}</td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             </div>}
@@ -2046,61 +2049,61 @@ export const CustomersView: React.FC = () => {
                       title="Kliknutím otevřete kartu klienta"
                     >
                       {/* 1. Zákazník: [Příjmení Jméno] + VS přímo pod ním */}
-                      <td className="py-3 px-4 align-middle">
+                      <td className="py-1.5 px-4 align-middle">
                         <div className="list-customer-name">
-                          <Link to={`/customers/${c.id}`} onClick={event => event.stopPropagation()} className="list-record-link group-hover:text-primary-ink transition-colors focus:underline">
+                          <Link to={`/customers/${c.id}`} title={c.name} onClick={event => event.stopPropagation()} className="list-record-link group-hover:text-primary-ink transition-colors focus:underline">
                             {c.name}
                           </Link>
                           {Number(c.creditBalance) > 0 && (
-                            <span className="bg-primary-soft text-primary-ink border border-primary px-1.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap tabular-nums">
+                            <span className="shrink-0 bg-primary-soft text-primary-ink border border-primary px-1.5 py-0 leading-[1.35] rounded text-xs font-semibold whitespace-nowrap tabular-nums">
                               Kredit: {formatCurrency(Number(c.creditBalance))}
                             </span>
                           )}
                         </div>
                         {customerVs ? (
-                          <div className="text-xs text-muted tabular-nums font-medium mt-0.5">
+                          <div className="text-xs text-muted tabular-nums font-medium mt-px leading-tight truncate">
                             VS <span className="text-primary-ink">{customerVs}</span>
                           </div>
                         ) : (
-                          <div className="text-xs text-muted tabular-nums mt-0.5">
+                          <div className="text-xs text-muted tabular-nums mt-px leading-tight">
                             VS neuveden
                           </div>
                         )}
                       </td>
 
                       {/* 2. Kontakt: Telefon (primárně) + E-mail (menším písmem pod telefonem) */}
-                      <td data-label="Kontakt" className="py-3 px-4 align-middle text-ink-secondary">
-                        <div className="tabular-nums text-ink font-medium text-sm">{c.phone || '—'}</div>
+                      <td data-label="Kontakt" className="py-1.5 px-4 align-middle text-ink-secondary">
+                        <div className="tabular-nums text-ink font-medium text-sm truncate">{c.phone || '—'}</div>
                         {c.email && (
-                          <div className="text-xs text-muted font-normal truncate mt-0.5">{c.email}</div>
+                          <div className="text-xs text-muted font-normal truncate mt-px leading-tight" title={c.email}>{c.email}</div>
                         )}
                       </td>
 
                       {/* 3. Počet zařízení */}
-                      <td data-label="Aktivní pronájmy" className={`py-3 px-4 align-middle text-center tabular-nums text-sm ${activeDevCount > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
+                      <td data-label="Aktivní pronájmy" className={`py-1.5 px-4 align-middle text-center tabular-nums text-sm ${activeDevCount > 0 ? 'font-semibold text-ink' : 'text-muted'}`}>
                         {activeDevCount}
                       </td>
 
                       {/* 4. Stav: Aktivní / Neaktivní dle výběru ve formuláři */}
-                      <td className="py-3 px-4 align-middle">
+                      <td className="py-1.5 px-4 align-middle">
                         <StatusBadge type="customer" status={c.status || 'active'} />
                       </td>
 
                       {/* 5. Pohledávky: Srovnaný stavový štítek */}
-                      <td data-label="Pohledávky" className="py-3 px-4 align-middle text-right whitespace-nowrap">
+                      <td data-label="Pohledávky" className="py-1.5 px-4 align-middle text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end">
                           {debtInfo.overallStatus === 'overdue' ? (
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-danger-soft text-danger border border-danger-border/60 text-xs font-semibold tabular-nums">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-danger-soft text-danger border border-danger-border/60 text-xs font-semibold tabular-nums">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               <span>Dluh: {formatCurrency(debtInfo.totalDebtAmount)}</span>
                             </div>
                           ) : debtInfo.overallStatus === 'unpaid' ? (
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-subtle text-ink border border-rule text-xs font-semibold tabular-nums">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-surface-subtle text-ink border border-rule text-xs font-semibold tabular-nums">
                               <Clock className="w-3.5 h-3.5 text-primary-ink shrink-0" />
                               <span>K úhradě: {formatCurrency(debtInfo.totalDebtAmount)} <span className="font-normal text-xs text-ink-secondary">(v termínu)</span></span>
                             </div>
                           ) : (
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-soft text-success border border-success-border/60 text-xs font-semibold">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-success-soft text-success border border-success-border/60 text-xs font-semibold">
                               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                               <span>Bez dluhu</span>
                             </div>
@@ -2109,7 +2112,7 @@ export const CustomersView: React.FC = () => {
                       </td>
 
                       {/* 6. Akce: Přímá úhrada hotovostí nebo otevření karty */}
-                      <td className="py-3 px-4 align-middle text-right whitespace-nowrap">
+                      <td className="py-1.5 px-4 align-middle text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-2">
                           {!c.isArchived && debtInfo.totalDebtAmount > 0 ? (
                             <button

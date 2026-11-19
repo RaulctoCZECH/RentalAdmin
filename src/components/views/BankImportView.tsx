@@ -336,39 +336,41 @@ export const BankImportView: React.FC = () => {
                   </tr>
                 ) : filteredTransactions.map((transaction, index) => (
                   <tr key={`${transaction.date}-${transaction.vs}-${transaction.amount}-${index}`} className="hover:bg-surface-subtle/70">
-                    <td className="whitespace-nowrap px-3 py-2 font-medium text-ink-secondary max-sm:w-24! max-sm:min-w-24!">{formatDate(transaction.date)}</td>
-                    <td className="whitespace-nowrap px-3 py-2">
+                    <td className="whitespace-nowrap px-3 py-1.5 font-medium text-ink-secondary max-sm:w-24! max-sm:min-w-24!">{formatDate(transaction.date)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5">
                       <div className="tabular-nums font-medium text-ink-secondary">{transaction.counterAccount || '—'}</div>
                       {transaction.counterAccountName && (
-                        <div className="mt-0.5 max-w-[13.75rem] truncate text-xs text-muted" title={transaction.counterAccountName}>
+                        <div className="max-w-[13.75rem] truncate text-xs text-muted leading-tight" title={transaction.counterAccountName}>
                           {transaction.counterAccountName}
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 tabular-nums font-semibold text-ink">{transaction.vs || '—'}</td>
-                    <td className="px-3 py-2 text-ink-secondary">
+                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums font-semibold text-ink">{transaction.vs || '—'}</td>
+                    <td className="px-3 py-1.5 text-ink-secondary">
                       <div className="max-w-[15rem] truncate" title={transaction.message ?? undefined}>
                         {transaction.message || '—'}
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-ink-secondary">
+                    <td className="px-3 py-1.5 text-ink-secondary">
                       <div className="max-w-[13.75rem] truncate" title={transaction.customerName ?? undefined}>
                         {transaction.customerName || '—'}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
-                    <td className="whitespace-nowrap px-3 py-2">
-                      {transaction.isDuplicate ? <span className="text-ink-secondary">Již importováno</span> : transaction.status === 'MATCHED' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">
-                          <CheckCircle2 className="h-3 w-3" /> Ověřená shoda
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
-                          <AlertCircle className="h-3 w-3" /> Ruční kontrola
-                        </span>
-                      )}
-                      {transaction.matchWarning && <p className="mt-1 max-w-56 whitespace-normal text-danger">{transaction.matchWarning}</p>}
-                      <details className="mt-1 text-xs"><summary className="cursor-pointer">Bankovní zdroj a zaokrouhlení</summary><p>Zdroj: {transaction.sourceAmountHellers} haléřů; rozdíl: {transaction.roundingDeltaHellers} haléřů</p><pre className="overflow-auto max-w-sm whitespace-pre">{transaction.rawLine}</pre></details>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5">
+                      <div className="flex items-center gap-2">
+                        {transaction.isDuplicate ? <span className="text-ink-secondary">Již importováno</span> : transaction.status === 'MATCHED' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0 text-xs font-semibold text-success leading-[1.35]">
+                            <CheckCircle2 className="h-3 w-3" /> Ověřená shoda
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0 text-xs font-semibold text-warning leading-[1.35]">
+                            <AlertCircle className="h-3 w-3" /> Ruční kontrola
+                          </span>
+                        )}
+                        <details className="text-xs"><summary className="cursor-pointer text-muted hover:text-ink">Zdroj</summary><p>Zdroj: {transaction.sourceAmountHellers} haléřů; rozdíl: {transaction.roundingDeltaHellers} haléřů</p><pre className="overflow-auto max-w-sm whitespace-pre">{transaction.rawLine}</pre></details>
+                      </div>
+                      {transaction.matchWarning && <p className="mt-0.5 max-w-56 truncate text-danger" title={transaction.matchWarning}>{transaction.matchWarning}</p>}
                     </td>
                   </tr>
                 ))}

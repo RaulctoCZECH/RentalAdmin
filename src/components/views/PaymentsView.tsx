@@ -468,11 +468,11 @@ export const PaymentsView: React.FC = () => {
                       className={`group cursor-pointer hover:bg-surface-subtle/80 transition-colors ${tx.status === 'cancelled' ? 'list-payment-cancelled' : ''}`}
                     >
                       {/* Datum */}
-                      <td className="py-2.5 pl-3.5 pr-2.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap">
+                      <td className="py-1.5 pl-3.5 pr-2.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap">
                         <button type="button" className="list-record-link !text-xs" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{formatDate(tx.date)}</button>
                       </td>
                       {/* Typ úhrady */}
-                      <td className="py-2.5 px-2.5 align-middle text-xs whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 align-middle text-xs whitespace-nowrap">
                         {isCash ? (
                           <span title="Hotovost" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-xs font-medium text-ink-secondary">
                             Hotovost
@@ -484,22 +484,22 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* Částka */}
-                      <td className={`py-2.5 px-2.5 align-middle text-right tabular-nums whitespace-nowrap font-semibold ${tx.status === 'cancelled' ? 'text-danger' : 'text-ink'}`}>
+                      <td className={`py-1.5 px-2.5 align-middle text-right tabular-nums whitespace-nowrap font-semibold ${tx.status === 'cancelled' ? 'text-danger' : 'text-ink'}`}>
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
-                      <td className="py-2.5 px-2.5 align-middle text-xs min-w-0">
+                      <td className="py-1.5 px-2.5 align-middle text-xs min-w-0">
                         <div className="tabular-nums font-semibold text-ink text-xs truncate" title={isCash ? undefined : bankPrimary}>
                           {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : bankPrimary}
                         </div>
                         {!isCash && tx.counterAccount && tx.counterAccountName && (
-                          <div className="text-xs text-ink-secondary mt-0.5 truncate" title={tx.counterAccountName}>
+                          <div className="text-xs text-ink-secondary mt-px truncate leading-tight" title={tx.counterAccountName}>
                             {tx.counterAccountName}
                           </div>
                         )}
                       </td>
                       {/* VS */}
-                      <td className="py-2.5 px-2.5 align-middle tabular-nums font-medium text-primary-ink text-xs whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 align-middle tabular-nums font-medium text-primary-ink text-xs whitespace-nowrap">
                         {tx.vs || <span className="text-muted font-normal font-sans">Neuveden</span>}
                       </td>
                       {/* Zpráva — kliknutím rozbalit celý text bez duplikace */}
@@ -509,7 +509,7 @@ export const PaymentsView: React.FC = () => {
                         const isExpanded = expandedNoteId === tx.id;
                         return (
                           <td
-                            className="py-2.5 px-2.5 align-middle text-ink-secondary text-xs min-w-0"
+                            className="py-1.5 px-2.5 align-middle text-ink-secondary text-xs min-w-0"
                           >
                             {isLong ? (
                               <div className="space-y-1">
@@ -544,30 +544,42 @@ export const PaymentsView: React.FC = () => {
                         );
                       })()}
                       {/* Přiřazeno k */}
-                      <td className="py-2.5 px-2.5 align-middle min-w-0">
-                        {activeAllocs.length > 0 ? (
-                          <div className="space-y-0.5 min-w-0">
-                            {activeAllocs.map((alloc) => {
-                              const cust = customers.find((c) => c.id === alloc.customerId);
-                              const dev = devices.find((d) => d.id === alloc.deviceId);
-                              const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
-                              const subText = `${dev?.code || dev?.name || ''}${sch ? ` (${formatPeriod(sch.period)})` : ''}`.trim();
-                              return (
-                                <div key={alloc.id} className="flex flex-col min-w-0">
-                                  <span className="font-medium text-ink text-xs truncate" title={cust?.name}>{cust?.name}</span>
-                                  {subText && <span className="payment-meta text-muted truncate" title={subText}>{subText}</span>}
-                                </div>
-                              );
-                            })}
-                            {(tx.creditAmount ?? 0) > 0 && <span className="payment-meta text-ink-secondary truncate block">Kredit {formatCurrency(tx.creditAmount ?? 0)}</span>}
-                            {tx.status === 'partially_allocated' && unallocatedRemaining > 0 && (
-                              <span className="payment-meta text-warning truncate block">Zbývá přiřadit {formatCurrency(unallocatedRemaining)}</span>
-                            )}
-                          </div>
-                        ) : (tx.creditAmount ?? 0) > 0 ? (
+                      <td className="py-1.5 px-2.5 align-middle min-w-0">
+                        {activeAllocs.length > 0 ? (() => {
+                          const allocLines = activeAllocs.map((alloc) => {
+                            const cust = customers.find((c) => c.id === alloc.customerId);
+                            const dev = devices.find((d) => d.id === alloc.deviceId);
+                            const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
+                            const subText = `${dev?.code || dev?.name || ''}${sch ? ` (${formatPeriod(sch.period)})` : ''}`.trim();
+                            return { customerName: cust?.name || '', subText };
+                          });
+                          const uniqueCustomers = [...new Set(allocLines.map((item) => item.customerName).filter(Boolean))];
+                          const primaryTitle = uniqueCustomers.length > 1
+                            ? `${uniqueCustomers[0]} (+${uniqueCustomers.length - 1})`
+                            : uniqueCustomers[0] || 'Přiřazeno';
+                          const extraStatus = (tx.creditAmount ?? 0) > 0
+                            ? `Kredit ${formatCurrency(tx.creditAmount ?? 0)}`
+                            : tx.status === 'partially_allocated' && unallocatedRemaining > 0
+                              ? `Zbývá přiřadit ${formatCurrency(unallocatedRemaining)}`
+                              : '';
+                          const detailLine = activeAllocs.length === 1
+                            ? [allocLines[0].subText, extraStatus].filter(Boolean).join(' · ')
+                            : [`${activeAllocs.length} předpisy`, extraStatus].filter(Boolean).join(' · ');
+                          const fullTitle = allocLines.map((item) => [item.customerName, item.subText].filter(Boolean).join(' — ')).join('\n');
+                          return (
+                            <div className="flex flex-col min-w-0" title={fullTitle || undefined}>
+                              <span className="font-medium text-ink text-xs truncate leading-tight">{primaryTitle}</span>
+                              {detailLine && (
+                                <span className={`payment-meta truncate leading-tight ${tx.status === 'partially_allocated' && unallocatedRemaining > 0 ? 'text-warning' : 'text-muted'}`}>
+                                  {detailLine}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })() : (tx.creditAmount ?? 0) > 0 ? (
                           <div className="flex flex-col min-w-0">
-                            <span className="font-medium text-ink text-xs truncate">{paymentCustomer(tx, customers)?.name || 'Zákazník'}</span>
-                            <span className="payment-meta text-ink-secondary truncate">Do kreditu {formatCurrency(tx.creditAmount ?? 0)}</span>
+                            <span className="font-medium text-ink text-xs truncate leading-tight">{paymentCustomer(tx, customers)?.name || 'Zákazník'}</span>
+                            <span className="payment-meta text-ink-secondary truncate leading-tight">Do kreditu {formatCurrency(tx.creditAmount ?? 0)}</span>
                           </div>
                         ) : tx.status === 'requires_confirmation' ? (
                           (() => {
@@ -576,8 +588,8 @@ export const PaymentsView: React.FC = () => {
                             const targetName = cust?.name || tx.counterAccountName || 'Doporučený zákazník';
                             return (
                                 <div className="flex flex-col min-w-0">
-                                  <span className="font-medium text-ink text-xs truncate" title={targetName}>{targetName}</span>
-                                  <span className="payment-meta text-muted truncate">Návrh k potvrzení</span>
+                                  <span className="font-medium text-ink text-xs truncate leading-tight" title={targetName}>{targetName}</span>
+                                  <span className="payment-meta text-muted truncate leading-tight">Návrh k potvrzení</span>
                                 </div>
                             );
                           })()
@@ -586,8 +598,8 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* Stav & Akce */}
-                      <td className="py-2.5 pl-2.5 pr-3.5 align-middle text-right whitespace-nowrap">
-                        <div className="payment-actions inline-flex flex-wrap items-center justify-end gap-1.5">
+                      <td className="py-1 pl-2.5 pr-3.5 align-middle text-right whitespace-nowrap">
+                        <div className="payment-actions inline-flex flex-wrap items-center justify-end gap-1">
                           <StatusBadge type="transaction" status={tx.status} />
                           {hasPaymentDetail(tx) && (
                             <Button
