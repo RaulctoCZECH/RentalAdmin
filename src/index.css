@@ -458,13 +458,44 @@ button.kpi-tile[aria-pressed="true"] .kpi-label {
   }
 }
 @media print {
-  @page { size: A4 portrait; margin: 10mm 12mm; }
-  :root, :root[data-mode="dark"] { color-scheme: light; --color-surface: var(--color-print-paper); --color-ink: var(--color-print-ink); --color-ink-secondary: var(--color-print-ink); --color-muted: var(--color-print-ink); --color-rule: var(--color-print-ink); --color-contrast: var(--color-print-paper); --color-on-solid: var(--color-print-ink); }
+  @page { size: A4 portrait; margin: 15mm; }
+  :root, :root[data-mode="dark"], :root:not([data-mode]) {
+    color-scheme: light !important;
+    --color-canvas: #ffffff;
+    --color-surface: #ffffff;
+    --color-surface-subtle: #f1f4f9;
+    --color-surface-raised: #e8edf5;
+    --color-ink: #141f35;
+    --color-ink-secondary: #3b4a64;
+    --color-muted: #526179;
+    --color-faint: #607089;
+    --color-rule: #dbe2ed;
+    --color-rule-strong: #b8c4d7;
+    --color-primary: #2563eb;
+    --color-primary-soft: #eff6ff;
+    --color-primary-ink: #204fb8;
+    --color-success: #047857;
+    --color-success-soft: #eaf5ef;
+    --color-success-border: #b8dac9;
+    --color-warning: #b45309;
+    --color-warning-soft: #fff4e4;
+    --color-warning-border: #e6cfa9;
+    --color-danger: #c2183d;
+    --color-danger-soft: #fff8fa;
+    --color-danger-border: #e8bfc9;
+    --color-contrast: #ffffff;
+    --color-on-solid: #141f35;
+  }
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  body { visibility: hidden !important; background: var(--color-print-paper) !important; color: var(--color-print-ink) !important; margin: 0 !important; padding: 0 !important; min-height: 100% !important; height: auto !important; overflow: visible !important; }
+  body { visibility: hidden !important; background: #ffffff !important; color: #141f35 !important; margin: 0 !important; padding: 0 !important; min-height: 100% !important; height: auto !important; overflow: visible !important; }
+  body:has(#printable-receipt-card) { visibility: visible !important; min-height: 0 !important; }
+  body:has(#printable-receipt-card) > *:not(:has(#printable-receipt-card)) { display: none !important; }
+  body:has(#printable-receipt-card) [role="dialog"] { max-height: none !important; height: auto !important; overflow: visible !important; position: static !important; }
   aside, header, nav, button, .print\:hidden, .no-print { display: none !important; visibility: hidden !important; }
   #printable-receipt-card, #printable-receipt-card * { visibility: visible !important; }
-  #printable-receipt-card { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: var(--space-lg) !important; background: var(--color-print-paper) !important; color: var(--color-print-ink) !important; border: 2px solid var(--color-print-ink) !important; border-radius: 4px !important; box-shadow: none !important; page-break-inside: avoid; }
+  #printable-receipt-card { position: static !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: var(--space-lg) !important; background: #ffffff !important; color: #141f35 !important; border: 2px solid #141f35 !important; border-radius: 4px !important; box-shadow: none !important; }
+  #printable-receipt-card thead { display: table-header-group; }
+  #printable-receipt-card tr, #printable-receipt-card .break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
   #printable-receipt-card :is(th, td):first-child { position: static; }
 }
 

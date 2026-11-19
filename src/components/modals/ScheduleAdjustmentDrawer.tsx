@@ -4,7 +4,7 @@ import { ArrowLeft, Check, Percent, X } from 'lucide-react';
 import type { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { scheduleAdjustmentSchema } from '../../../server/src/shared/contracts';
 import { cents, decimal, maxCents } from '../../../server/src/shared/money';
 import { getErrorMessage } from '../../utils/errors';
@@ -24,7 +24,6 @@ export function ScheduleAdjustmentDrawer({ schedule, onClose }: { schedule: Paym
   const requestClose = () => { if (!submitting.current) void confirmClose(); };
   useOnClickOutside(drawerRef, requestClose);
   useOnEscape(requestClose);
-  useFocusTrap(drawerRef);
   const effectiveAmount = kind === 'writeoff' ? String(schedule.remainingAmount) : amount;
   const input = scheduleAdjustmentSchema.safeParse({ kind, amount: effectiveAmount, reason, expectedRemainingAmount: schedule.remainingAmount });
   const validAmount = /^\d+$/.test(effectiveAmount) && Number(effectiveAmount) > 0 && Number(effectiveAmount) <= schedule.remainingAmount;

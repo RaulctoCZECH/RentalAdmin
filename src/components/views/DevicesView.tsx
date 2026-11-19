@@ -538,7 +538,7 @@ export const DevicesView: React.FC = () => {
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="text-muted block text-xs font-medium">Po splatnosti</span>
                   <span className={`text-xl font-semibold tabular-nums block ${overdueDebtOnDevice > 0 ? 'text-danger' : 'text-ink'}`}>{formatCurrency(overdueDebtOnDevice)}</span>
-                  <span className="text-xs text-muted block">{overdueDebtOnDevice > 0 ? 'Předpisy k dořešení' : 'Nic nevyžaduje urgenci'}</span>
+                  {overdueDebtOnDevice > 0 && <span className="text-xs text-muted block">Předpisy k dořešení</span>}
                 </span>
                 <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
               </button>
@@ -582,7 +582,7 @@ export const DevicesView: React.FC = () => {
               {methodFilter}
               {futureUnpaidCount > 0 && <button type="button" className="record-text-action" onClick={() => setShowFutureDeviceSchedules(previous => !previous)}>{showFutureDeviceSchedules ? 'Skrýt budoucí období' : `Zobrazit i budoucí období (${futureUnpaidCount})`}</button>}
             </CustomerLedgerHeader>
-            <p className="scroll-hint">Tabulku lze posouvat do strany. Předpis otevřete kliknutím na období.</p>
+            <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
             <div className="overflow-x-auto">
               <table className="data-table record-schedules-table text-left text-xs">
                 <colgroup className="device-schedule-columns"><col /><col /><col /><col /><col /></colgroup>
@@ -790,19 +790,9 @@ export const DevicesView: React.FC = () => {
                     </div>
                   </div>
                 ) : isArchived ? (
-                  <div className="space-y-1">
-                    <div className="text-xs font-semibold text-ink">Vyřazeno z provozu</div>
-                    <p className="text-xs text-muted">
-                      Toto zařízení je archivováno a nelze jej dále pronajímat.
-                    </p>
-                  </div>
+                  <div className="text-xs font-semibold text-ink">Vyřazeno z provozu</div>
                 ) : (
-                  <div className="space-y-1">
-                    <div className="text-xs font-semibold text-ink">Volné na skladě</div>
-                    <p className="text-xs text-muted">
-                      Zařízení momentálně nemá přiřazeného nájemce a je připraveno k pronájmu nebo odkupu.
-                    </p>
-                  </div>
+                  <div className="text-xs font-semibold text-ink">Volné na skladě</div>
                 )}
               </div>
 
@@ -841,9 +831,7 @@ export const DevicesView: React.FC = () => {
                   </div>
                 ) : (isStockDevice || !hasRentalTerms) ? (
                   <p className="text-xs text-muted">
-                    {isArchived
-                      ? 'Zařízení nemá aktivní nájemní smlouvu. Minulé pronájmy najdete v historii.'
-                      : 'Zařízení nemá aktivní nájemní smlouvu. Po přiřazení zákazníkovi se zde zobrazí VS, měsíční nájem a splatnost.'}
+                    Bez aktivní nájemní smlouvy.
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-3 text-ink-secondary tabular-nums text-xs">
@@ -1017,7 +1005,7 @@ export const DevicesView: React.FC = () => {
   return (
     <div className="workspace-page devices-list-workspace overview-workspace">
       <div className="page-heading">
-        <div><h2 className="page-title">Zařízení</h2><p className="page-description">Pronájmy, dostupnost a úhrady zařízení.</p></div>
+        <h2 className="page-title">Zařízení</h2>
         <button type="button" id="btn-add-device" onClick={() => setIsAddModalOpen(true)} className="page-action"><Plus aria-hidden="true" />Přidat zařízení</button>
       </div>
       <section className="panel devices-scope-summary" aria-label="Souhrn zařízení">

@@ -562,7 +562,7 @@ export const DashboardView: React.FC = () => {
                 <span className="section-count-pill">{unassignedTransactions.length}</span>
               </div>
               <p className="text-xs text-muted">
-                Bez páru, ke schválení i částečně spárované napříč všemi obdobími
+                Napříč všemi obdobími
               </p>
             </div>
             <div className="dashboard-queue-summary-pill">

@@ -18,7 +18,7 @@ import { Customer, HandoverProtocol, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { matchesSearch } from '../../utils/search';
 
 interface AssignDeviceToCustomerModalProps {
@@ -39,7 +39,6 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
 
   // Stock devices available for assignment
   const stockDevices = devices.filter((d) => d.status === 'available' || d.status === 'Skladem' || d.status === 'in_stock');
@@ -403,7 +402,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                 <div className="col-span-full p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-1">
                   <p className="text-ink font-semibold text-xs">VS zákazníka</p>
                   <p className="text-sm font-semibold text-ink tabular-nums">{customerVs || 'Zákazník zatím nemá variabilní symbol'}</p>
-                  <p className="text-xs text-ink-secondary leading-snug">Nový pronájem použije stejný symbol jako ostatní zařízení tohoto zákazníka.</p>
+                  <p className="text-xs text-ink-secondary leading-snug">Společný pro všechny pronájmy tohoto zákazníka.</p>
                 </div>
               </div>
 
@@ -555,12 +554,9 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
               {/* Předávací protokol Box */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-ink-secondary" />
-                    <span className="font-semibold text-ink-secondary">Předávací protokol / Dokumenty</span>
-                  </div>
-                  <span className="text-xs text-muted">PDF, obrázky</span>
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-ink-secondary" />
+                  <span className="font-semibold text-ink-secondary">Předávací protokol / Dokumenty</span>
                 </div>
 
                 <div>

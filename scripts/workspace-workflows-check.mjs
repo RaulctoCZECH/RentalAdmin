@@ -236,11 +236,11 @@ try {
     });
     await check('Payment filters and sorting survive a customer detour and Back',async()=>{
       await go('/payments?q=PPD-REVIEW&scope=all&method=cash&sort=amount&dir=asc');
-      assert.equal(await main.locator('#filter-device-search').inputValue(),'PPD-REVIEW');
+      assert.equal(await main.locator('#filter-payments-search').inputValue(),'PPD-REVIEW');
       const before=page.url();
       await page.locator('#global-search-input').fill('Alfa'); await page.locator('#global-search-input').press('Enter');
       await page.waitForURL('**/customers/hallmark-customer-1'); await page.goBack(); await ready();
-      assert.equal(page.url(),before); assert.equal(await main.locator('#filter-device-search').inputValue(),'PPD-REVIEW');
+      assert.equal(page.url(),before); assert.equal(await main.locator('#filter-payments-search').inputValue(),'PPD-REVIEW');
       assert.equal(await main.getByRole('combobox',{name:'Způsob úhrady',exact:true}).inputValue(),'cash');
       assert.equal(await main.getByRole('combobox',{name:'Rozsah období podle data platby',exact:true}).inputValue(),'all');
       assert.equal(await main.getByRole('columnheader',{name:'Částka',exact:true}).getAttribute('aria-sort'),'ascending');

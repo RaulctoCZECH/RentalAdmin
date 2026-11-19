@@ -33,6 +33,12 @@ function paymentIdentity(tx: BankTransaction, customers: Customer[]) {
   return tx.counterAccountName || tx.counterAccount || 'Bez protiúčtu';
 }
 
+function paymentSortKey(tx: BankTransaction, customers: Customer[]) {
+  const customer = paymentCustomer(tx, customers);
+  if (tx.paymentType === 'cash') return tx.receiptSnapshot?.payerName || customer?.name || '';
+  return tx.counterAccountName || tx.counterAccount || '';
+}
+
 function canPairPayment(tx: BankTransaction) {
   return (tx.creditAmount ?? 0) <= 0 && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated');
 }
@@ -84,14 +90,17 @@ export const PaymentsView: React.FC = () => {
   // Keep the working view in the history entry when visiting a linked customer.
   const [searchParams, setSearchParams] = useSearchParams();
   const [initialTab] = useState(getInitialTab);
+  const didSyncInitialTabRef = useRef(false);
   const paramsRef = useRef(searchParams);
   paramsRef.current = searchParams;
   useEffect(() => {
+    if (didSyncInitialTabRef.current) return;
+    didSyncInitialTabRef.current = true;
     sessionStorage.removeItem('paymentsTab');
-    if (initialTab !== 'all' && !searchParams.has('tab')) {
+    if (initialTab !== 'all' && !paramsRef.current.has('tab')) {
       setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('tab', initialTab); return next; }, { replace: true, preventScrollReset: true });
     }
-  }, [initialTab, searchParams, setSearchParams]);
+  }, [initialTab, setSearchParams]);
   const updateFilters = (values: Record<string, string>, resetPage = true) => {
     const next = new URLSearchParams(paramsRef.current);
     for (const [key, value] of Object.entries(values)) {
@@ -102,16 +111,16 @@ export const PaymentsView: React.FC = () => {
     setSearchParams(next, { replace: true, preventScrollReset: true });
   };
   const searchTerm = searchParams.get('q') || '';
-  const tab = searchParams.get('tab') || initialTab;
+  const tab = searchParams.get('tab') || (didSyncInitialTabRef.current ? 'all' : initialTab);
   const activeTab: PaymentsTab = ['pending', 'paired', 'partial', 'cancelled'].includes(tab) ? tab as PaymentsTab : 'all';
   const filterMethod = ['bank', 'cash'].includes(searchParams.get('method') || '') ? searchParams.get('method')! : 'all';
   const periodScope: PeriodScope = searchParams.get('scope') === 'all' ? 'all' : 'selected';
   const setSearchTerm = (value: string) => updateFilters({ q: value });
-  const setActiveTab = (value: PaymentsTab) => updateFilters({ tab: value });
+  const setActiveTab = (value: PaymentsTab) => updateFilters({ tab: value === 'all' ? '' : value });
   const setFilterMethod = (value: string) => updateFilters({ method: value === 'all' ? '' : value });
   const setPeriodScope = (value: PeriodScope) => updateFilters({ scope: value === 'all' ? 'all' : '' });
   const page = Number(searchParams.get('page') || 1);
-  const currentPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
+  const requestedPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
   const setCurrentPage = (value: number) => updateFilters({ page: value > 1 ? String(value) : '' }, false);
   const [pageSize, setPageSizeState] = useState<number>(readPageSize);
   const setPageSize = (value: number) => { setPageSizeState(writePageSize(value)); setCurrentPage(1); };
@@ -169,15 +178,40 @@ export const PaymentsView: React.FC = () => {
       if (activeTab === 'partial' && t.status !== 'partially_allocated') return false;
       if (activeTab === 'cancelled' && t.status !== 'cancelled') return false;
 
-      // Search term (counterAccount, counterAccountName, vs, message, receiptNumber)
+      // Search term (counterAccount, counterAccountName, vs, message, receiptNumber, customers, devices, schedules)
       if (searchTerm) {
-        const customer = customers.find(c => c.id === (t.customerId || t.allocations[0]?.customerId));
-        if (!matchesSearch(searchTerm, t.counterAccount, t.counterAccountName, t.vs, t.clientNote, t.message, t.systemNote, t.pairingReason, t.receiptNumber, customer?.name, t.amount)) return false;
+        const directCustomer = customers.find(c => c.id === t.customerId);
+        const allocCustomers = (t.allocations || []).map(a => customers.find(c => c.id === a.customerId)?.name);
+        const allocDevices = (t.allocations || []).flatMap(a => {
+          const dev = devices.find(d => d.id === a.deviceId);
+          return [dev?.name, dev?.code];
+        });
+        const allocSchedules = (t.allocations || []).flatMap(a => {
+          const sch = schedules.find(s => s.id === a.paymentScheduleId);
+          return [sch?.period, sch?.vs];
+        });
+        if (!matchesSearch(
+          searchTerm,
+          t.counterAccount,
+          t.counterAccountName,
+          t.vs,
+          t.clientNote,
+          t.message,
+          t.systemNote,
+          t.pairingReason,
+          t.receiptNumber,
+          t.receiptSnapshot?.payerName,
+          directCustomer?.name,
+          ...allocCustomers,
+          ...allocDevices,
+          ...allocSchedules,
+          t.amount,
+        )) return false;
       }
 
       return true;
     }).sort((a, b) => b.date.localeCompare(a.date));
-  }, [transactions, periodTransactions, filterMethod, activeTab, searchTerm, customers]);
+  }, [transactions, periodTransactions, filterMethod, activeTab, searchTerm, customers, devices, schedules]);
 
   const sortKey = searchParams.get('sort');
   const paymentSort = useMemo(() => ({ key: (sortKey === 'amount' || sortKey === 'payer' ? sortKey : 'date') as 'date' | 'amount' | 'payer', direction: searchParams.get('dir') === 'asc' ? 'asc' as const : 'desc' as const }), [sortKey, searchParams]);
@@ -189,9 +223,21 @@ export const PaymentsView: React.FC = () => {
   const sortedTransactions = useMemo(() => sortRows(filteredTransactions, paymentSort, {
     date: (t) => t.date,
     amount: (t) => t.amount,
-    payer: (t) => paymentIdentity(t, customers),
+    payer: (t) => paymentSortKey(t, customers),
   }), [filteredTransactions, paymentSort, customers]);
 
+  const totalPages = Math.max(1, Math.ceil(sortedTransactions.length / pageSize));
+  const currentPage = Math.min(requestedPage, totalPages);
+  useEffect(() => {
+    if (!isLoading && requestedPage > totalPages) {
+      setSearchParams(previous => {
+        const next = new URLSearchParams(previous);
+        if (totalPages > 1) next.set('page', String(totalPages));
+        else next.delete('page');
+        return next;
+      }, { replace: true, preventScrollReset: true });
+    }
+  }, [isLoading, requestedPage, totalPages, setSearchParams]);
 
   const paginatedTransactions = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -244,7 +290,9 @@ export const PaymentsView: React.FC = () => {
         <div>
           <h2 className="page-title">Platby</h2>
           <p className="page-description">
-            Příchozí úhrady, párování a pokladna · {activeTab === 'pending' ? 'fronta k vyřešení ze všech období' : `podle data platby: ${periodScope === 'all' ? 'všechna období' : formatPeriod(selectedPeriod)}`}
+            {activeTab === 'pending'
+              ? 'Fronta k vyřešení ze všech období'
+              : `Podle data platby: ${periodScope === 'all' ? 'všechna období' : formatPeriod(selectedPeriod)}`}
           </p>
         </div>
         <button type="button"
@@ -279,7 +327,7 @@ export const PaymentsView: React.FC = () => {
           onReset={searchTerm || activeTab !== 'all' || filterMethod !== 'all' || periodScope !== 'selected'
             ? () => updateFilters({ q: '', method: '', tab: 'all', scope: '', sort: '', dir: '' }) : undefined}
         >
-          <WorkspaceTableSearch id="filter-device-search" label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={setSearchTerm} />
+          <WorkspaceTableSearch id="filter-payments-search" label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={setSearchTerm} />
           <select aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={event => setFilterMethod(event.target.value)}>
             <option value="all">Všechny způsoby úhrady</option>
             <option value="bank">Bankovní převod</option>
@@ -310,6 +358,9 @@ export const PaymentsView: React.FC = () => {
                 const displayNote = getPaymentDisplayNote(tx);
                 const isExpanded = expandedNoteId === tx.id;
                 const credit = tx.creditAmount ?? 0;
+                const activeAllocs = (tx.allocations || []).filter((alloc) => Boolean(alloc) && !alloc.cancelledAt);
+                const allocatedSum = activeAllocs.reduce((sum, alloc) => sum + alloc.amount, 0);
+                const unallocatedRemaining = Math.max(0, tx.amount - allocatedSum - credit);
                 return (
                   <li key={tx.id} className={`p-3 space-y-2 ${tx.status === 'cancelled' ? 'list-payment-cancelled' : ''}`} onClick={() => openTransactionDrawer(tx)}>
                     <div className="flex items-start justify-between gap-3">
@@ -345,12 +396,13 @@ export const PaymentsView: React.FC = () => {
                         ) : displayNote}
                       </div>
                       <div>
-                        {tx.allocations.length > 0
-                          ? `Na předpisy: ${tx.allocations.map((alloc) => customers.find((customer) => customer.id === alloc.customerId)?.name).filter(Boolean).join(', ')}`
+                        {activeAllocs.length > 0
+                          ? `Na předpisy: ${activeAllocs.map((alloc) => customers.find((customer) => customer.id === alloc.customerId)?.name).filter(Boolean).join(', ')}`
                           : credit > 0
                             ? `Převedeno do kreditu ${formatCurrency(credit)}`
                             : tx.status === 'requires_confirmation' ? 'Návrh k potvrzení' : 'Nepřiřazeno'}
-                        {tx.allocations.length > 0 && credit > 0 ? `; převedeno do kreditu ${formatCurrency(credit)}` : ''}
+                        {activeAllocs.length > 0 && credit > 0 ? `; převedeno do kreditu ${formatCurrency(credit)}` : ''}
+                        {tx.status === 'partially_allocated' && unallocatedRemaining > 0 ? `; zbývá přiřadit ${formatCurrency(unallocatedRemaining)}` : ''}
                       </div>
                     </div>
                   </li>
@@ -404,6 +456,10 @@ export const PaymentsView: React.FC = () => {
                 paginatedTransactions.map((tx) => {
                   const isCash = tx.paymentType === 'cash';
                   const displayNote = getPaymentDisplayNote(tx);
+                  const activeAllocs = (tx.allocations || []).filter((alloc) => Boolean(alloc) && !alloc.cancelledAt);
+                  const allocatedSum = activeAllocs.reduce((sum, alloc) => sum + alloc.amount, 0);
+                  const unallocatedRemaining = Math.max(0, tx.amount - allocatedSum - (tx.creditAmount ?? 0));
+                  const bankPrimary = tx.counterAccount || tx.counterAccountName || 'Bez protiúčtu';
                   return (
                     <tr
                       key={tx.id}
@@ -432,10 +488,10 @@ export const PaymentsView: React.FC = () => {
                       </td>
                       {/* Plátce & Doklad */}
                       <td className="py-2.5 px-2.5 align-middle text-xs min-w-0">
-                        <div className="tabular-nums font-semibold text-ink text-xs truncate">
-                          {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : tx.counterAccount}
+                        <div className="tabular-nums font-semibold text-ink text-xs truncate" title={isCash ? undefined : bankPrimary}>
+                          {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : bankPrimary}
                         </div>
-                        {tx.counterAccountName && (
+                        {!isCash && tx.counterAccount && tx.counterAccountName && (
                           <div className="text-xs text-ink-secondary mt-0.5 truncate" title={tx.counterAccountName}>
                             {tx.counterAccountName}
                           </div>
@@ -488,9 +544,9 @@ export const PaymentsView: React.FC = () => {
                       })()}
                       {/* Přiřazeno k */}
                       <td className="py-2.5 px-2.5 align-middle min-w-0">
-                        {(tx.allocations || []).length > 0 ? (
+                        {activeAllocs.length > 0 ? (
                           <div className="space-y-0.5 min-w-0">
-                            {(tx.allocations || []).filter(Boolean).map((alloc) => {
+                            {activeAllocs.map((alloc) => {
                               const cust = customers.find((c) => c.id === alloc.customerId);
                               const dev = devices.find((d) => d.id === alloc.deviceId);
                               const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
@@ -503,6 +559,9 @@ export const PaymentsView: React.FC = () => {
                               );
                             })}
                             {(tx.creditAmount ?? 0) > 0 && <span className="payment-meta text-ink-secondary truncate block">Kredit {formatCurrency(tx.creditAmount ?? 0)}</span>}
+                            {tx.status === 'partially_allocated' && unallocatedRemaining > 0 && (
+                              <span className="payment-meta text-warning truncate block">Zbývá přiřadit {formatCurrency(unallocatedRemaining)}</span>
+                            )}
                           </div>
                         ) : (tx.creditAmount ?? 0) > 0 ? (
                           <div className="flex flex-col min-w-0">

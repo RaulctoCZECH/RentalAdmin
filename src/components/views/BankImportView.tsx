@@ -183,12 +183,7 @@ export const BankImportView: React.FC = () => {
   return (
     <div className="workspace-page">
       <div className="page-heading">
-        <div>
-          <h2 className="page-title">Import bankovního výpisu</h2>
-          <p className="page-description">
-            Zkontrolujte import. Ruční párování nezařazených plateb proběhne až po jejich bezpečném uložení.
-          </p>
-        </div>
+        <h2 className="page-title">Import bankovního výpisu</h2>
       </div>
 
       <ol aria-label="Postup importu" className="grid gap-3 border-b border-rule pb-5 text-sm sm:grid-cols-3">
@@ -407,17 +402,14 @@ export const BankImportView: React.FC = () => {
                 <div className="stat-item max-sm:flex max-sm:items-baseline max-sm:gap-2 max-sm:py-2!">
                   <div className="tabular-nums text-2xl font-bold text-success">{importOutcome.matched}</div>
                   <div className="mt-1 text-xs font-bold text-success max-sm:text-sm!">Spárované platby</div>
-                  <p className="mt-2 hidden text-xs leading-5 text-success sm:block">Úspěšně spárováno a zaúčtováno.</p>
                 </div>
                 <div className="stat-item max-sm:flex max-sm:items-baseline max-sm:gap-2 max-sm:py-2!">
                   <div className="tabular-nums text-2xl font-bold text-warning">{importOutcome.unmatched}</div>
                   <div className="mt-1 text-xs font-bold text-warning max-sm:text-sm!">K dořešení</div>
-                  <p className="mt-2 hidden text-xs leading-5 text-warning sm:block">Nezařazené platby čekají na ruční přiřazení.</p>
                 </div>
                 <div className="stat-item max-sm:flex max-sm:items-baseline max-sm:gap-2 max-sm:py-2!">
                   <div className="tabular-nums text-2xl font-bold text-ink-secondary">{importOutcome.duplicates}</div>
                   <div className="mt-1 text-xs font-bold text-ink-secondary max-sm:text-sm!">Duplicity</div>
-                  <p className="mt-2 hidden text-xs leading-5 text-ink-secondary sm:block">Již existují v evidenci.</p>
                 </div>
               </div>
 

@@ -948,7 +948,9 @@ export const CustomersView: React.FC = () => {
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="text-muted block text-xs font-medium">Po splatnosti</span>
                 <span className={`text-xl font-semibold tabular-nums block ${overdueDebt > 0 ? 'text-danger' : 'text-ink'}`}>{formatCurrency(overdueDebt)}</span>
-                <span className="text-xs text-muted block">{overdueDebt > 0 && nextUnpaidSchedule ? <>Nejstarší splatnost <span className="whitespace-nowrap">{formatDate(nextUnpaidSchedule.dueDate)}</span></> : 'Nic nevyžaduje urgenci'}</span>
+                {overdueDebt > 0 && nextUnpaidSchedule && (
+                  <span className="text-xs text-muted block">Nejstarší splatnost <span className="whitespace-nowrap">{formatDate(nextUnpaidSchedule.dueDate)}</span></span>
+                )}
               </span>
               <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
             </button>
@@ -956,7 +958,9 @@ export const CustomersView: React.FC = () => {
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="text-muted block text-xs font-medium">Celkem k úhradě</span>
                 <span className="text-xl font-semibold tabular-nums text-ink block">{formatCurrency(totalDebt)}</span>
-                <span className="text-xs text-muted tabular-nums block">{totalDebt > 0 ? `V termínu ${formatCurrency(inTermDebt)}` : 'Žádné neuhrazené předpisy'}</span>
+                {totalDebt > 0 && (
+                  <span className="text-xs text-muted tabular-nums block">V termínu {formatCurrency(inTermDebt)}</span>
+                )}
               </span>
               <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
             </button>
@@ -978,9 +982,9 @@ export const CustomersView: React.FC = () => {
                       <span className={`text-xl font-semibold tabular-nums block ${creditBalance > 0 ? 'text-success' : 'text-ink'}`}>
                         {formatCurrency(creditBalance)}
                       </span>
-                      <span className="text-xs text-muted block">
-                        {creditBalance > 0 ? 'Připraveno k zápočtu' : 'Bez dostupného přeplatku'}
-                      </span>
+                      {creditBalance > 0 && (
+                        <span className="text-xs text-muted block">Připraveno k zápočtu</span>
+                      )}
                     </>
                   );
                 })()}
@@ -1236,7 +1240,7 @@ export const CustomersView: React.FC = () => {
               </div>
           </CustomerLedgerHeader>
 
-          <p className="scroll-hint">Tabulku lze posouvat do strany. Částka k úhradě zůstává vpravo.</p>
+          <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
           <div className="overflow-x-auto">
             <table className={`customer-schedules-table data-table w-full text-left text-xs border-collapse${showScheduleDeviceColumn ? ' customer-schedules-table-devices' : ''}`}>
               <colgroup>
@@ -1553,7 +1557,23 @@ export const CustomersView: React.FC = () => {
                     <tr key={entry.id} className="hover:bg-surface-subtle">
                       <td className="py-2 px-3 tabular-nums">{formatDate(entry.createdAt)}</td>
                       <td className="py-2 px-3 font-semibold">{{ overpayment: 'Vznik přeplatku', bank_payment: 'Příchozí platba', applied: 'Započteno na předpis', credit_applied: 'Automaticky započteno na předpis', credit_released: 'Vrácení zápočtu do kreditu', refund: 'Vrácení přeplatku' }[entry.entryType]}</td>
-                      <td className="py-2 px-3 text-ink-secondary">{hideInternalIds(entry.note) || '—'}{entry.receiptNumber && <button type="button" className="block text-primary-ink underline mt-1" onClick={() => setGlobalReceiptData({ receiptKind: 'expense', paymentType: 'cash', receiptNumber: entry.receiptNumber!, date: entry.createdAt.slice(0,10), totalAmount: Math.abs(entry.amount), payerName: customers.find(customer => customer.id === entry.customerId)?.name || 'Zákazník', ...entry.receiptSnapshot, purpose: entry.note || 'Vratka přeplatku', items: [] })}>Doklad {entry.receiptNumber}</button>}</td>
+                      <td className="py-2 px-3 text-ink-secondary">{hideInternalIds(entry.note) || '—'}{entry.receiptNumber && <button type="button" className="block text-primary-ink underline mt-1" onClick={() => {
+                        const targetCustomer = customers.find(customer => customer.id === entry.customerId);
+                        setGlobalReceiptData({
+                          receiptKind: 'expense',
+                          paymentType: 'cash',
+                          receiptNumber: entry.receiptNumber!,
+                          date: entry.createdAt.slice(0, 10),
+                          totalAmount: Math.abs(entry.amount),
+                          payerName: targetCustomer?.name || 'Zákazník',
+                          payerIc: targetCustomer?.ic,
+                          payerAddress: [targetCustomer?.street, targetCustomer?.city, targetCustomer?.zip].filter(Boolean).join(', '),
+                          historicalDetailsUnverified: !entry.receiptSnapshot,
+                          ...entry.receiptSnapshot,
+                          purpose: entry.note || 'Vratka přeplatku',
+                          items: [],
+                        });
+                      }}>Doklad {entry.receiptNumber}</button>}</td>
                       <td className={`py-2 px-3 text-right tabular-nums font-bold ${entry.amount > 0 ? 'text-success' : 'text-ink'}`}>{entry.amount > 0 ? '+' : ''}{formatCurrency(entry.amount)}</td>
                     </tr>
                   ))}
@@ -1724,10 +1744,11 @@ export const CustomersView: React.FC = () => {
                   )}
                 </div>
 
-              <div className="mt-3 pt-2.5 border-t border-rule text-xs text-muted flex items-center justify-between gap-2">
-                <span>Všechny dokumenty a nahrávání ve správě dokumentů.</span>
-                {resourceStates.documents === 'ready' && customerDocs.length > 5 && <span className="tabular-nums shrink-0">+{customerDocs.length - 5} dalších</span>}
-              </div>
+              {resourceStates.documents === 'ready' && customerDocs.length > 5 && (
+                <div className="mt-3 pt-2.5 border-t border-rule text-xs text-muted tabular-nums">
+                  +{customerDocs.length - 5} dalších ve správě dokumentů
+                </div>
+              )}
             </details>
 
             {/* Box 3: BANKOVNÍ ÚČTY PRO PÁROVÁNÍ */}
@@ -1776,7 +1797,7 @@ export const CustomersView: React.FC = () => {
               </div>
 
               <div className="mt-3 pt-2.5 border-t border-rule text-xs text-muted">
-                Párování používá tyto účty. Změna je v úpravě údajů zákazníka.
+                Úprava v detailu údajů zákazníka.
               </div>
             </details>
           </div>
@@ -1909,7 +1930,7 @@ export const CustomersView: React.FC = () => {
             <span>Zákazníci</span>
           </h2>
           <p className="page-description">
-            Kontakty, pronájmy a pohledávky za období {formatPeriod(selectedPeriod)} (souhrn nezahrnuje archiv)
+            Za období {formatPeriod(selectedPeriod)} · bez archivu
           </p>
         </div>
 

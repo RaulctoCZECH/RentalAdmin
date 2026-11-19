@@ -20,7 +20,7 @@ import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AccountEntry {
   id: string;
@@ -134,7 +134,6 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, hasUnsavedChanges);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -399,9 +398,11 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               <h3 id="modal-title" className="text-base font-semibold text-ink tracking-tight">
                 {isNew ? 'Přidat nového zákazníka' : 'Úprava údajů zákazníka'}
               </h3>
-              <p className="text-xs text-muted mt-0.5 truncate">
-                {isNew ? 'Zadejte základní údaje a kontakty klienta' : customer.name}
-              </p>
+              {!isNew && customer && (
+                <p className="text-xs text-muted mt-0.5 truncate">
+                  {customer.name}
+                </p>
+              )}
             </div>
           </div>
           <button
@@ -577,14 +578,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
           {/* 2. BANKOVNÍ ÚČTY PRO AUTOMATICKÉ PÁROVÁNÍ */}
           <div className="space-y-2.5">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b border-rule pb-1.5">
-              <div className="flex items-center gap-1.5 text-ink font-semibold text-xs">
-                <CreditCard className="w-3.5 h-3.5 text-ink-secondary" />
-                <span>Bankovní účty pro automatické párování <span className="text-muted font-normal text-xs">(volitelné)</span></span>
-              </div>
-              <span className="text-xs text-muted">
-                Párování plateb z GPC výpisů
-              </span>
+            <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
+              <CreditCard className="w-3.5 h-3.5 text-ink-secondary" />
+              <span>Bankovní účty pro automatické párování <span className="text-muted font-normal text-xs">(volitelné)</span></span>
             </div>
 
             {/* Zadávací řádek pro přidání účtu */}
@@ -675,7 +671,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Seznam přidaných účtů */}
             {accounts.length === 0 ? (
               <div className="w-full py-2.5 px-3 bg-surface-subtle/50 border border-dashed border-rule rounded-md text-center text-muted text-xs">
-                Zatím nejsou přidány žádné bankovní účty (lze doplnit kdykoli později).
+                Zatím nejsou přidány žádné bankovní účty.
               </div>
             ) : (
               <div className="divide-y divide-rule border border-rule rounded-md bg-surface overflow-hidden">

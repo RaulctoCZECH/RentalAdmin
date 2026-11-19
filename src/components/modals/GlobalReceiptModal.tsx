@@ -21,7 +21,30 @@ export const GlobalReceiptModal: React.FC = () => {
 
   return (
     <ReceiptModal
-      receiptData={{ ...globalReceiptData, ...transaction?.receiptSnapshot, cashierName: transaction ? transaction.receivedByUsername || 'Neznámý uživatel' : globalReceiptData.cashierName, historicalDetailsUnverified: transaction?.paymentType === 'cash' && !transaction.receiptSnapshot, totalAmount: transaction?.amount ?? globalReceiptData.totalAmount, items: items?.length ? items : globalReceiptData.items, cancelled: transaction?.status === 'cancelled', purpose: hideInternalIds(globalReceiptData.purpose), cancellationNote: [transaction?.status === 'cancelled' ? `Stornoval: ${transaction.cancelledByUsername || 'Neznámý uživatel'}` : hideInternalIds(transaction?.systemNote), transaction?.cancelledAt ? `Datum storna: ${new Date(transaction.cancelledAt).toLocaleString('cs-CZ')}` : ''].filter(Boolean).join('; ') }}
+      receiptData={{
+        ...globalReceiptData,
+        ...transaction?.receiptSnapshot,
+        cashierName:
+          transaction?.receiptSnapshot?.cashierName ||
+          (transaction ? transaction.receivedByUsername || 'Neznámý uživatel' : globalReceiptData.cashierName),
+        historicalDetailsUnverified:
+          globalReceiptData.historicalDetailsUnverified ??
+          (transaction?.paymentType === 'cash' && !transaction.receiptSnapshot),
+        totalAmount: transaction?.amount ?? globalReceiptData.totalAmount,
+        items: items?.length ? items : globalReceiptData.items,
+        cancelled: transaction?.status === 'cancelled',
+        purpose: hideInternalIds(globalReceiptData.purpose),
+        cancellationNote: [
+          transaction?.status === 'cancelled'
+            ? `Stornoval: ${transaction.cancelledByUsername || 'Neznámý uživatel'}`
+            : hideInternalIds(transaction?.systemNote),
+          transaction?.cancelledAt
+            ? `Datum storna: ${new Date(transaction.cancelledAt).toLocaleString('cs-CZ')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('; '),
+      }}
       isOpen={!!globalReceiptData}
       onClose={() => setGlobalReceiptData(null)}
     />

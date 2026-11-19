@@ -79,7 +79,9 @@ export const LoginView: React.FC = () => {
       <div className="auth-form">
         <div className="mb-8">
           <h1 className="text-ink">{requires2fa ? 'Dvoufázové ověření' : 'Přihlášení'}</h1>
-          <p className="text-muted text-sm mt-3">{requires2fa ? 'Zadejte kód z aplikace nebo jednorázový obnovovací kód.' : 'Interní systém správy pronájmů a plateb.'}</p>
+          {requires2fa && (
+            <p className="text-muted text-sm mt-3">Zadejte kód z aplikace nebo jednorázový obnovovací kód.</p>
+          )}
         </div>
         <form noValidate onSubmit={handleSubmit} className="space-y-5">
           {error && <p id="login-error" role="alert" className="p-3 bg-danger-soft border border-danger-border rounded-lg text-danger text-sm flex gap-2"><AlertCircle aria-hidden="true" className="w-4 h-4 shrink-0" />{error.message}</p>}

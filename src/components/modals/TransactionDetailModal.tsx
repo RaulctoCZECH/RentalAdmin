@@ -307,13 +307,13 @@ export const TransactionDetailModal: React.FC = () => {
                     ? `Převedeno do volného kreditu (${formatCurrency(creditAmount)})`
                     : 'Bez přiřazených předpisů'}
                 </div>
-                <p className="text-muted">
-                  {hasCreditHistory
-                    ? 'Platba navýšila kredit klienta a lze ji započítat v detailu neuhrazeného předpisu.'
-                    : transaction.status === 'cancelled'
-                      ? 'Úhrady z této platby byly stornem zrušeny.'
-                      : 'Platbu lze přiřadit k zákazníkovi a předpisům.'}
-                </p>
+                {(hasCreditHistory || transaction.status === 'cancelled') && (
+                  <p className="text-muted">
+                    {hasCreditHistory
+                      ? 'Platba navýšila kredit klienta a lze ji započítat v detailu neuhrazeného předpisu.'
+                      : 'Úhrady z této platby byly stornem zrušeny.'}
+                  </p>
+                )}
               </div>
             ) : (
               <ul className="space-y-2.5">

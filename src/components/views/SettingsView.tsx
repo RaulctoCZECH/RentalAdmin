@@ -32,10 +32,7 @@ export const SettingsView: React.FC = () => {
     <div className="workspace-page">
       {/* Header & Tabs */}
       <div className="page-heading items-start">
-        <div>
-          <h2 className="page-title">Nastavení systému</h2>
-          <p className="page-description">Údaje společnosti, doklady a zabezpečení účtu.</p>
-        </div>
+        <h2 className="page-title">Nastavení systému</h2>
       </div>
 
       <div
@@ -212,7 +209,7 @@ function GeneralSettings() {
             <div className="md:col-span-2 pt-2">
               <div className="flex items-start gap-2 text-sm text-muted bg-surface-subtle p-3 rounded-lg border border-rule">
                 <Info className="w-5 h-5 text-primary-ink shrink-0 mt-0.5" />
-                <p>Tyto údaje (včetně telefonu a e-mailu) slouží jako výchozí vzor pro nově vystavené doklady o platbě hotově i převodem.</p>
+                <p>Výchozí vzor pro nově vystavené doklady.</p>
               </div>
             </div>
           </div>

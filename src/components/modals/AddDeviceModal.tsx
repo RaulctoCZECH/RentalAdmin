@@ -12,7 +12,6 @@ import { createPortal } from 'react-dom';
 import {
   X,
   HardDrive,
-  CheckCircle2,
   Check,
   Warehouse,
   Box,
@@ -24,7 +23,7 @@ import { Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useFocusTrap, useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AddDeviceModalProps {
   isOpen: boolean;
@@ -97,7 +96,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     }
   };
 
-  useFocusTrap(modalRef, isOpen);
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
   useOnClickOutside(modalRef, () => { if (!submitLock.current) void confirmClose(); }, isOpen, [customerMenuRef]);
   useOnEscape(() => {
@@ -353,14 +351,9 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
               <HardDrive className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
-              <h3 className="text-base font-semibold text-ink tracking-tight">
-                Přidat nové zařízení
-              </h3>
-              <p className="text-xs text-muted device-create-subtitle">
-                Zaevidování techniky na sklad nebo přímo k zákazníkovi
-              </p>
-            </div>
+            <h3 className="text-base font-semibold text-ink tracking-tight min-w-0">
+              Přidat nové zařízení
+            </h3>
           </div>
           <button
             type="button"
@@ -495,19 +488,14 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
               </>}
 
-              {assignmentMode === 'stock' ? (
+              {assignmentMode === 'stock' && (
                 <div className="text-xs text-ink-secondary mt-2 bg-surface-subtle p-2.5 rounded border border-rule flex items-start gap-2">
                   <Warehouse className="w-4 h-4 text-muted shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    <strong className="text-ink font-semibold">Naskladnění:</strong> Zařízení bude uloženo do centrálního skladu a nemá běžící nájem. Variabilní symbol patří zákazníkovi a použije se až při pronájmu.
+                    Variabilní symbol patří zákazníkovi a doplní se až při pronájmu.
                   </p>
                 </div>
-              ) : customerId ? (
-                <p className="text-xs text-success mt-1.5 flex items-center gap-1.5 font-medium">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-                  <span>Zařízení bude přímo aktivováno a přiřazeno vybranému zákazníkovi.</span>
-                </p>
-              ) : null}
+              )}
             </div>
 
             {/* Smluvní a platební parametry - pouze pokud je vybrán zákazník */}
@@ -537,7 +525,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 <div className="col-span-full rounded-md border border-rule bg-surface-subtle px-3 py-2">
                   <p className="text-xs font-semibold text-ink">VS zákazníka</p>
                   <p className="text-sm font-semibold text-ink tabular-nums">{selectedCustomerVs || 'Zákazník zatím nemá variabilní symbol'}</p>
-                  <p className="text-xs text-ink-secondary mt-1">Pronájem převezme symbol zákazníka. Samostatný symbol zařízení se nezadává.</p>
+                  <p className="text-xs text-ink-secondary mt-1">Společný pro všechny pronájmy zákazníka.</p>
                 </div>
 
                 {/* Měsíční nájem (Kč) */}

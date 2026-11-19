@@ -111,9 +111,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   useOnEscape(() => setIsComboboxOpen(false), isComboboxOpen);
   useOnEscape(requestClose, isOpen && !isComboboxOpen);
 
-  // Initialize selection when opened or when initialScheduleId/initialCustomerId changes
+  // Initialize selection once per open/customer/schedule target so background data refreshes preserve user edits
+  const initializedKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!isOpen) {
+      initializedKeyRef.current = null;
       // Reset form states when closing
       setSelectedScheduleIds([]);
       setItemAmounts({});
@@ -127,7 +129,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       return;
     }
 
-    // Refresh receipt number on open just in case
+    const targetKey = `${initialCustomerId || ''}|${initialScheduleId || ''}`;
+    if (initializedKeyRef.current === targetKey) return;
+    if (initialCustomerId && !lockedCustomer) return;
+    initializedKeyRef.current = targetKey;
 
     if (lockedCustomer) {
       const custUnpaid = unpaidSchedules.filter((s) => s.customerId === lockedCustomer.id);
@@ -160,7 +165,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       setSelectedScheduleIds([]);
       setItemAmounts({});
     }
-  }, [isOpen, lockedCustomer, initialScheduleId, schedules, unpaidSchedules]);
+  }, [isOpen, initialCustomerId, lockedCustomer, initialScheduleId, schedules, unpaidSchedules]);
 
   // Search filter matching customer name, email, device name, device code, or VS (for general mode)
   const filteredSuggestions = useMemo(() => {
@@ -201,6 +206,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   // Select all items currently available
   const handleSelectAll = (itemsToSelect: PaymentSchedule[]) => {
+    confirmClose.markDirty();
     const ids = itemsToSelect.map((s) => s.id);
     setSelectedScheduleIds(ids);
     setItemAmounts((prev) => {
@@ -216,6 +222,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   // Deselect all items
   const handleDeselectAll = () => {
+    confirmClose.markDirty();
     setSelectedScheduleIds([]);
   };
 
@@ -231,6 +238,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   // Set all selected items to full remaining amounts
   const handleSetAllFullAmounts = () => {
+    confirmClose.markDirty();
+    setFormError(null);
     const updated: Record<string, number> = {};
     selectedScheduleIds.forEach((id) => {
       const sch = schedules.find((s) => s.id === id);
@@ -338,7 +347,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   };
 
   return createPortal(
-    <div className="workspace-drawer-overlay">
+    <div className="workspace-drawer-overlay z-[60]">
         <div
           ref={modalRef}
           role="dialog"
@@ -356,9 +365,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 <h3 id="cash-modal-title" className="text-base font-semibold text-ink tracking-tight">
                   Příjem hotovosti
                 </h3>
-                <p className="text-xs text-muted mt-0.5 truncate">
-                  {lockedCustomer ? lockedCustomer.name : 'Vyberte předpisy a potvrďte příjem'}
-                </p>
+                {lockedCustomer && (
+                  <p className="text-xs text-muted mt-0.5 truncate">
+                    {lockedCustomer.name}
+                  </p>
+                )}
               </div>
             </div>
             <button
@@ -637,7 +648,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 </div>
 
                 {/* Searchable Input with dropdown */}
-                <div ref={comboboxRef} className="relative">
+                <div ref={comboboxRef} data-no-dirty className="relative">
                   <div className="relative flex items-center">
                     <Search className="w-4 h-4 text-muted absolute left-3 pointer-events-none" />
                     <input
@@ -754,7 +765,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                   {selectedScheduleIds.length === 0 ? (
                     <div className="px-3 py-2 border border-rule bg-surface rounded-md flex items-center gap-2 text-muted">
                       <AlertCircle className="w-3.5 h-3.5 text-muted shrink-0" />
-                      Vyberte alespoň jeden předpis k úhradě pomocí našeptávače výše.
+                      Zatím není vybraný žádný předpis.
                     </div>
                   ) : (
                     <div className="divide-y divide-rule border border-rule rounded-lg bg-surface overflow-hidden ">
@@ -911,6 +922,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             )}
 
             <div className="dialog-actions px-5 py-4 border-t border-rule bg-surface shrink-0 space-y-3" aria-live="polite">
+              {!isDirectCredit && !isCustomerFullySettled && selectedScheduleIds.some((id) => {
+                const sch = schedules.find((item) => item.id === id);
+                return !sch || !isPayableSchedule(sch) || (itemAmounts[id] || 0) > sch.remainingAmount;
+              }) && (
+                <p role="status" className="text-xs font-semibold text-warning bg-warning-soft border border-warning-border rounded-control px-3 py-2">
+                  Aktuální nedoplatek u vybraného předpisu se změnil. Před potvrzením zkontrolujte částky.
+                </p>
+              )}
               {!isDirectCredit && !isCustomerFullySettled && (
                 <div className="flex items-baseline justify-between text-sm text-ink-secondary">
                   <span>Vybrané předpisy</span>

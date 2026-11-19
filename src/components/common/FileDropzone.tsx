@@ -513,15 +513,10 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           {/* Povinná kategorizace dokumentu */}
           {showCategorySelect && (
             <div className="space-y-1">
-              <label htmlFor={categoryId} className="block text-ink-secondary text-xs font-semibold flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-primary-ink" />
-                  <span>{categoryLabel}</span>
-                  <span aria-hidden="true" className="text-danger">*</span>
-                </span>
-                <span aria-hidden="true" className="text-xs text-muted font-normal ">
-                  Povinná kategorie
-                </span>
+              <label htmlFor={categoryId} className="flex items-center gap-1.5 text-ink-secondary text-xs font-semibold">
+                <Tag className="w-3.5 h-3.5 text-primary-ink" />
+                <span>{categoryLabel}</span>
+                <span aria-hidden="true" className="text-danger">*</span>
               </label>
               <select
                 id={categoryId}

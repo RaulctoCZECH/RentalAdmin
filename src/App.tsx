@@ -38,22 +38,22 @@ const ToastContainer: React.FC = () => {
           key={toast.id}
           className={`flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100%_-_3rem)] translate-x-0 opacity-100 transition-colors duration-300 ease-out ${
             toast.type === 'success' ? 'bg-surface border border-success-border text-ink rounded-xl' :
-            toast.type === 'error' ? 'bg-overlay/95 border border-danger-border/30 rounded-lg' :
-            'bg-overlay/95 border border-primary/30 rounded-lg'
+            toast.type === 'error' ? 'bg-slate-900 border border-rose-400/40 text-slate-50 rounded-lg' :
+            'bg-slate-900 border border-blue-400/40 text-slate-50 rounded-lg'
           }`}
         >
           <div className="shrink-0 mt-0.5">
             {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-success" />}
-            {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-danger" />}
-            {toast.type === 'info' && <Info className="w-5 h-5 text-primary-ink" />}
+            {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-300" />}
+            {toast.type === 'info' && <Info className="w-5 h-5 text-blue-300" />}
           </div>
-          <div className={`flex-1 text-sm font-medium leading-tight ${toast.type === 'success' ? 'text-ink' : 'text-on-solid'}`}>
+          <div className={`flex-1 text-sm font-medium leading-tight ${toast.type === 'success' ? 'text-ink' : 'text-slate-50'}`}>
             {toast.message}
           </div>
           <button 
             aria-label="Zavřít oznámení"
             onClick={() => removeToast(toast.id)} 
-            className={`shrink-0 p-1 -mr-1 -mt-1 rounded-md transition-colors ${toast.type === 'success' ? 'text-muted hover:text-ink-secondary hover:bg-surface-raised' : 'text-muted hover:text-on-solid hover:bg-contrast'}`}
+            className={`shrink-0 p-1 -mr-1 -mt-1 rounded-md transition-colors ${toast.type === 'success' ? 'text-muted hover:text-ink-secondary hover:bg-surface-raised' : 'text-slate-300 hover:text-white hover:bg-slate-800'}`}
           >
             <X className="w-4 h-4" />
           </button>
