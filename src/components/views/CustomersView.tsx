@@ -1183,59 +1183,48 @@ export const CustomersView: React.FC = () => {
         {financeTab === 'schedules' && (
         <div id="customer-panel-schedules" role="tabpanel" aria-labelledby="customer-tab-schedules" className="panel customer-ledger-panel overflow-hidden">
           <CustomerLedgerHeader title="Předpisy a odkup" filtersClassName="customer-schedule-filters" summary={scheduleDeviceName ? <strong>{scheduleDeviceName}</strong> : undefined}>
-              <div className="customer-schedule-filters-status">
-                <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
-                  {([
-                    ['all', `Vše (${eligibleCustomerSchedules.length})`],
-                    ['unpaid', `K úhradě (${unpaidCount})`],
-                    ['overdue', `Po splatnosti (${overdueCount})`],
-                    ['paid', `Zaplacené (${paidCount})`],
-                  ] as const).map(([id, label]) => (
-                    <button key={id} type="button" aria-pressed={historyStatusFilter === id} onClick={() => {
-                      setSearchParams((prev) => {
-                        const next = new URLSearchParams(prev);
-                        next.set('tab', 'schedules');
-                        next.set('filter', id);
-                        return next;
-                      }, { replace: true, preventScrollReset: true });
-                    }} >{label}</button>
-                  ))}
-                </div>
+              <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
+                {([
+                  ['all', `Vše (${eligibleCustomerSchedules.length})`],
+                  ['unpaid', `K úhradě (${unpaidCount})`],
+                  ['overdue', `Po splatnosti (${overdueCount})`],
+                  ['paid', `Zaplacené (${paidCount})`],
+                ] as const).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={historyStatusFilter === id} onClick={() => {
+                    setSearchParams((prev) => {
+                      const next = new URLSearchParams(prev);
+                      next.set('tab', 'schedules');
+                      next.set('filter', id);
+                      return next;
+                    }, { replace: true, preventScrollReset: true });
+                  }} >{label}</button>
+                ))}
               </div>
               <div className="customer-schedule-filters-fields">
-                <label className="customer-ledger-field">
-                  <span>Období</span>
-                  <span className="customer-ledger-select">
-                    <select title="Nezávislé na zúčtovacím období v horní liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)}>
-                      <option value="all">Všechna období</option>
-                      <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
-                      <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
-                    </select>
-                    <ChevronDown aria-hidden="true" />
-                  </span>
-                </label>
-                <label className="customer-ledger-field">
-                  <span>Způsob úhrady</span>
-                  <span className="customer-ledger-select">
-                    <select value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
-                      <option value="all">Všechny</option>
-                      <option value="cash">Hotovost</option>
-                      <option value="bank">Bankovní převod</option>
-                    </select>
-                    <ChevronDown aria-hidden="true" />
-                  </span>
-                </label>
+                <span className="customer-ledger-select">
+                  <select aria-label="Filtrovat podle období" title="Nezávislé na zúčtovacím období v horní liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)}>
+                    <option value="all">Všechna období</option>
+                    <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
+                    <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
+                  </select>
+                  <ChevronDown aria-hidden="true" />
+                </span>
+                <span className="customer-ledger-select">
+                  <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
+                    <option value="all">Způsob úhrady</option>
+                    <option value="cash">Hotovost</option>
+                    <option value="bank">Bankovní převod</option>
+                  </select>
+                  <ChevronDown aria-hidden="true" />
+                </span>
                 {showScheduleDeviceColumn && (
-                  <label className="customer-ledger-field">
-                    <span>Zařízení</span>
-                    <span className="customer-ledger-select">
-                      <select value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)}>
-                        <option value="all">Všechna zařízení</option>
-                        {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
-                      </select>
-                      <ChevronDown aria-hidden="true" />
-                    </span>
-                  </label>
+                  <span className="customer-ledger-select">
+                    <select aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)}>
+                      <option value="all">Všechna zařízení</option>
+                      {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
+                    </select>
+                    <ChevronDown aria-hidden="true" />
+                  </span>
                 )}
               </div>
           </CustomerLedgerHeader>
