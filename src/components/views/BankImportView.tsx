@@ -323,8 +323,8 @@ export const BankImportView: React.FC = () => {
                   <th className="px-3 py-2">VS</th>
                   <th className="px-3 py-2">Zpráva pro příjemce</th>
                   <th className="px-3 py-2">Zákazník</th>
-                  <th className="px-3 py-2 text-right">Částka</th>
-                  <th className="px-3 py-2">Stav</th>
+                  <th className="px-3 py-2 text-center">Částka</th>
+                  <th className="px-3 py-2 text-center">Stav</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule">
@@ -356,21 +356,27 @@ export const BankImportView: React.FC = () => {
                         {transaction.customerName || '—'}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      <div className="flex items-center gap-2">
-                        {transaction.isDuplicate ? <span className="text-ink-secondary">Již importováno</span> : transaction.status === 'MATCHED' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0 text-xs font-semibold text-success leading-[1.35]">
-                            <CheckCircle2 className="h-3 w-3" /> Ověřená shoda
+                    <td className="whitespace-nowrap px-3 py-1.5 text-center tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-center">
+                      <div className="inline-flex items-center justify-center gap-2">
+                        {transaction.isDuplicate ? (
+                          <span title="Již importováno" className="ui-status-pill border-rule bg-surface-subtle text-ink-secondary">
+                            <span>Již importováno</span>
+                          </span>
+                        ) : transaction.status === 'MATCHED' ? (
+                          <span title="Ověřená shoda" className="ui-status-pill bg-success-soft text-success border-success-border/60">
+                            <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            <span>Ověřená shoda</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0 text-xs font-semibold text-warning leading-[1.35]">
-                            <AlertCircle className="h-3 w-3" /> Ruční kontrola
+                          <span title="Ruční kontrola" className="ui-status-pill bg-warning-soft text-warning border-warning-border/60">
+                            <AlertCircle className="h-3 w-3 shrink-0" />
+                            <span>Ruční kontrola</span>
                           </span>
                         )}
                         <details className="text-xs"><summary className="cursor-pointer text-muted hover:text-ink">Zdroj</summary><p>Zdroj: {transaction.sourceAmountHellers} haléřů; rozdíl: {transaction.roundingDeltaHellers} haléřů</p><pre className="overflow-auto max-w-sm whitespace-pre">{transaction.rawLine}</pre></details>
                       </div>
-                      {transaction.matchWarning && <p className="mt-0.5 max-w-56 truncate text-danger" title={transaction.matchWarning}>{transaction.matchWarning}</p>}
+                      {transaction.matchWarning && <p className="mt-0.5 max-w-56 mx-auto truncate text-danger" title={transaction.matchWarning}>{transaction.matchWarning}</p>}
                     </td>
                   </tr>
                 ))}

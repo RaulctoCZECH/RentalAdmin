@@ -14,11 +14,13 @@ interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
 }
 
-export function Badge({ variant = 'neutral', className = '', ...props }: BadgeProps) {
+export function Badge({ variant = 'neutral', className = '', children, ...props }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-bold ${variantClasses[variant]} ${className}`}
+      className={`ui-status-pill rounded-md border ${variantClasses[variant]} ${className}`}
       {...props}
-    />
+    >
+      <span className="truncate">{children}</span>
+    </span>
   );
 }

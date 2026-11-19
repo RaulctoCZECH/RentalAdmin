@@ -84,6 +84,8 @@
   --toolbar-pad-y: var(--space-sm);
   --row-height: 3rem;
   --cell-pad-y: 0.3125rem;
+  --pill-width: 9.75rem;
+  --pill-height: 1.375rem;
 }
 :root[data-mode="dark"] {
   color-scheme: dark;

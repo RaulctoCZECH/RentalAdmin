@@ -591,8 +591,8 @@ export const DevicesView: React.FC = () => {
                 <colgroup className="device-schedule-columns"><col /><col /><col /><col /><col /></colgroup>
                 <thead><tr>
                   <SortableHeader label="Období a nájemce" active={deviceScheduleSort.key === 'date'} direction={deviceScheduleSort.direction} onClick={() => toggleDeviceScheduleSort('date')} />
-                  <th>Stav</th><th>Splatnost</th>
-                  <SortableHeader label="K úhradě" active={deviceScheduleSort.key === 'amount'} direction={deviceScheduleSort.direction} onClick={() => toggleDeviceScheduleSort('amount')} align="right" />
+                  <th className="text-center">Stav</th><th>Splatnost</th>
+                  <SortableHeader label="K úhradě" active={deviceScheduleSort.key === 'amount'} direction={deviceScheduleSort.direction} onClick={() => toggleDeviceScheduleSort('amount')} align="center" />
                   <th>Způsob úhrady</th>
                 </tr></thead>
                 <tbody className="divide-y divide-rule">
@@ -612,9 +612,9 @@ export const DevicesView: React.FC = () => {
                           </div>
                         )}
                       </td>
-                      <td><StatusBadge appearance={status === 'overdue' ? 'chip' : 'text'} type="schedule" status={status} dueDate={schedule.dueDate} period={schedule.period} isPrepaid={schedule.isPrepaid} scheduledAmount={schedule.scheduledAmount} /></td>
+                      <td className="text-center"><StatusBadge appearance={status === 'overdue' ? 'chip' : 'text'} type="schedule" status={status} dueDate={schedule.dueDate} period={schedule.period} isPrepaid={schedule.isPrepaid} scheduledAmount={schedule.scheduledAmount} /></td>
                       <td data-label="Splatnost" className="whitespace-nowrap text-ink-secondary">{formatDate(schedule.dueDate)}</td>
-                      <td data-label="K úhradě" className="text-right whitespace-nowrap tabular-nums"><span className={schedule.remainingAmount > 0 ? 'font-semibold' : ''}>{formatCurrency(schedule.remainingAmount)}</span>{partial && <span className="text-muted"> z {formatCurrency(schedule.scheduledAmount)}</span>}</td>
+                      <td data-label="K úhradě" className="text-left md:text-center whitespace-nowrap tabular-nums"><span className={schedule.remainingAmount > 0 ? 'font-semibold' : ''}>{formatCurrency(schedule.remainingAmount)}</span>{partial && <span className="text-muted"> z {formatCurrency(schedule.scheduledAmount)}</span>}</td>
                       <td data-label="Způsob úhrady" className="truncate">{schedulePaymentMethod(schedule, selectedDeviceAllocations, transactions)}</td>
                     </tr>;
                   })}
@@ -636,8 +636,8 @@ export const DevicesView: React.FC = () => {
                 <thead><tr>
                   <SortableHeader label="Datum" active={devicePaymentSort.key === 'date'} direction={devicePaymentSort.direction} onClick={() => toggleDevicePaymentSort('date')} />
                   <th>Doklad / způsob</th><th>Období</th>
-                  <SortableHeader label="Úhrada zařízení" active={devicePaymentSort.key === 'amount'} direction={devicePaymentSort.direction} onClick={() => toggleDevicePaymentSort('amount')} align="right" />
-                  <th>Stav / detail</th>
+                  <SortableHeader label="Úhrada zařízení" active={devicePaymentSort.key === 'amount'} direction={devicePaymentSort.direction} onClick={() => toggleDevicePaymentSort('amount')} align="center" />
+                  <th className="text-center">Stav / detail</th>
                 </tr></thead>
                 <tbody className="divide-y divide-rule">
                   {devicePaymentGroups.length === 0 ? <tr><td colSpan={5} className="text-center text-muted">Zadanému filtru nevyhovují žádné úhrady zařízení.</td></tr> : pageRows(devicePaymentGroups, paymentPage).map(group => {
@@ -652,8 +652,8 @@ export const DevicesView: React.FC = () => {
                       <td><button type="button" className="record-table-link" onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{formatDate(allocationPaymentDate(allocation, transactions))}</button></td>
                       <td><button type="button" className="record-table-link" title={document} onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{document}</button><span className="record-row-context">{cash ? 'Hotovost' : 'Převod'}</span></td>
                       <td><span className="block truncate font-medium text-ink" title={labelsText}>{labelsText}</span><span className="record-row-context" title={noteText || undefined}>{noteText}</span></td>
-                      <td data-label="Úhrada zařízení" className="text-right tabular-nums"><strong>{formatCurrency(group.amount)}</strong>{transaction && transaction.amount !== group.amount && <span className="record-row-context text-right">z platby {formatCurrency(transaction.amount)}</span>}</td>
-                      <td><div className="device-payment-actions">{group.cancelled ? <span className="customer-cancelled-label">{transaction?.status === 'cancelled' ? 'Stornováno' : 'Odpárováno'}</span> : transaction && !hasPaymentDetail(transaction) ? <span className="text-warning text-xs">K přiřazení</span> : null}<button type="button" className="record-text-action" onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{transaction && !hasPaymentDetail(transaction) ? 'Přiřadit platbu' : 'Detail úhrady'}<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button></div></td>
+                      <td data-label="Úhrada zařízení" className="text-left md:text-center tabular-nums"><div className="inline-flex flex-col items-start text-left"><strong>{formatCurrency(group.amount)}</strong>{transaction && transaction.amount !== group.amount && <span className="record-row-context">z platby {formatCurrency(transaction.amount)}</span>}</div></td>
+                      <td className="text-center"><div className="device-payment-actions">{group.cancelled ? <span title={transaction?.status === 'cancelled' ? 'Stornováno' : 'Odpárováno'} className="ui-status-pill border-rule bg-surface-subtle text-muted"><span>{transaction?.status === 'cancelled' ? 'Stornováno' : 'Odpárováno'}</span></span> : transaction && !hasPaymentDetail(transaction) ? <span className="text-warning text-xs">K přiřazení</span> : null}<button type="button" className="record-text-action" onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{transaction && !hasPaymentDetail(transaction) ? 'Přiřadit platbu' : 'Detail úhrady'}<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button></div></td>
                     </tr>;
                   })}
                 </tbody>
@@ -667,9 +667,16 @@ export const DevicesView: React.FC = () => {
           <div id="device-panel-rentals" role="tabpanel" aria-labelledby="device-tab-rentals" className="panel customer-ledger-panel overflow-hidden">
             <CustomerLedgerHeader title="Historie nájmů" summary="Od nejnovějšího pronájmu" />
             {historyError ? <ErrorState message="Historii nájmů se nepodařilo načíst. Finance a údaje zařízení zůstávají dostupné." onRetry={() => setHistoryAttempt(value => value + 1)} /> : <div className="overflow-x-auto">
-              <table className="data-table w-full text-left text-xs">
+              <table className="data-table table-fixed w-full text-left text-xs">
+                <colgroup>
+                  <col style={{ width: '19%' }} />
+                  <col style={{ width: '17%' }} />
+                  <col style={{ width: '21%' }} />
+                  <col style={{ width: '21%' }} />
+                  <col style={{ width: '22%' }} />
+                </colgroup>
                 <thead className="bg-surface-raised border-b border-rule text-ink-secondary">
-                  <tr><th className="py-2 px-3">Období</th><th className="py-2 px-3">Nájemce</th><th className="py-2 px-3 text-right">Sjednaný nájem</th><th className="py-2 px-3 text-center">Dokumenty (Smlouvy, Protokoly)</th><th className="py-2 px-3">Stav</th></tr>
+                  <tr><th className="py-2 px-2">Období</th><th className="py-2 px-2">Nájemce</th><th className="py-2 px-2 text-center">Sjednaný nájem</th><th className="py-2 px-2 text-center">Dokumenty (Smlouvy, Protokoly)</th><th className="py-2 px-1.5 text-center">Stav</th></tr>
                 </thead>
                 <tbody className="divide-y divide-rule">
                   {isRentalHistoryLoading ? (
@@ -680,22 +687,22 @@ export const DevicesView: React.FC = () => {
                     const isOngoing = rental.status === 'active';
                     return (
                     <tr key={rental.id} className="hover:bg-surface-subtle">
-                      <td className="py-1.5 px-3 tabular-nums text-ink-secondary whitespace-nowrap">
-                        <span>{formatDate(rental.start_date)} až {rental.end_date ? formatDate(rental.end_date) : 'dosud'}</span>
+                      <td className="py-1.5 px-2 tabular-nums text-ink-secondary">
+                        <span className="block leading-tight">{formatDate(rental.start_date)} až {rental.end_date ? formatDate(rental.end_date) : 'dosud'}</span>
                       </td>
-                      <td className="py-1.5 px-3 max-w-[16rem]"><button type="button" onClick={() => navigateToCustomer(rental.customer_id)} title={rental.customer_name} className="block max-w-full truncate font-bold text-primary-ink hover:underline text-left">{rental.customer_name}</button></td>
-                      <td className="py-1.5 px-3 text-right tabular-nums whitespace-nowrap"><strong>{formatCurrency(rental.monthly_fee)}</strong><div className="text-xs text-muted">Uhrazeno celkem {formatCurrency(rental.total_paid)}</div></td>
-                      <td className="py-1.5 px-3 text-center whitespace-nowrap">
+                      <td className="py-1.5 px-2"><button type="button" onClick={() => navigateToCustomer(rental.customer_id)} title={rental.customer_name} className="block max-w-full truncate font-bold text-primary-ink hover:underline text-left">{rental.customer_name}</button></td>
+                      <td className="py-1.5 px-2 text-center tabular-nums"><div className="inline-flex flex-col items-start text-left max-w-full"><strong>{formatCurrency(rental.monthly_fee)}</strong><div className="text-xs text-muted truncate leading-tight max-w-full">Uhrazeno celkem {formatCurrency(rental.total_paid)}</div></div></td>
+                      <td className="py-1.5 px-2 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setActiveRentalForDocs({ id: rental.id, customerId: rental.customer_id, customerName: rental.customer_name })}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-subtle hover:text-ink transition-colors cursor-pointer"
                         >
-                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                          <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           Správa dokumentů
                         </button>
                       </td>
-                      <td className="py-1.5 px-3 whitespace-nowrap">{isOngoing ? <Badge variant="success">Probíhající</Badge> : <Badge variant="neutral">Ukončeno</Badge>}</td>
+                      <td className="py-1.5 px-1.5 text-center whitespace-nowrap">{isOngoing ? <Badge variant="success">Probíhající</Badge> : <Badge variant="neutral">Ukončeno</Badge>}</td>
                     </tr>
                     );
                   })}
@@ -1049,8 +1056,8 @@ export const DevicesView: React.FC = () => {
               <SortableHeader label="Zařízení" active={deviceSort?.key === 'name'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('name')} />
               <SortableHeader label="Kategorie" active={deviceSort?.key === 'type'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('type')} />
               <SortableHeader label={stockTab === 'sold' ? 'Kupující' : 'Zákazník'} active={deviceSort?.key === 'customer'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('customer')} />
-              <SortableHeader label={stockTab === 'sold' ? 'Kupní cena' : 'Měsíční nájem'} active={deviceSort?.key === 'rent'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('rent')} align="right" />
-              <th>Úhrady / {formatPeriod(selectedPeriod)}</th><th>Stav a akce</th>
+              <SortableHeader label={stockTab === 'sold' ? 'Kupní cena' : 'Měsíční nájem'} active={deviceSort?.key === 'rent'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('rent')} align="center" />
+              <th className="text-center">Úhrady / {formatPeriod(selectedPeriod)}</th><th className="text-center">Stav a akce</th>
             </tr></thead>
             <tbody className="divide-y divide-rule">
               {isLoading ? Array.from({length: 5}, (_, row) => <tr key={row}>{Array.from({length: 6}, (_, column) => <td key={column}><Skeleton className="h-5 w-full" /></td>)}</tr>) : paginatedDevices.length === 0 ? <tr><td colSpan={6}><EmptyState onCreate={devices.length === 0 ? () => setIsAddModalOpen(true) : undefined}>Nenalezena žádná zařízení vyhovující zadaným filtrům.</EmptyState>{hasActiveFilters && <button type="button" className="record-text-action" onClick={handleResetFilters}>Zrušit filtry</button>}</td></tr> : paginatedDevices.map(device => {
@@ -1067,9 +1074,9 @@ export const DevicesView: React.FC = () => {
                   <td><button type="button" className="record-table-link" title={device.name} onClick={event => {event.stopPropagation();setSelectedDeviceId(device.id);}}>{device.name}</button><span className="record-row-context tabular-nums" title={codeLabel}>{codeLabel}</span></td>
                   <td data-label="Kategorie" className="truncate" title={device.type}>{device.type}</td>
                   <td data-label={sold ? 'Kupující' : 'Zákazník'}>{customer ? <button type="button" className="record-table-link" title={customer.name} onClick={event => {event.stopPropagation();navigateToCustomer(customer.id);}}>{customer.name}</button> : <span className="text-muted text-sm">{stock ? 'Volné k pronájmu' : archived ? 'Archivováno' : sold ? 'Kupující neuveden' : 'Bez zákazníka'}</span>}{rented && <span className="record-row-context tabular-nums">VS {customer?.variableSymbol || device.vs || 'neuveden'}</span>}</td>
-                  <td data-label={sold ? 'Kupní cena' : 'Měsíční nájem'} className="text-right tabular-nums">{sold ? device.soldPrice == null ? '—' : <strong className="text-md font-semibold text-ink">{formatCurrency(device.soldPrice)}</strong> : rented ? <><strong className="text-md font-semibold text-ink">{formatCurrency(device.monthlyRent)}</strong><span className="record-row-context text-right">Splatnost {device.dueDay || device.paymentDay || 15}. den</span></> : <span className="text-muted">—</span>}</td>
-                  <td data-label="Úhrady"><span className={debt > 0 ? 'text-danger font-semibold text-sm block truncate' : 'text-muted text-sm block truncate'}>{debt > 0 ? `K úhradě ${formatCurrency(debt)}` : deviceSchedules.length ? 'Bez dluhu' : 'Bez předpisů'}</span>{current && <span className="devices-period-status text-xs truncate"><StatusBadge type="schedule" appearance="text" status={getScheduleEffectiveStatus(current)} dueDate={current.dueDate} period={current.period} isPrepaid={current.isPrepaid} scheduledAmount={current.scheduledAmount} /></span>}</td>
-                  <td className="devices-row-actions"><StatusBadge type="device" status={rented ? 'rented' : stock ? 'in_stock' : device.status} />{stock && !archived && !sold ? <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setAssigningDevice(device);}}><UserCheck className="w-3.5 h-3.5" aria-hidden="true" />Přiřadit</button> : <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setSelectedDeviceId(device.id);}}>Otevřít<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button>}</td>
+                  <td data-label={sold ? 'Kupní cena' : 'Měsíční nájem'} className="text-left md:text-center tabular-nums">{sold ? device.soldPrice == null ? '—' : <strong className="text-md font-semibold text-ink">{formatCurrency(device.soldPrice)}</strong> : rented ? <div className="inline-flex flex-col items-start text-left"><strong className="text-md font-semibold text-ink">{formatCurrency(device.monthlyRent)}</strong><span className="record-row-context">Splatnost {device.dueDay || device.paymentDay || 15}. den</span></div> : <span className="text-muted">—</span>}</td>
+                  <td data-label="Úhrady" className="text-left md:text-center"><div className="inline-flex flex-col items-start text-left max-w-full"><span className={debt > 0 ? 'text-danger font-semibold text-sm block truncate max-w-full' : 'text-muted text-sm block truncate max-w-full'}>{debt > 0 ? `K úhradě ${formatCurrency(debt)}` : deviceSchedules.length ? 'Bez dluhu' : 'Bez předpisů'}</span>{current && <span className="devices-period-status text-xs truncate max-w-full"><StatusBadge type="schedule" appearance="text" status={getScheduleEffectiveStatus(current)} dueDate={current.dueDate} period={current.period} isPrepaid={current.isPrepaid} scheduledAmount={current.scheduledAmount} /></span>}</div></td>
+                  <td className="devices-row-actions text-center"><div className="devices-row-actions-stack"><StatusBadge type="device" status={rented ? 'rented' : stock ? 'in_stock' : device.status} />{stock && !archived && !sold ? <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setAssigningDevice(device);}}><UserCheck className="w-3.5 h-3.5" aria-hidden="true" />Přiřadit</button> : <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setSelectedDeviceId(device.id);}}>Otevřít<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button>}</div></td>
                 </tr>;
               })}
             </tbody>

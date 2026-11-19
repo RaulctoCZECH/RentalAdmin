@@ -365,7 +365,7 @@ export const PaymentsView: React.FC = () => {
                 return (
                   <li key={tx.id} className={`p-3 space-y-2 ${tx.status === 'cancelled' ? 'list-payment-cancelled' : ''}`} onClick={() => openTransactionDrawer(tx)}>
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <button type="button" className="list-record-link" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{paymentIdentity(tx, customers)}</button>
                         <div className="payment-meta text-muted">{formatDate(tx.date)}<span className="list-payment-method">{tx.paymentType === 'cash' ? 'Hotovost' : 'Bankovní převod'}</span></div>
                       </div>
@@ -389,7 +389,7 @@ export const PaymentsView: React.FC = () => {
                       <div>
                         {displayNote.length > 45 && displayNote !== '—' ? (
                           <>
-                            <button type="button" aria-expanded={isExpanded} aria-controls={`payment-note-mobile-${tx.id}`} aria-label={isExpanded ? 'Skrýt celou zprávu' : 'Zobrazit celou zprávu'} onClick={(event) => { event.stopPropagation(); setExpandedNoteId(isExpanded ? null : tx.id); }} className="text-left font-medium text-ink-secondary">
+                            <button type="button" aria-expanded={isExpanded} aria-controls={`payment-note-mobile-${tx.id}`} aria-label={isExpanded ? 'Skrýt celou zprávu' : 'Zobrazit celou zprávu'} onClick={(event) => { event.stopPropagation(); setExpandedNoteId(isExpanded ? null : tx.id); }} className="text-left font-medium text-ink-secondary whitespace-normal">
                               {isExpanded ? 'Skrýt celou zprávu' : `${displayNote.slice(0, 45)}…`}
                             </button>
                             <div id={`payment-note-mobile-${tx.id}`} hidden={!isExpanded} className="mt-1 whitespace-pre-wrap">{displayNote}</div>
@@ -419,13 +419,13 @@ export const PaymentsView: React.FC = () => {
             <thead className="bg-surface-subtle/60 border-b border-rule">
               <tr>
                 <SortableHeader label="Datum" active={paymentSort?.key === 'date'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('date')} paddingClassName="py-2.5 pl-3.5 pr-2.5" className="text-xs font-semibold text-ink-secondary" />
-                <th className="py-2.5 px-2.5 text-xs font-semibold text-ink-secondary">Typ</th>
-                <SortableHeader label="Částka" active={paymentSort?.key === 'amount'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('amount')} align="right" paddingClassName="py-2.5 px-2.5" className="text-xs font-semibold text-ink-secondary" />
+                <th className="py-2.5 px-2.5 text-xs font-semibold text-ink-secondary text-center">Typ</th>
+                <SortableHeader label="Částka" active={paymentSort?.key === 'amount'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('amount')} align="center" paddingClassName="py-2.5 px-2.5" className="text-xs font-semibold text-ink-secondary" />
                 <SortableHeader label="Plátce / Protiúčet" active={paymentSort?.key === 'payer'} direction={paymentSort?.direction ?? 'asc'} onClick={() => togglePaymentSort('payer')} paddingClassName="py-2.5 px-2.5" className="text-xs font-semibold text-ink-secondary" />
                 <th className="py-2.5 px-2.5 text-xs font-semibold text-ink-secondary">VS</th>
                 <th className="py-2.5 px-2.5 text-xs font-semibold text-ink-secondary">Poznámka / Zpráva</th>
                 <th className="py-2.5 px-2.5 text-xs font-semibold text-ink-secondary">Přiřazeno k</th>
-                <th className="py-2.5 pl-2.5 pr-3.5 text-xs font-semibold text-ink-secondary text-right">Stav a akce</th>
+                <th className="py-2.5 pl-2.5 pr-3.5 text-xs font-semibold text-ink-secondary text-center">Stav a akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink">
@@ -433,13 +433,13 @@ export const PaymentsView: React.FC = () => {
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`skel-${i}`} className="hover:bg-surface-subtle transition-colors">
                     <td className="py-2.5 pl-3.5 pr-2.5 align-middle"><Skeleton className="h-4 w-16" /></td>
-                    <td className="py-2.5 px-2.5 align-middle"><Skeleton className="h-4 w-12" /></td>
-                    <td className="py-2.5 px-2.5 align-middle text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                    <td className="py-2.5 px-2.5 align-middle text-center"><Skeleton className="h-5 w-24 mx-auto" /></td>
+                    <td className="py-2.5 px-2.5 align-middle text-center"><Skeleton className="h-4 w-16 mx-auto" /></td>
                     <td className="py-2.5 px-2.5 align-middle"><Skeleton className="h-4 w-28" /></td>
                     <td className="py-2.5 px-2.5 align-middle"><Skeleton className="h-4 w-14" /></td>
                     <td className="py-2.5 px-2.5 align-middle"><Skeleton className="h-4 w-24" /></td>
                     <td className="py-2.5 px-2.5 align-middle"><Skeleton className="h-4 w-28" /></td>
-                    <td className="py-2.5 pl-2.5 pr-3.5 align-middle text-right"><Skeleton className="h-5 w-20 rounded-full ml-auto" /></td>
+                    <td className="py-2.5 pl-2.5 pr-3.5 align-middle text-center"><Skeleton className="h-5 w-28 rounded-md mx-auto" /></td>
                   </tr>
                 ))
               ) : filteredTransactions.length === 0 ? (
@@ -472,19 +472,19 @@ export const PaymentsView: React.FC = () => {
                         <button type="button" className="list-record-link !text-xs" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{formatDate(tx.date)}</button>
                       </td>
                       {/* Typ úhrady */}
-                      <td className="py-1.5 px-2.5 align-middle text-xs whitespace-nowrap">
+                      <td className="py-1.5 px-2.5 align-middle text-center text-xs whitespace-nowrap">
                         {isCash ? (
-                          <span title="Hotovost" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-xs font-medium text-ink-secondary">
-                            Hotovost
+                          <span title="Hotovost" className="ui-status-pill border-rule bg-surface-raised text-ink-secondary font-medium">
+                            <span>Hotovost</span>
                           </span>
                         ) : (
-                          <span title="Bankovní převod" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-xs font-medium text-ink-secondary">
-                            Převod
+                          <span title="Bankovní převod" className="ui-status-pill border-rule bg-surface-raised text-ink-secondary font-medium">
+                            <span>Převod</span>
                           </span>
                         )}
                       </td>
                       {/* Částka */}
-                      <td className={`py-1.5 px-2.5 align-middle text-right tabular-nums whitespace-nowrap font-semibold ${tx.status === 'cancelled' ? 'text-danger' : 'text-ink'}`}>
+                      <td className={`py-1.5 px-2.5 align-middle text-center tabular-nums whitespace-nowrap font-semibold ${tx.status === 'cancelled' ? 'text-danger' : 'text-ink'}`}>
                         {formatCurrency(tx.amount)}
                       </td>
                       {/* Plátce & Doklad */}
@@ -598,32 +598,36 @@ export const PaymentsView: React.FC = () => {
                         )}
                       </td>
                       {/* Stav & Akce */}
-                      <td className="py-1 pl-2.5 pr-3.5 align-middle text-right whitespace-nowrap">
-                        <div className="payment-actions inline-flex flex-wrap items-center justify-end gap-1">
+                      <td className="py-1 pl-2.5 pr-3.5 align-middle text-center whitespace-nowrap">
+                        <div className="payment-actions">
                           <StatusBadge type="transaction" status={tx.status} />
-                          {hasPaymentDetail(tx) && (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                openTransactionDetail(tx);
-                              }}
-                            >
-                              Detail platby
-                            </Button>
-                          )}
-                          {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
-                            <Button type="button" variant="primary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
-                              Zkontrolovat a spárovat
-                            </Button>
-                          )}
-                          {canPairPayment(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
-                            <Button type="button" variant="secondary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
-                              {tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}
-                            </Button>
+                          {(hasPaymentDetail(tx) || (canPairPayment(tx) && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated'))) && (
+                            <div className="payment-actions-row">
+                              {hasPaymentDetail(tx) && (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    openTransactionDetail(tx);
+                                  }}
+                                >
+                                  Detail platby
+                                </Button>
+                              )}
+                              {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
+                                <Button type="button" variant="primary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
+                                  Zkontrolovat a spárovat
+                                </Button>
+                              )}
+                              {canPairPayment(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
+                                <Button type="button" variant="secondary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
+                                  {tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}
+                                </Button>
+                              )}
+                            </div>
                           )}
                         </div>
                       </td>

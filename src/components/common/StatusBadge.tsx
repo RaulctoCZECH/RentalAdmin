@@ -28,12 +28,17 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
     return <span className={`whitespace-nowrap ${statusTextTones[tone]}`}>{label}</span>;
   }
   if (appearance === 'chip') {
-    return <span className={`status-chip inline-flex items-center font-semibold rounded-md border whitespace-nowrap px-2 py-0.5 text-xs ${statusTones[tone]}`}>{label}</span>;
+    return (
+      <span title={label} className={`ui-status-pill status-chip rounded-md border ${statusTones[tone]}`}>
+        <span className="truncate">{label}</span>
+      </span>
+    );
   }
   const Icon = { green: CheckCircle2, red: CircleAlert, amber: Clock3, gray: MinusCircle }[tone];
-  const sizeClass = size === 'md' ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-xs';
-  return <span className={`inline-flex items-center gap-1.5 font-semibold rounded-md border whitespace-nowrap ${sizeClass} ${statusTones[tone]}`}>
-    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-    <span>{label}</span>
-  </span>;
+  return (
+    <span title={label} className={`ui-status-pill rounded-md border ${size === 'md' ? 'ui-status-pill--md' : ''} ${statusTones[tone]}`}>
+      <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </span>
+  );
 };
