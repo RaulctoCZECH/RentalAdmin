@@ -152,6 +152,40 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
     await dialog.getByRole('button', { name: 'Zavřít dialog', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
   });
+  await record('customer documents keep a queued file when closing is cancelled', async () => {
+    await page.setViewportSize({ width: 390, height: 560 });
+    await go('/customers/hallmark-customer-1');
+    const trigger = page.getByRole('button', { name: 'Správa dokumentů', exact: true });
+    await trigger.click();
+    const dialog = page.getByRole('dialog', { name: 'Správa dokumentů', exact: true });
+    const fileName = 'auditni-dokument.pdf';
+    await dialog.locator('input[type=file]').setInputFiles({ name: fileName, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+    await dialog.getByText(fileName, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    const guard = page.getByRole('alertdialog');
+    await guard.getByRole('button', { name: /Pokračovat|Zůstat/ }).click();
+    assert(await dialog.getByText(fileName, { exact: true }).isVisible());
+    await page.keyboard.press('Escape');
+    await guard.getByRole('button', { name: /Zahodit/ }).click();
+    await dialog.waitFor({ state: 'hidden' });
+  });
+  await record('customer detail stays usable when its documents fail and can be retried', async () => {
+    const documents = url => url.pathname === '/api/documents' && url.searchParams.get('customerId') === 'hallmark-customer-1';
+    const fail = route => route.request().method() === 'GET'
+      ? route.fulfill({ status: 500, json: { success: false, error: 'Syntetická chyba dokumentů' } })
+      : route.fallback();
+    await page.route(documents, fail);
+    try {
+      await go('/customers/hallmark-customer-1');
+      await page.getByRole('heading', { name: 'Ukázková firma Alfa', exact: true }).waitFor();
+      await page.getByText('Dokumenty a smlouvy', { exact: true }).click();
+      await page.getByText('Dokumenty se nepodařilo načíst.', { exact: true }).waitFor();
+    } finally {
+      await page.unroute(documents, fail);
+    }
+    await page.getByRole('button', { name: 'Zkusit načíst znovu', exact: true }).click();
+    await page.getByText('Zatím nebyly nahrány žádné smlouvy ani předávací protokoly.', { exact: true }).waitFor();
+  });
   await record('short viewport portal menu bounds and hit test', async () => {
     await go('/devices'); await page.setViewportSize({ width: 390, height: 560 });
     await page.getByRole('button', { name: 'Přidat zařízení', exact: true }).click();

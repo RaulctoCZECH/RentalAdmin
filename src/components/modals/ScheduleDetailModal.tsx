@@ -55,7 +55,12 @@ export const ScheduleDetailModal: React.FC = () => {
   const [isConfirmingCredit, setIsConfirmingCredit] = useState(false);
   const [isApplyingCredit, setIsApplyingCredit] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
+  const cashTriggerRef = useRef<HTMLButtonElement>(null);
   const adjustmentTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeCashModal = () => {
+    setIsCashModalOpen(false);
+    requestAnimationFrame(() => requestAnimationFrame(() => cashTriggerRef.current?.focus({ preventScroll: true })));
+  };
   const closeAdjustment = () => {
     setIsWriteOffModalOpen(false);
     requestAnimationFrame(() => requestAnimationFrame(() => adjustmentTriggerRef.current?.focus({ preventScroll: true })));
@@ -74,7 +79,7 @@ export const ScheduleDetailModal: React.FC = () => {
   const hasNestedModal = isCashModalOpen || isWriteOffModalOpen;
   useOnClickOutside(modalRef, () => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
   useOnEscape(() => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
-  useFocusTrap(modalRef, Boolean(selectedScheduleId) && !hasNestedModal);
+  useFocusTrap(modalRef, Boolean(selectedScheduleId));
 
   if (!selectedScheduleId || !schedule) return null;
 
@@ -94,17 +99,16 @@ export const ScheduleDetailModal: React.FC = () => {
 
   return (
     <>
-      {!isCashModalOpen && (
-        <div className="workspace-drawer-overlay">
-          <div
-            ref={modalRef}
-            inert={hasNestedModal}
-            aria-hidden={hasNestedModal || undefined}
-            role="dialog"
-            aria-label="Detail předpisu"
-            aria-modal="true"
-            className="workspace-drawer schedule-detail"
-          >
+      <div className="workspace-drawer-overlay">
+        <div
+          ref={modalRef}
+          inert={hasNestedModal}
+          aria-hidden={hasNestedModal || undefined}
+          role="dialog"
+          aria-label="Detail předpisu"
+          aria-modal="true"
+          className="workspace-drawer schedule-detail"
+        >
             {/* Header */}
             <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
               <div className="flex items-start gap-3 min-w-0">
@@ -331,13 +335,13 @@ export const ScheduleDetailModal: React.FC = () => {
                         ? 'Uhrazeno zápočtem z volného kreditu'
                         : 'Bez platných přiřazených úhrad'}
                     </div>
-                    <p className="text-muted">
-                      {schedule.paidAmount > 0
-                        ? 'Tento předpis byl vyrovnán z kreditu bez přímé bankovní či hotovostní platby.'
-                        : schedule.status === 'cancelled'
-                          ? 'Pohledávka byla stornována nebo odepsána.'
-                          : 'Předpis čeká na spárování bankovní platby nebo přijetí hotovosti.'}
-                    </p>
+                    {(schedule.paidAmount > 0 || schedule.status === 'cancelled') && (
+                      <p className="text-muted">
+                        {schedule.paidAmount > 0
+                          ? 'Tento předpis byl vyrovnán z kreditu bez přímé bankovní či hotovostní platby.'
+                          : 'Pohledávka byla stornována nebo odepsána.'}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <ul className="space-y-3">
@@ -437,6 +441,7 @@ export const ScheduleDetailModal: React.FC = () => {
                   {canCashPay && (
                     <button
                       type="button"
+                      ref={cashTriggerRef}
                       onClick={() => setIsCashModalOpen(true)}
                       className="px-3.5 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded-control flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
@@ -460,13 +465,12 @@ export const ScheduleDetailModal: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
 
       {isCashModalOpen && (
         <CashPaymentModal
           initialScheduleId={schedule.id}
           isOpen={isCashModalOpen}
-          onClose={() => setIsCashModalOpen(false)}
+          onClose={closeCashModal}
         />
       )}
 

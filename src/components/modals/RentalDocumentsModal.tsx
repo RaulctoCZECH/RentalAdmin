@@ -160,19 +160,18 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               <div className="border border-dashed border-rule rounded-lg p-6 flex flex-col items-center justify-center text-muted bg-surface-subtle/50">
                 <FileText className="w-6 h-6 mb-1.5 text-muted" />
                 <p className="text-xs font-semibold text-ink-secondary">K tomuto pronájmu nejsou připojeny žádné dokumenty.</p>
-                <p className="text-xs mt-1 text-muted">Nahrajte nájemní smlouvu nebo předávací protokol pomocí zóny níže.</p>
               </div>
             ) : (
             <ul className="divide-y divide-rule border border-rule rounded-lg bg-surface overflow-hidden">
               {documents.map((doc) => (
                 <li key={doc.id} className="flex items-center justify-between py-2.5 px-3.5 hover:bg-surface-subtle/70 transition-colors relative">
                   {deletingDocId === doc.id ? (
-                    <div className="w-full flex items-center justify-between bg-danger-soft/80 p-2 rounded border border-danger-border animate-in fade-in zoom-in-95">
+                    <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded border border-danger-border animate-in fade-in zoom-in-95">
                       <div className="flex items-center gap-2 text-danger text-sm font-semibold pl-1">
                         <AlertTriangle className="w-4 h-4 text-danger" />
                         Opravdu smazat?
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           onClick={() => setDeletingDocId(null)}
                           disabled={isDeleting}
@@ -231,13 +230,10 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
 
           {/* 2. Secondary Upload Zone */}
           <div className="bg-surface-subtle/60 border border-rule rounded-lg p-4 space-y-2.5">
-            <div className="flex justify-between items-center">
-              <h3 className="font-semibold text-ink text-xs flex items-center gap-1.5">
-                <Upload className="w-3.5 h-3.5 text-muted" />
-                Nahrát nový dokument k pronájmu
-              </h3>
-              <span className="text-xs text-muted">PDF, obrázky</span>
-            </div>
+            <h3 className="font-semibold text-ink text-xs flex items-center gap-1.5">
+              <Upload className="w-3.5 h-3.5 text-muted" />
+              Nahrát nový dokument k pronájmu
+            </h3>
 
             <FileDropzone
               variant="compact"

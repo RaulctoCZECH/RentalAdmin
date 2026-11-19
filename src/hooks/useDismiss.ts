@@ -145,6 +145,8 @@ export function useFocusTrap<T extends HTMLElement>(
       const container = ref.current;
       if (!container) return;
       if (document.querySelector('[data-reauth-dialog]') && !container.hasAttribute('data-reauth-dialog')) return;
+      if (document.querySelector('[role="alertdialog"]') && container.getAttribute('role') !== 'alertdialog') return;
+      if (container.hasAttribute('inert') || container.closest('[inert]')) return;
 
       const scopes = [container, ...Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-owner]')).filter(menu => container.id && menu.dataset.dialogOwner === container.id)];
       const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');

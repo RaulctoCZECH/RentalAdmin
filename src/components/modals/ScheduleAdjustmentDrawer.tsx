@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Percent, X } from 'lucide-react';
 import type { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
@@ -53,7 +54,7 @@ export function ScheduleAdjustmentDrawer({ schedule, onClose }: { schedule: Paym
     }
   };
 
-  return <div className="workspace-drawer-overlay z-[70]">
+  return createPortal(<div className="workspace-drawer-overlay z-[70]">
     <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="schedule-adjustment-title" aria-describedby="schedule-adjustment-scope" className="workspace-drawer workspace-drawer--compact" style={{ width: 'min(100%, 34rem)' }}>
       <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
         <div className="flex items-start gap-3 min-w-0">
@@ -81,5 +82,5 @@ export function ScheduleAdjustmentDrawer({ schedule, onClose }: { schedule: Paym
         </div>
       </form>
     </div>
-  </div>;
+  </div>, document.body);
 }

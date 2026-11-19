@@ -12,7 +12,6 @@ import {
   X,
   UserCheck,
   HardDrive,
-  CheckCircle2,
   Search,
   Check,
   MapPin,
@@ -397,13 +396,8 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
 
           {/* 1. VÝBĚR ZÁKAZNÍKA (Combobox s našeptávačem) */}
           <div>
-            <label htmlFor="assign-device-customer" className="block font-semibold text-ink-secondary mb-1.5 flex items-center justify-between">
-              <span>
-                Výběr zákazníka (Nájemce) <span className="text-danger">*</span>
-              </span>
-              <span className="text-xs font-medium text-ink-secondary bg-surface-subtle px-2 py-0.5 rounded border border-rule">
-                Přímý pronájem
-              </span>
+            <label htmlFor="assign-device-customer" className="block font-semibold text-ink-secondary mb-1.5">
+              Výběr zákazníka (Nájemce) <span className="text-danger">*</span>
             </label>
 
             <div className="relative" ref={customerDropdownRef}>
@@ -479,24 +473,13 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 </FloatingDropdown>
               )}
             </div>
-
-            {customerId ? (
-              <p className="text-xs text-success mt-1.5 flex items-center gap-1.5 font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-                <span>Zařízení bude přímo aktivováno a přiřazeno vybranému zákazníkovi.</span>
-              </p>
-            ) : (
-              <p className="text-xs text-muted mt-1">
-                Vyberte zákazníka ze seznamu pro přiřazení pronájmu.
-              </p>
-            )}
           </div>
 
           {customerId && (
             <div className="p-3.5 bg-surface-subtle border border-rule rounded-lg space-y-1">
               <p className="font-semibold text-ink text-xs">VS zákazníka</p>
               <p className="text-sm font-semibold text-ink tabular-nums">{selectedCustomerVs || 'Zákazník zatím nemá variabilní symbol'}</p>
-              <p className="text-xs text-ink-secondary leading-snug">Platby za všechna zařízení tohoto zákazníka chodí pod jedním symbolem. Změna je na kartě zákazníka.</p>
+              <p className="text-xs text-ink-secondary leading-snug">Společný pro všechny pronájmy zákazníka. Změna je na kartě zákazníka.</p>
             </div>
           )}
 

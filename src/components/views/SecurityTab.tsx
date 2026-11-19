@@ -1,57 +1,125 @@
-import React, { useState } from 'react';
-import { Shield, CheckCircle2, AlertCircle, UserCheck, KeyRound } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Shield, CheckCircle2, UserCheck, KeyRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
 import type { TwoFactorSetupResponse } from '../../api/client';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
+import { useSettingsDraftGuard } from './useSettingsDraftGuard';
+
+function SecurityFeedback({ error, message, id }: { error?: string; message?: string; id?: string }) {
+  return (
+    <>
+      {error && (
+        <p id={id} role="alert" className="p-3 rounded-control border border-danger-border bg-danger-soft text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="p-3 rounded-control border border-success-border bg-success-soft text-sm text-success">
+          {message}
+        </p>
+      )}
+    </>
+  );
+}
 
 export const SecurityTab: React.FC = () => {
   const { user, setUser } = useAuth();
-  const [loading, setLoading] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [isTwoFactorLoading, setIsTwoFactorLoading] = useState(false);
   const [qrCode, setQrCode] = useState('');
   const [secret, setSecret] = useState('');
   const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileMessage, setProfileMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [twoFactorError, setTwoFactorError] = useState('');
+  const [twoFactorMessage, setTwoFactorMessage] = useState('');
   const [password, setPassword] = useState('');
+  const [twoFactorPassword, setTwoFactorPassword] = useState('');
+  const [showDisableTwoFactor, setShowDisableTwoFactor] = useState(false);
+  const [disableTwoFactorPassword, setDisableTwoFactorPassword] = useState('');
+  const [disableTwoFactorCode, setDisableTwoFactorCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-  const [message, setMessage] = useState('');
+  useSettingsDraftGuard(fullName !== (user?.fullName || '') || Boolean(newPassword || confirmPassword || qrCode || recoveryCodes.length || disableTwoFactorPassword || disableTwoFactorCode));
+  const setupHeading = useRef<HTMLHeadingElement>(null);
+  const recoveryHeading = useRef<HTMLParagraphElement>(null);
+  const disableHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (qrCode) setupHeading.current?.focus();
+  }, [qrCode]);
+  useEffect(() => {
+    if (recoveryCodes.length > 0) recoveryHeading.current?.focus();
+  }, [recoveryCodes]);
+  useEffect(() => {
+    if (showDisableTwoFactor) disableHeading.current?.focus();
+  }, [showDisableTwoFactor]);
 
-  const startSetup = async () => {
-    setLoading(true);
-    setError('');
+  const startSetup = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!twoFactorPassword || isTwoFactorLoading) return;
+    setIsTwoFactorLoading(true);
+    setTwoFactorError('');
+    setTwoFactorMessage('');
     try {
-      const res = await api.post<TwoFactorSetupResponse>('/auth/2fa/setup', { password });
+      const res = await api.post<TwoFactorSetupResponse>('/auth/2fa/setup', { password: twoFactorPassword });
       setQrCode(res.qrCode);
       setSecret(res.secret);
+      setTwoFactorPassword('');
     } catch (setupError: unknown) {
-      setError(getErrorMessage(setupError, 'Nepodařilo se zahájit nastavení 2FA.'));
+      setTwoFactorError(getErrorMessage(setupError, 'Nepodařilo se zahájit nastavení 2FA.'));
     } finally {
-      setLoading(false);
+      setIsTwoFactorLoading(false);
     }
   };
 
-  const handleEnable = async () => {
-    setLoading(true);
-    setError('');
+  const handleEnable = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (code.length !== 6 || isTwoFactorLoading) return;
+    setIsTwoFactorLoading(true);
+    setTwoFactorError('');
+    setTwoFactorMessage('');
     try {
       const result = await api.post<{ recoveryCodes: string[] }>('/auth/2fa/enable', { code });
       setRecoveryCodes(result.recoveryCodes);
-      setSuccess(true);
-      if (user) {
-        setUser({ ...user, twoFactorEnabled: true });
-      }
+      setUser(current => current && { ...current, twoFactorEnabled: true });
       setQrCode('');
       setSecret('');
-      setPassword('');
+      setCode('');
     } catch (verificationError: unknown) {
-      setError(getErrorMessage(verificationError, 'Nesprávný ověřovací kód.'));
+      setTwoFactorError(getErrorMessage(verificationError, 'Nesprávný ověřovací kód.'));
     } finally {
-      setLoading(false);
+      setIsTwoFactorLoading(false);
+    }
+  };
+
+  const handleDisable = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!disableTwoFactorPassword || disableTwoFactorCode.trim().length < 6 || isTwoFactorLoading) return;
+    setIsTwoFactorLoading(true);
+    setTwoFactorError('');
+    setTwoFactorMessage('');
+    try {
+      const result = await api.post<{ user: NonNullable<typeof user> }>('/auth/2fa/disable', {
+        password: disableTwoFactorPassword,
+        code: disableTwoFactorCode.trim(),
+      });
+      setUser(result.user);
+      setShowDisableTwoFactor(false);
+      setDisableTwoFactorPassword('');
+      setDisableTwoFactorCode('');
+      setRecoveryCodes([]);
+      setTwoFactorMessage('Dvoufázové ověření (2FA) bylo vypnuto. Ostatní relace byly odhlášeny.');
+    } catch (disableError: unknown) {
+      setTwoFactorError(getErrorMessage(disableError, 'Nepodařilo se vypnout dvoufázové ověření.'));
+    } finally {
+      setIsTwoFactorLoading(false);
     }
   };
 
@@ -60,38 +128,29 @@ export const SecurityTab: React.FC = () => {
 
   return (
     <div id="account-security" className="space-y-4">
-      {error && (
-        <p role="alert" className="p-3 rounded-panel border border-danger-border bg-danger-soft text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="p-3 rounded-panel border border-success-border bg-success-soft text-sm text-success">
-          {message}
-        </p>
-      )}
-
       {/* Karta 1: Profil pokladníka */}
       <form
         noValidate
         className="panel form-panel space-y-4"
         onSubmit={async event => {
           event.preventDefault();
+          if (isSavingProfile) return;
+          setProfileMessage('');
           if (fullName.trim().length < 2) {
-            setError('Zadejte jméno alespoň o 2 znacích.');
-            setMessage('');
+            setProfileError('Zadejte jméno alespoň o 2 znacích.');
             return;
           }
-          setError('');
-          setLoading(true);
+          setProfileError('');
+          setIsSavingProfile(true);
           try {
             const response = await api.post<{ user: NonNullable<typeof user> }>('/auth/profile', { fullName: fullName.trim() });
             setUser(response.user);
-            setMessage('Jméno pro nové doklady bylo uloženo.');
+            setFullName(response.user.fullName || '');
+            setProfileMessage('Jméno pro nové doklady bylo uloženo.');
           } catch (cause) {
-            setError(getErrorMessage(cause));
+            setProfileError(getErrorMessage(cause));
           } finally {
-            setLoading(false);
+            setIsSavingProfile(false);
           }
         }}
       >
@@ -107,12 +166,17 @@ export const SecurityTab: React.FC = () => {
             id="profile-name"
             maxLength={100}
             value={fullName}
-            onChange={event => setFullName(event.target.value)}
+            readOnly={isSavingProfile}
+            autoComplete="name"
+            aria-describedby={profileError ? 'profile-error' : undefined}
+            aria-invalid={Boolean(profileError) || undefined}
+            onChange={event => { setFullName(event.target.value); setProfileError(''); }}
             className={inputClass}
           />
         </div>
+        <SecurityFeedback id="profile-error" error={profileError} message={profileMessage} />
         <div className="pt-3 border-t border-rule flex justify-end">
-          <Button type="submit" isLoading={loading}>
+          <Button type="submit" isLoading={isSavingProfile}>
             Uložit jméno
           </Button>
         </div>
@@ -130,40 +194,39 @@ export const SecurityTab: React.FC = () => {
           className="space-y-4"
           onSubmit={async event => {
             event.preventDefault();
+            if (isChangingPassword) return;
+            setPasswordMessage('');
             if (!password) {
-              setMessage('');
-              setError('Zadejte současné heslo.');
+              setPasswordError('Zadejte současné heslo.');
               return;
             }
             if (newPassword.length < 12) {
-              setMessage('');
-              setError('Heslo musí mít alespoň 12 znaků.');
+              setPasswordError('Heslo musí mít alespoň 12 znaků.');
               return;
             }
             if (newPassword !== confirmPassword) {
-              setMessage('');
-              setError('Nová hesla se neshodují.');
+              setPasswordError('Nová hesla se neshodují.');
               return;
             }
-            setError('');
-            setLoading(true);
+            setPasswordError('');
+            setIsChangingPassword(true);
             try {
               await api.post('/auth/password', { currentPassword: password, newPassword });
               setPassword('');
               setNewPassword('');
               setConfirmPassword('');
-              setMessage('Heslo bylo změněno. Ostatní relace byly odhlášeny.');
+              setPasswordMessage('Heslo bylo změněno. Ostatní relace byly odhlášeny.');
             } catch (cause) {
-              setError(getErrorMessage(cause));
+              setPasswordError(getErrorMessage(cause));
             } finally {
-              setLoading(false);
+              setIsChangingPassword(false);
             }
           }}
         >
           <div className="form-grid">
             <div className="md:col-span-2 max-w-md">
               <label htmlFor="security-password" className="block text-sm font-medium text-ink-secondary mb-1.5">
-                Současné heslo pro změnu zabezpečení
+                Současné heslo
               </label>
               <input
                 id="security-password"
@@ -203,9 +266,10 @@ export const SecurityTab: React.FC = () => {
               />
             </div>
           </div>
+          <SecurityFeedback error={passwordError} message={passwordMessage} />
 
           <div className="pt-3 border-t border-rule flex justify-end">
-            <Button type="submit" disabled={!password} isLoading={loading}>
+            <Button type="submit" disabled={!password} isLoading={isChangingPassword}>
               Změnit heslo
             </Button>
           </div>
@@ -221,8 +285,8 @@ export const SecurityTab: React.FC = () => {
 
         {recoveryCodes.length > 0 && (
           <div className="p-4 border border-warning-border bg-warning-soft rounded-control text-sm">
-            <p className="font-semibold text-warning">
-              Uložte obnovovací kódy na bezpečné místo. Každý lze použít jednou; znovu se nezobrazí.
+            <p ref={recoveryHeading} tabIndex={-1} className="font-semibold text-warning">
+              Uložte obnovovací kódy na bezpečné místo. Každý lze použít jednou a znovu se nezobrazí.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 tabular-nums my-3 text-ink">
               {recoveryCodes.map(value => (
@@ -233,15 +297,100 @@ export const SecurityTab: React.FC = () => {
           </div>
         )}
 
+        {twoFactorMessage && !user?.twoFactorEnabled && (
+          <SecurityFeedback message={twoFactorMessage} />
+        )}
+
         {user?.twoFactorEnabled ? (
-          <div className="bg-success-soft border border-success-border rounded-control p-4 flex items-start gap-3">
-            <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />
-            <div>
-              <h4 className="text-sm font-semibold text-success">Dvoufázové ověření (2FA) je aktivní</h4>
-              <p className="text-sm text-success mt-1">
-                Váš účet je chráněn silným zabezpečením. Při každém přihlášení je vyžadován unikátní kód z vaší mobilní aplikace.
-              </p>
+          <div className="space-y-4">
+            <div className="bg-success-soft border border-success-border rounded-control p-4 flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <h4 className="text-sm font-semibold text-success">Dvoufázové ověření (2FA) je aktivní</h4>
+                <p className="text-sm text-success mt-1">
+                  Při přihlášení použijte kód z ověřovací aplikace nebo jeden z obnovovacích kódů.
+                </p>
+              </div>
             </div>
+
+            {!showDisableTwoFactor ? (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setShowDisableTwoFactor(true);
+                    setTwoFactorError('');
+                    setTwoFactorMessage('');
+                  }}
+                >
+                  Vypnout dvoufázové ověření
+                </Button>
+              </div>
+            ) : (
+              <form noValidate onSubmit={handleDisable} className="bg-surface-subtle border border-rule rounded-control p-4 space-y-3 max-w-md">
+                <h5 ref={disableHeading} tabIndex={-1} className="text-sm font-semibold text-ink">
+                  Vypnutí dvoufázového ověření (2FA)
+                </h5>
+                <div className="space-y-1.5">
+                  <label htmlFor="disable-2fa-password" className="block text-sm font-medium text-ink-secondary">
+                    Současné heslo
+                  </label>
+                  <input
+                    id="disable-2fa-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={disableTwoFactorPassword}
+                    aria-invalid={Boolean(twoFactorError) || undefined}
+                    aria-describedby={twoFactorError ? 'disable-2fa-error' : undefined}
+                    onChange={event => { setDisableTwoFactorPassword(event.target.value); setTwoFactorError(''); }}
+                    className={inputClass}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="disable-2fa-code" className="block text-sm font-medium text-ink-secondary">
+                    Ověřovací nebo obnovovací kód
+                  </label>
+                  <input
+                    id="disable-2fa-code"
+                    type="text"
+                    autoComplete="one-time-code"
+                    maxLength={40}
+                    value={disableTwoFactorCode}
+                    aria-invalid={Boolean(twoFactorError) || undefined}
+                    aria-describedby={twoFactorError ? 'disable-2fa-error' : undefined}
+                    onChange={event => { setDisableTwoFactorCode(event.target.value); setTwoFactorError(''); }}
+                    placeholder="000000 nebo obnovovací kód"
+                    className={`${inputClass} tabular-nums`}
+                  />
+                </div>
+                <SecurityFeedback id="disable-2fa-error" error={twoFactorError} />
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={isTwoFactorLoading}
+                    onClick={() => {
+                      setShowDisableTwoFactor(false);
+                      setDisableTwoFactorPassword('');
+                      setDisableTwoFactorCode('');
+                      setTwoFactorError('');
+                    }}
+                  >
+                    Zrušit
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="danger"
+                    disabled={!disableTwoFactorPassword || disableTwoFactorCode.trim().length < 6}
+                    isLoading={isTwoFactorLoading}
+                    loadingText="Vypínám 2FA…"
+                  >
+                    Potvrdit vypnutí 2FA
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -249,69 +398,68 @@ export const SecurityTab: React.FC = () => {
               <div>
                 <h4 className="text-sm font-semibold text-ink">Dvoufázové ověření (2FA) není aktivní</h4>
                 <p className="text-sm text-ink-secondary mt-1">
-                  Důrazně doporučujeme zapnout dvoufázové ověření pro zvýšení bezpečnosti vašich dat. Nejprve zadejte současné heslo výše a použijte aplikaci jako Google Authenticator nebo Authy.
+                  Vyžaduje ověřovací aplikaci (TOTP).
                 </p>
               </div>
 
               {!qrCode ? (
-                <Button
-                  onClick={startSetup}
-                  disabled={!password}
-                  isLoading={loading}
-                  loadingText="Generování..."
-                >
-                  Zabezpečit účet pomocí 2FA
-                </Button>
+                <form onSubmit={startSetup} className="space-y-3">
+                  <div className="max-w-md space-y-1.5">
+                    <label htmlFor="setup-2fa-password" className="block text-sm font-medium text-ink-secondary">Současné heslo pro ověření</label>
+                    <input
+                      id="setup-2fa-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={twoFactorPassword}
+                      onChange={event => { setTwoFactorPassword(event.target.value); setTwoFactorError(''); }}
+                      className={inputClass}
+                    />
+                  </div>
+                  <SecurityFeedback error={twoFactorError} />
+                  <Button type="submit" disabled={!twoFactorPassword} isLoading={isTwoFactorLoading} loadingText="Připravuji ověření…">
+                    Zabezpečit účet pomocí 2FA
+                  </Button>
+                </form>
               ) : (
                 <div className="bg-surface border border-rule rounded-control p-5 max-w-md">
-                  <h5 className="text-sm font-semibold text-ink mb-2">1. Naskenujte QR kód</h5>
+                  <h5 ref={setupHeading} tabIndex={-1} className="text-sm font-semibold text-ink mb-2">1. Naskenujte QR kód</h5>
                   <p className="text-xs text-muted mb-4">
-                    Otevřete svou authenticator aplikaci a naskenujte tento kód. Případně zadejte klíč manuálně: <br />
-                    <code className="bg-surface-raised px-1.5 py-0.5 rounded tabular-nums font-semibold text-primary-ink mt-1 inline-block">
+                    Klíč pro ruční zadání:<br />
+                    <code className="bg-surface-raised px-1.5 py-0.5 rounded tabular-nums font-semibold text-primary-ink mt-1 inline-block wrap-anywhere">
                       {secret}
                     </code>
                   </p>
-                  <div className="bg-surface p-2 border border-rule rounded-control inline-block mb-5">
-                    <img src={qrCode} alt="2FA QR Code" className="w-48 h-48" />
+                  <div className="bg-surface p-2 border border-rule rounded-control inline-block max-w-full mb-5">
+                    <img src={qrCode} alt="QR kód pro nastavení dvoufázového ověření" className="aspect-square h-auto w-48 max-w-full" />
                   </div>
 
-                  <h5 className="text-sm font-semibold text-ink mb-2">2. Zadejte vygenerovaný kód</h5>
-                  <p className="text-xs text-muted mb-3">
-                    Pro dokončení nastavení zadejte 6místný kód, který se právě zobrazuje ve vaší aplikaci.
-                  </p>
+                  <h5 className="text-sm font-semibold text-ink mb-3">2. Zadejte vygenerovaný kód</h5>
 
-                  {error && (
-                    <div className="mb-3 p-2 bg-danger-soft border border-danger-border rounded text-danger text-xs flex items-center gap-1">
-                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" /> {error}
+                  <form onSubmit={handleEnable} className="space-y-3">
+                    <label htmlFor="setup-2fa-code" className="block text-sm font-medium text-ink-secondary">Ověřovací kód</label>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        id="setup-2fa-code"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={code}
+                        aria-invalid={Boolean(twoFactorError) || undefined}
+                        aria-describedby={twoFactorError ? 'setup-2fa-error' : undefined}
+                        onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setTwoFactorError(''); }}
+                        placeholder="000000"
+                        className="min-w-[6rem] flex-1 px-3 py-1.5 bg-surface border border-rule-strong form-control focus:border-primary tabular-nums text-center text-base"
+                      />
+                      <Button type="submit" disabled={code.length !== 6} isLoading={isTwoFactorLoading} loadingText="Ověřuji…">
+                        Potvrdit
+                      </Button>
                     </div>
-                  )}
-
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={code}
-                      onChange={e => setCode(e.target.value.replace(/\D/g, ''))}
-                      placeholder="000000"
-                      className="flex-1 px-3 py-1.5 bg-surface border border-rule-strong form-control focus:border-primary tabular-nums text-center text-base"
-                    />
-                    <Button
-                      onClick={handleEnable}
-                      disabled={code.length !== 6}
-                      isLoading={loading}
-                      loadingText="Ověřování..."
-                    >
-                      Potvrdit
-                    </Button>
-                  </div>
+                    <SecurityFeedback id="setup-2fa-error" error={twoFactorError} />
+                  </form>
                 </div>
               )}
 
-              {success && (
-                <div className="p-3 bg-success-soft border border-success-border rounded-control flex items-center gap-2 text-success text-sm font-medium">
-                  <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" /> 2FA bylo úspěšně aktivováno!
-                </div>
-              )}
             </div>
           </div>
         )}

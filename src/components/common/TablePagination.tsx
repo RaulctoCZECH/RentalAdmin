@@ -92,13 +92,13 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   ) : null;
 
   const pageSelector = (
-      <div className="flex items-center gap-1 self-end sm:self-auto select-none" role="group" aria-label="Stránky">
+      <div className="flex flex-wrap items-center justify-end gap-1 self-end sm:self-auto select-none" role="group" aria-label="Stránky">
         {/* Previous Page Button */}
         <button
           type="button"
           onClick={() => onPageChange(safeCurrentPage - 1)}
           disabled={safeCurrentPage <= 1}
-          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
+          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
           title="Předchozí stránka"
           aria-label="Předchozí stránka"
         >
@@ -106,7 +106,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
         </button>
 
         {/* Numbered Page Buttons */}
-        <div className="flex items-center gap-1">
+        <div className="contents">
           {pageNumbers.map((p, idx) => {
             if (p === '...') {
               return (
@@ -129,7 +129,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 onClick={() => onPageChange(pageNum)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={`Stránka ${pageNum}`}
-                className={`min-w-[1.75rem] h-[1.75rem] flex items-center justify-center transition-colors cursor-pointer focus:outline-none ${
+                className={`min-w-[1.75rem] h-[1.75rem] flex items-center justify-center transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
                     : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
@@ -146,7 +146,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage + 1)}
           disabled={safeCurrentPage >= totalPages}
-          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer focus:outline-none"
+          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
           title="Následující stránka"
           aria-label="Následující stránka"
         >

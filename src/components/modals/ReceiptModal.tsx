@@ -1,5 +1,6 @@
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Printer, Banknote, Building2, RefreshCw } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { ReceiptData } from '../../types';
@@ -38,213 +39,255 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     displayEmail = 'Neuvedeno';
   }
 
-  const handleSavePdf = () => {
-    const printableElement = document.getElementById('printable-receipt-card');
-    if (!printableElement) return;
+    const handleSavePdf = (event: React.MouseEvent<HTMLButtonElement>) => {
+      const printButton = event.currentTarget;
+      const printableElement = document.getElementById('printable-receipt-card');
+      if (!printableElement) return;
 
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = 'none';
-    document.body.appendChild(iframe);
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = 'none';
+      document.body.appendChild(iframe);
 
-    const iframeDoc = iframe.contentWindow?.document;
-    if (!iframeDoc) {
-      document.body.removeChild(iframe);
-      return;
-    }
+      const iframeWindow = iframe.contentWindow;
+      const iframeDoc = iframeWindow?.document;
+      if (!iframeDoc || !iframeWindow) {
+        document.body.removeChild(iframe);
+        return;
+      }
 
-    const styleTags = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
-      .map((el) => el.outerHTML)
-      .join('\n');
+      const styleTags = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+        .map((el) => el.outerHTML)
+        .join('\n');
 
-    iframeDoc.open();
-    iframeDoc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${receiptData.receiptNumber.replace(/[&<>"']/g, value => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[value]!))}</title>
-          ${styleTags}
-          <style>
-            @page { size: A4 portrait; margin: 15mm; }
-            body { background: white !important; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            #printable-receipt-card { 
-              box-shadow: none !important;
-              border: none !important;
-            }
-          </style>
-        </head>
-        <body>
-          ${printableElement.outerHTML}
-        </body>
-      </html>
-    `);
-    iframeDoc.close();
+      iframeDoc.open();
+      iframeDoc.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>${receiptData.receiptNumber.replace(/[&<>"']/g, value => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[value]!))}</title>
+            ${styleTags}
+            <style>
+              @page { size: A4 portrait; margin: 15mm; }
+              html, body { color-scheme: light !important; background: white !important; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              #printable-receipt-card {
+                position: static !important;
+                box-shadow: none !important;
+                border: none !important;
+              }
+            </style>
+          </head>
+          <body>
+            ${printableElement.outerHTML}
+          </body>
+        </html>
+      `);
+      iframeDoc.close();
 
-    setTimeout(() => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      
-      setTimeout(() => {
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
         if (document.body.contains(iframe)) {
           document.body.removeChild(iframe);
         }
-      }, 5000); // 5s to ensure print dialog opens before iframe is removed
-    }, 250);
-  };
+        if (printButton.isConnected) {
+          printButton.focus();
+        }
+      };
 
-  const cashierOrProcessor = receiptData.cashierName || currentUser?.fullName || 'Uživatel';
+      const triggerPrint = () => {
+        iframeWindow.addEventListener('afterprint', cleanup, { once: true });
+        iframeWindow.focus();
+        iframeWindow.print();
+        setTimeout(() => {
+          if (printButton.isConnected && document.activeElement === iframe) {
+            printButton.focus();
+          }
+        }, 50);
+        setTimeout(cleanup, 15000);
+      };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4 print:bg-transparent print:p-0 print:block print:inset-0">
-      <div ref={modalRef} role="dialog" aria-label="Náhled dokladu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:w-full print:static print:bg-surface print:block print:z-9999">
-        {/* Header - Non-printable controls */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between print:hidden shrink-0 bg-surface-subtle">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
-              {isBankTransfer ? (
-                <Building2 className="w-4 h-4" />
-              ) : (
-                <Banknote className="w-4 h-4" />
-              )}
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-ink tracking-tight">
-                {isBankTransfer
-                  ? 'Potvrzení o úhradě převodem'
-                  : isExpense ? 'Výdajový pokladní doklad (VPD)' : 'Příjmový pokladní doklad (PPD)'}
-              </h3>
-              <p className="text-xs text-muted tabular-nums">
-                {receiptData.receiptNumber}; {receiptData.cancelled ? 'STORNOVÁNO' : 'Vystaveno k tisku'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={confirmClose}
-              aria-label="Zavřít dialog"
-              className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      const fontsReady = iframeDoc.fonts?.ready ?? Promise.resolve();
+      const stylesReady = Promise.all(
+        Array.from(iframeDoc.querySelectorAll('link[rel="stylesheet"]')).map(
+          (link) =>
+            new Promise<void>((resolve) => {
+              const el = link as HTMLLinkElement;
+              if (el.sheet) return resolve();
+              el.addEventListener('load', () => resolve(), { once: true });
+              el.addEventListener('error', () => resolve(), { once: true });
+              setTimeout(resolve, 1000);
+            }),
+        ),
+      );
 
-        {/* Printable Receipt Paper Container */}
-        <div className="flex-1 overflow-y-auto p-4 bg-surface-subtle print:bg-surface print:p-0 print:overflow-visible">
-          <div
-            id="printable-receipt-card"
-            className="max-w-xl mx-auto bg-surface border border-rule-strong rounded-lg p-6 shadow-sm print:border-muted print:shadow-none print:rounded-none space-y-6 text-xs text-ink"
-          >
-            {/* Header Document Banner */}
-            <div className="border-b-2 border-muted pb-4 flex items-start justify-between">
+      Promise.all([fontsReady, stylesReady]).then(
+        () => setTimeout(triggerPrint, 50),
+        () => setTimeout(triggerPrint, 100),
+      );
+    };
+
+    const cashierOrProcessor = receiptData.cashierName || currentUser?.fullName || 'Uživatel';
+
+    return createPortal(
+      <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4 print:static print:bg-transparent print:p-0 print:block print:h-auto print:overflow-visible">
+        <div ref={modalRef} role="dialog" aria-label="Náhled dokladu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:max-h-none print:h-auto print:overflow-visible print:w-full print:static print:bg-surface print:block print:z-9999">
+          {/* Header - Non-printable controls */}
+          <div className="dialog-heading border-b border-rule flex items-center justify-between print:hidden shrink-0 bg-surface">
+            <div className="flex items-center gap-2.5">
+              <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
+                {isBankTransfer ? (
+                  <Building2 className="w-4 h-4" />
+                ) : (
+                  <Banknote className="w-4 h-4" />
+                )}
+              </div>
               <div>
-                <span
-                  className={`text-xs font-bold ${
-                    receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
-                  }`}
-                >
-                  {receiptData.cancelled ? 'STORNOVÁNO' : receiptData.historicalDetailsUnverified ? 'Historický náhled' : 'Originál dokladu'}
-                </span>
-                <h1 className="text-xl font-bold text-ink tracking-tight mt-0.5">
+                <h3 className="text-base font-semibold text-ink tracking-tight">
                   {isBankTransfer
-                    ? 'POTVRZENÍ O BEZHOTOVOSTNÍ ÚHRADĚ'
-                    : isExpense ? 'VÝDAJOVÝ POKLADNÍ DOKLAD' : 'PŘÍJMOVÝ POKLADNÍ DOKLAD'}
-                </h1>
-                <div
-                  className={`text-sm tabular-nums font-bold mt-1 ${
-                    receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
-                  }`}
-                >
-                  Číslo: {receiptData.receiptNumber}
-                </div>
-              </div>
-
-              <div className="text-right">
-                <div className="text-xs text-muted ">Datum vystavení</div>
-                <div className="tabular-nums font-bold text-sm text-ink">{formatDate(receiptData.date)}</div>
-                <div className="text-xs text-muted tabular-nums mt-0.5">
-                  {isBankTransfer ? 'Spárováno s bankovním účtem' : 'Pokladna: HLAVNÍ'}
-                </div>
+                    ? 'Potvrzení o úhradě převodem'
+                    : isExpense ? 'Výdajový pokladní doklad (VPD)' : 'Příjmový pokladní doklad (PPD)'}
+                </h3>
+                <p className="text-xs text-muted tabular-nums">
+                  {receiptData.receiptNumber}; {receiptData.cancelled ? 'STORNOVÁNO' : 'Vystaveno k tisku'}
+                </p>
               </div>
             </div>
-
-            {receiptData.historicalDetailsUnverified && <p className="p-3 border border-warning-border bg-warning-soft text-warning">U tohoto staršího dokladu nebyly uchovány původní údaje vystavitele a plátce. Náhled používá dnešní evidenci; pro původní znění použijte archivovaný doklad.</p>}
-            {/* Parties Grid (Příjemce vs Plátce) */}
-            <div className="grid grid-cols-2 gap-6 border-b border-rule pb-5">
-              {/* Příjemce */}
-              <div className="space-y-1">
-                <span className="text-xs font-bold text-ink-secondary">
-                  {isExpense ? 'Vydal (Dodavatel)' : 'Příjemce (Dodavatel)'}
-                </span>
-                <div className="font-bold text-ink text-sm">{provider.companyName || 'Neuvedeno'}</div>
-                <div className="text-ink-secondary tabular-nums text-xs leading-relaxed">
-                  IČO: {provider.ico || 'Neuvedeno'}; DIČ: {provider.dic || 'Neuvedeno'}<br />
-                  {provider.address || 'Adresa chybí'}<br />
-                  Bankovní účet: {provider.bankAccount}/{provider.bankCode}
-                </div>
-              </div>
-
-              {/* Plátce */}
-              <div className="space-y-1">
-                <span className="text-xs font-bold text-ink-secondary">
-                  {isExpense ? 'Příjemce (Zákazník)' : 'Plátce (Zákazník)'}
-                </span>
-                <div className="font-bold text-ink text-sm">{receiptData.payerName}</div>
-                <div className="text-ink-secondary tabular-nums text-xs leading-relaxed">
-
-                  {receiptData.payerAddress || 'Adresa neuvedena'}<br />
-                  {isBankTransfer ? 'Forma úhrady: Bankovním převodem' : 'Forma úhrady: V hotovosti'}
-                </div>
-              </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={confirmClose}
+                aria-label="Zavřít dialog"
+                className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
+          </div>
 
-            {/* Items Table */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-muted">
-                {isExpense ? 'Předmět výplaty' : 'Předmět úhrady / Položky předpisu nájemného'}
+          {/* Printable Receipt Paper Container */}
+          <div className="flex-1 overflow-y-auto p-4 bg-surface-subtle print:bg-surface print:p-0 print:overflow-visible">
+            <div
+              id="printable-receipt-card"
+              className="max-w-xl mx-auto bg-surface border border-rule-strong rounded-lg p-6 shadow-sm print:border-muted print:shadow-none print:rounded-none space-y-6 text-xs text-ink"
+            >
+              {/* Header Document Banner */}
+              <div className="border-b-2 border-muted pb-4 flex items-start justify-between break-inside-avoid">
+                <div>
+                  <span
+                    className={`text-xs font-bold ${
+                      receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
+                    }`}
+                  >
+                    {receiptData.cancelled ? 'STORNOVÁNO' : receiptData.historicalDetailsUnverified ? 'Historický náhled' : 'Originál dokladu'}
+                  </span>
+                  <h1 className="text-xl font-bold text-ink tracking-tight mt-0.5">
+                    {isBankTransfer
+                      ? 'POTVRZENÍ O BEZHOTOVOSTNÍ ÚHRADĚ'
+                      : isExpense ? 'VÝDAJOVÝ POKLADNÍ DOKLAD' : 'PŘÍJMOVÝ POKLADNÍ DOKLAD'}
+                  </h1>
+                  <div
+                    className={`text-sm tabular-nums font-bold mt-1 ${
+                      receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
+                    }`}
+                  >
+                    Číslo: {receiptData.receiptNumber}
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <div className="text-xs text-muted ">Datum vystavení</div>
+                  <div className="tabular-nums font-bold text-sm text-ink">{formatDate(receiptData.date)}</div>
+                  <div className="text-xs text-muted tabular-nums mt-0.5">
+                    {isBankTransfer ? 'Spárováno s bankovním účtem' : 'Pokladna: HLAVNÍ'}
+                  </div>
+                </div>
               </div>
-              {receiptData.items.length > 0 && <div className="border border-rule rounded overflow-hidden">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary tabular-nums text-xs">
-                    <tr>
-                      <th className="p-2">Předpis / Období</th>
-                      <th className="p-2">Zařízení</th>
-                      <th className="p-2">VS</th>
-                      <th className="p-2 text-right">{receiptData.cancelled ? 'Původní částka' : 'Uhrazeno'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-rule tabular-nums">
-                    {receiptData.items.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-surface-subtle">
-                        <td className="p-2 font-bold text-ink">
-                          {formatPeriod(item.period)}
-                        </td>
-                        <td className="p-2 font-sans text-ink">
-                          <div>{item.deviceName}</div>
-                          {item.deviceCode && (
-                            <span className="text-xs text-muted tabular-nums">Kód: {item.deviceCode}</span>
-                          )}
-                        </td>
-                        <td className="p-2 font-bold text-primary-ink">
-                          {item.vs}
-                        </td>
-                        <td
-                          className={`p-2 text-right font-bold text-sm ${
-                            receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
-                          }`}
-                        >
-                          {formatCurrency(item.amount)}
-                        </td>
+
+              {receiptData.historicalDetailsUnverified && <p className="p-3 border border-warning-border bg-warning-soft text-warning">U tohoto staršího dokladu nebyly uchovány původní údaje vystavitele a plátce. Náhled používá dnešní evidenci; pro původní znění použijte archivovaný doklad.</p>}
+              {/* Parties Grid (Příjemce vs Plátce) */}
+              <div className="grid grid-cols-2 gap-6 border-b border-rule pb-5 break-inside-avoid">
+                {/* Příjemce */}
+                <div className="space-y-1 min-w-0">
+                  <span className="text-xs font-bold text-ink-secondary">
+                    {isExpense ? 'Vydal (Dodavatel)' : 'Příjemce (Dodavatel)'}
+                  </span>
+                  <div className="font-bold text-ink text-sm break-words">{provider.companyName || 'Neuvedeno'}</div>
+                  <div className="text-ink-secondary tabular-nums text-xs leading-relaxed break-words">
+                    IČO: {provider.ico || 'Neuvedeno'}; DIČ: {provider.dic || 'Neuvedeno'}<br />
+                    {provider.address || 'Adresa chybí'}
+                    {(provider.bankAccount || provider.bankCode) && (
+                      <>
+                        <br />
+                        Bankovní účet: {[provider.bankAccount, provider.bankCode].filter(Boolean).join('/')}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Plátce */}
+                <div className="space-y-1 min-w-0">
+                  <span className="text-xs font-bold text-ink-secondary">
+                    {isExpense ? 'Příjemce (Zákazník)' : 'Plátce (Zákazník)'}
+                  </span>
+                  <div className="font-bold text-ink text-sm break-words">{receiptData.payerName}</div>
+                  <div className="text-ink-secondary tabular-nums text-xs leading-relaxed break-words">
+                    {receiptData.payerIc && <>IČO: {receiptData.payerIc}<br /></>}
+                    {receiptData.payerAddress || 'Adresa neuvedena'}<br />
+                    {isBankTransfer ? 'Forma úhrady: Bankovním převodem' : 'Forma úhrady: V hotovosti'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Items Table */}
+              {receiptData.items.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-muted">
+                  {isExpense ? 'Předmět výplaty' : 'Předmět úhrady / Položky předpisu nájemného'}
+                </div>
+                <div className="border border-rule rounded overflow-hidden print:overflow-visible">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary tabular-nums text-xs">
+                      <tr>
+                        <th className="p-2">Předpis / Období</th>
+                        <th className="p-2">Zařízení</th>
+                        <th className="p-2">VS</th>
+                        <th className="p-2 text-right">{receiptData.cancelled ? 'Původní částka' : 'Uhrazeno'}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>}
-            </div>
+                    </thead>
+                    <tbody className="divide-y divide-rule tabular-nums">
+                      {receiptData.items.map((item, idx) => (
+                        <tr key={idx} className="hover:bg-surface-subtle break-inside-avoid">
+                          <td className="p-2 font-bold text-ink">
+                            {formatPeriod(item.period)}
+                          </td>
+                          <td className="p-2 font-sans text-ink break-words">
+                            <div>{item.deviceName}</div>
+                            {item.deviceCode && (
+                              <span className="text-xs text-muted tabular-nums">Kód: {item.deviceCode}</span>
+                            )}
+                          </td>
+                          <td className="p-2 font-bold text-primary-ink">
+                            {item.vs}
+                          </td>
+                          <td
+                            className={`p-2 text-right font-bold text-sm ${
+                              receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
+                            }`}
+                          >
+                            {formatCurrency(item.amount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              )}
 
             {/* Purpose / Note (for cash / PPD) */}
             {receiptData.cancelled && <div className="border-2 border-danger-border p-3 text-danger font-bold text-lg">STORNOVÁNO: neplatný doklad o úhradě<div className="text-xs">{receiptData.cancellationNote}</div></div>}
@@ -257,7 +300,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             {/* Grand Total Banner */}
             <div
-              className={`p-4 rounded-lg flex items-center justify-between tabular-nums ${
+              className={`p-4 rounded-lg flex items-center justify-between tabular-nums break-inside-avoid ${
                 receiptData.cancelled ? 'bg-danger-soft border-2 border-danger-border' : isBankTransfer
                   ? 'bg-primary-soft/70 border-2 border-primary'
                   : 'bg-success-soft/80 border-2 border-success-border'
@@ -283,7 +326,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             {/* Signatures / Processing Footer */}
             {isBankTransfer ? (
-              <div className="pt-6 border-t border-rule">
+              <div className="pt-6 border-t border-rule break-inside-avoid">
                 <div className="flex justify-end">
                   <div className="text-center w-72 space-y-1.5">
                     <div className="text-xs font-medium text-primary-ink ">
@@ -297,7 +340,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-8 pt-8 border-t border-rule">
+              <div className="grid grid-cols-2 gap-8 pt-8 border-t border-rule break-inside-avoid">
                 <div className="text-center space-y-8">
                   <div className="border-b border-dashed border-rule-strong h-6"></div>
                   <div className="text-xs text-ink-secondary ">
@@ -324,7 +367,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         </div>
 
         {/* Footer - Non-printable */}
-        <div className="px-3 py-2 border-t border-rule bg-surface-subtle flex items-center justify-between print:hidden shrink-0">
+        <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between print:hidden shrink-0">
           <button
             onClick={confirmClose}
             className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors cursor-pointer"
@@ -346,7 +389,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               className={`flex items-center gap-1.5 px-3 py-1.5 text-on-solid rounded text-xs font-semibold transition-colors shadow-sm cursor-pointer ${
                 isBankTransfer
                   ? 'bg-primary hover:bg-primary-hover'
-                  : 'bg-success-solid hover:bg-success-solid'
+                  : 'bg-success-solid hover:brightness-95'
               }`}
             >
               <Printer className="w-4 h-4" />
@@ -355,6 +398,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -37,6 +37,6 @@ test('schedule badges show red overdue text and paid buyouts are never labelled 
   assert.doesNotMatch(overdueChip, /svg/);
   const quietWaiting = renderToStaticMarkup(createElement(StatusBadge, { type: 'schedule', status: 'unpaid', dueDate: '2099-01-01', appearance: 'text' }));
   assert.match(quietWaiting, /Čeká na úhradu/);
-  assert.match(quietWaiting, /text-ink/);
-  assert.doesNotMatch(quietWaiting, /text-warning|border|svg/);
+  assert.match(quietWaiting, /text-warning/);
+  assert.doesNotMatch(quietWaiting, /border|svg/);
 });

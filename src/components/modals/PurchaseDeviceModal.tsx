@@ -538,12 +538,9 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
             {/* Připojení dokladu / protokolu k ukončení */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-ink-secondary flex items-center gap-1.5">
-                  Připojit doklady
-                </span>
-                <span className="text-xs text-muted">PDF, obrázky</span>
-              </div>
+              <span className="block text-xs font-semibold text-ink-secondary">
+                Připojit doklady
+              </span>
 
               <FileDropzone
                 variant="compact"

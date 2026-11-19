@@ -133,6 +133,46 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     return { status: 'success', recoveryCodes: result.codes };
   });
 
+  app.post('/2fa/disable', async (request, reply) => {
+    const parsed = z.object({ password: z.string().min(1), code: z.string().trim().min(6).max(40) }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Zadejte současné heslo a ověřovací nebo obnovovací kód.' });
+    const [user] = await db.select().from(users).where(eq(users.id, request.user.userId));
+    if (!user || !await verifyPassword(user.passwordHash, parsed.data.password)) {
+      return reply.code(400).send({ error: 'Současné heslo není správné.' });
+    }
+    if (!user.twoFactorEnabled || !user.twoFactorSecret) {
+      return reply.code(409).send({ error: 'Dvoufázové ověření není aktivní.' });
+    }
+    const code = parsed.data.code;
+    const isRecovery = Boolean(user.twoFactorBackupCodes?.includes(recoveryHash(code)));
+    const isTotp = !isRecovery && /^\d{6}$/.test(code) && (await verifyOTP({ token: code, secret: openSecret(user.twoFactorSecret) })).valid;
+    if (!isRecovery && !isTotp) {
+      return reply.code(401).send({ error: 'Nesprávný ověřovací nebo obnovovací kód.' });
+    }
+    const result = await db.transaction(async tx => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+      const [current] = await tx.select().from(users).where(eq(users.id, user.id)).for('update');
+      if (!current || current.passwordHash !== user.passwordHash || !current.twoFactorEnabled || !current.twoFactorSecret) return null;
+      if (isRecovery) {
+        if (!current.twoFactorBackupCodes?.includes(recoveryHash(code))) return null;
+      } else if (!await allowAuthAttempt(`otp-used:${current.id}:${code}`, 1, 90)) {
+        return null;
+      }
+      const [updated] = await tx.update(users).set({
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+        twoFactorBackupCodes: null,
+        updatedAt: new Date(),
+      }).where(eq(users.id, current.id)).returning();
+      await tx.execute(sql`DELETE FROM auth_sessions WHERE user_id = ${current.id} AND kind = '2fa_setup'`);
+      await tx.execute(sql`UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ${current.id} AND kind IN ('session', '2fa_pending')`);
+      return { user: updated, token: await createSession(app, current.id, 'session', tx) };
+    });
+    if (!result) return reply.code(409).send({ error: 'Ověření se nepodařilo dokončit. Zkuste to znovu.' });
+    setSessionCookie(reply, result.token);
+    return { status: 'success', user: present(result.user) };
+  });
+
   app.post('/password', async (request, reply) => {
     const parsed = z.object({ currentPassword: z.string(), newPassword: passwordSchema }).safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Nové heslo musí mít alespoň 12 znaků.' });

@@ -7,6 +7,7 @@ interface ErrorDetails {
   description: string;
   technicalSummary: string;
   isNotFound?: boolean;
+  requiresReload?: boolean;
 }
 
 function isChunkLoadFailure(message: string): boolean {
@@ -41,8 +42,9 @@ function describeError(error: unknown): ErrorDetails {
     const message = error.message || error.name || 'Neznámá chyba aplikace';
     if (isChunkLoadFailure(message)) {
       return {
-        title: 'Byla vydána nová verze aplikace',
-        description: 'Část rozhraní se nepodařilo načíst, pravděpodobně kvůli aktualizaci na serveru. Obnovte stránku pro načtení aktuální verze.',
+        title: 'Část aplikace se nepodařilo načíst',
+        description: 'Zkontrolujte připojení a obnovte stránku.',
+        requiresReload: true,
         technicalSummary: `${error.name}: ${message}`,
       };
     }
@@ -79,6 +81,7 @@ export const ErrorFallbackView: React.FC<ErrorFallbackViewProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const details = describeError(error);
+  const canResetView = Boolean(onReset && !details.isNotFound && !details.requiresReload);
 
   const handleReload = () => {
     window.location.reload();
@@ -123,7 +126,7 @@ export const ErrorFallbackView: React.FC<ErrorFallbackViewProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 pt-1">
-        {onReset && !details.isNotFound ? (
+        {canResetView ? (
           <button
             type="button"
             onClick={onReset}
@@ -152,7 +155,7 @@ export const ErrorFallbackView: React.FC<ErrorFallbackViewProps> = ({
           <span>Přejít na přehled</span>
         </button>
 
-        {onReset && !details.isNotFound && (
+        {canResetView && (
           <button
             type="button"
             onClick={handleReload}

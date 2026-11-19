@@ -49,7 +49,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="archive-device-title" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface-subtle shrink-0">
+        <div className="dialog-heading border-b border-rule flex items-center justify-between bg-surface shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-md bg-warning-soft text-warning border border-warning-border">
               <Archive className="w-4 h-4" />
@@ -107,7 +107,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="dialog-actions   border-t border-rule bg-surface-subtle flex items-center justify-between shrink-0">
+        <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={confirmClose}

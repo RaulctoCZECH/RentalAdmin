@@ -1,3 +1,4 @@
+import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './overview-workspace.css';
 import './dashboard-workspace.css';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
@@ -9,7 +10,6 @@ import { czechCount, czechCountGenitive, formatPhone } from '../../utils/formatt
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Banknote,
-  Search,
   CheckCircle2,
   Link as LinkIcon
 } from 'lucide-react';
@@ -296,7 +296,7 @@ export const DashboardView: React.FC = () => {
               id: 'all' as const,
               label: 'Předepsáno v období',
               value: formatCurrency(periodPrescription.scheduledAmount),
-              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}`,
+              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}${aggregatedCustomers.length > periodPrescription.customerCount ? ` (v přehledu ${aggregatedCustomers.length})` : ''}`,
               tone: 'text-ink',
             },
             {
@@ -346,7 +346,7 @@ export const DashboardView: React.FC = () => {
               panel?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
               panel?.focus({ preventScroll: true });
             }}
-            className="kpi-tile col-span-2 lg:col-span-1"
+            className="kpi-tile"
           >
             <span className="kpi-label">Platby k přiřazení</span>
             {isLoading ? (
@@ -364,53 +364,16 @@ export const DashboardView: React.FC = () => {
       </section>
 
       {/* Panel 1: Zákazníci s předpisem nebo dluhem */}
-      <section className="panel overflow-hidden" aria-label="Zákazníci s předpisem nebo dluhem">
-        <header className="section-toolbar">
-          <div className="section-toolbar-row">
-            <div className="section-toolbar-title">
-              <h3>Zákazníci s předpisem nebo dluhem</h3>
-              <span className="section-count-pill">
-                {czechCount(displayedCustomers.length, 'zákazník', 'zákazníci', 'zákazníků')}
-              </span>
-            </div>
-            {(filterActionStatus !== 'all' || search) && (
-              <button
-                type="button"
-                onClick={() => { setFilterActionStatus('all'); setSearch(''); }}
-                className="record-text-action"
-              >
-                Zrušit filtr
-              </button>
-            )}
-          </div>
-          <div className="dashboard-filter-row">
-            <label className="dashboard-customer-search">
-              <Search className="w-3.5 h-3.5" aria-hidden="true" />
-              <input
-                type="search"
-                aria-label="Hledat zákazníka nebo zařízení v přehledu"
-                placeholder="Hledat zákazníka nebo zařízení…"
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-                data-no-dirty
-              />
-            </label>
-            <div className="customer-ledger-segments" role="group" aria-label="Stav zákazníků">
-              {([['all', 'Vše'], ['overdue', 'Po splatnosti'], ['unpaid', 'V termínu'], ['paid', 'Bez dluhu']] as const).map(([id, label]) => (
-                <button
-                  type="button"
-                  key={id}
-                  aria-pressed={filterActionStatus === id}
-                  onClick={() => setFilterActionStatus(id)}
-                >
-                  {label} <span>{customerCounts[id]}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </header>
+      <section className="panel overflow-hidden dashboard-table-panel" aria-label="Zákazníci s předpisem nebo dluhem">
+        <WorkspaceTableToolbar
+          title="Zákazníci"
+          count={displayedCustomers.length}
+          onReset={filterActionStatus !== 'all' || search ? () => { setFilterActionStatus('all'); setSearch(''); } : undefined}
+        >
+          <WorkspaceTableSearch label="Hledat zákazníka nebo zařízení v přehledu" placeholder="Hledat zákazníka nebo zařízení…" value={search} onChange={setSearch} />
+        </WorkspaceTableToolbar>
 
-        <p className="scroll-hint">Tabulku lze posouvat do strany. Dluh a stav jsou ve sloupcích vpravo.</p>
+        <p className="scroll-hint dashboard-customers-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
           <table className="data-table dashboard-customers-table text-left border-collapse">
             <colgroup className="dashboard-customer-columns"><col /><col /><col /><col /><col /><col /><col /></colgroup>
@@ -589,7 +552,7 @@ export const DashboardView: React.FC = () => {
         id="unassigned-transactions-panel"
         tabIndex={-1}
         aria-label="Platby k vyřešení a schválení párování"
-        className="panel dashboard-queue-panel overflow-hidden"
+        className="panel dashboard-table-panel dashboard-queue-panel overflow-hidden"
       >
         <header className="section-toolbar">
           <div className="section-toolbar-row">
@@ -599,7 +562,7 @@ export const DashboardView: React.FC = () => {
                 <span className="section-count-pill">{unassignedTransactions.length}</span>
               </div>
               <p className="text-xs text-muted">
-                Bez páru, ke schválení i částečně spárované napříč všemi obdobími
+                Napříč všemi obdobími
               </p>
             </div>
             <div className="dashboard-queue-summary-pill">
@@ -613,7 +576,7 @@ export const DashboardView: React.FC = () => {
           </div>
         </header>
 
-        <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
+        <p className="scroll-hint dashboard-queue-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
           <table className="data-table dashboard-queue-table text-left border-collapse">
             <colgroup className="dashboard-queue-columns"><col /><col /><col /><col /><col /><col /></colgroup>
@@ -708,7 +671,7 @@ export const DashboardView: React.FC = () => {
                           className="record-action"
                         >
                           <LinkIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : 'Přiřadit'}</span>
+                          <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}</span>
                         </button>
                       </td>
                     </tr>

@@ -220,7 +220,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [devices, setDevices] = useState<Device[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const { user } = useAuth();
+  const { user, reauthenticationRequired } = useAuth();
+  const wasReauthRequired = React.useRef(false);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const currentAccountingPeriod = todayInPrague().slice(0, 7);
@@ -270,6 +271,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCurrentUser(null);
     }
   }, [user]);
+
+  useEffect(() => {
+    if (reauthenticationRequired) {
+      wasReauthRequired.current = true;
+      return;
+    }
+    if (wasReauthRequired.current && user) {
+      wasReauthRequired.current = false;
+      void Promise.allSettled([refreshFinanceData(), refreshDevices()]);
+    }
+  }, [reauthenticationRequired, user]);
 
   const [customDeviceTypes, setCustomDeviceTypes] = useState<string[]>(() => {
     try {
@@ -1261,13 +1273,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     for (const key of PERSISTED_SETTING_KEYS) {
       if (newSettings[key] !== undefined) (payload as Record<string, unknown>)[key] = newSettings[key];
     }
-    try {
-      const saved = await apiClient.settings.update(payload);
-      setSettings((prev) => ({ ...prev, ...saved }));
-    } catch (error: unknown) {
-      addToast(`Nastavení se nepodařilo uložit: ${getErrorMessage(error)}`, 'error');
-      throw error;
-    }
+    const saved = await apiClient.settings.update(payload);
+    setSettings((prev) => ({ ...prev, ...saved }));
   };
 
 
