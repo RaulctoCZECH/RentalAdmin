@@ -7,6 +7,7 @@ import { matchesSearch } from '../../utils/search';
 import { readLedgerPageSize, writeLedgerPageSize, readPageSize, writePageSize } from '../../utils/pageSize';
 import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
+import { FilterSelect } from '../ui/FilterSelect';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
@@ -339,11 +340,11 @@ export const DevicesView: React.FC = () => {
         : sign * (allocationPaymentDate(a.allocation, transactions).localeCompare(allocationPaymentDate(b.allocation, transactions)) || a.id.localeCompare(b.id));
     });
     const methodFilter = (
-      <select aria-label="Filtrovat podle způsobu úhrady" value={deviceHistoryMethodFilter} onChange={(event) => setDeviceHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
+      <FilterSelect aria-label="Filtrovat podle způsobu úhrady" value={deviceHistoryMethodFilter} onChange={(event) => setDeviceHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
         <option value="all">Všechny způsoby úhrady</option>
         <option value="cash">Hotovost / PPD</option>
         <option value="bank">Bankovní převod / čeká</option>
-      </select>
+      </FilterSelect>
     );
 
     const isSold = selectedDevice.status === 'sold';
@@ -579,8 +580,10 @@ export const DevicesView: React.FC = () => {
               <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
                 {([['all', 'Vše'], ['unpaid', 'K úhradě'], ['overdue', 'Po splatnosti'], ['paid', 'Zaplacené']] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={deviceScheduleStatusFilter === id} onClick={() => setDeviceScheduleStatusFilter(id)}>{label}</button>)}
               </div>
-              {methodFilter}
-              {futureUnpaidCount > 0 && <button type="button" className="record-text-action" onClick={() => setShowFutureDeviceSchedules(previous => !previous)}>{showFutureDeviceSchedules ? 'Skrýt budoucí období' : `Zobrazit i budoucí období (${futureUnpaidCount})`}</button>}
+              <div className="customer-ledger-filters-end">
+                {futureUnpaidCount > 0 && <button type="button" className="record-text-action" onClick={() => setShowFutureDeviceSchedules(previous => !previous)}>{showFutureDeviceSchedules ? 'Skrýt budoucí období' : `Zobrazit i budoucí období (${futureUnpaidCount})`}</button>}
+                {methodFilter}
+              </div>
             </CustomerLedgerHeader>
             <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
             <div className="overflow-x-auto">
@@ -618,7 +621,9 @@ export const DevicesView: React.FC = () => {
 
         {financeTab === 'payments' && (
           <section id="device-panel-payments" role="tabpanel" aria-labelledby="device-tab-payments" className="panel customer-ledger-panel overflow-hidden">
-            <CustomerLedgerHeader title="Platby a úhrady" summary={<>Zaúčtováno na zařízení: <strong>{formatCurrency(totalPaidOnDevice)}</strong></>}>{methodFilter}</CustomerLedgerHeader>
+            <CustomerLedgerHeader title="Platby a úhrady" summary={<>Zaúčtováno na zařízení: <strong>{formatCurrency(totalPaidOnDevice)}</strong></>}>
+              <div className="customer-ledger-filters-end">{methodFilter}</div>
+            </CustomerLedgerHeader>
             <div className="overflow-x-auto device-payment-scroll">
               <table className="data-table device-payment-table text-xs">
                 <colgroup className="device-payment-columns"><col /><col /><col /><col /><col /></colgroup>
@@ -1022,12 +1027,12 @@ export const DevicesView: React.FC = () => {
           onReset={hasActiveFilters ? handleResetFilters : undefined}
         >
           <WorkspaceTableSearch id="filter-device-search" label="Hledat zařízení" placeholder="Název, kód, S/N nebo zákazník…" value={searchTerm} onChange={setSearchTerm} />
-            <select id="filter-device-customer" aria-label="Filtrovat podle zákazníka" value={filterCustomer} onChange={event => {
+            <FilterSelect id="filter-device-customer" aria-label="Filtrovat podle zákazníka" value={filterCustomer} onChange={event => {
               const next = event.target.value; setFilterCustomer(next);
               if (next === '__UNASSIGNED__') setStockTab('stock');
               else if (next && stockTab === 'stock') setStockTab('rented');
-            }}><option value="">Všichni zákazníci</option><option value="__UNASSIGNED__">Skladem (bez zákazníka)</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select>
-            <select id="filter-device-type" aria-label="Filtrovat podle typu zařízení" value={filterType} onChange={event => setFilterType(event.target.value)}><option value="">Všechny kategorie</option>{[...new Set([...deviceTypes, ...devices.map(device => device.type)])].filter(Boolean).sort((a,b) => a.localeCompare(b, 'cs')).map(type => <option key={type} value={type}>{type}</option>)}</select>
+            }}><option value="">Všichni zákazníci</option><option value="__UNASSIGNED__">Skladem (bez zákazníka)</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</FilterSelect>
+            <FilterSelect id="filter-device-type" aria-label="Filtrovat podle typu zařízení" value={filterType} onChange={event => setFilterType(event.target.value)}><option value="">Všechny kategorie</option>{[...new Set([...deviceTypes, ...devices.map(device => device.type)])].filter(Boolean).sort((a,b) => a.localeCompare(b, 'cs')).map(type => <option key={type} value={type}>{type}</option>)}</FilterSelect>
         </WorkspaceTableToolbar>
         <div className="overflow-x-auto devices-list-scroll">
           <table className="data-table devices-list-table">

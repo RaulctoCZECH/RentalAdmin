@@ -14,6 +14,7 @@ import { sortRows } from '../../hooks/useTableSort';
 import { TablePagination } from '../common/TablePagination';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Button } from '../ui/Button';
+import { FilterSelect } from '../ui/FilterSelect';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 import { hasPaymentDetail, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
@@ -328,15 +329,15 @@ export const PaymentsView: React.FC = () => {
             ? () => updateFilters({ q: '', method: '', tab: 'all', scope: '', sort: '', dir: '' }) : undefined}
         >
           <WorkspaceTableSearch id="filter-payments-search" label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={setSearchTerm} />
-          <select aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={event => setFilterMethod(event.target.value)}>
+          <FilterSelect aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={event => setFilterMethod(event.target.value)}>
             <option value="all">Všechny způsoby úhrady</option>
             <option value="bank">Bankovní převod</option>
             <option value="cash">Hotovost</option>
-          </select>
-          <select aria-label="Rozsah období podle data platby" data-no-dirty value={effectivePeriodAll ? 'all' : 'selected'} disabled={activeTab === 'pending'} onChange={event => setPeriodScope(event.target.value === 'all' ? 'all' : 'selected')}>
+          </FilterSelect>
+          <FilterSelect aria-label="Rozsah období podle data platby" data-no-dirty value={effectivePeriodAll ? 'all' : 'selected'} disabled={activeTab === 'pending'} onChange={event => setPeriodScope(event.target.value === 'all' ? 'all' : 'selected')}>
             <option value="selected">{formatPeriod(selectedPeriod)}</option>
             <option value="all">Všechna období</option>
-          </select>
+          </FilterSelect>
         </WorkspaceTableToolbar>
           <div className="list-mobile-sort" role="group" aria-label="Řazení plateb"><span>Řadit:</span>{([['date','Datum'],['amount','Částka'],['payer','Plátce']] as const).map(([id,label]) => <button type="button" key={id} aria-pressed={paymentSort?.key === id} onClick={() => togglePaymentSort(id)}>{label}{paymentSort?.key === id && <span aria-label={paymentSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{paymentSort.direction === 'asc' ? '↑' : '↓'}</span>}</button>)}</div>
 

@@ -22,7 +22,6 @@ import {
   User,
   RotateCcw,
   ChevronRight,
-  ChevronDown,
   Plus,
   Banknote,
   CreditCard,
@@ -47,6 +46,7 @@ import { CustomerDocumentsModal, formatDocumentType } from '../modals/CustomerDo
 import { CreditLedgerEntry, Customer, Device, PaymentAllocation, Rental } from '../../types';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
+import { FilterSelect } from '../ui/FilterSelect';
 import { ApiError, apiClient, ApiDocument } from '../../api/client';
 import { calculateCustomerDebt, isCurrentDebtSchedule, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 import { todayInPrague } from '../../../server/src/shared/dates';
@@ -802,17 +802,17 @@ export const CustomersView: React.FC = () => {
     const paidCount = eligibleCustomerSchedules.filter(isActuallyPaidSchedule).length;
 
     const paymentMethodFilter = (
-      <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
+      <FilterSelect aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
         <option value="all">Způsob úhrady</option>
         <option value="cash">Hotovost</option>
         <option value="bank">Bankovní převod</option>
-      </select>
+      </FilterSelect>
     );
     const deviceFilter = historyDeviceOptions.length > 1 ? (
-      <select aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)} className="h-8 px-2 bg-surface border border-rule-strong rounded-sm text-xs text-ink-secondary">
+      <FilterSelect aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)}>
         <option value="all">Všechna zařízení</option>
         {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}; {device.code || device.internalCode}</option>)}
-      </select>
+      </FilterSelect>
     ) : null;
     const customerVs = selectedCustomer.variableSymbol || customerSchedules.find((schedule) => schedule.vs)?.vs || activeCustomerDevices.find((device) => device.vs)?.vs || '';
     const showScheduleDeviceColumn = historyDeviceOptions.length > 1;
@@ -1200,31 +1200,22 @@ export const CustomersView: React.FC = () => {
                   }} >{label}</button>
                 ))}
               </div>
-              <div className="customer-schedule-filters-fields">
-                <span className="customer-ledger-select">
-                  <select aria-label="Filtrovat podle období" title="Nezávislé na zúčtovacím období v horní liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)}>
-                    <option value="all">Všechna období</option>
-                    <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
-                    <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
-                  </select>
-                  <ChevronDown aria-hidden="true" />
-                </span>
-                <span className="customer-ledger-select">
-                  <select aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
-                    <option value="all">Způsob úhrady</option>
-                    <option value="cash">Hotovost</option>
-                    <option value="bank">Bankovní převod</option>
-                  </select>
-                  <ChevronDown aria-hidden="true" />
-                </span>
+              <div className="customer-ledger-filters-end">
+                <FilterSelect aria-label="Filtrovat podle období" title="Nezávislé na zúčtovacím období v horní liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)}>
+                  <option value="all">Všechna období</option>
+                  <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
+                  <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
+                </FilterSelect>
+                <FilterSelect aria-label="Filtrovat podle způsobu úhrady" value={historyMethodFilter} onChange={(event) => setHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
+                  <option value="all">Způsob úhrady</option>
+                  <option value="cash">Hotovost</option>
+                  <option value="bank">Bankovní převod</option>
+                </FilterSelect>
                 {showScheduleDeviceColumn && (
-                  <span className="customer-ledger-select">
-                    <select aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)}>
-                      <option value="all">Všechna zařízení</option>
-                      {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
-                    </select>
-                    <ChevronDown aria-hidden="true" />
-                  </span>
+                  <FilterSelect aria-label="Filtrovat podle zařízení" value={historyDeviceFilter} onChange={(event) => setHistoryDeviceFilter(event.target.value)}>
+                    <option value="all">Všechna zařízení</option>
+                    {historyDeviceOptions.map((device) => <option key={device.id} value={device.id}>{device.name}</option>)}
+                  </FilterSelect>
                 )}
               </div>
           </CustomerLedgerHeader>
@@ -1321,8 +1312,10 @@ export const CustomersView: React.FC = () => {
         {financeTab === 'payments' && (
         <div id="customer-panel-payments" role="tabpanel" aria-labelledby="customer-tab-payments" className="panel customer-ledger-panel overflow-hidden">
           <CustomerLedgerHeader title="Platby a pokladna" summary={<>Přijaté platby: <strong>{formatCurrency(customerPaymentEvents.filter(e => e.kind === 'payment' && transactions.find(t => t.id === e.allocation.bankTransactionId)?.status !== 'cancelled').reduce((sum, e) => sum + e.amount, 0))}</strong></>}>
-            {paymentMethodFilter}
-            {deviceFilter}
+            <div className="customer-ledger-filters-end">
+              {paymentMethodFilter}
+              {deviceFilter}
+            </div>
           </CustomerLedgerHeader>
 
           <div className="customer-payments-scroll overflow-x-auto">
@@ -1420,25 +1413,27 @@ export const CustomersView: React.FC = () => {
               summary={<>Volný kredit: <strong>{formatCurrency(Number(selectedCustomer.creditBalance || 0))}</strong></>}
             >
               {!selectedCustomer.isArchived && Number(selectedCustomer.creditBalance) > 0 && (
-                <button
-                  type="button"
-                  aria-expanded={isRefundFormOpen}
-                  onClick={() => {
-                    setIsRefundFormOpen((prev) => {
-                      const next = !prev;
-                      if (next) {
-                        setRefundAmount(String(Number(selectedCustomer.creditBalance) || 0));
-                        setRefundNote('');
-                        setRefundError('');
-                      }
-                      return next;
-                    });
-                  }}
-                  className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{isRefundFormOpen ? 'Zrušit vratku' : 'Vrátit přeplatek'}</span>
-                </button>
+                <div className="customer-ledger-filters-end">
+                  <button
+                    type="button"
+                    aria-expanded={isRefundFormOpen}
+                    onClick={() => {
+                      setIsRefundFormOpen((prev) => {
+                        const next = !prev;
+                        if (next) {
+                          setRefundAmount(String(Number(selectedCustomer.creditBalance) || 0));
+                          setRefundNote('');
+                          setRefundError('');
+                        }
+                        return next;
+                      });
+                    }}
+                    className="h-8 min-h-8 px-3 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{isRefundFormOpen ? 'Zrušit vratku' : 'Vrátit přeplatek'}</span>
+                  </button>
+                </div>
               )}
             </CustomerLedgerHeader>
             {isRefundFormOpen && !selectedCustomer.isArchived && Number(selectedCustomer.creditBalance) > 0 && (() => {
@@ -1964,7 +1959,7 @@ export const CustomersView: React.FC = () => {
           } : undefined}
         >
           <WorkspaceTableSearch id="filter-customer-search" label="Hledat zákazníka, telefon nebo variabilní symbol" placeholder="Jméno, telefon nebo variabilní symbol…" value={searchTerm} onChange={setSearchTerm} />
-          <select id="filter-customer-status" aria-label="Filtrovat podle stavu zákazníka" value={filterStatus} onChange={event => {
+          <FilterSelect id="filter-customer-status" aria-label="Filtrovat podle stavu zákazníka" value={filterStatus} onChange={event => {
             setFilterStatus(event.target.value);
             if (event.target.value === 'archived') setCustomerTab('all');
           }}>
@@ -1973,7 +1968,7 @@ export const CustomersView: React.FC = () => {
             <option value="inactive">Neaktivní</option>
             <option value="paused">Pozastaveno</option>
             <option value="archived">Archiv</option>
-          </select>
+          </FilterSelect>
         </WorkspaceTableToolbar>
 
         <div className="list-mobile-sort" role="group" aria-label="Řazení zákazníků"><span>Řadit:</span>{([['name','Jméno'],['debt','Dluh'],['devices','Zařízení']] as const).map(([id,label]) => <button type="button" key={id} aria-pressed={customerSort?.key === id} onClick={() => toggleCustomerSort(id)}>{label}{customerSort?.key === id && <span aria-label={customerSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{customerSort.direction === 'asc' ? '↑' : '↓'}</span>}</button>)}</div>

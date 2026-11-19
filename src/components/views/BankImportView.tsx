@@ -172,14 +172,6 @@ export const BankImportView: React.FC = () => {
     if (file) void handleFile(file);
   };
 
-  const filterButtonClass = (filter: PreviewFilter): string => (
-    `inline-flex items-center rounded-control border px-3 py-2 text-xs font-semibold transition-colors ${
-      activeFilter === filter
-        ? 'border-muted bg-contrast text-on-solid shadow-sm'
-        : 'border-rule bg-surface text-ink-secondary hover:border-rule-strong hover:bg-surface-subtle'
-    }`
-  );
-
   return (
     <div className="workspace-page">
       <div className="page-heading">
@@ -282,18 +274,18 @@ export const BankImportView: React.FC = () => {
                   type="button"
                   onClick={reset}
                   disabled={isCommitting}
-                  className="inline-flex items-center gap-2 rounded-lg border border-rule-strong bg-surface px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle disabled:opacity-50"
+                  className="inline-flex h-8 min-h-8 items-center gap-1.5 rounded-control border border-rule-strong bg-surface px-3 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle disabled:opacity-50"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Vybrat jiný soubor
                 </button>
                 <button
                   type="button"
                   onClick={() => void commitStatement()}
                   disabled={isCommitting || Boolean(importOutcome) || transactions.every(row=>row.isDuplicate)}
-                  className="inline-flex items-center justify-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-medium text-on-solid hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55"
+                  className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 text-xs font-semibold text-on-solid hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  {isCommitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                  {isCommitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                   {isCommitting ? 'Zaúčtovávám výpis…' : `Zaúčtovat výpis (${formatPaymentCount(transactions.length)})`}
                 </button>
               </div>
@@ -302,19 +294,21 @@ export const BankImportView: React.FC = () => {
               <p role="alert" className="mt-3 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-rule pt-3">
-              <button type="button" aria-pressed={activeFilter === 'all'} onClick={() => setActiveFilter('all')} className={filterButtonClass('all')}>
-                Všechny ({transactions.length})
-              </button>
-              <button type="button" aria-pressed={activeFilter === 'matched'} onClick={() => setActiveFilter('matched')} className={filterButtonClass('matched')}>
-                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                Spárováno ({summary.matched})
-              </button>
-              <button type="button" aria-pressed={activeFilter === 'unmatched'} onClick={() => setActiveFilter('unmatched')} className={filterButtonClass('unmatched')}>
-                <AlertCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                K dořešení ({summary.unmatched})
-              </button>
-              <span className="ml-auto hidden text-xs text-muted lg:inline">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
+              <div className="customer-ledger-segments" role="group" aria-label="Filtrovat platby ve výpisu">
+                <button type="button" aria-pressed={activeFilter === 'all'} onClick={() => setActiveFilter('all')}>
+                  Všechny <span>{transactions.length}</span>
+                </button>
+                <button type="button" aria-pressed={activeFilter === 'matched'} onClick={() => setActiveFilter('matched')}>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Spárováno <span>{summary.matched}</span>
+                </button>
+                <button type="button" aria-pressed={activeFilter === 'unmatched'} onClick={() => setActiveFilter('unmatched')}>
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  K dořešení <span>{summary.unmatched}</span>
+                </button>
+              </div>
+              <span className="hidden text-xs text-muted lg:inline">
                 V náhledu se platby neupravují ani ručně nepárují.
               </span>
             </div>
