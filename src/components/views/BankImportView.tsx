@@ -172,14 +172,6 @@ export const BankImportView: React.FC = () => {
     if (file) void handleFile(file);
   };
 
-  const filterButtonClass = (filter: PreviewFilter): string => (
-    `inline-flex items-center rounded-control border px-3 py-2 text-xs font-semibold transition-colors ${
-      activeFilter === filter
-        ? 'border-muted bg-contrast text-on-solid shadow-sm'
-        : 'border-rule bg-surface text-ink-secondary hover:border-rule-strong hover:bg-surface-subtle'
-    }`
-  );
-
   return (
     <div className="workspace-page">
       <div className="page-heading">
@@ -282,18 +274,18 @@ export const BankImportView: React.FC = () => {
                   type="button"
                   onClick={reset}
                   disabled={isCommitting}
-                  className="inline-flex items-center gap-2 rounded-lg border border-rule-strong bg-surface px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle disabled:opacity-50"
+                  className="inline-flex h-8 min-h-8 items-center gap-1.5 rounded-control border border-rule-strong bg-surface px-3 text-xs font-semibold text-ink-secondary hover:bg-surface-subtle disabled:opacity-50"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Vybrat jiný soubor
                 </button>
                 <button
                   type="button"
                   onClick={() => void commitStatement()}
                   disabled={isCommitting || Boolean(importOutcome) || transactions.every(row=>row.isDuplicate)}
-                  className="inline-flex items-center justify-center gap-2 rounded-control bg-primary px-4 py-2 text-sm font-medium text-on-solid hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55"
+                  className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 text-xs font-semibold text-on-solid hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55"
                 >
-                  {isCommitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                  {isCommitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                   {isCommitting ? 'Zaúčtovávám výpis…' : `Zaúčtovat výpis (${formatPaymentCount(transactions.length)})`}
                 </button>
               </div>
@@ -302,19 +294,21 @@ export const BankImportView: React.FC = () => {
               <p role="alert" className="mt-3 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-rule pt-3">
-              <button type="button" aria-pressed={activeFilter === 'all'} onClick={() => setActiveFilter('all')} className={filterButtonClass('all')}>
-                Všechny ({transactions.length})
-              </button>
-              <button type="button" aria-pressed={activeFilter === 'matched'} onClick={() => setActiveFilter('matched')} className={filterButtonClass('matched')}>
-                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                Spárováno ({summary.matched})
-              </button>
-              <button type="button" aria-pressed={activeFilter === 'unmatched'} onClick={() => setActiveFilter('unmatched')} className={filterButtonClass('unmatched')}>
-                <AlertCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                K dořešení ({summary.unmatched})
-              </button>
-              <span className="ml-auto hidden text-xs text-muted lg:inline">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
+              <div className="customer-ledger-segments" role="group" aria-label="Filtrovat platby ve výpisu">
+                <button type="button" aria-pressed={activeFilter === 'all'} onClick={() => setActiveFilter('all')}>
+                  Všechny <span>{transactions.length}</span>
+                </button>
+                <button type="button" aria-pressed={activeFilter === 'matched'} onClick={() => setActiveFilter('matched')}>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Spárováno <span>{summary.matched}</span>
+                </button>
+                <button type="button" aria-pressed={activeFilter === 'unmatched'} onClick={() => setActiveFilter('unmatched')}>
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  K dořešení <span>{summary.unmatched}</span>
+                </button>
+              </div>
+              <span className="hidden text-xs text-muted lg:inline">
                 V náhledu se platby neupravují ani ručně nepárují.
               </span>
             </div>
@@ -329,8 +323,8 @@ export const BankImportView: React.FC = () => {
                   <th className="px-3 py-2">VS</th>
                   <th className="px-3 py-2">Zpráva pro příjemce</th>
                   <th className="px-3 py-2">Zákazník</th>
-                  <th className="px-3 py-2 text-right">Částka</th>
-                  <th className="px-3 py-2">Stav</th>
+                  <th className="px-3 py-2 text-center">Částka</th>
+                  <th className="px-3 py-2 text-center">Stav</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule">
@@ -342,39 +336,47 @@ export const BankImportView: React.FC = () => {
                   </tr>
                 ) : filteredTransactions.map((transaction, index) => (
                   <tr key={`${transaction.date}-${transaction.vs}-${transaction.amount}-${index}`} className="hover:bg-surface-subtle/70">
-                    <td className="whitespace-nowrap px-3 py-2 font-medium text-ink-secondary max-sm:w-24! max-sm:min-w-24!">{formatDate(transaction.date)}</td>
-                    <td className="whitespace-nowrap px-3 py-2">
+                    <td className="whitespace-nowrap px-3 py-1.5 font-medium text-ink-secondary max-sm:w-24! max-sm:min-w-24!">{formatDate(transaction.date)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5">
                       <div className="tabular-nums font-medium text-ink-secondary">{transaction.counterAccount || '—'}</div>
                       {transaction.counterAccountName && (
-                        <div className="mt-0.5 max-w-[13.75rem] truncate text-xs text-muted" title={transaction.counterAccountName}>
+                        <div className="max-w-[13.75rem] truncate text-xs text-muted leading-tight" title={transaction.counterAccountName}>
                           {transaction.counterAccountName}
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 tabular-nums font-semibold text-ink">{transaction.vs || '—'}</td>
-                    <td className="px-3 py-2 text-ink-secondary">
+                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums font-semibold text-ink">{transaction.vs || '—'}</td>
+                    <td className="px-3 py-1.5 text-ink-secondary">
                       <div className="max-w-[15rem] truncate" title={transaction.message ?? undefined}>
                         {transaction.message || '—'}
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-ink-secondary">
+                    <td className="px-3 py-1.5 text-ink-secondary">
                       <div className="max-w-[13.75rem] truncate" title={transaction.customerName ?? undefined}>
                         {transaction.customerName || '—'}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
-                    <td className="whitespace-nowrap px-3 py-2">
-                      {transaction.isDuplicate ? <span className="text-ink-secondary">Již importováno</span> : transaction.status === 'MATCHED' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">
-                          <CheckCircle2 className="h-3 w-3" /> Ověřená shoda
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">
-                          <AlertCircle className="h-3 w-3" /> Ruční kontrola
-                        </span>
-                      )}
-                      {transaction.matchWarning && <p className="mt-1 max-w-56 whitespace-normal text-danger">{transaction.matchWarning}</p>}
-                      <details className="mt-1 text-xs"><summary className="cursor-pointer">Bankovní zdroj a zaokrouhlení</summary><p>Zdroj: {transaction.sourceAmountHellers} haléřů; rozdíl: {transaction.roundingDeltaHellers} haléřů</p><pre className="overflow-auto max-w-sm whitespace-pre">{transaction.rawLine}</pre></details>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-center tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-center">
+                      <div className="inline-flex items-center justify-center gap-2">
+                        {transaction.isDuplicate ? (
+                          <span title="Již importováno" className="ui-status-pill border-rule bg-surface-subtle text-ink-secondary">
+                            <span>Již importováno</span>
+                          </span>
+                        ) : transaction.status === 'MATCHED' ? (
+                          <span title="Ověřená shoda" className="ui-status-pill bg-success-soft text-success border-success-border/60">
+                            <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            <span>Ověřená shoda</span>
+                          </span>
+                        ) : (
+                          <span title="Ruční kontrola" className="ui-status-pill bg-warning-soft text-warning border-warning-border/60">
+                            <AlertCircle className="h-3 w-3 shrink-0" />
+                            <span>Ruční kontrola</span>
+                          </span>
+                        )}
+                        <details className="text-xs"><summary className="cursor-pointer text-muted hover:text-ink">Zdroj</summary><p>Zdroj: {transaction.sourceAmountHellers} haléřů; rozdíl: {transaction.roundingDeltaHellers} haléřů</p><pre className="overflow-auto max-w-sm whitespace-pre">{transaction.rawLine}</pre></details>
+                      </div>
+                      {transaction.matchWarning && <p className="mt-0.5 max-w-56 mx-auto truncate text-danger" title={transaction.matchWarning}>{transaction.matchWarning}</p>}
                     </td>
                   </tr>
                 ))}

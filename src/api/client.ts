@@ -515,10 +515,10 @@ export const apiClient = {
       fetchApi<{ success: true }>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(pairPaymentSchema.parse(payload)) }),
     unpairBankPayment: (id: string) =>
       fetchApi<BankTransactionDto>(`/finance/payments/${id}/unpair`, { method: 'POST' }).then(parseTransaction),
-    cancelCashPayment: (id: string, cancelledBy?: string) =>
+    cancelCashPayment: (id: string, note?: string) =>
       fetchApi<BankTransactionDto>(`/finance/payments/${id}/cancel`, {
         method: 'POST',
-        body: JSON.stringify({ cancelledBy }),
+        body: JSON.stringify({ note }),
       }).then(parseTransaction),
     createAllocations: (allocations: CreateAllocationInput[]) =>
       fetchApi<PaymentAllocationDto[]>('/finance/allocations', { method: 'POST', body: JSON.stringify(allocations) }).then((rows) => rows.map(parseAllocation)),

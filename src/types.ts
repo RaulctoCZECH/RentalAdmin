@@ -375,6 +375,7 @@ export interface ReceiptData {
 export interface BankTransaction {
   receivedByUsername?: string;
   cancelledByUsername?: string;
+  cancellationNote?: string | null;
   creditAmount?: number;
   cancelledAt?: string | null;
   id: string;

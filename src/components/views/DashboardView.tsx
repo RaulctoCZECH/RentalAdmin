@@ -96,17 +96,15 @@ export const DashboardView: React.FC = () => {
 
   const periodPrescription = useMemo(() => {
     let scheduledAmount = 0;
-    let paidAmount = 0;
     let totalSchedules = 0;
     const customerIds = new Set<string>();
     for (const schedule of schedules) {
       if (schedule.status === 'cancelled' || getScheduleAccountingPeriod(schedule) !== selectedPeriod) continue;
       scheduledAmount += schedule.scheduledAmount;
-      paidAmount += schedule.paidAmount;
       totalSchedules += 1;
       customerIds.add(schedule.customerId);
     }
-    return { scheduledAmount, paidAmount, totalSchedules, customerCount: customerIds.size };
+    return { scheduledAmount, totalSchedules, customerCount: customerIds.size };
   }, [schedules, selectedPeriod]);
 
   const allPeriodSchedules = useMemo(() => {
@@ -246,14 +244,9 @@ export const DashboardView: React.FC = () => {
   }, [unassignedTransactions, pageUnassigned, pageSizeUnassigned]);
 
   return (
-    <div className="workspace-page dashboard-page overview-workspace">
-      <div className="page-heading">
-        <div className="min-w-0">
-          <h2 className="page-title">Přehled plateb</h2>
-          <p className="page-description tabular-nums">
-            {formatPeriod(selectedPeriod)} · Zaplaceno <strong className="font-semibold text-ink">{formatCurrency(periodPrescription.paidAmount)}</strong> na předpisy tohoto období
-          </p>
-        </div>
+    <div className="workspace-page workspace-main-list dashboard-page overview-workspace">
+      <div className="page-heading workspace-list-heading">
+        <h2 className="page-title">Přehled plateb</h2>
         <div className="record-actions">
           <button type="button" className="page-action" onClick={() => openCash()}>
             <Banknote className="w-4 h-4" aria-hidden="true" />
@@ -290,7 +283,7 @@ export const DashboardView: React.FC = () => {
 
       {/* Interactive 5-tile KPI strip */}
       <section className="panel overflow-hidden" aria-label="Souhrn a filtry vybraného období">
-        <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat přehled podle stavu">
+        <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat přehled podle stavu">
           {([
             {
               id: 'all' as const,
@@ -364,7 +357,7 @@ export const DashboardView: React.FC = () => {
       </section>
 
       {/* Panel 1: Zákazníci s předpisem nebo dluhem */}
-      <section className="panel overflow-hidden dashboard-table-panel" aria-label="Zákazníci s předpisem nebo dluhem">
+      <section className="panel overflow-hidden dashboard-table-panel workspace-main-list-panel" aria-label="Zákazníci s předpisem nebo dluhem">
         <WorkspaceTableToolbar
           title="Zákazníci"
           count={displayedCustomers.length}
@@ -373,7 +366,7 @@ export const DashboardView: React.FC = () => {
           <WorkspaceTableSearch label="Hledat zákazníka nebo zařízení v přehledu" placeholder="Hledat zákazníka nebo zařízení…" value={search} onChange={setSearch} />
         </WorkspaceTableToolbar>
 
-        <p className="scroll-hint dashboard-customers-scroll-hint">Tabulku lze posouvat do strany.</p>
+        <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
           <table className="data-table dashboard-customers-table text-left border-collapse">
             <colgroup className="dashboard-customer-columns"><col /><col /><col /><col /><col /><col /><col /></colgroup>
@@ -381,11 +374,11 @@ export const DashboardView: React.FC = () => {
               <tr>
                 <th>Zákazník</th>
                 <th>Zařízení</th>
-                <th className="text-right">Předpis ({getMonthNameLower(selectedPeriod)})</th>
-                <th className="text-right">Dlužno celkem</th>
+                <th className="text-center">Předpis ({getMonthNameLower(selectedPeriod)})</th>
+                <th className="text-center">Dlužno celkem</th>
                 <th className="text-center">Stav</th>
-                <th>Nejstarší dluh</th>
-                <th className="text-right">Akce</th>
+                <th className="text-center">Nejstarší dluh</th>
+                <th className="text-center">Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink-secondary">
@@ -426,6 +419,7 @@ export const DashboardView: React.FC = () => {
                         <button
                           type="button"
                           className="record-table-link"
+                          title={row.customerName}
                           onClick={event => {
                             event.stopPropagation();
                             navigateToCustomer(row.customerId, isOverdue ? 'unpaid' : 'all');
@@ -433,19 +427,19 @@ export const DashboardView: React.FC = () => {
                         >
                           {row.customerName}
                         </button>
-                        <div className="text-xs text-muted tabular-nums mt-0.5">
+                        <div className="text-xs text-muted tabular-nums truncate mt-px">
                           {formatPhone(row.customerPhone)}
                         </div>
                       </td>
 
                       <td data-label="Zařízení" className="align-middle">
                         {row.deviceNames.length > 0 ? (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-medium text-ink text-sm">
+                          <div className="flex flex-col gap-px min-w-0">
+                            <span className="block truncate font-medium text-ink text-sm" title={row.deviceNames.join(', ')}>
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
-                              <span className="w-fit whitespace-nowrap rounded bg-surface-subtle border border-rule px-1.5 py-0.5 text-xs text-ink-secondary font-medium tabular-nums">
+                              <span className="w-fit whitespace-nowrap rounded bg-surface-subtle border border-rule px-1.5 py-0 leading-[1.35] text-xs text-ink-secondary font-medium tabular-nums">
                                 {czechCount(row.currentDeviceCount, 'zařízení', 'zařízení', 'zařízení')} / {czechCount(row.currentPrescriptionCount, 'předpis', 'předpisy', 'předpisů')}
                               </span>
                             )}
@@ -455,7 +449,7 @@ export const DashboardView: React.FC = () => {
                         )}
                       </td>
 
-                      <td data-label={`Předpis (${getMonthNameLower(selectedPeriod)})`} className="text-right align-middle">
+                      <td data-label={`Předpis (${getMonthNameLower(selectedPeriod)})`} className="text-center align-middle">
                         {row.currentScheduledAmount > 0 ? (
                           <span className="tabular-nums font-semibold text-ink text-md">
                             {formatCurrency(row.currentScheduledAmount)}
@@ -465,7 +459,7 @@ export const DashboardView: React.FC = () => {
                         )}
                       </td>
 
-                      <td data-label="Dlužno celkem" className="text-right align-middle">
+                      <td data-label="Dlužno celkem" className="text-center align-middle">
                         {row.totalDebtAmount > 0 ? (
                           <span className={`tabular-nums font-semibold text-md ${isOverdue ? 'text-danger' : 'text-ink'}`}>
                             {formatCurrency(row.totalDebtAmount)}
@@ -483,9 +477,10 @@ export const DashboardView: React.FC = () => {
                               event.stopPropagation();
                               navigateToCustomer(row.customerId, 'unpaid');
                             }}
-                            className="inline-flex items-center px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold tabular-nums hover:underline"
+                            title={`Dluží z minulosti, ${row.pastOverdueCount}×`}
+                            className="ui-status-pill bg-danger-soft text-danger border-danger-border hover:underline cursor-pointer"
                           >
-                            Dluží z minulosti, {row.pastOverdueCount}×
+                            <span>Dluží z minulosti, {row.pastOverdueCount}×</span>
                           </button>
                         ) : row.badgeType === 'current_overdue' ? (
                           <button
@@ -494,26 +489,34 @@ export const DashboardView: React.FC = () => {
                               event.stopPropagation();
                               navigateToCustomer(row.customerId, 'unpaid');
                             }}
-                            className="inline-flex items-center px-2 py-0.5 rounded-md border bg-danger-soft text-danger border-danger-border text-xs font-semibold hover:underline"
+                            title="Po splatnosti"
+                            className="ui-status-pill bg-danger-soft text-danger border-danger-border hover:underline cursor-pointer"
                           >
-                            Po splatnosti
+                            <span>Po splatnosti</span>
                           </button>
                         ) : row.badgeType === 'in_term' ? (
-                          <span className="text-xs font-medium text-ink-secondary tabular-nums">
-                            {row.currentDueDate
-                              ? `V termínu do ${formatDueDateShort(row.currentDueDate)}`
-                              : 'V termínu'}
+                          <span
+                            title={row.currentDueDate ? `V termínu do ${formatDueDateShort(row.currentDueDate)}` : 'V termínu'}
+                            className="ui-status-pill bg-surface-subtle text-ink-secondary border-rule"
+                          >
+                            <span>
+                              {row.currentDueDate
+                                ? `V termínu do ${formatDueDateShort(row.currentDueDate)}`
+                                : 'V termínu'}
+                            </span>
                           </span>
                         ) : (
-                          <span className="text-xs font-medium text-success">Uhrazeno</span>
+                          <span title="Uhrazeno" className="ui-status-pill bg-success-soft text-success border-success-border/60">
+                            <span>Uhrazeno</span>
+                          </span>
                         )}
                       </td>
 
-                      <td data-label="Nejstarší dluh" className="text-xs align-middle tabular-nums text-ink-secondary">
+                      <td data-label="Nejstarší dluh" className="text-xs text-center align-middle tabular-nums text-ink-secondary">
                         {row.oldestDebtPeriod ? formatPeriod(row.oldestDebtPeriod) : '—'}
                       </td>
 
-                      <td className="dashboard-row-action text-right align-middle">
+                      <td className="dashboard-row-action text-center align-middle">
                         {row.totalDebtAmount > 0 && !isArchived && (
                           <button
                             type="button"
@@ -583,17 +586,17 @@ export const DashboardView: React.FC = () => {
             <thead className="border-b border-rule">
               <tr>
                 <th>Datum</th>
-                <th className="text-right">Částka</th>
+                <th className="text-center">Částka</th>
                 <th>Protiúčet plátce</th>
-                <th>Stav a návrh párování</th>
+                <th className="text-center">Stav a návrh párování</th>
                 <th>VS / Zpráva</th>
-                <th className="text-right">Akce</th>
+                <th className="text-center">Akce</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink-secondary">
               {isLoading ? (
                 Array.from({ length: 3 }, (_, index) => (
-                  <tr key={`skel-tx-${index}`}>
+                  <tr key={index}>
                     {Array.from({ length: 6 }, (_, column) => (
                       <td key={column}><Skeleton className="h-5 w-full" /></td>
                     ))}
@@ -626,42 +629,42 @@ export const DashboardView: React.FC = () => {
                         {formatDate(tx.date)}
                       </td>
 
-                      <td data-label="Částka" className="text-right font-semibold text-ink text-md tabular-nums align-middle">
+                      <td data-label="Částka" className="text-center font-semibold text-ink text-md tabular-nums align-middle">
                         {formatCurrency(tx.amount)}
                       </td>
 
-                      <td data-label="Protiúčet plátce" className="align-middle">
-                        <span className="tabular-nums font-semibold text-ink text-sm block">
+                      <td data-label="Protiúčet plátce" className="align-middle min-w-0">
+                        <span className="tabular-nums font-semibold text-ink text-sm block truncate" title={tx.counterAccount || undefined}>
                           {tx.counterAccount || 'Neznámý účet'}
                         </span>
                         {tx.counterAccountName && (
-                          <span className="text-xs text-muted block mt-0.5">{tx.counterAccountName}</span>
+                          <span className="text-xs text-muted block truncate mt-px" title={tx.counterAccountName}>{tx.counterAccountName}</span>
                         )}
                       </td>
 
-                      <td data-label="Stav a návrh párování" className="align-middle">
-                        <div className="flex flex-wrap items-center gap-2">
+                      <td data-label="Stav a návrh párování" className="text-center align-middle min-w-0">
+                        <div className="inline-flex flex-col items-start justify-center gap-0.5 max-w-full min-w-0 text-left md:items-center md:text-center">
                           <StatusBadge type="transaction" status={tx.status} size="sm" />
                           {candidate && (
-                            <span className="text-xs text-warning bg-warning-soft px-2 py-0.5 rounded-md border border-warning-border font-medium truncate max-w-xs">
+                            <span className="text-xs text-muted leading-tight truncate max-w-full" title={`Návrh: ${candidate.customerName}`}>
                               Návrh: {candidate.customerName}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      <td data-label="VS / Zpráva" className="align-middle">
-                        <span className="tabular-nums font-semibold text-ink-secondary block text-xs">
+                      <td data-label="VS / Zpráva" className="align-middle min-w-0">
+                        <span className="tabular-nums font-semibold text-ink-secondary block truncate text-xs">
                           {tx.vs ? `VS ${tx.vs}` : <span className="text-muted font-normal">Bez VS</span>}
                         </span>
                         {tx.message && (
-                          <span className="text-xs text-muted truncate max-w-xs block mt-0.5">
+                          <span className="text-xs text-muted truncate max-w-full block mt-px" title={tx.message}>
                             {tx.message}
                           </span>
                         )}
                       </td>
 
-                      <td className="text-right align-middle">
+                      <td className="text-center align-middle">
                         <button
                           type="button"
                           onClick={(event) => {

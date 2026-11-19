@@ -82,8 +82,10 @@
   --kpi-padding: 0.625rem 0.875rem;
   --section-pad-y: var(--space-xs);
   --toolbar-pad-y: var(--space-sm);
-  --row-height: 2.875rem;
-  --cell-pad-y: 0.5rem;
+  --row-height: 3rem;
+  --cell-pad-y: 0.3125rem;
+  --pill-width: 9.75rem;
+  --pill-height: 1.375rem;
 }
 :root[data-mode="dark"] {
   color-scheme: dark;

@@ -15,6 +15,7 @@ import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
+import { PaymentCancellationNote } from '../common/PaymentCancellationNote';
 import { Button } from '../ui/Button';
 import './modal-workspace.css';
 
@@ -40,6 +41,7 @@ export const TransactionDetailModal: React.FC = () => {
   } = useApp();
 
   const [isConfirmingUnpair, setIsConfirmingUnpair] = useState(false);
+  const [cancellationNote, setCancellationNote] = useState('');
   const [isUnpairing, setIsUnpairing] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
@@ -47,6 +49,7 @@ export const TransactionDetailModal: React.FC = () => {
   useEffect(() => {
     setIsConfirmingUnpair(false);
     setIsUnpairing(false);
+    setCancellationNote('');
   }, [selectedTransactionId]);
 
   useOnClickOutside(modalRef, () => {
@@ -267,6 +270,12 @@ export const TransactionDetailModal: React.FC = () => {
                   Stornoval: <strong className="text-ink">{transaction.cancelledByUsername || 'Neznámý uživatel'}</strong>
                   {transaction.cancelledAt ? ` · ${formatDate(transaction.cancelledAt)}` : ''}
                 </p>
+                {transaction.cancellationNote && (
+                  <div className="pt-2 text-xs text-ink-secondary">
+                    <div className="font-medium">Poznámka ke stornu</div>
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{transaction.cancellationNote}</p>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -356,14 +365,15 @@ export const TransactionDetailModal: React.FC = () => {
           </section>
 
           {isConfirmingUnpair && canUnpair && (
-            <div className="px-3.5 py-3 rounded-[var(--radius-control)] border border-warning-border bg-warning-soft/60 space-y-2.5">
-              <p className="text-xs text-warning leading-relaxed">
+            <div className="space-y-2 rounded-control border border-rule bg-surface-subtle/40 p-2.5">
+              <p className="text-xs text-ink-secondary leading-relaxed">
                 {isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} <strong className="text-ink">{formatCurrency(transaction.amount)}</strong>? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.
               </p>
+              {isCash && <PaymentCancellationNote value={cancellationNote} onChange={setCancellationNote} disabled={isUnpairing} />}
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
                   disabled={isUnpairing}
                   onClick={() => setIsConfirmingUnpair(false)}
@@ -380,13 +390,12 @@ export const TransactionDetailModal: React.FC = () => {
                   onClick={async () => {
                     setIsUnpairing(true);
                     try {
-                      const success = isCash ? await cancelCashPayment(transaction.id) : await unpairBankPayment(transaction.id);
+                      const success = isCash ? await cancelCashPayment(transaction.id, cancellationNote) : await unpairBankPayment(transaction.id);
                       if (success) setSelectedTransactionId(null);
                     } catch (err: any) {
                       addToast(err.message || 'Chyba při odpárování', 'error');
                     } finally {
                       setIsUnpairing(false);
-                      setIsConfirmingUnpair(false);
                     }
                   }}
                 >

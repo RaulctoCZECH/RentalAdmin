@@ -355,14 +355,15 @@ try {
     assert.match(await main.textContent(),/Prodejní údaje/);
   });
   await go('/payments');
-  await check('Partial bank payment is in work queue and opens pairing directly',async()=>{
+  await check('Partial bank payment opens pairing from its work queue action',async()=>{
     const partial=main.locator('.payments-desktop-table tbody tr').filter({hasText:'Ukázkový částečný plátce'});
-    await partial.waitFor();await partial.click();
+    await partial.getByRole('button',{name:'Dořešit párování'}).click();
     await assertDrawer('Párování bankovní platby');await close();
   });
-  await check('Partial payment keeps a secondary detail for its existing allocation',async()=>{
+  await check('Partial payment opens the existing allocation detail from its row',async()=>{
     const partial=main.locator('.payments-desktop-table tbody tr').filter({hasText:'Ukázkový částečný plátce'});
-    await partial.getByRole('button',{name:/Detail platby/}).click();
+    assert.equal(await partial.getByRole('button',{name:/Detail platby/}).count(),0);
+    await partial.click();
     const dialog=page.getByRole('dialog');await dialog.waitFor();assert(await dialog.evaluate(el=>el.classList.contains('workspace-drawer')));await close();
   });
   for(const theme of ['light','dark']) {

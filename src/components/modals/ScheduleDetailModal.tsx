@@ -1,12 +1,10 @@
 import { ScheduleAdjustmentDrawer } from './ScheduleAdjustmentDrawer';
 import { PaymentInlineActions } from '../common/PaymentInlineActions';
-import { PaymentReceiptButton } from '../common/PaymentReceiptButton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 import {
   hideInternalIds,
   validScheduleAllocations,
   storedPaymentDocumentNumber,
-  paymentConfirmationNumber,
   allocationPaymentDate,
 } from '../../utils/paymentPresentation';
 import {
@@ -349,9 +347,7 @@ export const ScheduleDetailModal: React.FC = () => {
                       const tx = transactions.find((t) => t.id === alloc.bankTransactionId);
                       const cash = alloc.paymentType === 'cash' || tx?.paymentType === 'cash';
                       const docNumber = tx ? storedPaymentDocumentNumber(tx) : undefined;
-                      const receiptRef = tx ? paymentConfirmationNumber(tx) : undefined;
                       const displayNote = getPaymentDisplayNote(tx, alloc.note);
-                      const hasActionRow = Boolean(tx && (receiptRef || tx.status !== 'cancelled'));
                       const paymentTitle = docNumber
                         ? `Doklad ${docNumber}`
                         : cash
@@ -389,7 +385,7 @@ export const ScheduleDetailModal: React.FC = () => {
                           </div>
 
                           {((!cash && tx) || cash || displayNote !== '—') && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 pl-9 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-xs">
                               {!cash && tx && (
                                 <div className="min-w-0">
                                   <span className="text-muted block">Protiúčet</span>
@@ -413,12 +409,7 @@ export const ScheduleDetailModal: React.FC = () => {
                             </div>
                           )}
 
-                          {hasActionRow && tx && (
-                            <div className={`pl-9 pt-2.5 border-t border-rule/70 flex flex-wrap items-center gap-2 ${receiptRef ? 'justify-between' : 'justify-end'}`}>
-                              <PaymentReceiptButton transaction={tx} onOpen={() => setSelectedScheduleId(null)} />
-                              <PaymentInlineActions transaction={tx} onDone={() => setSelectedScheduleId(null)} />
-                            </div>
-                          )}
+                          {tx && <PaymentInlineActions transaction={tx} onDone={() => setSelectedScheduleId(null)} />}
                         </li>
                       );
                     })}

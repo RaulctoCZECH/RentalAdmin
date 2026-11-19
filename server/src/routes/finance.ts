@@ -258,8 +258,18 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     }
   });
 
+  const cancellationNotePrefix = 'Poznámka ke stornu: ';
+  const readCancellationNote = (reason: unknown) =>
+    typeof reason === 'string' && reason.startsWith(cancellationNotePrefix)
+      ? reason.slice(cancellationNotePrefix.length)
+      : null;
+  const cancellationInput = z.object({ note: z.string().trim().max(1000).optional() });
+
   // Hotovostní PPD zůstává v auditní stopě, ale jeho alokace jsou reverzovány.
-  fastify.post<{ Params: { id: string }; Body: { cancelledBy?: string } }>('/payments/:id/cancel', async (request, reply) => {
+  fastify.post<{ Params: { id: string } }>('/payments/:id/cancel', async (request, reply) => {
+    const parsed = cancellationInput.safeParse(request.body === undefined ? {} : request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Poznámka ke stornu musí být text o délce nejvýše 1000 znaků.' });
+    const note = parsed.data.note || null;
     try {
       const { id } = request.params;
       const result = await db.transaction(async (tx) => {
@@ -267,16 +277,15 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).limit(1);
         if (!payment) return null;
         if (payment.paymentType !== 'cash') throw new Error('Only cash payments can be cancelled');
-        if (payment.status === 'cancelled') return { ...payment, clientNote: payment.message, systemNote: payment.pairingReason, allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
+        if (payment.status === 'cancelled') return { ...payment, pairingReason: null, clientNote: payment.message, systemNote: null, cancellationNote: readCancellationNote(payment.pairingReason), allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
 
         await detachPaymentAllocations(tx, id, true);
-        const actor = request.user.userId;
         const [updated] = await tx.update(bankTransactions).set({
           status: 'cancelled',
-          pairingReason: `PPD stornováno uživatelem ${actor} dne ${new Date().toISOString()}`,
+          pairingReason: note ? cancellationNotePrefix + note : null,
           updatedAt: new Date(),
         }).where(eq(bankTransactions.id, id)).returning();
-        return { ...updated, clientNote: updated.message, systemNote: updated.pairingReason, allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
+        return { ...updated, pairingReason: null, clientNote: updated.message, systemNote: null, cancellationNote: note, allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
       });
       if (!result) return reply.status(404).send({ error: 'Transaction not found' });
       return reply.status(200).send(result);
@@ -347,14 +356,15 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       const actors = await db.select({ id: users.id, email: users.email, name: users.fullName }).from(users);
       const actorEvents = await db.execute(sql`
         SELECT DISTINCT ON (new_row->>'id', operation, new_row->>'status')
-          new_row->>'id' AS payment_id, operation, new_row->>'status' AS status, actor
+          new_row->>'id' AS payment_id, operation, new_row->>'status' AS status, actor,
+          new_row->>'pairing_reason' AS pairing_reason
         FROM audit_events WHERE table_name = 'bank_transactions'
           AND (operation = 'INSERT' OR (operation = 'UPDATE' AND new_row->>'status' = 'cancelled' AND old_row->>'status' <> 'cancelled'))
         ORDER BY new_row->>'id', operation, new_row->>'status', created_at, id
       `);
       const username = (identity: unknown) => actors.find(user => user.id === identity || user.email === identity || (user.name && user.name === identity))?.name.trim() || 'Neznámý uživatel';
       const receivedBy = new Map(actorEvents.filter(row => row.operation === 'INSERT').map(row => [String(row.payment_id), username(row.actor)]));
-      const cancelledBy = new Map(actorEvents.filter(row => row.operation === 'UPDATE' && row.status === 'cancelled').map(row => [String(row.payment_id), username(row.actor)]));
+      const cancelledBy = new Map(actorEvents.filter(row => row.operation === 'UPDATE' && row.status === 'cancelled').map(row => [String(row.payment_id), row]));
 
       const sourceCredits = await db.select().from(customerCreditLedger).where(sql`${customerCreditLedger.entryType} IN ('bank_payment','overpayment')`);
       const txsWithAllocations = allTransactions.map(tx => {
@@ -454,11 +464,13 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         return {
           ...tx,
           receivedByUsername: receivedBy.get(tx.id) || username(tx.cashierName),
-          cancelledByUsername: cancelledBy.get(tx.id) || 'Neznámý uživatel',
+          cancelledByUsername: username(cancelledBy.get(tx.id)?.actor),
+          pairingReason: tx.status === 'cancelled' ? null : tx.pairingReason,
+          cancellationNote: tx.status === 'cancelled' ? readCancellationNote(cancelledBy.get(tx.id)?.pairing_reason) : null,
           customerId: tx.customerId ?? txAllocs[0]?.customerId ?? txCredits[0]?.customerId ?? null,
           creditAmount: Number(decimal(txCredits.reduce((sum, entry) => sum + cents(entry.amount), 0n))),
           clientNote: tx.message,
-          systemNote: tx.status === 'cancelled' ? `PPD stornováno uživatelem ${cancelledBy.get(tx.id) || 'Neznámý uživatel'}.` : tx.pairingReason,
+          systemNote: tx.status === 'cancelled' ? null : tx.pairingReason,
           cancelledAt: tx.status === 'cancelled' ? tx.updatedAt : null,
           allocations: txAllocs,
           matchSuggestion
