@@ -648,7 +648,7 @@ export const DevicesView: React.FC = () => {
                     const labels = [...new Set(group.allocations.map(item => schedules.find(schedule => schedule.id === item.paymentScheduleId)).filter(Boolean).map(schedule => formatScheduleLabel(schedule!, formatPeriod)))];
                     const labelsText = labels.join(', ') || 'Historická úhrada';
                     const noteText = hideInternalIds(getPaymentDisplayNote(transaction, allocation.note));
-                    return <tr key={group.id} className={`device-payment-row ${group.cancelled ? 'device-payment-cancelled' : ''}`} onClick={() => openDevicePayment(allocation)}>
+                    return <tr key={group.id} className={`device-payment-row ${group.cancelled ? 'payment-cancelled-row' : ''}`} onClick={() => openDevicePayment(allocation)}>
                       <td><button type="button" className="record-table-link" onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{formatDate(allocationPaymentDate(allocation, transactions))}</button></td>
                       <td><button type="button" className="record-table-link" title={document} onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{document}</button><span className="record-row-context">{cash ? 'Hotovost' : 'Převod'}</span></td>
                       <td><span className="block truncate font-medium text-ink" title={labelsText}>{labelsText}</span><span className="record-row-context" title={noteText || undefined}>{noteText}</span></td>
@@ -1023,19 +1023,19 @@ export const DevicesView: React.FC = () => {
   };
 
   return (
-    <div className="workspace-page devices-list-workspace overview-workspace">
-      <div className="page-heading">
+    <div className="workspace-page workspace-main-list devices-list-workspace overview-workspace">
+      <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Zařízení</h2>
         <button type="button" id="btn-add-device" onClick={() => setIsAddModalOpen(true)} className="page-action"><Plus aria-hidden="true" />Přidat zařízení</button>
       </div>
       <section className="panel devices-scope-summary" aria-label="Souhrn zařízení">
-        <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat zařízení podle stavu">
+        <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat zařízení podle stavu">
           {listTabs.map(item => <button type="button" key={item.id} className="kpi-tile" aria-pressed={stockTab === item.id} onClick={() => changeDeviceScope(item.id)}>
             <span className="kpi-label">{item.label}</span><strong className="kpi-value text-ink">{item.count}</strong><span className="kpi-sub">{item.detail}</span>
           </button>)}
         </div>
       </section>
-      <section className="panel customer-ledger-panel devices-list-panel" aria-label="Seznam zařízení">
+      <section className="panel customer-ledger-panel devices-list-panel workspace-main-list-panel overflow-hidden" aria-label="Seznam zařízení">
         <WorkspaceTableToolbar
           title={listTabs.find(item => item.id === stockTab)?.label || 'Zařízení'}
           count={filteredDevices.length}
@@ -1049,10 +1049,11 @@ export const DevicesView: React.FC = () => {
             }}><option value="">Všichni zákazníci</option><option value="__UNASSIGNED__">Skladem (bez zákazníka)</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</FilterSelect>
             <FilterSelect id="filter-device-type" aria-label="Filtrovat podle typu zařízení" value={filterType} onChange={event => setFilterType(event.target.value)}><option value="">Všechny kategorie</option>{[...new Set([...deviceTypes, ...devices.map(device => device.type)])].filter(Boolean).sort((a,b) => a.localeCompare(b, 'cs')).map(type => <option key={type} value={type}>{type}</option>)}</FilterSelect>
         </WorkspaceTableToolbar>
+        <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto devices-list-scroll">
           <table className="data-table devices-list-table">
             <colgroup className="device-list-columns"><col /><col /><col /><col /><col /><col /></colgroup>
-            <thead><tr>
+            <thead className="border-b border-rule"><tr>
               <SortableHeader label="Zařízení" active={deviceSort?.key === 'name'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('name')} />
               <SortableHeader label="Kategorie" active={deviceSort?.key === 'type'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('type')} />
               <SortableHeader label={stockTab === 'sold' ? 'Kupující' : 'Zákazník'} active={deviceSort?.key === 'customer'} direction={deviceSort?.direction ?? 'asc'} onClick={() => toggleDeviceSort('customer')} />

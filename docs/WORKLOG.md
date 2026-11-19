@@ -693,3 +693,52 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Opraven vícestránkový A4 tisk dokladů a vynucení světlého papíru v tmavém režimu (`src/index.css`, `ReceiptModal.tsx`). V `ManualPairingModal.tsx` doplněna živá detekce zastaralého zůstatku předpisu či zrušené platby (`hasStaleScheduleBalance`, `isTxCancelled` s `role="status"` a blokací uložení), `Rozdělit od nejstaršího dluhu` a `aria-invalid`. V `CzechDateInput.tsx` doplněna blokace neplatného ručního vstupu při odeslání ve fázi capture se zachováním textu a `role="alert"`. Opravena 3vrstvá hierarchie dialogů a `inert` (`useDismiss.ts`, `ScheduleDetailModal.tsx`), deaktivace 2FA (`POST /api/auth/2fa/disable` v `server/src/routes/auth.ts` + `SecurityTab.tsx`), obnova dat po `401` re-auth (`AppContext.tsx`), kontrast toastů (`src/App.tsx`), `motion-reduce:animate-none` (`TopProgressBar.tsx`) a zachování URL/filtrů plateb a kreditu (`PaymentsView.tsx`, `GlobalReceiptModal.tsx`). V `scripts/workspace-workflows-check.mjs` sjednocen lokátor vyhledávání plateb na `#filter-payments-search` (odpovídá `PaymentsView.tsx:328`). Po doložení historie (`3292fcb` 15. 11. vs. `4c30cc8` 18. 11. a `DESIGN_RULES.md:9`) upraven test `server/tests/uiPaymentStatus.test.ts:40-41` na očekávání `text-warning` pro čekající stav se zachováním textové kontroly (`border|svg` vyloučeny). Dočasné testovací DB (`audit_*`) vytvořeny jen po dobu běhu a následně odstraněny.
 - **Ověření:** `npm run lint`, `npx --prefix server tsc --noEmit`, `npm run build` (`vite build`) a `git diff --check` → prošly (exit `0`). Izolovaný E2E běh proti dočasné DB + Fastify + Vite → 18/18 scénářů skutečných DB zápisů a reloadů prošlo (role `cashier` `403`, CRUD + archiv/obnova zákazníků a zařízení, upload PDF, GPC import + duplicita, spárování/odpárování + simulovaný `503` retry, hotovostní `PPD` + storno, přímý vklad + vratka `VPD`, sleva předpisu, ukončení pronájmu se starším dluhem, odkup `sold`, nastavení firmy, kompletní životní cyklus 2FA, simulované `401` re-auth na `CashPaymentModal` i `ManualPairingModal`, 3vrstvý fokus, VPD 1stránkový i PPD 2stránkový A4 PDF tisk a kombinace filtrů/řazení/`goBack`/`page=99` v `PaymentsView`). Doplňkový UI/UX běh (`ui_ux_final_check.mjs`) → 5/5 prošlo (`DashboardView`, `ScheduleAdjustmentDrawer`, kontrast na 6 routách světlo/tma `>= 4.5:1`, `prefers-reduced-motion`, CDP Slow-3G dev `6989/2419 ms`, prod `8229/1929 ms`). Regresní UI sady: `hallmark-harness.test.mjs` → 5/5, `workspace-workflows-check.mjs` `payment-ux` → 3/3, `adjustments` → 11/11, `desktop` → 10/10 (`default` prošel 92 kontrolami do 120s timeoutu v sekci `desktop`, která prošla samostatně). Cílený `npx --prefix server tsx --test server/tests/uiPaymentStatus.test.ts` → 3/3; závěrečný `npm --prefix server run test:audit` → 68/68 (0 selhání, 0 přeskočených). Po ukončení ověřeno `pg_database`: nula zbytkových `audit_*` DB z této relace.
 - **Zbývá / rizika:** Projektový MCP `cloudcli-browser` nebyl dostupný. Mimo rozsah zůstávají fyzická tiskárna/nativní dialog OS, fyzický mobil, Firefox/Safari, čtečka obrazovky a provozní CLI skripty zálohy/obnovy (`server/ops/`).
+
+### 2026-11-19 · Codex · Detail z řádku platby a poznámka ke stornu PPD
+- **Úkol:** Odebrat nadbytečné tlačítko Detail platby v přehledu, vycentrovat stav a umožnit vlastní poznámku při stornu.
+- **Změněné soubory:** `src/components/views/{PaymentsView,CustomersView}.tsx`, `src/components/common/{PaymentInlineActions,PaymentCancellationNote}.tsx`, `src/components/modals/TransactionDetailModal.tsx`, `src/{index.css,types.ts,api/client.ts,context/AppContext.tsx}`, `server/src/routes/finance.ts`, `server/tests/paymentActors.integration.test.ts`, `scripts/workspace-workflows-check.mjs`, `docs/WORKLOG.md`.
+- **Provedeno:** Detail se otevírá z řádku nebo klávesnicí přes odkaz záznamu. Částečně přiřazená platba má přístup k detailu i samostatné akci párování. Stav je vycentrovaný. Potvrzení storna přijímá nepovinnou poznámku do 1000 znaků. Detail ukazuje původní text platby a poznámku u storna společně se skutečným aktérem z auditu. Historický automatický text se jako poznámka nezobrazuje.
+- **Ověření:** Lint, serverový TypeScript a kontrola diffu prošly. Izolovaný finanční audit 68/68 včetně uložení, omezení délky a opakovaného požadavku na storno. Lokální syntetický Chromium 6/6 včetně geometrie štítku, mobilního potvrzení, odeslání poznámky a zachování textu při chybě. Lokální API health 200.
+- **Zbývá / rizika:** Vizuální ověření přes cloudcli-browser nebylo dostupné. Prohlížečové scénáře nepoužily reálná data ani zápisy.
+
+### 2026-11-19 · Codex · Minimalistické potvrzení storna platby
+- **Úkol:** Sladit potvrzení storna v detailu platby se stávajícím vzhledem aplikace.
+- **Změněné soubory:** `src/components/common/{PaymentInlineActions,PaymentCancellationNote}.tsx`, `src/components/modals/TransactionDetailModal.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Potvrzení v detailech používá neutrální podklad a tenký rámeček. Pole poznámky používá společný styl formulářů, výchozí dva řádky a obnovitelné zvětšení. Akce zpět má nenápadný styl.
+- **Ověření:** Lint a kontrola diffu prošly. Syntetický Chromium 6/6 včetně mobilního potvrzení bez vodorovného přesahu a zachování textu při chybě. Prohlédnut snímek potvrzení při šířce 390 px.
+- **Zbývá / rizika:** Vizuální kontrola přes cloudcli-browser nebyla dostupná.
+
+### 2026-11-19 · Codex · Rozložení akcí a potvrzení storna v kartě úhrady
+- **Úkol:** Upravit rozložení potvrzení storna ve společném detailu předpisu a úhrad.
+- **Změněné soubory:** `src/components/common/PaymentInlineActions.tsx`, `src/components/modals/ScheduleDetailModal.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Náhled dokladu a akce úhrady tvoří samostatný řádek. Potvrzení leží pod ním po celé vnitřní šířce karty. Metadata a potvrzení používají stejné levé zarovnání.
+- **Ověření:** Lint a kontrola diffu prošly. Lokální syntetický Chromium 6/6 včetně měření zarovnání a přesahu při 390 a 1440 px a kontroly zachování poznámky při chybě. Bez reálných zápisů.
+- **Zbývá / rizika:** Vizuální kontrola přes cloudcli-browser nebyla dostupná.
+
+### 2026-11-19 · Codex · Pevná velikost pole poznámky ke stornu
+- **Úkol:** Odebrat ruční změnu velikosti poznámky ke stornu.
+- **Změněné soubory:** `src/components/common/PaymentCancellationNote.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Sdílené pole používá `resize-none`.
+- **Ověření:** Lint a kontrola diffu prošly. Syntetický Chromium ověřil vypočtenou hodnotu `resize: none`.
+- **Zbývá / rizika:** Kontrola přes cloudcli-browser neproběhla.
+
+### 2026-11-19 · Codex · Oddělení stornovaných plateb od stránkování
+- **Úkol:** Odlišit stornované řádky od patiček tabulek společnými styly.
+- **Změněné soubory:** `src/index.css`, `src/components/common/TablePagination.tsx`, `src/components/views/{PaymentsView,CustomersView,DevicesView}.tsx`, `src/components/views/{list-workspace,device-list-workspace}.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Stornované platby mají společný tlumený stavový podklad v přehledu, historii zákazníka a historii zařízení. Komponenta stránkování má výraznější horní oddělovací linku.
+- **Ověření:** Lint, kontrola diffu a 7 syntetických kontrol v Chromium prošly. Ověřeny barvy všech tří tabulek ve světlém a tmavém režimu i při najetí, prohlédnuty snímky přehledu s posledním stornovaným řádkem. Bez reálných zápisů.
+- **Zbývá / rizika:** Vizuální ověření přes cloudcli-browser nebylo dostupné.
+
+### 2026-11-19 · Codex · Sjednocení hlavních přehledů a odstranění podnadpisů
+- **Úkol:** Srovnat rozložení hlavních seznamů Přehledu, Zařízení a Zákazníků a odstranit opakované údaje pod nadpisy včetně stránky Platby.
+- **Změněné soubory:** `src/components/views/{Dashboard,Devices,Customers,Payments}View.tsx`, `src/components/views/dashboard-workspace.css`, `src/index.css`, `docs/WORKLOG.md`.
+- **Provedeno:** Společné rozměry hlaviček, KPI a návaznosti hlavní tabulky. Sjednoceno zobrazení nápovědy k vodorovnému posuvu při užší ploše a ořez rohů panelu zařízení. Odebrány opakované podnadpisy a nepoužívaný součet z Přehledu.
+- **Ověření:** Lint a kontrola diffu prošly. Syntetické měření v Chromium při 320, 390, 768, 1024, 1280, 1440, 1920 a 2560 px potvrdilo stejné pozice hlavičky, KPI a vyhledávání. Od 768 px se shodovaly také rozměry lišty, hlavičky tabulky a prvního řádku. Desktopová sada 10/10, cílené ověření vyhledávání, resetu a podnadpisů 9/9. Prohlédnuty snímky všech tří přehledů při 1920 px. Bez reálných zápisů.
+- **Zbývá / rizika:** Na mobilu se filtry a řazení podle obsahu skládají pod vyhledávání. Vizuální kontrola přes cloudcli-browser nebyla dostupná.
+
+### 2026-11-19 · Codex · Vizuální hierarchie stavu a návrhu párování
+- **Úkol:** Zklidnit oranžové prvky ve frontě plateb na Přehledu.
+- **Změněné soubory:** `src/components/views/DashboardView.tsx`, `docs/WORKLOG.md`.
+- **Provedeno:** Návrh zákazníka je tlumený text pod stavovým štítkem. Oba prvky jsou vycentrované v desktopovém sloupci a zarovnané doleva v mobilní kartě.
+- **Ověření:** Lint, kontrola diffu a tři syntetické kontroly v Chromium prošly. Při 390 a 1920 px ověřeno zarovnání a otevření párování, prohlédnut desktopový snímek. Bez reálných zápisů.
+- **Zbývá / rizika:** Kontrola přes cloudcli-browser neproběhla.

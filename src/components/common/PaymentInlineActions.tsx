@@ -1,62 +1,71 @@
 import { useState } from 'react';
-import { AlertTriangle, Unlink } from 'lucide-react';
+import { Unlink } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { BankTransaction } from '../../types';
+import { paymentConfirmationNumber } from '../../utils/paymentPresentation';
+import { PaymentReceiptButton } from './PaymentReceiptButton';
+import { PaymentCancellationNote } from './PaymentCancellationNote';
 import { Button } from '../ui/Button';
 
 /** Confirmation stays inside the shared detail instead of opening another detail dialog. */
 export function PaymentInlineActions({ transaction, onDone }: { transaction: BankTransaction; onDone: () => void }) {
   const { cancelCashPayment, unpairBankPayment, formatCurrency } = useApp();
   const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  if (transaction.status === 'cancelled') return null;
+  const canManage = transaction.status !== 'cancelled';
+  const hasReceipt = Boolean(paymentConfirmationNumber(transaction));
   const cash = transaction.paymentType === 'cash';
-  if (!confirming) {
-    return (
-      <button
-        type="button"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:text-danger hover:bg-danger-soft hover:border-danger-border transition-colors cursor-pointer"
-        onClick={() => setConfirming(true)}
-      >
-        <Unlink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>{cash ? 'Stornovat PPD' : 'Odpárovat platbu'}</span>
-      </button>
-    );
-  }
+  if (!canManage && !hasReceipt) return null;
   return (
-    <div className="w-full flex flex-col gap-2.5 bg-warning-soft border border-warning-border rounded-md p-3">
-      <div className="flex items-start gap-2 text-xs text-ink-secondary leading-relaxed">
-        <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
-        <p>
-          {cash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'}{' '}
-          <strong className="text-ink tabular-nums">{formatCurrency(transaction.amount)}</strong>? Zruší se všechny její úhrady i nevyužitý kredit.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={saving}
-          onClick={() => setConfirming(false)}
-        >
-          Zpět
-        </Button>
-        <Button
-          type="button"
-          variant="danger"
-          size="sm"
-          isLoading={saving}
-          loadingText={cash ? 'Stornuji…' : 'Odpárovávám…'}
-          onClick={async () => {
-            setSaving(true);
-            try { if (await (cash ? cancelCashPayment(transaction.id) : unpairBankPayment(transaction.id))) onDone(); }
-            finally { setSaving(false); }
-          }}
-        >
-          {cash ? 'Potvrdit storno' : 'Potvrdit odpárování'}
-        </Button>
-      </div>
+    <div className="space-y-2.5 border-t border-rule pt-2.5">
+      {(hasReceipt || !confirming) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <PaymentReceiptButton transaction={transaction} onOpen={onDone} />
+          {canManage && !confirming && (
+            <Button type="button" variant="ghost" size="sm" className="ml-auto gap-1.5" onClick={() => setConfirming(true)}>
+              <Unlink className="size-3.5 shrink-0" aria-hidden="true" />
+              {cash ? 'Stornovat PPD' : 'Odpárovat platbu'}
+            </Button>
+          )}
+        </div>
+      )}
+      {canManage && confirming && (
+        <div className="min-w-0 space-y-2 rounded-control border border-rule bg-surface-subtle/40 p-2.5">
+          <p className="text-xs text-ink-secondary leading-relaxed">
+            <strong className="font-medium text-ink">
+              {cash ? 'Stornovat PPD' : 'Odpárovat platbu'} za <span className="tabular-nums">{formatCurrency(transaction.amount)}</span>?
+            </strong>{' '}
+            Zruší se všechny její úhrady i nevyužitý kredit.
+          </p>
+          {cash && <PaymentCancellationNote value={note} onChange={setNote} disabled={saving} />}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={() => setConfirming(false)}
+            >
+              Zpět
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              isLoading={saving}
+              loadingText={cash ? 'Stornuji…' : 'Odpárovávám…'}
+              onClick={async () => {
+                setSaving(true);
+                try { if (await (cash ? cancelCashPayment(transaction.id, note) : unpairBankPayment(transaction.id))) onDone(); }
+                finally { setSaving(false); }
+              }}
+            >
+              {cash ? 'Potvrdit storno' : 'Potvrdit odpárování'}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

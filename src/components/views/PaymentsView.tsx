@@ -67,21 +67,14 @@ export const PaymentsView: React.FC = () => {
     setPairingTransaction,
   } = useApp();
 
-  const openTransactionDetail = (tx: BankTransaction) => {
-    if (hasPaymentDetail(tx)) {
-      const targetScheduleId = unifiedScheduleForPayment(tx, schedules);
-      if (targetScheduleId) {
-        setSelectedScheduleId(targetScheduleId);
-      } else {
-        setSelectedTransactionId(tx.id);
-      }
+  const openTransactionDrawer = (tx: BankTransaction) => {
+    if (!hasPaymentDetail(tx)) {
+      if (canPairPayment(tx)) setPairingTransaction(tx);
       return;
     }
-  };
-
-  const openTransactionDrawer = (tx: BankTransaction) => {
-    if (canPairPayment(tx)) setPairingTransaction(tx);
-    else openTransactionDetail(tx);
+    const targetScheduleId = unifiedScheduleForPayment(tx, schedules);
+    if (targetScheduleId) setSelectedScheduleId(targetScheduleId);
+    else setSelectedTransactionId(tx.id);
   };
 
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
@@ -199,6 +192,7 @@ export const PaymentsView: React.FC = () => {
           t.clientNote,
           t.message,
           t.systemNote,
+          t.cancellationNote,
           t.pairingReason,
           t.receiptNumber,
           t.receiptSnapshot?.payerName,
@@ -287,15 +281,8 @@ export const PaymentsView: React.FC = () => {
   return (
     <div className="workspace-page payments-page list-workspace">
       {/* Header bar with Quick Action */}
-      <div className="page-heading">
-        <div>
-          <h2 className="page-title">Platby</h2>
-          <p className="page-description">
-            {activeTab === 'pending'
-              ? 'Fronta k vyřešení ze všech období'
-              : `Podle data platby: ${periodScope === 'all' ? 'všechna období' : formatPeriod(selectedPeriod)}`}
-          </p>
-        </div>
+      <div className="page-heading workspace-list-heading">
+        <h2 className="page-title">Platby</h2>
         <button type="button"
           onClick={() => setIsCashModalOpen(true)}
           className="page-action"
@@ -356,14 +343,14 @@ export const PaymentsView: React.FC = () => {
           ) : (
             <ul className="payment-list divide-y divide-rule">
               {paginatedTransactions.map((tx) => {
-                const displayNote = getPaymentDisplayNote(tx);
+                const displayNote = tx.cancellationNote || getPaymentDisplayNote(tx);
                 const isExpanded = expandedNoteId === tx.id;
                 const credit = tx.creditAmount ?? 0;
                 const activeAllocs = (tx.allocations || []).filter((alloc) => Boolean(alloc) && !alloc.cancelledAt);
                 const allocatedSum = activeAllocs.reduce((sum, alloc) => sum + alloc.amount, 0);
                 const unallocatedRemaining = Math.max(0, tx.amount - allocatedSum - credit);
                 return (
-                  <li key={tx.id} className={`p-3 space-y-2 ${tx.status === 'cancelled' ? 'list-payment-cancelled' : ''}`} onClick={() => openTransactionDrawer(tx)}>
+                  <li key={tx.id} className={`p-3 space-y-2 ${tx.status === 'cancelled' ? 'payment-cancelled-row' : ''}`} onClick={() => openTransactionDrawer(tx)}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <button type="button" className="list-record-link" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{paymentIdentity(tx, customers)}</button>
@@ -373,9 +360,6 @@ export const PaymentsView: React.FC = () => {
                     </div>
                     <div className="payment-actions flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                       <StatusBadge type="transaction" status={tx.status} />
-                      {hasPaymentDetail(tx) && (
-                        <Button type="button" variant="secondary" size="sm" aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`} onClick={() => openTransactionDetail(tx)}>Detail platby</Button>
-                      )}
                       {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
                         <Button type="button" variant="primary" size="sm" onClick={() => setPairingTransaction(tx)}>Zkontrolovat a spárovat</Button>
                       )}
@@ -456,7 +440,7 @@ export const PaymentsView: React.FC = () => {
               ) : (
                 paginatedTransactions.map((tx) => {
                   const isCash = tx.paymentType === 'cash';
-                  const displayNote = getPaymentDisplayNote(tx);
+                  const displayNote = tx.cancellationNote || getPaymentDisplayNote(tx);
                   const activeAllocs = (tx.allocations || []).filter((alloc) => Boolean(alloc) && !alloc.cancelledAt);
                   const allocatedSum = activeAllocs.reduce((sum, alloc) => sum + alloc.amount, 0);
                   const unallocatedRemaining = Math.max(0, tx.amount - allocatedSum - (tx.creditAmount ?? 0));
@@ -465,7 +449,7 @@ export const PaymentsView: React.FC = () => {
                     <tr
                       key={tx.id}
                       onClick={() => openTransactionDrawer(tx)}
-                      className={`group cursor-pointer hover:bg-surface-subtle/80 transition-colors ${tx.status === 'cancelled' ? 'list-payment-cancelled' : ''}`}
+                      className={`group cursor-pointer transition-colors ${tx.status === 'cancelled' ? 'payment-cancelled-row' : 'hover:bg-surface-subtle/80'}`}
                     >
                       {/* Datum */}
                       <td className="py-1.5 pl-3.5 pr-2.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap">
@@ -601,22 +585,8 @@ export const PaymentsView: React.FC = () => {
                       <td className="py-1 pl-2.5 pr-3.5 align-middle text-center whitespace-nowrap">
                         <div className="payment-actions">
                           <StatusBadge type="transaction" status={tx.status} />
-                          {(hasPaymentDetail(tx) || (canPairPayment(tx) && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated'))) && (
+                          {(canPairPayment(tx) && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated')) && (
                             <div className="payment-actions-row">
-                              {hasPaymentDetail(tx) && (
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="sm"
-                                  aria-label={`Detail platby ${paymentIdentity(tx, customers)} ${formatCurrency(tx.amount)}`}
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    openTransactionDetail(tx);
-                                  }}
-                                >
-                                  Detail platby
-                                </Button>
-                              )}
                               {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
                                 <Button type="button" variant="primary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
                                   Zkontrolovat a spárovat

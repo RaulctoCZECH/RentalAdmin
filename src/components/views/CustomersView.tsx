@@ -1,3 +1,4 @@
+import { PaymentCancellationNote } from '../common/PaymentCancellationNote';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './list-workspace.css';
 import { schedulePaymentMethod, paymentDocumentLabel, hideInternalIds, unifiedScheduleForPayment, storedPaymentDocumentNumber } from '../../utils/paymentPresentation';
@@ -288,6 +289,8 @@ export const CustomersView: React.FC = () => {
   const [refundError, setRefundError] = useState('');
   const [cashModalInitialScheduleId, setCashModalInitialScheduleId] = useState<string | null>(null);
   const [cashModalInitialCustomerId, setCashModalInitialCustomerId] = useState<string | null>(null);
+  const [cancellationNote, setCancellationNote] = useState('');
+  const [isCancellingPayment, setIsCancellingPayment] = useState(false);
   const [stornoAlloc, setStornoAlloc] = useState<PaymentAllocation | null>(null);
   const stornoDialogRef = useRef<HTMLDivElement>(null);
   const stornoTransaction = useMemo(
@@ -295,8 +298,8 @@ export const CustomersView: React.FC = () => {
     [stornoAlloc, transactions],
   );
   const isCashStorno = stornoTransaction?.paymentType === 'cash' || stornoAlloc?.paymentType === 'cash';
-  useOnClickOutside(stornoDialogRef, () => setStornoAlloc(null), Boolean(stornoAlloc));
-  useOnEscape(() => setStornoAlloc(null), Boolean(stornoAlloc));
+  useOnClickOutside(stornoDialogRef, () => setStornoAlloc(null), Boolean(stornoAlloc) && !isCancellingPayment);
+  useOnEscape(() => setStornoAlloc(null), Boolean(stornoAlloc) && !isCancellingPayment);
   const [terminatingDevice, setTerminatingDevice] = useState<Device | null>(null);
   const [isDocumentsModalOpen, setIsDocumentsModalOpen] = useState(false);
   const [customerDocs, setCustomerDocs] = useState<ApiDocument[]>([]);
@@ -1381,7 +1384,7 @@ export const CustomersView: React.FC = () => {
                     const docNumber = paymentDocumentLabel((tx ? storedPaymentDocumentNumber(tx) : alloc.receiptNumber) || alloc.bankTransactionId, isCash ? 'Hotovostní platba' : 'Bankovní platba');
 
                     return (
-                      <tr key={alloc.id} onClick={() => tx && openPayment(tx.id)} className={tx?.status === 'cancelled' ? 'customer-payment-cancelled' : 'hover:bg-surface-subtle cursor-pointer'}>
+                      <tr key={alloc.id} onClick={() => tx && openPayment(tx.id)} className={tx?.status === 'cancelled' ? 'payment-cancelled-row' : 'hover:bg-surface-subtle cursor-pointer'}>
                         <td className="py-1.5 px-3 whitespace-nowrap">{formatDate(alloc.allocatedAt)}</td>
                         <td className="py-1.5 px-3 min-w-0">
                           <button
@@ -1407,7 +1410,7 @@ export const CustomersView: React.FC = () => {
                           {tx?.status === 'cancelled' ? (
                             <span title="Stornováno" className="ui-status-pill border-rule bg-surface-subtle text-muted"><span>Stornováno</span></span>
                           ) : (
-                            <button type="button" onClick={event => { event.stopPropagation(); setStornoAlloc(alloc); }} className="customer-quiet-action" title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}>
+                            <button type="button" onClick={event => { event.stopPropagation(); setCancellationNote(''); setStornoAlloc(alloc); }} className="customer-quiet-action" title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}>
                               {isCash ? 'Stornovat' : 'Odpárovat'}
                             </button>
                           )}
@@ -1884,9 +1887,11 @@ export const CustomersView: React.FC = () => {
                 </div>
               </div>
 
+              {isCashStorno && <PaymentCancellationNote value={cancellationNote} onChange={setCancellationNote} disabled={isCancellingPayment} />}
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-rule">
                 <button
                   type="button"
+                  disabled={isCancellingPayment}
                   onClick={() => setStornoAlloc(null)}
                   className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors shadow-2xs cursor-pointer"
                 >
@@ -1894,11 +1899,18 @@ export const CustomersView: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  disabled={isCancellingPayment}
                   onClick={async () => {
-                    const transactionId = stornoAlloc.bankTransactionId;
-                    setStornoAlloc(null);
-                    if (isCashStorno) await cancelCashPayment(transactionId);
-                    else await unpairBankPayment(transactionId);
+                    setIsCancellingPayment(true);
+                    try {
+                      const transactionId = stornoAlloc.bankTransactionId;
+                      const success = isCashStorno
+                        ? await cancelCashPayment(transactionId, cancellationNote)
+                        : await unpairBankPayment(transactionId);
+                      if (success) setStornoAlloc(null);
+                    } finally {
+                      setIsCancellingPayment(false);
+                    }
                   }}
                   className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-destructive hover:bg-destructive-hover rounded transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                 >
@@ -1925,18 +1937,10 @@ export const CustomersView: React.FC = () => {
 
   // Customers Table View (List of all clients)
   return (
-    <div className="workspace-page customer-list-page list-workspace">
+    <div className="workspace-page workspace-main-list customer-list-page list-workspace">
       {/* Title Bar */}
-      <div className="page-heading">
-        <div>
-          <h2 className="page-title">
-            <span>Zákazníci</span>
-          </h2>
-          <p className="page-description">
-            Za období {formatPeriod(selectedPeriod)} · bez archivu
-          </p>
-        </div>
-
+      <div className="page-heading workspace-list-heading">
+        <h2 className="page-title">Zákazníci</h2>
         <button
           id="btn-add-customer"
           onClick={() => {
@@ -1951,7 +1955,7 @@ export const CustomersView: React.FC = () => {
       </div>
 
       <section className="panel overflow-hidden" aria-label="Rychlé finanční filtry">
-        <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat zákazníky podle pohledávek">
+        <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat zákazníky podle pohledávek">
           {([
             ['all', 'Zákazníci mimo archiv', customers.length, 'v aktivní evidenci', 'text-ink'],
             ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, overdueCount > 0 ? 'text-danger' : 'text-ink'],
@@ -1967,7 +1971,7 @@ export const CustomersView: React.FC = () => {
       </section>
 
       {/* Main Customers Panel: Unified Filter Toolbar + Table + Pagination */}
-      <div className="panel customer-ledger-panel overflow-hidden">
+      <div className="panel customer-ledger-panel workspace-main-list-panel overflow-hidden">
         <WorkspaceTableToolbar
           title={filterStatus === 'archived' ? 'Archiv zákazníků' : 'Přehled zákazníků'}
           count={filteredCustomers.length}
@@ -1990,6 +1994,7 @@ export const CustomersView: React.FC = () => {
           </FilterSelect>
         </WorkspaceTableToolbar>
 
+        <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="list-mobile-sort" role="group" aria-label="Řazení zákazníků"><span>Řadit:</span>{([['name','Jméno'],['debt','Dluh'],['devices','Zařízení']] as const).map(([id,label]) => <button type="button" key={id} aria-pressed={customerSort?.key === id} onClick={() => toggleCustomerSort(id)}>{label}{customerSort?.key === id && <span aria-label={customerSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{customerSort.direction === 'asc' ? '↑' : '↓'}</span>}</button>)}</div>
         <div className="overflow-x-auto customer-list-scroll">
           <table className="data-table customer-list-table w-full text-left border-collapse">

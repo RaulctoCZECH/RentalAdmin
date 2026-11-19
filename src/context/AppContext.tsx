@@ -161,7 +161,7 @@ export interface AppContextType {
   batchMarkSchedulesPaid: (scheduleIds: string[], note?: string, useAvailableCredit?: boolean) => Promise<void>;
   manualMarkSchedulePaid: (scheduleId: string, note?: string) => Promise<void>;
   adjustSchedule: (scheduleId: string, input: ScheduleAdjustmentInput) => Promise<void>;
-  cancelCashPayment: (transactionId: string) => Promise<boolean>;
+  cancelCashPayment: (transactionId: string, note?: string) => Promise<boolean>;
   unpairBankPayment: (transactionId: string) => Promise<boolean>;
   updateSettings: (newSettings: Partial<AppSettings>) => Promise<void>;
 
@@ -1239,9 +1239,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCustomers(apiCustomers);
   };
 
-  const cancelCashPayment = async (transactionId: string): Promise<boolean> => {
+  const cancelCashPayment = async (transactionId: string, note?: string): Promise<boolean> => {
     try {
-      await apiClient.finance.cancelCashPayment(transactionId, currentUser?.email || currentUser?.fullName);
+      await apiClient.finance.cancelCashPayment(transactionId, note);
       await reloadFinanceAfterPaymentChange();
       addToast('PPD (Hotovost) byl účetně stornován.', 'success');
       return true;

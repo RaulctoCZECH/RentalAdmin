@@ -32,8 +32,7 @@ button.list-record-link,
 .list-payment-method { margin-inline-start: var(--space-sm); }
 .list-mobile-sort { display: none; }
 .list-customer-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; }
-.list-payment-cancelled { background: var(--color-surface-subtle); color: var(--color-muted); }
-.list-payment-cancelled :is(.list-record-link, .tabular-nums) { color: var(--color-muted); }
+.payments-page .payment-cancelled-row :is(.list-record-link, .tabular-nums) { color: var(--color-muted); }
 .list-workspace :is(.list-record-link, .list-text-action, .list-row-action, .list-input-clear, .list-mobile-sort button):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .list-mobile-sort button:active, .list-text-action:active { background: var(--color-primary-soft); }
 

@@ -96,17 +96,15 @@ export const DashboardView: React.FC = () => {
 
   const periodPrescription = useMemo(() => {
     let scheduledAmount = 0;
-    let paidAmount = 0;
     let totalSchedules = 0;
     const customerIds = new Set<string>();
     for (const schedule of schedules) {
       if (schedule.status === 'cancelled' || getScheduleAccountingPeriod(schedule) !== selectedPeriod) continue;
       scheduledAmount += schedule.scheduledAmount;
-      paidAmount += schedule.paidAmount;
       totalSchedules += 1;
       customerIds.add(schedule.customerId);
     }
-    return { scheduledAmount, paidAmount, totalSchedules, customerCount: customerIds.size };
+    return { scheduledAmount, totalSchedules, customerCount: customerIds.size };
   }, [schedules, selectedPeriod]);
 
   const allPeriodSchedules = useMemo(() => {
@@ -246,14 +244,9 @@ export const DashboardView: React.FC = () => {
   }, [unassignedTransactions, pageUnassigned, pageSizeUnassigned]);
 
   return (
-    <div className="workspace-page dashboard-page overview-workspace">
-      <div className="page-heading">
-        <div className="min-w-0">
-          <h2 className="page-title">Přehled plateb</h2>
-          <p className="page-description tabular-nums">
-            {formatPeriod(selectedPeriod)} · Zaplaceno <strong className="font-semibold text-ink">{formatCurrency(periodPrescription.paidAmount)}</strong> na předpisy tohoto období
-          </p>
-        </div>
+    <div className="workspace-page workspace-main-list dashboard-page overview-workspace">
+      <div className="page-heading workspace-list-heading">
+        <h2 className="page-title">Přehled plateb</h2>
         <div className="record-actions">
           <button type="button" className="page-action" onClick={() => openCash()}>
             <Banknote className="w-4 h-4" aria-hidden="true" />
@@ -290,7 +283,7 @@ export const DashboardView: React.FC = () => {
 
       {/* Interactive 5-tile KPI strip */}
       <section className="panel overflow-hidden" aria-label="Souhrn a filtry vybraného období">
-        <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat přehled podle stavu">
+        <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat přehled podle stavu">
           {([
             {
               id: 'all' as const,
@@ -364,7 +357,7 @@ export const DashboardView: React.FC = () => {
       </section>
 
       {/* Panel 1: Zákazníci s předpisem nebo dluhem */}
-      <section className="panel overflow-hidden dashboard-table-panel" aria-label="Zákazníci s předpisem nebo dluhem">
+      <section className="panel overflow-hidden dashboard-table-panel workspace-main-list-panel" aria-label="Zákazníci s předpisem nebo dluhem">
         <WorkspaceTableToolbar
           title="Zákazníci"
           count={displayedCustomers.length}
@@ -373,7 +366,7 @@ export const DashboardView: React.FC = () => {
           <WorkspaceTableSearch label="Hledat zákazníka nebo zařízení v přehledu" placeholder="Hledat zákazníka nebo zařízení…" value={search} onChange={setSearch} />
         </WorkspaceTableToolbar>
 
-        <p className="scroll-hint dashboard-customers-scroll-hint">Tabulku lze posouvat do strany.</p>
+        <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
           <table className="data-table dashboard-customers-table text-left border-collapse">
             <colgroup className="dashboard-customer-columns"><col /><col /><col /><col /><col /><col /><col /></colgroup>
@@ -650,10 +643,10 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td data-label="Stav a návrh párování" className="text-center align-middle min-w-0">
-                        <div className="inline-flex flex-col items-start justify-center gap-0.5 max-w-full min-w-0 text-left">
+                        <div className="inline-flex flex-col items-start justify-center gap-0.5 max-w-full min-w-0 text-left md:items-center md:text-center">
                           <StatusBadge type="transaction" status={tx.status} size="sm" />
                           {candidate && (
-                            <span className="text-xs text-warning bg-warning-soft px-1.5 py-0 leading-tight rounded-md border border-warning-border font-medium truncate max-w-full min-w-0" title={`Návrh: ${candidate.customerName}`}>
+                            <span className="text-xs text-muted leading-tight truncate max-w-full" title={`Návrh: ${candidate.customerName}`}>
                               Návrh: {candidate.customerName}
                             </span>
                           )}

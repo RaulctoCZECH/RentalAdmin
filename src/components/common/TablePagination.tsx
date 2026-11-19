@@ -157,7 +157,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
   return (
     <div
-      className={`border-t border-rule px-3.5 py-2.5 bg-surface-subtle/60 grid grid-cols-1 items-center gap-3 text-xs text-ink-secondary sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${className}`}
+      className={`border-t border-rule-strong px-3.5 py-2.5 bg-surface-subtle/60 grid grid-cols-1 items-center gap-3 text-xs text-ink-secondary sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${className}`}
     >
       <div className={`flex items-center gap-1.5 select-none ${compact ? '' : 'font-medium'}`}>
         {compact ? (

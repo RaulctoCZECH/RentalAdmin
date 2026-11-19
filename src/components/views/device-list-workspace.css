@@ -37,13 +37,12 @@
 .devices-period-status { display: block; margin-top: 0.0625rem; line-height: 1.25; }
 .device-payment-table { min-width: 44rem; }
 .device-payment-row { cursor: pointer; }
-.device-payment-row:hover { background: var(--color-surface-subtle); }
+.device-payment-row:not(.payment-cancelled-row):hover { background: var(--color-surface-subtle); }
 .device-payment-table td:nth-child(2) { max-width: 14rem; }
 .device-payment-table td:nth-child(3) { max-width: 20rem; }
 .device-payment-table td:nth-child(4) { white-space: nowrap; }
-.device-payment-cancelled { background: var(--color-surface-subtle); color: var(--color-muted); }
-.device-payment-cancelled td:nth-child(4) > strong { text-decoration: line-through; font-weight: 400; }
-.device-payment-cancelled .record-table-link { color: var(--color-muted); }
+.device-payment-row.payment-cancelled-row td:nth-child(4) > strong { text-decoration: line-through; font-weight: 400; }
+.device-payment-row.payment-cancelled-row .record-table-link { color: var(--color-muted); }
 .device-payment-actions { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.125rem; white-space: nowrap; text-align: left; }
 .device-payment-actions > :last-child { line-height: 1.2; }
 @media (max-width: 767px) {

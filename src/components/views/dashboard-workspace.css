@@ -104,7 +104,7 @@
   outline-offset: -3px;
 }
 .dashboard-table-panel { container-type: inline-size; }
-.dashboard-table-panel .scroll-hint { display: none; }
+.dashboard-table-panel .dashboard-queue-scroll-hint { display: none; }
 
 .dashboard-customers-table { table-layout: fixed; min-width: 72rem; }
 .dashboard-customer-columns col:nth-child(1) { width: 20%; }
@@ -121,9 +121,6 @@
 .dashboard-queue-columns col:nth-child(5) { width: 14.5rem; }
 .dashboard-queue-columns col:nth-child(6) { width: 13rem; }
 @media (min-width: 768px) {
-  @container (width < 72rem) {
-    .dashboard-table-panel .dashboard-customers-scroll-hint { display: block; }
-  }
   @container (width < 68rem) {
     .dashboard-table-panel .dashboard-queue-scroll-hint { display: block; }
   }
