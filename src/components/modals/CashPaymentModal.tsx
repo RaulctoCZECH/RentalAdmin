@@ -102,11 +102,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isDirectCredit, setIsDirectCredit] = useState<boolean>(false);
   const [directCreditAmount, setDirectCreditAmount] = useState<string>('');
+  const requestClose = () => {
+    if (!isSubmitting) void confirmClose();
+  };
 
   useOnClickOutside(comboboxRef, () => setIsComboboxOpen(false), isComboboxOpen, [comboboxMenuRef]);
-  useOnClickOutside(modalRef, confirmClose, isOpen, [comboboxMenuRef]);
+  useOnClickOutside(modalRef, requestClose, isOpen, [comboboxMenuRef]);
   useOnEscape(() => setIsComboboxOpen(false), isComboboxOpen);
-  useOnEscape(confirmClose, isOpen && !isComboboxOpen);
+  useOnEscape(requestClose, isOpen && !isComboboxOpen);
 
   // Initialize selection when opened or when initialScheduleId/initialCustomerId changes
   useEffect(() => {
@@ -360,17 +363,18 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             </div>
             <button
               type="button"
-              onClick={confirmClose}
+              onClick={requestClose}
+              disabled={isSubmitting}
               aria-label="Zavřít dialog"
-              className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+              className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
           {/* Form body */}
-          <form noValidate onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-            <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
+          <form noValidate onSubmit={handleSubmit} aria-busy={isSubmitting} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <fieldset disabled={isSubmitting} className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-w-0 min-h-0 border-0">
             {/* 1. LOCKED CUSTOMER BANNER OR GENERAL SEARCH */}
             {isCustomerLocked ? (
               <div className="space-y-4">
@@ -898,7 +902,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
               </>
             )}
-            </div>
+            </fieldset>
 
             {formError && (
               <div role="alert" className="px-5 py-2.5 border-t border-danger-border bg-danger-soft text-xs font-semibold text-danger shrink-0">
@@ -934,8 +938,9 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
               <div className="flex items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={confirmClose}
-                  className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
+                  onClick={requestClose}
+                  disabled={isSubmitting}
+                  className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isCustomerFullySettled && !isDirectCredit ? 'Zavřít' : 'Zrušit'}
                 </button>

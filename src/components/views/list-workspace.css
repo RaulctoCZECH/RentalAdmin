@@ -45,7 +45,14 @@
 .customer-list-columns col:nth-child(5) { width: 15%; }
 .customer-list-columns col:nth-child(6) { width: 14%; }
 .customer-list-table td:nth-child(-n+2) { overflow-wrap: anywhere; }
+.payments-table-panel { container-type: inline-size; }
+.payments-table-panel .scroll-hint { display: none; }
 .payments-desktop-table table { table-layout: fixed; min-width: 78rem; }
+@media (min-width: 768px) {
+  @container (width < 78rem) {
+    .payments-table-panel .scroll-hint { display: block; }
+  }
+}
 .payment-list-columns col:nth-child(1) { width: 6rem; }
 .payment-list-columns col:nth-child(2) { width: 5.25rem; }
 .payment-list-columns col:nth-child(3) { width: 6.5rem; }

@@ -167,12 +167,12 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               {documents.map((doc) => (
                 <li key={doc.id} className="flex items-center justify-between py-2.5 px-3.5 hover:bg-surface-subtle/70 transition-colors relative">
                   {deletingDocId === doc.id ? (
-                    <div className="w-full flex items-center justify-between bg-danger-soft/80 p-2 rounded border border-danger-border animate-in fade-in zoom-in-95">
+                    <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded border border-danger-border animate-in fade-in zoom-in-95">
                       <div className="flex items-center gap-2 text-danger text-sm font-semibold pl-1">
                         <AlertTriangle className="w-4 h-4 text-danger" />
                         Opravdu smazat?
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           onClick={() => setDeletingDocId(null)}
                           disabled={isDeleting}

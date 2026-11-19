@@ -4,7 +4,7 @@ import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle, Link2 } from 'lucide-react';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { apiClient, ApiDocument } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone, AttachedDocument, formatFileSize } from '../common/FileDropzone';
@@ -63,10 +63,9 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen, () => attachedDocs.length > 0);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
 
   const rentalById = useMemo(() => new Map(rentals.map((r) => [r.id, r])), [rentals]);
 
@@ -105,6 +104,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   }, [documents, typeFilter, rentalFilter]);
 
   const handleAddFile = (file: File, category: DocumentType) => {
+    confirmClose.markDirty();
     setAttachedDocs((prev) => [
       ...prev,
       {
@@ -115,6 +115,11 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
         file,
       },
     ]);
+  };
+
+  const removeAttachedFile = (index: number) => {
+    setAttachedDocs((previous) => previous.filter((_, i) => i !== index));
+    if (attachedDocs.length === 1) confirmClose.markClean();
   };
 
   const readAsDataUrl = (file: File) =>
@@ -148,8 +153,8 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
       }
     }
     setAttachedDocs(failed);
+    if (failed.length === 0) confirmClose.markClean();
     if (uploaded > 0) {
-      confirmClose.markClean();
       addToast(uploaded === 1 ? 'Dokument byl nahrán.' : `Nahráno dokumentů: ${uploaded}.`, 'success');
       onChanged?.();
       await loadDocuments();
@@ -249,10 +254,10 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                   return (
                     <li key={doc.id} className="flex items-center justify-between py-2.5 px-3.5 hover:bg-surface-subtle/70 transition-colors">
                       {deletingDocId === doc.id ? (
-                        <div className="w-full flex items-center justify-between bg-danger-soft/80 p-2 rounded border border-danger-border">
-                          <div className="flex items-center gap-2 text-danger text-xs font-semibold pl-1">
-                            <AlertTriangle className="w-4 h-4 text-danger" />
-                            Opravdu smazat „{doc.fileName}“?
+                        <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded border border-danger-border">
+                          <div className="min-w-0 flex flex-1 basis-48 items-start gap-2 text-danger text-xs font-semibold pl-1">
+                            <AlertTriangle className="w-4 h-4 shrink-0 text-danger" aria-hidden="true" />
+                            <span className="min-w-0 [overflow-wrap:anywhere]">Opravdu smazat „{doc.fileName}“?</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <button type="button" onClick={() => setDeletingDocId(null)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors">
@@ -334,7 +339,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
               variant="compact"
               files={attachedDocs}
               onAddFile={handleAddFile}
-              onRemoveFile={(index) => setAttachedDocs((prev) => prev.filter((_, i) => i !== index))}
+              onRemoveFile={removeAttachedFile}
               onUpdateCategory={(index, category) =>
                 setAttachedDocs((prev) => prev.map((d, i) => (i === index ? { ...d, category } : d)))
               }

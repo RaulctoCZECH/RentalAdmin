@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const mode = process.env.HALLMARK_CHECK_MODE || 'default';
-const supportedModes = ['default', 'density', 'full-capture', 'theme-prepaint', 'focus', 'coverage', 'safety', 'desktop', 'adjustments'];
+const supportedModes = ['default', 'density', 'full-capture', 'theme-prepaint', 'focus', 'coverage', 'safety', 'desktop', 'adjustments', 'payment-ux'];
 assert(supportedModes.includes(mode), `Unknown HALLMARK_CHECK_MODE="${mode}". Supported: ${supportedModes.join(', ')}. Legacy modals/dropdown/dark/audit never had separate coverage; use coverage.`);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.HALLMARK_BASE_URL || 'http://127.0.0.1:3000';
@@ -46,6 +46,21 @@ transactions.push({id:'hallmark-partial',date:period+'-03',amount:'1500',counter
 const settings = { companyName: 'Ukázková půjčovna', ico: '00000000', dic: '', address: 'Testovací 0', contactEmail: 'admin@example.com', contactPhone: '', bankAccount: '0000000000', bankCode: '0000', currency: 'CZK' };
 const summary = { totalSchedules: 2, scheduledAmount: 2000, paidAmount: 800, remainingAmount: 1200, unpaidAmount: 1200, paidCount: 1, partialCount: 0, unpaidCount: 1, overdueAmount: 1200, overdueCount: 1, unassignedTransactionsCount: 1, unassignedTransactionsAmount: 1200 };
 const user = { id: 'hallmark-admin', email: 'admin@example.com', fullName: 'Ukázkový správce', role: 'admin', twoFactorEnabled: false };
+if (mode === 'payment-ux') {
+  schedules[2].id = 'd70c541a-8190-43fa-9c00-f8b5ba800003';
+  customers[0].name = 'Ukázková firma Alfa (7';
+  const transaction = transactions[1];
+  transaction.status = 'requires_confirmation';
+  transaction.message = 'Nájem pro Ukázková firma Alfa (7';
+  transaction.matchSuggestion = {
+    customerId: customers[0].id,
+    customerName: customers[0].name,
+    confidence: 'MEDIUM',
+    matchType: 'TEXT_SUBSTRING',
+    matchDetails: { field: 'message', matchedValue: customers[0].name.toLowerCase() },
+  };
+}
+let pendingWrite;
 const harnessHashes = {};
 for (const filename of []) {
   harnessHashes[filename] = createHash('sha256').update(await readFile(new URL(filename, import.meta.url))).digest('hex');
@@ -58,6 +73,7 @@ await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) =>
   report.requests.push(`${request.method()} ${path}`);
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
     report.blockedWrites.push(`${request.method()} ${path}`);
+    if (pendingWrite) await pendingWrite;
     await route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'UI verification blocks every API mutation.' }) }); return;
   }
   let data;
@@ -126,7 +142,54 @@ const assertDrawer = async (name) => {
 };
 try {
   await page.clock.install({time:new Date(period+'-15T10:00:00Z')});
-  if (mode === 'adjustments') {
+  if (mode === 'payment-ux') {
+    const assertProtectedPaymentForm = async (drawer, note, path) => {
+      await note.fill('Syntetická poznámka');
+      const submit = drawer.locator('button[type="submit"]');
+      const closeButton = drawer.getByRole('button', { name: 'Zavřít dialog', exact: true });
+      let releaseWrite;
+      pendingWrite = new Promise(resolve => { releaseWrite = resolve; });
+      try {
+        await Promise.all([
+          page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === path),
+          submit.click(),
+        ]);
+        await page.keyboard.press('Escape');
+        assert.equal(await page.getByRole('alertdialog').count(), 0);
+        assert(await drawer.isVisible() && await closeButton.isDisabled() && await note.isDisabled());
+      } finally {
+        releaseWrite();
+        pendingWrite = undefined;
+      }
+      await drawer.getByRole('alert').waitFor();
+      assert.equal(await note.inputValue(), 'Syntetická poznámka');
+      assert(await note.isEnabled() && await submit.isEnabled());
+      await closeButton.click();
+      await page.getByRole('alertdialog').getByRole('button', { name: /Zahodit/ }).click();
+      await drawer.waitFor({ state: 'hidden' });
+    };
+    await check('Pairing highlights literal punctuation and keeps form available after a rejected payment', async () => {
+      await go('/payments');
+      await main.getByRole('button', { name: 'Zkontrolovat a spárovat', exact: true }).click();
+      const drawer = await assertDrawer('Párování bankovní platby');
+      const highlight = drawer.locator('.bank-source-panel span.bg-warning-soft');
+      assert.equal(await highlight.textContent(), customers[0].name);
+      await assertProtectedPaymentForm(drawer, drawer.locator('#manual-pairing-note'), '/api/finance/payments/hallmark-transaction-2/pair');
+    });
+    await check('Cash form stays open and preserves inputs after a rejected payment on short mobile', async () => {
+      await page.setViewportSize({ width: 390, height: 560 });
+      await go('/dashboard');
+      const row = main.locator('.dashboard-customers-table tbody tr').filter({ hasText: customers[0].name });
+      await row.getByRole('button', { name: 'Přijmout hotovost', exact: true }).click();
+      const drawer = await assertDrawer('Příjem hotovosti');
+      await assertProtectedPaymentForm(drawer, drawer.locator('#cash-payment-note'), '/api/finance/cash-payments');
+    });
+    await check('Both attempted submissions are intercepted by fixtures', async () => {
+      assert.deepEqual(report.blockedWrites, ['POST /finance/payments/hallmark-transaction-2/pair', 'POST /finance/cash-payments']);
+      assert.deepEqual(report.unknownGets, []);
+      assert.deepEqual(report.browserErrors, []);
+    });
+  } else if (mode === 'adjustments') {
     for (const [width, height] of [[1920,1080], [2560,1440], [1920,950], [390,844]]) {
       await check(`Adjustment drawer preview, validation and dirty close ${width}x${height}`, async () => {
         await page.setViewportSize({width,height}); await go('/customers/hallmark-customer-1');
@@ -179,7 +242,8 @@ try {
       await page.waitForURL('**/customers/hallmark-customer-1'); await page.goBack(); await ready();
       assert.equal(page.url(),before); assert.equal(await main.locator('#filter-device-search').inputValue(),'PPD-REVIEW');
       assert.equal(await main.getByRole('combobox',{name:'Způsob úhrady',exact:true}).inputValue(),'cash');
-      assert.equal(await main.getByRole('button',{name:'Všechna období',exact:true}).getAttribute('aria-pressed'),'true');
+      assert.equal(await main.getByRole('combobox',{name:'Rozsah období podle data platby',exact:true}).inputValue(),'all');
+      assert.equal(await main.getByRole('columnheader',{name:'Částka',exact:true}).getAttribute('aria-sort'),'ascending');
     });
     await check('Customer selection with Enter does not depend on rent',async()=>{
       await go('/devices/hallmark-device-3');
@@ -422,7 +486,7 @@ try {
     ]) {
       await check(`Stable columns and readable text ${path} ${width}`,async()=>{
         await go(path);
-        if(path==='/payments') await main.getByRole('button',{name:'Všechna období',exact:true}).click();
+        if(path==='/payments') await main.getByRole('combobox',{name:'Rozsah období podle data platby',exact:true}).selectOption('all');
         const states=[];
         for(const size of [5,10,50,5]) {
           await main.getByRole('button',{name:`${size} ${itemLabel} na stránku`,exact:true}).click();

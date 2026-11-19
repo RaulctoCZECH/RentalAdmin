@@ -1,6 +1,7 @@
 import { czechCount, formatCurrency } from '../../utils/formatters';
 import React, { useState, useRef, useEffect } from 'react';
 import { normalizeSearch } from '../../utils/search';
+import { statusPresentation } from '../../utils/statusPresentation';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -42,8 +43,11 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
   const periodMenuRef = useRef<HTMLDivElement>(null);
+  const periodButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useOnClickOutside(profileMenuRef, () => setIsProfileMenuOpen(false), isProfileMenuOpen);
   useOnClickOutside(periodMenuRef, () => setIsPeriodMenuOpen(false), isPeriodMenuOpen);
@@ -51,9 +55,12 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   useOnClickOutside(searchRef, () => setIsSearchOpen(false), isSearchOpen);
   useOnEscape(() => {
+    if (isProfileMenuOpen && profileMenuRef.current?.contains(document.activeElement)) profileButtonRef.current?.focus();
+    if (isPeriodMenuOpen && periodMenuRef.current?.contains(document.activeElement)) periodButtonRef.current?.focus();
     setIsProfileMenuOpen(false);
     setIsPeriodMenuOpen(false);
     setIsSearchOpen(false);
+    setActiveSearchIndex(-1);
   }, isProfileMenuOpen || isPeriodMenuOpen || isSearchOpen);
 
   const getSectionTitle = () => {
@@ -66,7 +73,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       case 'devices':
         return { title: 'Evidence zařízení', subtitle: 'Přehled hardwaru, nájemních smluv a plateb' };
       case 'customers':
-        return { title: 'Zákazníci & Účty', subtitle: 'Přehled odběratelů a přidružených bankovních účtů' };
+        return { title: 'Zákazníci a účty', subtitle: 'Přehled odběratelů a přidružených bankovních účtů' };
       case 'payments':
         return { title: 'Platby', subtitle: 'Bankovní převody a hotovostní doklady' };
       case 'bank_import':
@@ -123,7 +130,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault(); setIsSearchOpen(true);
       setActiveSearchIndex(index => event.key === 'ArrowDown' ? (index + 1) % searchOptionIds.length : (index <= 0 ? searchOptionIds.length : index) - 1);
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && isSearchOpen) {
       event.preventDefault();
       document.getElementById(searchOptionIds[activeSearchIndex] ?? searchOptionIds[0])?.click();
     }
@@ -138,7 +145,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     <div className="app-header-inner flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between">
       {/* Title & Subtitle */}
       <div className="flex items-center gap-3 min-w-0">
-        <button type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden p-2 rounded border border-rule-strong"><Menu className="w-4 h-4" /></button>
+        <button type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden size-11 inline-grid place-items-center shrink-0 rounded border border-rule-strong"><Menu className="w-4 h-4" aria-hidden="true" /></button>
         <h1 title={subtitle} className="text-base font-semibold text-ink tracking-tight leading-tight truncate">
           {title}
         </h1>
@@ -147,13 +154,19 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       </div>
 
       {/* Center / Right controls */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
+      <div className="relative flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
         {/* Global Search with Live Dropdown */}
-        <div ref={searchRef} className="relative w-full min-[360px]:w-auto min-[360px]:flex-1 lg:flex-none min-w-0">
+        <div ref={searchRef} onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setIsSearchOpen(false);
+            setActiveSearchIndex(-1);
+          }
+        }} className="w-full min-[360px]:w-auto min-[360px]:flex-1 lg:relative lg:flex-none min-w-0">
           <div className="relative flex items-center">
             <Search className="w-3.5 h-3.5 text-ink-secondary absolute left-2.5 pointer-events-none" />
             <input
               id="global-search-input"
+              ref={searchInputRef}
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={Boolean(isSearchOpen && searchResults)}
@@ -170,13 +183,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                 setIsSearchOpen(true);
               }}
               onFocus={() => setIsSearchOpen(true)}
-              className="w-full lg:w-56 xl:w-72 2xl:w-80 pl-8 pr-7 py-1.5 text-xs bg-surface-subtle border border-rule rounded-md focus:bg-surface focus:border-rule-strong focus:outline-hidden transition-colors placeholder:text-ink-secondary"
+              onClick={() => setIsSearchOpen(true)}
+              className="w-full lg:w-56 xl:w-72 2xl:w-80 pl-8 pr-7 py-1.5 text-xs bg-surface-subtle border border-rule rounded-md focus:bg-surface focus:border-rule-strong transition-colors placeholder:text-ink-secondary"
             />
             {globalSearchQuery && (
               <button
+                type="button"
                 onClick={() => {
+                  searchInputRef.current?.focus();
                   setGlobalSearchQuery('');
                   setIsSearchOpen(false);
+                  setActiveSearchIndex(-1);
                 }}
                 aria-label="Vymazat hledání"
                 className="absolute right-2 text-xs text-ink-secondary hover:text-ink-secondary font-bold px-1"
@@ -188,7 +205,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
           {/* Search Dropdown Overlay */}
           {isSearchOpen && searchResults && (
-            <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-[min(24rem,calc(100%_-_2rem))] max-h-[26.25rem] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50" id="global-search-results" role="listbox" aria-label="Výsledky hledání">
+            <div className="absolute left-0 right-0 lg:left-auto mt-1 max-w-96 lg:w-96 max-h-[min(26.25rem,50dvh)] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50" id="global-search-results" role="listbox" aria-label="Výsledky hledání">
               <div className="px-3 py-1 text-xs font-semibold text-ink-secondary border-b border-rule flex items-center justify-between gap-2">
                 <span>Hledání v celé evidenci</span>
                 <span className="tabular-nums text-ink-secondary">{czechCount(searchResults.total, 'výsledek', 'výsledky', 'výsledků')}</span>
@@ -210,10 +227,12 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                       {searchResults.customers.map((c) => (
                         <button
                           key={c.id}
+                          type="button"
                           id={`global-customer-${c.id}`}
                           role="option"
                           aria-selected={activeSearchId === `global-customer-${c.id}`}
                           tabIndex={-1}
+                          onMouseDown={event => event.preventDefault()}
                           onMouseEnter={() => setActiveSearchIndex(searchOptionIds.indexOf(`global-customer-${c.id}`))}
                           onClick={() => {
                             navigateToCustomer(c.id);
@@ -222,15 +241,15 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                           }}
                           className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
-                          <div>
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
                               {c.name}
                             </div>
                             <div className="text-xs text-muted tabular-nums">
-                              {c.email}; {c.city}
+                              {[c.email, c.city].filter(Boolean).join(' · ')}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-ink-secondary group-hover:text-primary-ink" />
+                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" />
                         </button>
                       ))}
                     </div>
@@ -245,10 +264,12 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                       {searchResults.devices.map((d) => (
                         <button
                           key={d.id}
+                          type="button"
                           id={`global-device-${d.id}`}
                           role="option"
                           aria-selected={activeSearchId === `global-device-${d.id}`}
                           tabIndex={-1}
+                          onMouseDown={event => event.preventDefault()}
                           onMouseEnter={() => setActiveSearchIndex(searchOptionIds.indexOf(`global-device-${d.id}`))}
                           onClick={() => {
                             navigateToDevice(d.id);
@@ -257,15 +278,15 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                           }}
                           className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
-                          <div>
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
                               {d.name}
                             </div>
                             <div className="text-xs text-muted tabular-nums">
-                              {d.vs ? `VS: ${d.vs}` : 'Skladem'}
+                              {d.vs ? `VS: ${d.vs}` : statusPresentation.device[d.status]?.label}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-ink-secondary group-hover:text-primary-ink" />
+                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" />
                         </button>
                       ))}
                     </div>
@@ -275,15 +296,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   {searchResults.schedules.length > 0 && (
                     <div className="p-1.5">
                       <div className="px-2 py-0.5 text-xs font-bold text-ink-secondary flex items-center gap-1.5">
-                        <CalendarDays className="w-3 h-3" /> Předpisy & Faktury
+                        <CalendarDays className="w-3 h-3" /> Předpisy
                       </div>
                       {searchResults.schedules.map((s) => (
                         <button
                           key={s.id}
+                          type="button"
                           id={`global-schedule-${s.id}`}
                           role="option"
                           aria-selected={activeSearchId === `global-schedule-${s.id}`}
                           tabIndex={-1}
+                          onMouseDown={event => event.preventDefault()}
                           onMouseEnter={() => setActiveSearchIndex(searchOptionIds.indexOf(`global-schedule-${s.id}`))}
                           onClick={() => {
                             navigateToSchedule(s.id);
@@ -292,7 +315,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                           }}
                           className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
-                          <div>
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
                               {s.invoiceNumber || s.id} ({formatPeriod(s.period)})
                             </div>
@@ -300,7 +323,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                               VS: {s.vs}; Částka: {formatCurrency(s.scheduledAmount)}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 text-ink-secondary group-hover:text-primary-ink" />
+                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" />
                         </button>
                       ))}
                     </div>
@@ -315,6 +338,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
         <div ref={periodMenuRef} className="relative">
           <button
             id="period-selector-btn"
+            ref={periodButtonRef}
             type="button"
             aria-expanded={isPeriodMenuOpen}
             aria-label={`Zúčtovací období: ${formatPeriod(selectedPeriod)}`}
@@ -327,14 +351,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
           </button>
 
           {isPeriodMenuOpen && (
-            <div className="absolute right-0 mt-1 w-44 bg-surface border border-rule rounded-sm shadow-lg py-1 z-40">
+            <div className="absolute left-0 min-[360px]:left-auto min-[360px]:right-0 mt-1 w-44 max-h-[min(18rem,45dvh)] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-40">
               <div className="px-3 py-1 text-xs font-semibold text-muted ">
                 Zúčtovací období
               </div>
               {availablePeriods.map((period) => (
                 <button
                   key={period}
+                  type="button"
+                  aria-current={selectedPeriod === period ? 'true' : undefined}
                   onClick={async () => {
+                    periodButtonRef.current?.focus();
                     setIsPeriodMenuOpen(false);
                     if (selectedPeriod !== period) {
                       await setSelectedPeriod(period).catch(() => undefined);
@@ -355,8 +382,9 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
         </div>
 
         {/* User Badge */}
-        <div className="relative shrink-0 pl-2.5 border-l border-rule" ref={profileMenuRef}>
+        <div className="relative ml-auto shrink-0 pl-2.5 border-l border-rule min-[360px]:ml-0" ref={profileMenuRef}>
           <button
+            ref={profileButtonRef}
             type="button"
             aria-label="Uživatelský účet"
             aria-expanded={isProfileMenuOpen}

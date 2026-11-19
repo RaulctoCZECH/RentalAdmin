@@ -36,12 +36,16 @@ export const ManualPairingModal: React.FC = () => {
   const customerMenuRef = useRef<HTMLDivElement>(null);
   const isOpen = Boolean(pairingTransaction);
   const confirmClose = useDirtyForm(modalRef, () => setPairingTransaction(null), isOpen);
+  const requestClose = () => {
+    if (!isSubmitting) void confirmClose();
+  };
 
   // Multi-schedule allocation selections: map of scheduleId -> amount
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
   const [allocationNote, setAllocationNote] = useState<string>('');
   const [crownError, setCrownError] = useState('');
   const [amountErrors, setAmountErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState(false);
 
   // "Pamatovat si tento bankovní účet" state
   const [rememberAccount, setRememberAccount] = useState<boolean>(false);
@@ -54,6 +58,7 @@ export const ManualPairingModal: React.FC = () => {
   useEffect(() => {
     if (pairingTransaction) {
       confirmClose.markClean();
+      setSubmitError(false);
       setRememberPayerName(pairingTransaction.counterAccountName || '');
       setRememberRelationship('Přidružený plátce');
       if (topCandidate) {
@@ -112,9 +117,9 @@ export const ManualPairingModal: React.FC = () => {
 
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
-  useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef]);
+  useOnClickOutside(modalRef, requestClose, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
-  useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
+  useOnEscape(requestClose, isOpen && !isCustomerDropdownOpen);
   useFocusTrap(modalRef, isOpen);
 
   if (!pairingTransaction) return null;
@@ -203,6 +208,7 @@ export const ManualPairingModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const firstErrorId = Object.keys(amountErrors)[0];
     if (firstErrorId) {
       document.getElementById(`pairing-amount-${firstErrorId}`)?.focus();
@@ -221,6 +227,7 @@ export const ManualPairingModal: React.FC = () => {
       pairingTransaction.counterAccount &&
       pairingTransaction.counterAccount !== 'POKLADNA';
 
+    setSubmitError(false);
     setIsSubmitting(true);
     try {
       const success = await allocateTransactionToMultipleSchedules(
@@ -240,6 +247,8 @@ export const ManualPairingModal: React.FC = () => {
       if (success) {
         setPairingTransaction(null);
         addToast(`Platba ${formatCurrency(pairingTransaction.amount)} byla úspěšně spárována (${selectedCustomerObj?.name})`, 'success');
+      } else {
+        setSubmitError(true);
       }
     } finally {
       setIsSubmitting(false);
@@ -269,16 +278,17 @@ export const ManualPairingModal: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={confirmClose}
+            onClick={requestClose}
+            disabled={isSubmitting}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
         {/* Transakční lišta */}
         <section className="bank-source-panel" aria-label="Příchozí bankovní transakce">
@@ -318,7 +328,8 @@ export const ManualPairingModal: React.FC = () => {
                     const msg = pairingTransaction.message;
                     if (topCandidate?.matchType === 'TEXT_SUBSTRING' && topCandidate?.matchDetails?.field === 'message' && topCandidate?.matchDetails?.matchedValue) {
                       const matchedVal = topCandidate.matchDetails.matchedValue;
-                      const parts = msg.split(new RegExp(`(${matchedVal})`, 'gi'));
+                      const literalMatch = matchedVal.replace(/[$.*+?^{}()|[\]\\]/g, '\\$&');
+                      const parts = msg.split(new RegExp(`(${literalMatch})`, 'gi'));
                       return parts.map((part, i) =>
                         part.toLowerCase() === matchedVal.toLowerCase() ? <span key={i} className="bg-warning-soft text-warning font-semibold px-1 rounded">{part}</span> : part
                       );
@@ -333,7 +344,7 @@ export const ManualPairingModal: React.FC = () => {
           </div>
         </section>
 
-            <fieldset disabled={hasCreditHistory} className="min-w-0 space-y-4 border-0 p-0">
+            <fieldset disabled={hasCreditHistory || isSubmitting} className="min-w-0 space-y-4 border-0 p-0">
               <h4 className="font-semibold text-ink">Návrh spárování</h4>
               {hasCreditHistory && (
                 <div role="status" className="p-3 border border-warning-border bg-warning-soft text-ink rounded-lg">
@@ -646,6 +657,7 @@ export const ManualPairingModal: React.FC = () => {
 
           {/* Pinned Footer Actions */}
           <div className="bg-surface shrink-0">
+            {submitError && <p role="alert" className="px-5 py-2 text-xs text-danger bg-danger-soft border-t border-danger-border">Párování se nepodařilo dokončit. Zkontrolujte platbu před dalším pokusem.</p>}
             {selectedCustomerId && (() => {
               const rawZ = unallocatedRemainder;
               return (
@@ -675,8 +687,9 @@ export const ManualPairingModal: React.FC = () => {
             <div className="dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
-                className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer"
-                onClick={confirmClose}
+                className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                onClick={requestClose}
+                disabled={isSubmitting}
               >
                 Zrušit
               </button>
@@ -685,7 +698,7 @@ export const ManualPairingModal: React.FC = () => {
                 disabled={!selectedCustomerId || isSubmitting || isAllocationInvalid || (availableSchedules.length > 0 && totalAllocated === 0)}
                 className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover active:bg-primary-hover rounded-control transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
-                {isSubmitting ? 'Párování...' : (() => {
+                {isSubmitting ? 'Páruji…' : (() => {
                   if (hasCreditHistory) return 'Nejdřív odpárovat platbu';
                   if (!selectedCustomerId) return 'Spárovat platbu';
                   if (availableSchedules.length > 0 && totalAllocated === 0) return 'Spárovat platbu';

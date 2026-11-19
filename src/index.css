@@ -328,6 +328,17 @@ button.kpi-tile[aria-pressed="true"] .kpi-label {
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
 }
 .customer-finance-tabs > button { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 639px) {
+  .customer-finance-tabs { flex-wrap: wrap; overflow: visible; }
+  .customer-finance-tabs > button { max-width: 100%; white-space: normal; }
+}
+@media (max-width: 479px) {
+  .customer-finance-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customer-finance-tabs > button { text-align: start; }
+}
+@media (max-width: 639px) and (max-height: 640px) {
+  .customer-sticky-chrome { position: static; }
+}
 .customer-more-menu { position: relative; }
 .customer-more-menu > summary {
   display: inline-flex;
@@ -399,6 +410,7 @@ button.kpi-tile[aria-pressed="true"] .kpi-label {
   .record-workspace-grid .record-sidebar-grid > :last-child:nth-child(odd) { grid-column: auto; }
 }
 .customer-summary-shortcut { display: flex; align-items: flex-start; gap: 0.5rem; width: 100%; min-height: 0; padding: 1rem; text-align: left; background: transparent; border: 0; cursor: pointer; color: inherit; }
+.customer-summary-shortcuts > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .customer-summary-shortcut:hover { background: var(--color-surface-subtle); }
 .customer-summary-shortcut:hover .customer-summary-shortcut-arrow { color: var(--color-ink-secondary); }
 .customer-summary-shortcut:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; background: var(--color-primary-soft); }

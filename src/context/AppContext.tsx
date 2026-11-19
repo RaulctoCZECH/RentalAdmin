@@ -1261,13 +1261,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     for (const key of PERSISTED_SETTING_KEYS) {
       if (newSettings[key] !== undefined) (payload as Record<string, unknown>)[key] = newSettings[key];
     }
-    try {
-      const saved = await apiClient.settings.update(payload);
-      setSettings((prev) => ({ ...prev, ...saved }));
-    } catch (error: unknown) {
-      addToast(`Nastavení se nepodařilo uložit: ${getErrorMessage(error)}`, 'error');
-      throw error;
-    }
+    const saved = await apiClient.settings.update(payload);
+    setSettings((prev) => ({ ...prev, ...saved }));
   };
 
 

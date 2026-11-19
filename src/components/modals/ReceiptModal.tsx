@@ -40,7 +40,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     displayEmail = 'Neuvedeno';
   }
 
-  const handleSavePdf = () => {
+  const handleSavePdf = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const printButton = event.currentTarget;
     const printableElement = document.getElementById('printable-receipt-card');
     if (!printableElement) return;
 
@@ -89,6 +90,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     setTimeout(() => {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
+      if (document.activeElement === iframe && printButton.isConnected) {
+        printButton.focus();
+      }
       
       setTimeout(() => {
         if (document.body.contains(iframe)) {

@@ -218,6 +218,8 @@ export const CustomersView: React.FC = () => {
   };
 
   const [searchTerm, setSearchTerm] = useState('');
+  const hasListFilters = Boolean(searchTerm || filterStatus || customerTab !== 'all');
+  const isFirstCustomer = customers.length === 0 && !hasListFilters;
 
   // List view pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -719,8 +721,8 @@ export const CustomersView: React.FC = () => {
   // ── Guard 1: Loading skeleton ────────────────────────────────────────────────
   // Show a skeleton while we're still waiting for global data or the individual
   // fetch, so we never prematurely fall through to the list view or flash 404.
-  if (selectedCustomerId && Object.entries(resourceStates).some(([key, value]) => key !== 'credit' && value === 'error')) return <ErrorState message="Část údajů zákazníka se nepodařilo načíst." onRetry={() => { setResourceStates({}); setDetailAttempt(value => value + 1); }} />;
-  if (selectedCustomerId && Object.entries(resourceStates).some(([key, value]) => key !== 'credit' && value === 'loading')) return <LoadingState />;
+  if (selectedCustomerId && resourceStates.rentals === 'error') return <ErrorState message="Pronájmy zákazníka se nepodařilo načíst." onRetry={() => setRentalRefresh(value => value + 1)} />;
+  if (selectedCustomerId && resourceStates.rentals === 'loading') return <LoadingState />;
   if (selectedCustomerId && detailState === 'error') return <ErrorState message="Detail zákazníka se nepodařilo načíst." onRetry={() => void fetchCustomerDetail(selectedCustomerId)} />;
 
   if (selectedCustomerId && (isLoading || detailState === 'loading')) {
@@ -754,7 +756,7 @@ export const CustomersView: React.FC = () => {
             <h2 className="text-lg font-bold text-ink">Zákazník nenalezen</h2>
             <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
               Zákazník s identifikátorem{' '}
-              <code className="px-1.5 py-0.5 bg-surface-raised rounded text-xs tabular-nums text-ink">
+              <code className="px-1.5 py-0.5 bg-surface-raised rounded text-xs tabular-nums text-ink [overflow-wrap:anywhere]">
                 {selectedCustomerId}
               </code>{' '}
               v systému neexistuje. Odkaz může být neplatný nebo byl překlep v adrese.
@@ -832,7 +834,10 @@ export const CustomersView: React.FC = () => {
       setFinanceTab(target);
     };
     const closeCustomerMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
-      event.currentTarget.closest('details')?.removeAttribute('open');
+      const menu = event.currentTarget.closest('details');
+      if (!menu) return;
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
     };
 
     return (
@@ -930,7 +935,7 @@ export const CustomersView: React.FC = () => {
               ['payments', 'Platby a pokladna', customerPaymentEvents.length],
               ['credit', 'Kreditní kniha', null],
             ] as const).map(([id, label, count]) => (
-              <button key={id} type="button" role="tab" tabIndex={financeTab === id ? 0 : -1} aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === id ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
+              <button key={id} type="button" id={`customer-tab-${id}`} role="tab" aria-controls={`customer-panel-${id}`} tabIndex={financeTab === id ? 0 : -1} aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === id ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
                 {label} {count !== null && <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === id ? 'bg-surface/15' : 'bg-surface-raised'}`}>{count}</span>}
               </button>
             ))}
@@ -990,7 +995,7 @@ export const CustomersView: React.FC = () => {
 
         {/* Pronájmy sdílejí pracovní prostor s finanční historií. */}
         {financeTab === 'rentals' && (
-        <div className="panel customer-ledger-panel overflow-hidden">
+        <div id="customer-panel-rentals" role="tabpanel" aria-labelledby="customer-tab-rentals" className="panel customer-ledger-panel overflow-hidden">
           <CustomerLedgerHeader title="Pronájmy" summary={deviceTab === 'active'
             ? <>Měsíčně celkem: <strong>{formatCurrency(totalMonthlyRent)}</strong></>
             : <>Ukončeno: <strong>{terminatedCustomerRentals.length} ks</strong></>}>
@@ -1172,7 +1177,7 @@ export const CustomersView: React.FC = () => {
         )}
         {/* Section: Historie platebních předpisů */}
         {financeTab === 'schedules' && (
-        <div className="panel customer-ledger-panel overflow-hidden">
+        <div id="customer-panel-schedules" role="tabpanel" aria-labelledby="customer-tab-schedules" className="panel customer-ledger-panel overflow-hidden">
           <CustomerLedgerHeader title="Předpisy a odkup" filtersClassName="customer-schedule-filters" summary={scheduleDeviceName ? <strong>{scheduleDeviceName}</strong> : undefined}>
               <div className="customer-schedule-filters-status">
                 <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
@@ -1321,7 +1326,7 @@ export const CustomersView: React.FC = () => {
 
         {/* Historie plateb / bankovních a hotovostních alokací */}
         {financeTab === 'payments' && (
-        <div className="panel customer-ledger-panel overflow-hidden">
+        <div id="customer-panel-payments" role="tabpanel" aria-labelledby="customer-tab-payments" className="panel customer-ledger-panel overflow-hidden">
           <CustomerLedgerHeader title="Platby a pokladna" summary={<>Přijaté platby: <strong>{formatCurrency(customerPaymentEvents.filter(e => e.kind === 'payment' && transactions.find(t => t.id === e.allocation.bankTransactionId)?.status !== 'cancelled').reduce((sum, e) => sum + e.amount, 0))}</strong></>}>
             {paymentMethodFilter}
             {deviceFilter}
@@ -1416,7 +1421,7 @@ export const CustomersView: React.FC = () => {
         )}
 
         {financeTab === 'credit' && (
-          <div className="panel customer-ledger-panel overflow-hidden">
+          <div id="customer-panel-credit" role="tabpanel" aria-labelledby="customer-tab-credit" className="panel customer-ledger-panel overflow-hidden">
             <CustomerLedgerHeader
               title="Kreditní kniha"
               summary={<>Volný kredit: <strong>{formatCurrency(Number(selectedCustomer.creditBalance || 0))}</strong></>}
@@ -1623,7 +1628,7 @@ export const CustomersView: React.FC = () => {
 
                   {/* Interní poznámka */}
                   {selectedCustomer.note && (
-                    <div className="text-xs text-ink-secondary bg-surface-subtle p-2 rounded-md border border-rule mt-1">
+                    <div className="text-xs text-ink-secondary bg-surface-subtle p-2 rounded-md border border-rule mt-1 [overflow-wrap:anywhere]">
                       {selectedCustomer.note}
                     </div>
                   )}
@@ -1650,7 +1655,7 @@ export const CustomersView: React.FC = () => {
                     <ChevronRight className="customer-section-chevron w-3.5 h-3.5 text-muted shrink-0" />
                     <span>Dokumenty a smlouvy</span>
                     <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary text-xs tabular-nums font-semibold">
-                      {customerDocs.length}
+                      {resourceStates.documents === 'error' ? 'Nedostupné' : resourceStates.documents === 'loading' ? '…' : customerDocs.length}
                     </span>
                   </div>
 
@@ -1664,7 +1669,11 @@ export const CustomersView: React.FC = () => {
                 </summary>
 
                 <div className="mt-3 divide-y divide-rule max-h-48 overflow-y-auto pr-1 thin-scrollbar">
-                  {customerDocs.length === 0 ? (
+                  {resourceStates.documents === 'error' ? (
+                    <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => setDocsRefresh(value => value + 1)} />
+                  ) : resourceStates.documents === 'loading' ? (
+                    <p className="py-2 text-xs text-muted" role="status">Načítám dokumenty…</p>
+                  ) : customerDocs.length === 0 ? (
                     <div className="py-5 px-3 text-center bg-surface-subtle/50 rounded-md border border-dashed border-rule text-muted">
                       <FileText className="w-4 h-4 text-muted mx-auto mb-1" />
                       <p className="text-xs">Zatím nebyly nahrány žádné smlouvy ani předávací protokoly.</p>
@@ -1717,7 +1726,7 @@ export const CustomersView: React.FC = () => {
 
               <div className="mt-3 pt-2.5 border-t border-rule text-xs text-muted flex items-center justify-between gap-2">
                 <span>Všechny dokumenty a nahrávání ve správě dokumentů.</span>
-                {customerDocs.length > 5 && <span className="tabular-nums shrink-0">+{customerDocs.length - 5} dalších</span>}
+                {resourceStates.documents === 'ready' && customerDocs.length > 5 && <span className="tabular-nums shrink-0">+{customerDocs.length - 5} dalších</span>}
               </div>
             </details>
 
@@ -1938,7 +1947,7 @@ export const CustomersView: React.FC = () => {
         <WorkspaceTableToolbar
           title={filterStatus === 'archived' ? 'Archiv zákazníků' : 'Přehled zákazníků'}
           count={filteredCustomers.length}
-          onReset={searchTerm || filterStatus || customerTab !== 'all' ? () => {
+          onReset={hasListFilters ? () => {
             setSearchTerm('');
             setFilterStatus('');
             setCustomerTab('all');
@@ -2009,7 +2018,9 @@ export const CustomersView: React.FC = () => {
               ) : filteredCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted font-sans align-middle">
-                    <EmptyState onCreate={() => { setCustomerToEdit(null); setIsEditModalOpen(true); }}>Nenalezeni žádní zákazníci vyhovující zadaným filtrům.</EmptyState>
+                    <EmptyState onCreate={isFirstCustomer ? () => { setCustomerToEdit(null); setIsEditModalOpen(true); } : undefined}>
+                      {isFirstCustomer ? 'Zatím nejsou evidováni žádní zákazníci.' : 'Zadaným filtrům neodpovídá žádný zákazník.'}
+                    </EmptyState>
                   </td>
                 </tr>
               ) : (

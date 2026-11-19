@@ -1,5 +1,5 @@
 import { SecurityTab } from "./SecurityTab";
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Building, 
@@ -11,15 +11,83 @@ import {
 import { Shield } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
+import { Button } from '../ui/Button';
+import { useSettingsDraftGuard } from './useSettingsDraftGuard';
+
+type SettingsTab = 'general' | 'security';
 
 export const SettingsView: React.FC = () => {
-  const { settings, updateSettings } = useApp();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: SettingsTab = searchParams.get('tab') === 'security' ? 'security' : 'general';
+  const selectTab = (tab: SettingsTab) => {
+    if (tab === activeTab) return;
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (tab === 'security') next.set('tab', tab);
+      else next.delete('tab');
+      return next;
+    });
+  };
+  return (
+    <div className="workspace-page">
+      {/* Header & Tabs */}
+      <div className="page-heading items-start">
+        <div>
+          <h2 className="page-title">Nastavení systému</h2>
+          <p className="page-description">Údaje společnosti, doklady a zabezpečení účtu.</p>
+        </div>
+      </div>
 
-  const [activeTab, setActiveTab] = useState<'general' | 'security'>(searchParams.get('tab') === 'security' ? 'security' : 'general');
-  useEffect(() => {
-    if (searchParams.get('tab') === 'security') setActiveTab('security');
-  }, [searchParams]);
+      <div
+        className="settings-tabs"
+        role="tablist"
+        aria-label="Sekce nastavení"
+        onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const tab = event.key === 'Home' ? 'general' : event.key === 'End' ? 'security' : activeTab === 'general' ? 'security' : 'general';
+          event.currentTarget.querySelector<HTMLButtonElement>(`#settings-tab-${tab}`)?.focus();
+          selectTab(tab);
+        }}
+      >
+        <button
+          type="button"
+          id="settings-tab-general"
+          role="tab"
+          aria-controls="settings-panel-general"
+          aria-selected={activeTab === 'general'}
+          tabIndex={activeTab === 'general' ? 0 : -1}
+          onClick={() => selectTab('general')}
+          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'general' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
+        >
+          Obecné nastavení
+        </button>
+        <button
+          type="button"
+          id="settings-tab-security"
+          role="tab"
+          aria-controls="settings-panel-security"
+          aria-selected={activeTab === 'security'}
+          tabIndex={activeTab === 'security' ? 0 : -1}
+          onClick={() => selectTab('security')}
+          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'security' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
+        >
+          <Shield className="w-4 h-4" aria-hidden="true" /> Zabezpečení
+        </button>
+      </div>
+
+      <div id="settings-panel-security" role="tabpanel" aria-labelledby="settings-tab-security" hidden={activeTab !== 'security'}>
+        {activeTab === 'security' && <SecurityTab />}
+      </div>
+      <div id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general" hidden={activeTab !== 'general'}>
+        {activeTab === 'general' && <GeneralSettings />}
+      </div>
+    </div>
+  );
+};
+
+function GeneralSettings() {
+  const { settings, updateSettings } = useApp();
   const [companyName, setCompanyName] = useState(settings.companyName || '');
   const [ico, setIco] = useState(settings.ico || '');
   const [dic, setDic] = useState(settings.dic || '');
@@ -32,17 +100,26 @@ export const SettingsView: React.FC = () => {
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState(false);
+  const emailField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!savedSuccess) return;
+    const timeout = window.setTimeout(() => setSavedSuccess(false), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [savedSuccess]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
-    if (contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
-      setSaveError('Zadejte platnou e-mailovou adresu.');
-      return;
-    }
-    setIsSaving(true);
     setSavedSuccess(false);
     setSaveError(null);
+    if (contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+      setEmailError(true);
+      emailField.current?.focus();
+      return;
+    }
+    setEmailError(false);
+    setIsSaving(true);
     try {
       await updateSettings({
         companyName,
@@ -55,7 +132,6 @@ export const SettingsView: React.FC = () => {
         bankCode,
       });
       setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
     } catch (error) {
       setSaveError(getErrorMessage(error));
     } finally {
@@ -63,58 +139,26 @@ export const SettingsView: React.FC = () => {
     }
   };
 
+  useSettingsDraftGuard(
+    companyName !== (settings.companyName || '') ||
+    ico !== (settings.ico || '') ||
+    dic !== (settings.dic || '') ||
+    address !== (settings.address || '') ||
+    contactEmail !== (settings.contactEmail || '') ||
+    contactPhone !== (settings.contactPhone || '') ||
+    bankAccount !== (settings.bankAccount || '') ||
+    bankCode !== (settings.bankCode || ''),
+  );
+
   return (
-    <div className="workspace-page">
-      {/* Header & Tabs */}
-      <div className="page-heading items-start">
-        <div>
-          <h2 className="page-title">Nastavení systému</h2>
-          <p className="page-description">Údaje společnosti, doklady a zabezpečení účtu.</p>
-        </div>
-
-        <div className="flex items-center gap-3 flex-wrap">
-          {savedSuccess && (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-success-soft text-success border border-success-border rounded-md text-sm font-semibold shadow-sm animate-in fade-in slide-in-from-top-2">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Nastavení uloženo</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="settings-tabs" role="tablist" aria-label="Sekce nastavení">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'general'}
-          onClick={() => setActiveTab('general')}
-          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'general' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
-        >
-          Obecné nastavení
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'security'}
-          onClick={() => setActiveTab('security')}
-          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'security' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
-        >
-          <Shield className="w-4 h-4" aria-hidden="true" /> Zabezpečení
-        </button>
-      </div>
-
-      {activeTab === 'security' ? (
-        <SecurityTab />
-      ) : (
-      <div className="space-y-4">
+    <div className="space-y-4">
       <form noValidate onSubmit={handleSave} className="space-y-4">
-        {saveError && <p role="alert" className="p-3 rounded border border-danger-border bg-danger-soft text-sm text-danger">{saveError}</p>}
         
         {/* KARTA 1: ÚDAJE SPOLEČNOSTI & DOKLADY O PLATBÁCH */}
         <div className="panel form-panel space-y-4">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
             <Building className="w-4 h-4 text-primary-ink" />
-            <span>Údaje společnosti & Doklady o platbách</span>
+            <span>Údaje společnosti a doklady o platbách</span>
           </h3>
           
           <div className="form-grid">
@@ -133,17 +177,27 @@ export const SettingsView: React.FC = () => {
             </div>
             
             <div className="md:col-span-2">
-              <label htmlFor="settings-company-address" className="block text-sm font-medium text-ink-secondary mb-1.5">Sídlo / Fakturační adresa</label>
-              <input id="settings-company-address" aria-label="Sídlo / Fakturační adresa" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <label htmlFor="settings-company-address" className="block text-sm font-medium text-ink-secondary mb-1.5">Sídlo / fakturační adresa</label>
+              <input id="settings-company-address" type="text" value={address} onChange={e => setAddress(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
             </div>
 
             <div>
               <label htmlFor="settings-company-email" className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní e-mail</label>
-              <input id="settings-company-email" aria-label="Kontaktní e-mail" type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm" />
+              <input
+                ref={emailField}
+                id="settings-company-email"
+                type="email"
+                value={contactEmail}
+                aria-invalid={emailError || undefined}
+                aria-describedby={emailError ? 'settings-company-email-error' : undefined}
+                onChange={e => { setContactEmail(e.target.value); setEmailError(false); }}
+                className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm"
+              />
+              {emailError && <p id="settings-company-email-error" role="alert" className="mt-1 text-sm text-danger">Zadejte platnou e-mailovou adresu.</p>}
             </div>
             <div>
               <label htmlFor="settings-company-phone" className="block text-sm font-medium text-ink-secondary mb-1.5">Kontaktní telefon</label>
-              <input id="settings-company-phone" aria-label="Kontaktní telefon" type="text" value={contactPhone} onChange={e => setContactPhone(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
+              <input id="settings-company-phone" aria-label="Kontaktní telefon" type="tel" value={contactPhone} onChange={e => setContactPhone(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
 
             <div>
@@ -162,10 +216,19 @@ export const SettingsView: React.FC = () => {
               </div>
             </div>
           </div>
-          <div className="pt-4 border-t border-rule flex justify-end">
-            <button type="submit" disabled={isSaving} className="disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 bg-primary hover:bg-primary-hover text-on-solid rounded-lg text-sm font-medium transition-colors shadow-card">
+          {saveError && <p role="alert" className="p-3 rounded border border-danger-border bg-danger-soft text-sm text-danger">{saveError}</p>}
+          <div className="pt-4 border-t border-rule flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+            <div role="status">
+              {savedSuccess && (
+                <p className="flex items-center gap-1.5 text-sm font-medium text-success">
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  Nastavení uloženo
+                </p>
+              )}
+            </div>
+            <Button type="submit" isLoading={isSaving}>
               Uložit údaje společnosti
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -175,7 +238,7 @@ export const SettingsView: React.FC = () => {
       <div className="panel form-panel space-y-3">
         <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
           <Database className="w-4 h-4 text-primary-ink" />
-          <span>Správa dat & Zálohování</span>
+          <span>Správa dat a zálohování</span>
         </h3>
         <div className="flex items-start gap-2.5 p-3 bg-warning-soft rounded-lg border border-warning-border text-warning">
           <AlertTriangle className="w-5 h-5 shrink-0 text-warning mt-0.5" />
@@ -185,8 +248,6 @@ export const SettingsView: React.FC = () => {
           </p>
         </div>
       </div>
-      </div>
-      )}
     </div>
   );
-};
+}

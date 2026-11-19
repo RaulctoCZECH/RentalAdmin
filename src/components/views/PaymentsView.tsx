@@ -272,7 +272,7 @@ export const PaymentsView: React.FC = () => {
         </div>
       </section>
 
-      <section className="panel customer-ledger-panel overflow-hidden">
+      <section className="panel customer-ledger-panel payments-table-panel overflow-hidden">
         <WorkspaceTableToolbar
           title={activeTab === 'pending' ? 'Platby k přiřazení' : activeTab === 'paired' ? 'Spárované platby' : activeTab === 'partial' ? 'Částečně přiřazené platby' : activeTab === 'cancelled' ? 'Stornované platby' : 'Přehled plateb'}
           count={filteredTransactions.length}
@@ -359,6 +359,7 @@ export const PaymentsView: React.FC = () => {
             </ul>
           )}
         </div>
+        <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="payments-desktop-table overflow-x-auto table-sticky-end">
           <table className="data-table w-full text-left text-sm border-collapse">
             <colgroup className="payment-list-columns"><col /><col /><col /><col /><col /><col /><col /><col /></colgroup>

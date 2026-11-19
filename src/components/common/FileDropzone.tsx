@@ -1,7 +1,7 @@
 import { DOCUMENT_ACCEPT, documentValidationError } from '../../../server/src/shared/documentPolicy';
 import { formatFileSize } from '../../utils/formatters';
 export { formatFileSize } from '../../utils/formatters';
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { FileUp, Paperclip, CheckCircle2, Trash2, Download, AlertCircle, Tag, Plus, X } from 'lucide-react';
 import { DocumentType } from '../../types';
 
@@ -157,6 +157,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   const [localCategory, setLocalCategory] = useState<DocumentCategory>(category || 'handover_protocol');
   const [isAddingMore, setIsAddingMore] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const categoryId = useId();
 
   const displayError = error || internalError;
   const activeCategory = category || localCategory;
@@ -512,21 +513,23 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           {/* Povinná kategorizace dokumentu */}
           {showCategorySelect && (
             <div className="space-y-1">
-              <label className="block text-ink-secondary text-xs font-semibold flex items-center justify-between">
+              <label htmlFor={categoryId} className="block text-ink-secondary text-xs font-semibold flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5 text-primary-ink" />
                   <span>{categoryLabel}</span>
-                  <span className="text-danger">*</span>
+                  <span aria-hidden="true" className="text-danger">*</span>
                 </span>
-                <span className="text-xs text-muted font-normal ">
+                <span aria-hidden="true" className="text-xs text-muted font-normal ">
                   Povinná kategorie
                 </span>
               </label>
               <select
+                id={categoryId}
+                aria-required="true"
                 value={activeCategory}
                 onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
                 disabled={disabled}
-                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded text-ink text-xs focus:border-primary focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded text-ink text-xs focus:border-primary transition-colors cursor-pointer shadow-2xs"
               >
                 {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>

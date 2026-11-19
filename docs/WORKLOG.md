@@ -679,3 +679,10 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 ### 2026-11-18 · Codex · Sjednocení pásu pod KPI na živém DEV
 - **Provedeno:** Přenesena společná komponenta hlavičky tabulky, filtry a KPI styly pro Přehled, Zařízení, Zákazníky a Platby do živého DEV checkoutu. Zachovány stávající handlery a stav jednotlivých agend.
 - **Ověření:** Lint a kontrola diffu prošly. Veřejný DEV servíruje nový import ve všech čtyřech pohledech. Chromium proti běžícímu Vite se syntetickými odpověďmi API ověřilo na 1920×1080 a 2560×1440 pás 85 px, záhlaví 40 px a ovladače 34 px ve všech čtyřech agendách. Na 320 a 390 px ovladače mají 40 px, bez vodorovného přetečení. Hledání a reset výšku pásu nemění. Žádné zápisy do dat.
+
+### 2026-11-19 · Codex · Audit UI/UX sdílených prvků, rout a pracovních postupů
+- **Úkol:** Projít celou aplikaci v prohlížeči, opravit pozorované problémy a zapsat pokrytí jednotlivých stránek a stavů.
+- **Změněné soubory:** `src/App.tsx`, `src/index.css`, `src/context/AppContext.tsx`, hlavička a sdílené komponenty v `src/components/layout/` a `src/components/common/`, dotčené komponenty v `src/components/views/` a `src/components/modals/`, `scripts/workspace-workflows-check.mjs`, `scripts/hallmark-coverage.mjs`, checklist a aktuální stav.
+- **Provedeno:** Lokální opravy šířek, klávesnice, fokusu, chyb a ochrany rozepsané práce. Přidané scénáře kryjí uchování rozepsaných dokumentů, dílčí výpadek a blokaci opakovaného odeslání plateb. Použity syntetické odpovědi, požadavky na obchodní zápisy zachytila testovací vrstva.
+- **Ověření:** Lint, build a diff prošly. V Chromium 40/40 závěrečných kontrol rout, 96 unikátních kontrol široké sady po opakování dvou zastaralých lokátorů, `adjustments` 11/11, `payment-ux` 3/3. Cíleně prošly oba náhledy dokladů s návratem fokusu a obnova po výpadku modulu. Vizuální kontrola v T3 Preview a lokálním Chromium. Podrobnosti v [checklistu](UI_UX_CHECKLIST_2026-11-19.md).
+- **Zbývá / rizika:** Projektový `cloudcli-browser` nebyl dostupný. Část kombinací plateb, další role, skutečné zápisy, tisk v systému a reálné výkonové měření mají otevřený stav v checklistu.

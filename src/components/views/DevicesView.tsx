@@ -6,7 +6,7 @@ import { allocationPaymentDate, hasPaymentDetail, hideInternalIds, paymentDocume
 import { matchesSearch } from '../../utils/search';
 import { readLedgerPageSize, writeLedgerPageSize, readPageSize, writePageSize } from '../../utils/pageSize';
 import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
-import { EmptyState, ErrorState } from '../ui/AsyncState';
+import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
@@ -88,6 +88,8 @@ export const DevicesView: React.FC = () => {
   const [historyAttempt, setHistoryAttempt] = useState(0);
   const [isRentalHistoryLoading, setIsRentalHistoryLoading] = useState(false);
   const [activeRentalForDocs, setActiveRentalForDocs] = useState<{ id: string; customerId: string; customerName: string } | null>(null);
+  const selectedDevice = devices.find((device) => device.id === selectedDeviceId);
+  const knownDeviceId = selectedDevice?.id;
 
   useEffect(() => {
     setFinanceTab('schedules');
@@ -97,7 +99,7 @@ export const DevicesView: React.FC = () => {
   }, [selectedDeviceId]);
 
   useEffect(() => {
-    if (!selectedDeviceId) {
+    if (!knownDeviceId) {
       setRentalHistory([]);
       return;
     }
@@ -105,12 +107,12 @@ export const DevicesView: React.FC = () => {
     setRentalHistory([]);
     setHistoryError(false);
     setIsRentalHistoryLoading(true);
-    apiClient.devices.getDetail(selectedDeviceId)
+    apiClient.devices.getDetail(knownDeviceId)
       .then((detail) => { if (active) setRentalHistory(detail.rental_history || []); })
       .catch(() => { if (active) setHistoryError(true); })
       .finally(() => { if (active) setIsRentalHistoryLoading(false); });
     return () => { active = false; };
-  }, [selectedDeviceId, historyAttempt]);
+  }, [knownDeviceId, historyAttempt]);
 
   const [stockTab, setStockTab] = useState<'all' | 'rented' | 'stock' | 'archived' | 'sold'>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -214,8 +216,6 @@ export const DevicesView: React.FC = () => {
     return sortedDevices.slice(start, start + pageSize);
   }, [sortedDevices, currentPage, pageSize]);
 
-  // Selected device for Detail View
-  const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
   const [showFutureDeviceSchedules, setShowFutureDeviceSchedules] = useState(false);
   const [deviceHistoryMethodFilter, setDeviceHistoryMethodFilter] = useState<PaymentMethodFilter>('all');
   const [deviceScheduleSort, setDeviceScheduleSort] = useState<{ key: 'date' | 'amount'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
@@ -980,6 +980,22 @@ export const DevicesView: React.FC = () => {
 
 
 
+      </div>
+    );
+  }
+
+  if (selectedDeviceId) {
+    if (isLoading) return <LoadingState />;
+    return (
+      <div className="workspace-page">
+        <button type="button" onClick={() => setSelectedDeviceId(null)} className="record-back-link">
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          Zpět na seznam zařízení
+        </button>
+        <section className="panel p-6 space-y-1">
+          <h2 className="page-title">Zařízení nenalezeno</h2>
+          <p className="page-description">Odkaz neodpovídá žádnému zařízení v evidenci.</p>
+        </section>
       </div>
     );
   }

@@ -154,8 +154,8 @@ const AuthWrapper: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-contrast">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      <div className="flex h-dvh w-full items-center justify-center bg-contrast" role="status" aria-label="Ověřování přihlášení" aria-busy="true">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" aria-hidden="true"></div>
       </div>
     );
   }

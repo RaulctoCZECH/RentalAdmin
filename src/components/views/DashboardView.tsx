@@ -364,7 +364,7 @@ export const DashboardView: React.FC = () => {
       </section>
 
       {/* Panel 1: Zákazníci s předpisem nebo dluhem */}
-      <section className="panel overflow-hidden" aria-label="Zákazníci s předpisem nebo dluhem">
+      <section className="panel overflow-hidden dashboard-table-panel" aria-label="Zákazníci s předpisem nebo dluhem">
         <WorkspaceTableToolbar
           title="Zákazníci"
           count={displayedCustomers.length}
@@ -373,6 +373,7 @@ export const DashboardView: React.FC = () => {
           <WorkspaceTableSearch label="Hledat zákazníka nebo zařízení v přehledu" placeholder="Hledat zákazníka nebo zařízení…" value={search} onChange={setSearch} />
         </WorkspaceTableToolbar>
 
+        <p className="scroll-hint dashboard-customers-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
           <table className="data-table dashboard-customers-table text-left border-collapse">
             <colgroup className="dashboard-customer-columns"><col /><col /><col /><col /><col /><col /><col /></colgroup>
@@ -551,7 +552,7 @@ export const DashboardView: React.FC = () => {
         id="unassigned-transactions-panel"
         tabIndex={-1}
         aria-label="Platby k vyřešení a schválení párování"
-        className="panel dashboard-queue-panel overflow-hidden"
+        className="panel dashboard-table-panel dashboard-queue-panel overflow-hidden"
       >
         <header className="section-toolbar">
           <div className="section-toolbar-row">
@@ -575,7 +576,7 @@ export const DashboardView: React.FC = () => {
           </div>
         </header>
 
-        <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
+        <p className="scroll-hint dashboard-queue-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto">
           <table className="data-table dashboard-queue-table text-left border-collapse">
             <colgroup className="dashboard-queue-columns"><col /><col /><col /><col /><col /><col /></colgroup>
@@ -670,7 +671,7 @@ export const DashboardView: React.FC = () => {
                           className="record-action"
                         >
                           <LinkIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : 'Přiřadit'}</span>
+                          <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}</span>
                         </button>
                       </td>
                     </tr>
