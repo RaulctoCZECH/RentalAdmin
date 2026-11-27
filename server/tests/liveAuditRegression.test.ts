@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { calculateCustomerDebt, isPayableSchedule, isActuallyPaidSchedule, isCurrentDebtSchedule } from '../../src/utils/financeUtils.js';
+import { calculateCustomerDebt, getCurrentBillingPeriod, isPayableSchedule, isActuallyPaidSchedule, isCurrentDebtSchedule } from '../../src/utils/financeUtils.js';
 import { evaluateTransactionPairing, getCustomerAllAccounts, isAccountMatch } from '../../src/utils/pairingEngine.js';
 import { matchesScheduleMethod } from '../../src/utils/historyFilters.js';
 import { StatusBadge } from '../../src/components/common/StatusBadge.js';
@@ -25,6 +25,20 @@ test('storno with legacy non-zero balance is neither payable nor debt; 620 + can
   assert.doesNotMatch(JSON.stringify(result.candidates), /"scheduleId":"cancelled"/);
   assert.equal(evaluateTransactionPairing(transaction,[customer],[],[cancelled]).candidates.length,0);
 });
+test('open balances use the prescription month for inclusion and the due date for arrears', () => {
+  const current = getCurrentBillingPeriod();
+  const deferred = { ...active, period: '2000-01', dueDate: '2999-01-15' };
+  const future = { ...active, period: '2999-01', dueDate: '2000-01-15' };
+  const buyout = { ...active, period: 'ODKUP', dueDate: '2000-02-15' };
+  const debt = calculateCustomerDebt('qa', [deferred, future, buyout, cancelled], current);
+  assert.equal(isCurrentDebtSchedule(future), false);
+  assert.equal(debt.totalDebtAmount, 1240);
+  assert.equal(debt.inTermDebtAmount, 620);
+  assert.equal(debt.overdueDebtAmount, 620);
+  assert.equal(debt.oldestDebtPeriod, '2000-02');
+  assert.equal(calculateCustomerDebt('qa', [deferred], current).badgeType, 'in_term');
+});
+
 test('waived and cancelled prescriptions are not presented as actually paid', () => {
   assert.equal(isActuallyPaidSchedule({...active,scheduledAmount:0,remainingAmount:0,status:'paid'}),false);
   assert.equal(isActuallyPaidSchedule({...cancelled,remainingAmount:0}),false);

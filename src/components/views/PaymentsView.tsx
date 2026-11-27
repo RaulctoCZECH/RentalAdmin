@@ -22,7 +22,6 @@ import { readPageSize, writePageSize } from '../../utils/pageSize';
 import type { BankTransaction, Customer } from '../../types';
 
 type PaymentsTab = 'all' | 'pending' | 'paired' | 'partial' | 'cancelled';
-type PeriodScope = 'selected' | 'all';
 
 function paymentCustomer(tx: BankTransaction, customers: Customer[]) {
   return customers.find((customer) => customer.id === (tx.customerId || tx.allocations[0]?.customerId));
@@ -58,7 +57,7 @@ export const PaymentsView: React.FC = () => {
     customers,
     devices,
     schedules,
-    selectedPeriod,
+    currentBillingPeriod,
     formatCurrency,
     formatDate,
     formatPeriod,
@@ -108,32 +107,31 @@ export const PaymentsView: React.FC = () => {
   const tab = searchParams.get('tab') || (didSyncInitialTabRef.current ? 'all' : initialTab);
   const activeTab: PaymentsTab = ['pending', 'paired', 'partial', 'cancelled'].includes(tab) ? tab as PaymentsTab : 'all';
   const filterMethod = ['bank', 'cash'].includes(searchParams.get('method') || '') ? searchParams.get('method')! : 'all';
-  const periodScope: PeriodScope = searchParams.get('scope') === 'all' ? 'all' : 'selected';
+  const requestedMonth = searchParams.get('month') ?? (searchParams.get('scope') === 'selected' ? currentBillingPeriod : '');
+  const selectedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : 'all';
+  const paymentMonths = useMemo(() => {
+    const months = new Set(transactions.map(payment => payment.date.slice(0, 7)));
+    months.add(currentBillingPeriod);
+    if (selectedMonth !== 'all') months.add(selectedMonth);
+    return [...months].sort().reverse();
+  }, [transactions, currentBillingPeriod, selectedMonth]);
   const setSearchTerm = (value: string) => updateFilters({ q: value });
   const setActiveTab = (value: PaymentsTab) => updateFilters({ tab: value === 'all' ? '' : value });
   const setFilterMethod = (value: string) => updateFilters({ method: value === 'all' ? '' : value });
-  const setPeriodScope = (value: PeriodScope) => updateFilters({ scope: value === 'all' ? 'all' : '' });
+  const setPaymentMonth = (value: string) => updateFilters({ month: value === 'all' ? '' : value, scope: '' });
   const page = Number(searchParams.get('page') || 1);
   const requestedPage = Number.isSafeInteger(page) && page > 0 ? page : 1;
   const setCurrentPage = (value: number) => updateFilters({ page: value > 1 ? String(value) : '' }, false);
   const [pageSize, setPageSizeState] = useState<number>(readPageSize);
   const setPageSize = (value: number) => { setPageSizeState(writePageSize(value)); setCurrentPage(1); };
-  const previousPeriod = useRef(selectedPeriod);
-  useEffect(() => {
-    if (previousPeriod.current !== selectedPeriod) {
-      previousPeriod.current = selectedPeriod;
-      setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('page'); return next; }, { replace: true, preventScrollReset: true });
-    }
-  }, [selectedPeriod, setSearchParams]);
-
   const periodTransactions = useMemo(() => (
-    periodScope === 'all'
+    selectedMonth === 'all'
       ? transactions
-      : transactions.filter((transaction) => transaction.date.slice(0, 7) === selectedPeriod)
-  ), [periodScope, selectedPeriod, transactions]);
+      : transactions.filter((transaction) => transaction.date.slice(0, 7) === selectedMonth)
+  ), [selectedMonth, transactions]);
 
   const counts = useMemo(() => {
-    const scopeList = periodScope === 'all' ? transactions : periodTransactions;
+    const scopeList = periodTransactions;
     const pendingList = transactions.filter((transaction) => (
       transaction.status === 'requires_confirmation' || transaction.status === 'unassigned' || transaction.status === 'partially_allocated'
     ));
@@ -152,10 +150,8 @@ export const PaymentsView: React.FC = () => {
       partialAmount: partialList.reduce((s, t) => s + t.amount, 0),
       cancelled: cancelledList.length,
       cancelledAmount: cancelledList.reduce((s, t) => s + t.amount, 0),
-      globalTotal: transactions.length,
-      globalPaired: transactions.filter((transaction) => transaction.status === 'paired').length,
     };
-  }, [periodScope, periodTransactions, transactions]);
+  }, [periodTransactions, transactions]);
 
   const filteredTransactions = useMemo(() => {
     // Otevřené úkoly se vždy zobrazují napříč všemi obdobími. U ostatních
@@ -239,7 +235,7 @@ export const PaymentsView: React.FC = () => {
     return sortedTransactions.slice(start, start + pageSize);
   }, [sortedTransactions, currentPage, pageSize]);
 
-  const effectivePeriodAll = activeTab === 'pending' || periodScope === 'all';
+  const effectivePeriodAll = activeTab === 'pending' || selectedMonth === 'all';
   const emptyCopy = useMemo(() => {
     const constraints: string[] = [];
     if (activeTab === 'pending') constraints.push('frontu k vyřízení');
@@ -249,13 +245,13 @@ export const PaymentsView: React.FC = () => {
     if (filterMethod === 'cash') constraints.push('jen hotovost');
     if (filterMethod === 'bank') constraints.push('jen bankovní převod');
     if (searchTerm) constraints.push(`hledání „${searchTerm}“`);
-    const periodLabel = effectivePeriodAll ? 've všech obdobích' : `v období ${formatPeriod(selectedPeriod)}`;
+    const periodLabel = effectivePeriodAll ? 've všech obdobích' : `v období ${formatPeriod(selectedMonth)}`;
 
     if (constraints.length === 0 && !effectivePeriodAll) {
       return {
-        message: `V období ${formatPeriod(selectedPeriod)} nejsou podle data platby žádné platby.`,
+        message: `V období ${formatPeriod(selectedMonth)} nejsou podle data platby žádné platby.`,
         actionLabel: transactions.length > 0 ? 'Zobrazit všechny platby' : null,
-        action: transactions.length > 0 ? () => setPeriodScope('all') : null,
+        action: transactions.length > 0 ? () => setPaymentMonth('all') : null,
       };
     }
     if (activeTab === 'pending' && filterMethod === 'all' && !searchTerm) {
@@ -276,7 +272,7 @@ export const PaymentsView: React.FC = () => {
       };
     }
     return { message: 'V evidenci nejsou žádné platby.', actionLabel: null, action: null };
-  }, [activeTab, effectivePeriodAll, filterMethod, searchTerm, selectedPeriod, transactions.length]);
+  }, [activeTab, effectivePeriodAll, filterMethod, searchTerm, selectedMonth, transactions.length]);
 
   return (
     <div className="workspace-page payments-page list-workspace">
@@ -295,7 +291,7 @@ export const PaymentsView: React.FC = () => {
       <section className="panel overflow-hidden" aria-label="Rychlé filtry transakcí">
         <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat platby podle stavu">
           {([
-            ['all', periodScope === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, `Bez storen ${formatCurrency(counts.allAmount)}`, 'text-ink'],
+            ['all', selectedMonth === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, `Bez storen ${formatCurrency(counts.allAmount)}`, 'text-ink'],
             ['pending', 'K přiřazení', counts.pending, `Všechna období; ${formatCurrency(counts.pendingAmount)}`, counts.pending > 0 ? 'text-warning' : 'text-ink'],
             ['paired', 'Spárováno', counts.paired, `Původní objem ${formatCurrency(counts.pairedAmount)}`, 'text-success'],
             ['partial', 'Částečně přiřazeno', counts.partial, `Původní objem ${formatCurrency(counts.partialAmount)}`, counts.partial > 0 ? 'text-warning' : 'text-ink'],
@@ -312,8 +308,8 @@ export const PaymentsView: React.FC = () => {
         <WorkspaceTableToolbar
           title={activeTab === 'pending' ? 'Platby k přiřazení' : activeTab === 'paired' ? 'Spárované platby' : activeTab === 'partial' ? 'Částečně přiřazené platby' : activeTab === 'cancelled' ? 'Stornované platby' : 'Přehled plateb'}
           count={filteredTransactions.length}
-          onReset={searchTerm || activeTab !== 'all' || filterMethod !== 'all' || periodScope !== 'selected'
-            ? () => updateFilters({ q: '', method: '', tab: 'all', scope: '', sort: '', dir: '' }) : undefined}
+          onReset={searchTerm || activeTab !== 'all' || filterMethod !== 'all' || selectedMonth !== 'all'
+            ? () => updateFilters({ q: '', method: '', tab: 'all', month: '', scope: '', sort: '', dir: '' }) : undefined}
         >
           <WorkspaceTableSearch id="filter-payments-search" label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={setSearchTerm} />
           <FilterSelect aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={event => setFilterMethod(event.target.value)}>
@@ -321,9 +317,9 @@ export const PaymentsView: React.FC = () => {
             <option value="bank">Bankovní převod</option>
             <option value="cash">Hotovost</option>
           </FilterSelect>
-          <FilterSelect aria-label="Rozsah období podle data platby" data-no-dirty value={effectivePeriodAll ? 'all' : 'selected'} disabled={activeTab === 'pending'} onChange={event => setPeriodScope(event.target.value === 'all' ? 'all' : 'selected')}>
-            <option value="selected">{formatPeriod(selectedPeriod)}</option>
+          <FilterSelect aria-label="Rozsah období podle data platby" data-no-dirty title="Datum platby" value={effectivePeriodAll ? 'all' : selectedMonth} disabled={activeTab === 'pending'} onChange={event => setPaymentMonth(event.target.value)}>
             <option value="all">Všechna období</option>
+            {paymentMonths.map(month => <option key={month} value={month}>{formatPeriod(month)}</option>)}
           </FilterSelect>
         </WorkspaceTableToolbar>
           <div className="list-mobile-sort" role="group" aria-label="Řazení plateb"><span>Řadit:</span>{([['date','Datum'],['amount','Částka'],['payer','Plátce']] as const).map(([id,label]) => <button type="button" key={id} aria-pressed={paymentSort?.key === id} onClick={() => togglePaymentSort(id)}>{label}{paymentSort?.key === id && <span aria-label={paymentSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{paymentSort.direction === 'asc' ? '↑' : '↓'}</span>}</button>)}</div>

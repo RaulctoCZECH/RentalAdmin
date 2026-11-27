@@ -2,9 +2,8 @@ import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/Workspace
 import './overview-workspace.css';
 import './dashboard-workspace.css';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { matchesSearch } from '../../utils/search';
-import { useConfirmation } from '../common/ConfirmDialog';
 import { isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 import { czechCount, czechCountGenitive, formatPhone } from '../../utils/formatters';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -17,7 +16,6 @@ import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { Skeleton } from '../ui/Skeleton';
-import { apiClient } from '../../api/client';
 import type { PaymentSchedule } from '../../types';
 import { readPageSize, writePageSize } from '../../utils/pageSize';
 
@@ -43,16 +41,13 @@ const getMonthNameLower = (period: string) => {
 };
 
 export const DashboardView: React.FC = () => {
-  const confirmBilling = useConfirmation();
-  const [isPreparingPeriod, setIsPreparingPeriod] = useState(false);
   const [cashCustomerId, setCashCustomerId] = useState<string | null>(null);
   const [isCashOpen, setIsCashOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
-  const billingApp = useApp();
   const {
     isLoading,
-    selectedPeriod,
+    currentBillingPeriod,
     schedules,
     transactions,
     customers,
@@ -88,7 +83,7 @@ export const DashboardView: React.FC = () => {
 
   useEffect(() => {
     setPageActionable(1);
-  }, [selectedPeriod, filterActionStatus, search]);
+  }, [currentBillingPeriod, filterActionStatus, search]);
 
   useEffect(() => {
     setPageUnassigned(1);
@@ -99,22 +94,22 @@ export const DashboardView: React.FC = () => {
     let totalSchedules = 0;
     const customerIds = new Set<string>();
     for (const schedule of schedules) {
-      if (schedule.status === 'cancelled' || getScheduleAccountingPeriod(schedule) !== selectedPeriod) continue;
+      if (schedule.status === 'cancelled' || getScheduleAccountingPeriod(schedule) !== currentBillingPeriod) continue;
       scheduledAmount += schedule.scheduledAmount;
       totalSchedules += 1;
       customerIds.add(schedule.customerId);
     }
     return { scheduledAmount, totalSchedules, customerCount: customerIds.size };
-  }, [schedules, selectedPeriod]);
+  }, [schedules, currentBillingPeriod]);
 
   const allPeriodSchedules = useMemo(() => {
     return schedules.filter((s) => {
       const accountingPeriod = getScheduleAccountingPeriod(s);
-      const isCurrent = accountingPeriod === selectedPeriod;
-      const isPastOverdue = accountingPeriod < selectedPeriod && isPayableSchedule(s);
+      const isCurrent = accountingPeriod === currentBillingPeriod;
+      const isPastOverdue = accountingPeriod < currentBillingPeriod && isPayableSchedule(s);
       return s.status !== 'cancelled' && (isCurrent || isPastOverdue);
     });
-  }, [schedules, selectedPeriod]);
+  }, [schedules, currentBillingPeriod]);
 
   const aggregatedCustomers = useMemo(() => {
     interface CustomerAggregate {
@@ -146,15 +141,15 @@ export const DashboardView: React.FC = () => {
       const dev = devices.find((d) => d.id === s.deviceId);
       if (dev) row.deviceNames.add(dev.name);
 
-      if (getScheduleAccountingPeriod(s) === selectedPeriod) {
+      if (getScheduleAccountingPeriod(s) === currentBillingPeriod) {
         row.currentSchedules.push(s);
-      } else if (getScheduleAccountingPeriod(s) < selectedPeriod) {
+      } else if (getScheduleAccountingPeriod(s) < currentBillingPeriod) {
         row.pastSchedules.push(s);
       }
     });
 
     const rows = Array.from(map.values()).map((r) => {
-      const debtInfo = calculateCustomerDebt(r.customerId, schedules, selectedPeriod);
+      const debtInfo = calculateCustomerDebt(r.customerId, schedules, currentBillingPeriod);
       const currentScheduledAmount = r.currentSchedules.reduce((sum, schedule) => sum + schedule.scheduledAmount, 0);
       const currentDeviceCount = new Set(r.currentSchedules.map((schedule) => schedule.deviceId)).size;
 
@@ -179,7 +174,7 @@ export const DashboardView: React.FC = () => {
       }
       return (a.currentDueDate || '9999').localeCompare(b.currentDueDate || '9999');
     });
-  }, [allPeriodSchedules, customers, devices, schedules, selectedPeriod]);
+  }, [allPeriodSchedules, customers, devices, schedules, currentBillingPeriod]);
 
   const displayedCustomers = useMemo(() => {
     return aggregatedCustomers.filter((r) => {
@@ -252,42 +247,17 @@ export const DashboardView: React.FC = () => {
             <Banknote className="w-4 h-4" aria-hidden="true" />
             <span>Přijmout hotovost</span>
           </button>
-          <button
-            type="button"
-            disabled={isPreparingPeriod}
-            aria-busy={isPreparingPeriod}
-            className="record-action"
-            onClick={async () => {
-              setIsPreparingPeriod(true);
-              try {
-                const preview = await apiClient.billing.previewPeriod(selectedPeriod);
-                if (!await confirmBilling({
-                  title: `Vytvořit předpisy pro ${formatPeriod(selectedPeriod)}?`,
-                  message: `Vznikne ${preview.created} nových předpisů za ${formatCurrency(Number(preview.scheduledAmount))}. Z kreditu se automaticky použije až ${formatCurrency(Number(preview.creditApplied))}. Starší dluh má přednost; jeho kredit započtete v kartě klienta. Údaje se při potvrzení znovu ověří.`,
-                  confirmLabel: 'Vytvořit předpisy',
-                })) return;
-                const result = await apiClient.billing.ensurePeriod(selectedPeriod);
-                await billingApp.refreshFinanceData();
-                billingApp.addToast(`Vytvořeno ${result.created} předpisů, z kreditu použito ${formatCurrency(Number(result.creditApplied))}.`, 'success');
-              } catch (error) {
-                billingApp.addToast(error instanceof Error ? error.message : 'Předpisy se nepodařilo připravit.', 'error');
-              } finally {
-                setIsPreparingPeriod(false);
-              }
-            }}
-          >
-            {isPreparingPeriod ? 'Připravuji…' : 'Vytvořit chybějící předpisy'}
-          </button>
+          <Link to="/dashboard/schedules" className="record-action">Předpisy za měsíc</Link>
         </div>
       </div>
 
       {/* Interactive 5-tile KPI strip */}
-      <section className="panel overflow-hidden" aria-label="Souhrn a filtry vybraného období">
+      <section className="panel overflow-hidden" aria-label="Aktuální přehled pohledávek">
         <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat přehled podle stavu">
           {([
             {
               id: 'all' as const,
-              label: 'Předepsáno v období',
+              label: `Předepsáno · ${formatPeriod(currentBillingPeriod)}`,
               value: formatCurrency(periodPrescription.scheduledAmount),
               sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}${aggregatedCustomers.length > periodPrescription.customerCount ? ` (v přehledu ${aggregatedCustomers.length})` : ''}`,
               tone: 'text-ink',
@@ -374,7 +344,7 @@ export const DashboardView: React.FC = () => {
               <tr>
                 <th>Zákazník</th>
                 <th>Zařízení</th>
-                <th className="text-center">Předpis ({getMonthNameLower(selectedPeriod)})</th>
+                <th className="text-center">Předpis ({getMonthNameLower(currentBillingPeriod)})</th>
                 <th className="text-center">Dlužno celkem</th>
                 <th className="text-center">Stav</th>
                 <th className="text-center">Nejstarší dluh</th>
@@ -449,7 +419,7 @@ export const DashboardView: React.FC = () => {
                         )}
                       </td>
 
-                      <td data-label={`Předpis (${getMonthNameLower(selectedPeriod)})`} className="text-center align-middle">
+                      <td data-label={`Předpis (${getMonthNameLower(currentBillingPeriod)})`} className="text-center align-middle">
                         {row.currentScheduledAmount > 0 ? (
                           <span className="tabular-nums font-semibold text-ink text-md">
                             {formatCurrency(row.currentScheduledAmount)}

@@ -6,7 +6,7 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 - Genre: modern-minimal. Scope: app screen, plný redesign se zachováním funkcí.
 - Theme: Cobalt × Dusk podle zadání. Cobalt přináší přesnost tabulek a modrou akci, Dusk klidné břidlicové povrchy a měkčí panely.
 - Režimy: světlý, tmavý a podle systému; stejný význam barev a ovládání.
-- Navigace: existující levé menu s mobilním výsuvným panelem, společná hlavička s hledáním a obdobím.
+- Navigace: existující levé menu s mobilním výsuvným panelem, společná hlavička s hledáním, místní filtr období u předpisů a plateb.
 - Signature: přehled zákazníků s předpisy a dluhy, částky čitelné ve sloupcích.
 
 ## Tokeny
