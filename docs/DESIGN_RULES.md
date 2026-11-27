@@ -34,7 +34,7 @@ Platí pro `src/`. Aktualizováno 9. 11. 2026 při uživatelem schváleném rede
 
 ## Navigace, dialogy a mobil
 
-- Existující levé menu obsahuje přehled, zařízení, zákazníky, platby a import; dole nastavení a volbu vzhledu. Pod `lg` je výsuvné. Hledání a zúčtovací období jsou v hlavičce.
+- Existující levé menu obsahuje přehled, zařízení, zákazníky, platby a import; dole nastavení a volbu vzhledu. Pod `lg` je výsuvné. Hledání je v hlavičce. Měsíc předpisu se vybírá v měsíčním přehledu, datum platby ve výpisu plateb. Provozní přehledy ukazují současný stav.
 - Hluboké odkazy `/devices/:deviceId` a `/customers/:customerId` zachovávají výběr. Neznámá URL nabízí návrat na přehled.
 - Dialog má dostupný název, `role="dialog"`, `aria-modal`, zachycení a vrácení fokusu, Escape a ochranu rozepsaných dat. Krátký viewport nesmí odříznout akce.
 - Portálové menu se nesmí schovat za patičku; musí umět otevření nahoru podle dostupného místa.

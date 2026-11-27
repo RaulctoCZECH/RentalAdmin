@@ -12,6 +12,7 @@ import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { TopProgressBar } from './components/ui/TopProgressBar';
 import { ViewErrorBoundary } from './components/common/AppErrorBoundary';
 
+const MonthlySchedulesView = lazy(() => import('./components/views/MonthlySchedulesView'));
 const DashboardView = lazy(() => import('./components/views/DashboardView').then((module) => ({ default: module.DashboardView })));
 const DevicesView = lazy(() => import('./components/views/DevicesView').then((module) => ({ default: module.DevicesView })));
 const CustomersView = lazy(() => import('./components/views/CustomersView').then((module) => ({ default: module.CustomersView })));
@@ -100,6 +101,7 @@ const MainLayout: React.FC = () => {
                 <Routes>
                   <Route path="/" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/dashboard" element={<DashboardView />} />
+                  <Route path="/dashboard/schedules" element={<MonthlySchedulesView />} />
                   <Route path="/devices" element={<DevicesView />} />
                   <Route path="/devices/:deviceId" element={<DevicesView />} />
                   {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}

@@ -17,7 +17,7 @@ export const isBeyondBillingHorizon = (schedule: Pick<PaymentSchedule, 'period'>
 /** Do dluhu patří jen neuhrazené předpisy po splatnosti nebo z aktuálního (či dřívějšího) měsíce, nikdy budoucí období. */
 export const isCurrentDebtSchedule = (s: PaymentSchedule): boolean =>
   isPayableSchedule(s) &&
-  (s.dueDate < todayInPrague() || getScheduleAccountingPeriod(s) <= getCurrentBillingPeriod());
+  getScheduleAccountingPeriod(s) <= getCurrentBillingPeriod();
 
 export const formatScheduleLabel = (schedule: PaymentSchedule, formatPeriod: (period: string) => string): string => {
   const period = formatPeriod(schedule.period);
@@ -66,58 +66,38 @@ export const calculateCustomerDebt = (
   let currentDueDate: string | null = null;
   let hasCurrentOverdue = false;
 
-  const currentUnpaid: PaymentSchedule[] = [];
+  for (const schedule of customerSchedules) {
+    const period = getScheduleAccountingPeriod(schedule);
+    if (period > selectedPeriod) continue;
+    const amount = schedule.remainingAmount;
+    const overdue = schedule.dueDate < today;
+    totalDebtAmount += amount;
+    if (overdue) overdueDebtAmount += amount;
+    else inTermDebtAmount += amount;
 
-  customerSchedules.forEach((s) => {
-    const effStatus = getScheduleEffectiveStatus(s);
-    const accountingPeriod = getScheduleAccountingPeriod(s);
-    const isCurrent = accountingPeriod === selectedPeriod;
-    const isPastOverdue = accountingPeriod < selectedPeriod && (effStatus === 'overdue' || s.remainingAmount > 0);
-    
-    if (isCurrent || isPastOverdue) {
-      if (accountingPeriod === selectedPeriod) {
-        if (s.remainingAmount > 0) {
-          currentDebtAmount += s.remainingAmount;
-          currentUnpaid.push(s);
-          if (s.dueDate < today || effStatus === 'overdue') {
-            overdueDebtAmount += s.remainingAmount;
-          } else {
-            inTermDebtAmount += s.remainingAmount;
-          }
-        }
-      } else if (accountingPeriod < selectedPeriod) {
-        if (s.remainingAmount > 0) {
-          pastDebtAmount += s.remainingAmount;
-          overdueDebtAmount += s.remainingAmount;
-          pastOverdueCount += 1;
-          if (!earliestPastDebtPeriod || accountingPeriod < earliestPastDebtPeriod) {
-            earliestPastDebtPeriod = accountingPeriod;
-          }
-        }
-      }
-
-      if (s.remainingAmount > 0) {
-        totalDebtAmount += s.remainingAmount;
+    if (period === selectedPeriod) {
+      currentDebtAmount += amount;
+      if (!currentDueDate || schedule.dueDate < currentDueDate) currentDueDate = schedule.dueDate;
+      if (overdue) hasCurrentOverdue = true;
+    } else {
+      pastDebtAmount += amount;
+      if (overdue) {
+        pastOverdueCount++;
+        if (!earliestPastDebtPeriod || period < earliestPastDebtPeriod) earliestPastDebtPeriod = period;
       }
     }
-  });
-
-  if (currentUnpaid.length > 0) {
-    currentUnpaid.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-    currentDueDate = currentUnpaid[0].dueDate;
-    hasCurrentOverdue = currentUnpaid.some((s) => s.dueDate < today);
   }
 
   let overallStatus: 'paid' | 'unpaid' | 'overdue' = 'paid';
   let badgeType: 'past_overdue' | 'current_overdue' | 'in_term' | 'paid' = 'paid';
 
-  if (pastDebtAmount > 0) {
+  if (pastOverdueCount > 0) {
     overallStatus = 'overdue';
     badgeType = 'past_overdue';
   } else if (hasCurrentOverdue) {
     overallStatus = 'overdue';
     badgeType = 'current_overdue';
-  } else if (currentDebtAmount > 0) {
+  } else if (totalDebtAmount > 0) {
     overallStatus = 'unpaid';
     badgeType = 'in_term';
   } else {
@@ -126,7 +106,7 @@ export const calculateCustomerDebt = (
   }
 
   let oldestDebtPeriod: string | null = null;
-  if (pastDebtAmount > 0) {
+  if (pastOverdueCount > 0) {
     oldestDebtPeriod = earliestPastDebtPeriod;
   } else if (hasCurrentOverdue) {
     oldestDebtPeriod = selectedPeriod;

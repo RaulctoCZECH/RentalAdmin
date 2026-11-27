@@ -1,3 +1,4 @@
+import { isCurrentDebtSchedule, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import React from 'react';
 import { useRef } from 'react';
@@ -20,14 +21,15 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
   useFocusTrap(sidebarRef, isOpen);
   useOnEscape(onClose, isOpen);
   const {
-    getPeriodSummary,
-    selectedPeriod,
+    schedules,
+    transactions,
     loadError,
     isLoading,
   } = useApp();
 
   const location = useLocation();
-  const summary = getPeriodSummary(selectedPeriod);
+  const overdueCount = schedules.filter(s => isCurrentDebtSchedule(s) && getScheduleEffectiveStatus(s) === 'overdue').length;
+  const pendingCount = transactions.filter(t => ['unassigned', 'requires_confirmation', 'partially_allocated'].includes(t.status)).length;
 
   const navItems: { path: string; label: string; icon: React.FC<{ className?: string }>; badge?: number; badgeType?: 'rose' | 'amber'; badgeLabel?: string }[] = [
     {
@@ -49,9 +51,9 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
       path: '/payments',
       label: 'Platby',
       icon: CreditCard,
-      badge: summary.unassignedTransactionsCount > 0 ? summary.unassignedTransactionsCount : undefined,
+      badge: pendingCount > 0 ? pendingCount : undefined,
       badgeType: 'amber',
-      badgeLabel: czechCount(summary.unassignedTransactionsCount, 'platba nepřiřazená nebo ke schválení', 'platby nepřiřazené nebo ke schválení', 'plateb nepřiřazených nebo ke schválení'),
+      badgeLabel: czechCount(pendingCount, 'platba nepřiřazená nebo ke schválení', 'platby nepřiřazené nebo ke schválení', 'plateb nepřiřazených nebo ke schválení'),
     },
     {
       path: '/import',
@@ -112,9 +114,9 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
                   {item.badge}
                 </span>
               )}
-              {item.path === '/dashboard' && summary.overdueCount > 0 && (
-                <span className="shrink-0 text-xs leading-none text-danger tabular-nums" title={czechCount(summary.overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')} aria-label={czechCount(summary.overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
-                  <span className="font-semibold">{summary.overdueCount}</span>
+              {item.path === '/dashboard' && overdueCount > 0 && (
+                <span className="shrink-0 text-xs leading-none text-danger tabular-nums" title={czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')} aria-label={czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
+                  <span className="font-semibold">{overdueCount}</span>
                 </span>
               )}
             </Link>

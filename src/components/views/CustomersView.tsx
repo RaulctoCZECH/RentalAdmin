@@ -79,7 +79,7 @@ export const CustomersView: React.FC = () => {
     formatCurrency,
     formatDate,
     formatPeriod,
-    selectedPeriod,
+    currentBillingPeriod,
     setGlobalReceiptData,
     cancelCashPayment,
     unpairBankPayment,
@@ -251,7 +251,7 @@ export const CustomersView: React.FC = () => {
     let inTermRec = 0;
 
     customers.forEach((c) => {
-      const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
+      const debtInfo = calculateCustomerDebt(c.id, schedules, currentBillingPeriod);
       totalRec += debtInfo.totalDebtAmount;
       overdueRec += debtInfo.overdueDebtAmount;
       if (debtInfo.overallStatus === 'overdue') {
@@ -275,7 +275,7 @@ export const CustomersView: React.FC = () => {
       overdueReceivablesAmount: overdueRec,
       inTermReceivablesAmount: inTermRec,
     };
-  }, [customers, schedules, selectedPeriod]);
+  }, [customers, schedules, currentBillingPeriod]);
 
   // Detail view modals
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -436,7 +436,7 @@ export const CustomersView: React.FC = () => {
         if (filterStatus === 'paused' && custStatus !== 'paused') return false;
       } else if (c.isArchived) return false;
 
-      const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
+      const debtInfo = calculateCustomerDebt(c.id, schedules, currentBillingPeriod);
       if (customerTab === 'debt' && debtInfo.totalDebtAmount === 0) return false;
       const financialStatus = debtInfo.overallStatus;
       if (customerTab === 'overdue' && financialStatus !== 'overdue') return false;
@@ -445,7 +445,7 @@ export const CustomersView: React.FC = () => {
 
       return true;
     });
-  }, [customers, archivedCustomers, schedules, searchTerm, filterStatus, customerTab, selectedPeriod]);
+  }, [customers, archivedCustomers, schedules, searchTerm, filterStatus, customerTab, currentBillingPeriod]);
 
   const { sort: customerSort, toggle: toggleCustomerSort } = useTableSort<'name' | 'devices' | 'debt'>();
 
@@ -462,8 +462,8 @@ export const CustomersView: React.FC = () => {
   const sortedCustomers = useMemo(() => sortRows(filteredCustomers, customerSort, {
     name: (c) => c.name,
     devices: (c) => customerActiveDeviceCounts.get(c.id) || 0,
-    debt: (c) => calculateCustomerDebt(c.id, schedules, selectedPeriod).totalDebtAmount,
-  }), [filteredCustomers, customerSort, schedules, selectedPeriod, customerActiveDeviceCounts]);
+    debt: (c) => calculateCustomerDebt(c.id, schedules, currentBillingPeriod).totalDebtAmount,
+  }), [filteredCustomers, customerSort, schedules, currentBillingPeriod, customerActiveDeviceCounts]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -780,7 +780,7 @@ export const CustomersView: React.FC = () => {
   // If a customer is selected, render DETAIL ZÁKAZNÍKA
   if (selectedCustomerId && selectedCustomer) {
 
-    const today = new Date().toLocaleDateString('en-CA');
+    const today = todayInPrague();
     const totalMonthlyRent = activeCustomerDevices.reduce((sum, d) => sum + d.monthlyRent, 0);
 
     // Celkový dluh: neuhrazené předpisy po splatnosti nebo z aktuálního měsíce, nikdy budoucí období
@@ -792,7 +792,7 @@ export const CustomersView: React.FC = () => {
     const inTermDebt = Math.max(0, totalDebt - overdueDebt);
 
     const currentPeriodScheduled = customerSchedules
-      .filter((s) => s.status !== 'cancelled' && getScheduleAccountingPeriod(s) === selectedPeriod)
+      .filter((s) => s.status !== 'cancelled' && getScheduleAccountingPeriod(s) === currentBillingPeriod)
       .reduce((sum, s) => sum + s.scheduledAmount, 0);
 
     const nextUnpaidSchedule = [...customerSchedules]
@@ -996,7 +996,7 @@ export const CustomersView: React.FC = () => {
             </button>
           </div>
           <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">
-            Vybrané období {formatPeriod(selectedPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong>
+            Předepsáno za {formatPeriod(currentBillingPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong>
           </div>
         </div>
 
@@ -1023,7 +1023,7 @@ export const CustomersView: React.FC = () => {
                     <th className="py-2 px-3">Zařízení</th>
                     <th className="py-2 px-3">Typ</th>
                     <th className="py-2 px-3 text-center">Měsíční nájem</th>
-                    <th className="py-2 px-3 text-center" title="Řídí se zúčtovacím obdobím v horní liště">Platba za {formatPeriod(selectedPeriod)}</th>
+                    <th className="py-2 px-3 text-center">Platba za {formatPeriod(currentBillingPeriod)}</th>
                     <th className="py-2 px-3 text-center">Akce</th>
                   </tr>
                 </thead>
@@ -1045,7 +1045,7 @@ export const CustomersView: React.FC = () => {
                     </tr>
                   ) : (
                     activeCustomerDevices.slice((rentalPage - 1) * historyPageSize, rentalPage * historyPageSize).map((d) => {
-                      const currentSched = schedules.find((s) => s.deviceId === d.id && s.period === selectedPeriod);
+                      const currentSched = schedules.find((s) => s.deviceId === d.id && s.customerId === selectedCustomer.id && s.status !== 'cancelled' && getScheduleAccountingPeriod(s) === currentBillingPeriod);
                       return (
                         <tr
                           key={d.id}
@@ -1221,7 +1221,7 @@ export const CustomersView: React.FC = () => {
                 ))}
               </div>
               <div className="customer-ledger-filters-end">
-                <FilterSelect aria-label="Filtrovat podle období" title="Nezávislé na zúčtovacím období v horní liště" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)}>
+                <FilterSelect aria-label="Filtrovat podle období" value={historyPeriodFilter} onChange={(e) => setHistoryPeriodFilter(e.target.value)}>
                   <option value="all">Všechna období</option>
                   <optgroup label="Celé roky">{historyYears.map((yr) => <option key={yr} value={yr}>Rok {yr}</option>)}</optgroup>
                   <optgroup label="Konkrétní měsíce">{historyPeriods.map((p) => <option key={p} value={p}>{formatPeriod(p)}</option>)}</optgroup>
@@ -2056,7 +2056,7 @@ export const CustomersView: React.FC = () => {
                 paginatedCustomers.map((c) => {
                   const activeDevCount = customerActiveDeviceCounts.get(c.id) || 0;
 
-                  const debtInfo = calculateCustomerDebt(c.id, schedules, selectedPeriod);
+                  const debtInfo = calculateCustomerDebt(c.id, schedules, currentBillingPeriod);
 
                   const custSchedules = schedules.filter((s) => s.customerId === c.id);
                   const customerVs = c.variableSymbol || custSchedules[0]?.vs || '';

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 const mode = process.env.HALLMARK_CHECK_MODE || 'default';
-const supportedModes = ['default', 'density', 'full-capture', 'theme-prepaint', 'focus', 'coverage', 'safety', 'desktop', 'adjustments', 'payment-ux'];
+const supportedModes = ['default', 'density', 'full-capture', 'theme-prepaint', 'focus', 'coverage', 'safety', 'desktop', 'adjustments', 'payment-ux', 'periods'];
 assert(supportedModes.includes(mode), `Unknown HALLMARK_CHECK_MODE="${mode}". Supported: ${supportedModes.join(', ')}. Legacy modals/dropdown/dark/audit never had separate coverage; use coverage.`);
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.HALLMARK_BASE_URL || 'http://127.0.0.1:3000';
@@ -15,7 +15,7 @@ assert(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseURL).hostname), 
 const output = resolve(process.env.HALLMARK_OUTPUT || '/tmp/workspace-workflows-check');
 await mkdir(output, { recursive: true });
 const period = new Date().toISOString().slice(0, 7);
-const priorDate = new Date(); priorDate.setUTCMonth(priorDate.getUTCMonth() - 1);
+const priorDate = new Date(period + '-01T12:00:00Z'); priorDate.setUTCMonth(priorDate.getUTCMonth() - 1);
 const priorPeriod = priorDate.toISOString().slice(0, 7);
 const customers = [
   { id: 'hallmark-customer-1', name: 'Ukázková firma Alfa', firstName: '', lastName: '', ico: '00000001', phone: '+420 777 000 001', email: 'alfa@example.com', city: 'Ukázkové město', address: 'Testovací 1', variableSymbol: '10001', bankAccounts: [], documents: [], status: 'active', createdDate: `${priorPeriod}-01`, creditBalance: 0 },
@@ -142,7 +142,127 @@ const assertDrawer = async (name) => {
 };
 try {
   await page.clock.install({time:new Date(period+'-15T10:00:00Z')});
-  if (mode === 'payment-ux') {
+  if (mode === 'periods') {
+    const previousInvoice = schedules[2];
+    previousInvoice.paidAmount = '200';
+    previousInvoice.remainingAmount = '1000';
+    const payment = { ...transactions[0], id: 'late-payment', customerId: customers[0].id, date: period + '-10', amount: '200', message: 'Pozdější úhrada staršího předpisu' };
+    const allocation = { ...allocations[0], id: 'late-allocation', amount: '200', paymentType: 'cash', allocatedAt: payment.date, bankTransactionId: payment.id, paymentScheduleId: previousInvoice.id, customerId: customers[0].id, deviceId: equipment[0].id };
+    payment.allocations = [allocation];
+    transactions.push(payment);
+    allocations.push(allocation);
+    transactions[1].date = priorPeriod + '-12';
+    const moneyText = async locator => (await locator.innerText()).replace(/\s+/g, ' ');
+    const monthInput = main.getByLabel('Období předpisů');
+    await check('Monthly prescriptions retain their period and actual balance after a later payment', async () => {
+      await go('/dashboard');
+      assert.equal(await page.locator('#period-selector-btn').count(), 0);
+      assert.match(await moneyText(main.locator('.dashboard-customers-table tr').filter({ hasText: customers[0].name })), /2 200 Kč/);
+      await main.getByRole('link', { name: 'Předpisy za měsíc' }).click();
+      assert.equal(await monthInput.inputValue(), period);
+      await monthInput.fill(priorPeriod);
+      await page.waitForURL('**/schedules?month=' + priorPeriod);
+      await main.getByText(previousInvoice.invoiceNumber, { exact: true }).waitFor();
+      assert.deepEqual(await main.locator('.monthly-totals dd').allInnerTexts().then(values => values.map(value => value.replace(/\s+/g, ' '))), ['1 200 Kč', '200 Kč', '1 000 Kč']);
+      await main.getByRole('button', { name: customers[0].name }).click();
+      await page.getByRole('dialog').waitFor();
+      await close();
+      assert.equal(await monthInput.inputValue(), priorPeriod);
+      await page.reload();
+      assert.equal(await monthInput.inputValue(), priorPeriod);
+    });
+    await check('Current customer and device balances agree after inspecting a past period', async () => {
+      await page.locator('#nav-btn-customers').click();
+      const row = main.locator('.customer-list-table tr').filter({ hasText: customers[0].name });
+      assert.match(await moneyText(row), /2 200 Kč/);
+      await row.getByRole('link', { name: customers[0].name }).click();
+      assert.match(await moneyText(main.getByRole('button', { name: /Celkem k úhradě/ })), /2 200 Kč/);
+      await page.locator('#nav-btn-devices').click();
+      assert.match(await moneyText(main.locator('.devices-list-table tr').filter({ hasText: equipment[0].name })), /2 200 Kč/);
+    });
+    await check('Payment date, linked prescription and cross-period pairing queue keep distinct scopes', async () => {
+      await go('/payments');
+      const filter = main.getByLabel('Rozsah období podle data platby');
+      assert.equal(await filter.inputValue(), 'all');
+      await filter.selectOption(period);
+      const late = main.locator('.payments-desktop-table').getByText(payment.message, { exact: true });
+      await late.click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Detail předpisu', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Detail předpisu', exact: true }).waitFor();
+      await close();
+      assert.equal(await filter.inputValue(), period);
+      assert(await late.isVisible());
+      await main.getByRole('button', { name: /^K přiřazení/ }).click();
+      await main.getByRole('heading', { name: 'Platby k přiřazení' }).waitFor();
+      assert(await filter.isDisabled());
+      assert.equal(await filter.inputValue(), 'all');
+      await main.locator('.payments-desktop-table').getByText(transactions[1].counterAccount, { exact: true }).first().waitFor();
+      await main.getByRole('button', { name: /^Platby v období/ }).click();
+      await main.getByRole('heading', { name: 'Přehled plateb' }).waitFor();
+      assert.equal(await filter.inputValue(), period);
+      await filter.selectOption(priorPeriod);
+      await late.waitFor({ state: 'detached' });
+      await page.reload();
+      assert.equal(await filter.inputValue(), priorPeriod);
+    });
+    await check('Preparing a historical period requires confirmation and sends the previewed month', async () => {
+      await go('/dashboard/schedules?month=' + priorPeriod);
+      const previews = [], submissions = [];
+      const reply = (route, data) => route.fulfill({ json: { success: true, data, error: null } });
+      await context.route('**/api/billing/preview-period?*', route => {
+        previews.push(new URL(route.request().url()).searchParams.get('period'));
+        return reply(route, { period: priorPeriod, created: 1, scheduledAmount: '1200', creditApplied: '200' });
+      });
+      await context.route('**/api/billing/ensure-period', route => {
+        submissions.push(route.request().postDataJSON().period);
+        return reply(route, { period: priorPeriod, created: 1, creditApplied: '200', paidByCredit: 0 });
+      });
+      const prepare = main.getByRole('button', { name: 'Vytvořit chybějící předpisy' });
+      await prepare.click();
+      const dialog = page.getByRole('alertdialog');
+      assert.match(await moneyText(dialog), /1 200 Kč/);
+      await dialog.getByRole('button', { name: 'Zrušit' }).click();
+      assert.deepEqual(submissions, []);
+      await prepare.click();
+      await dialog.getByRole('button', { name: 'Připravit období' }).click();
+      await page.getByText(/Předpisy připraveny/).waitFor();
+      assert.deepEqual(previews, [priorPeriod, priorPeriod]);
+      assert.deepEqual(submissions, [priorPeriod]);
+    });
+    await check('An empty preview or failed preview cannot create prescriptions', async () => {
+      await go('/dashboard/schedules');
+      let attempts = 0;
+      await context.route('**/api/billing/preview-period?*', route => {
+        attempts++;
+        if (attempts === 1) return route.fulfill({ status: 503, json: { error: 'Náhled je dočasně nedostupný.' } });
+        return route.fulfill({ json: { period, created: 0, scheduledAmount: '0', creditApplied: '0' } });
+      });
+      let posted = false;
+      await context.route('**/api/billing/ensure-period', route => { posted = true; return route.abort(); });
+      const prepare = main.getByRole('button', { name: 'Vytvořit chybějící předpisy' });
+      await prepare.click();
+      await page.getByText('Náhled je dočasně nedostupný.').waitFor();
+      await prepare.click();
+      await page.getByText('Předpisy jsou pro toto období připravené.').waitFor();
+      assert.equal(await page.getByRole('alertdialog').count(), 0);
+      assert.equal(posted, false);
+    });
+    await check('Narrow screen supports monthly navigation, records and empty periods', async () => {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await go('/dashboard/schedules');
+      assert(await main.getByRole('button', { name: customers[0].name }).isVisible());
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await monthInput.fill('2001-01');
+      await main.getByText('V tomto měsíci nejsou žádné předpisy.').waitFor();
+      await go('/dashboard/schedules?month=9999-12');
+      assert.equal(await monthInput.inputValue(), period);
+    });
+    await check('All API traffic was intercepted by the synthetic fixtures', async () => {
+      assert.deepEqual(report.unknownGets, []);
+      assert.deepEqual(report.blockedWrites, []);
+      assert.deepEqual(report.browserErrors, []);
+    });
+  } else if (mode === 'payment-ux') {
     const assertProtectedPaymentForm = async (drawer, note, path) => {
       await note.fill('Syntetická poznámka');
       const submit = drawer.locator('button[type="submit"]');

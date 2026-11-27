@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
 
-type Confirmation = { title: string; message: string; confirmLabel?: string; cancelLabel?: string };
+type Confirmation = { title: string; message: string; confirmLabel?: string; cancelLabel?: string; tone?: 'primary' | 'destructive' };
 type RequestConfirmation = (options: Confirmation) => Promise<boolean>;
 const ConfirmationContext = createContext<RequestConfirmation | null>(null);
 export const unsavedChangesConfirmation: Confirmation = {
@@ -65,7 +65,7 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
           </div>
           <div className="flex flex-col-reverse gap-2 rounded-b-xl border-t border-rule bg-surface-subtle px-3 py-2 sm:flex-row sm:justify-end">
             <button ref={cancel} type="button" className="rounded-lg border border-rule-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-raised" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>
-            <button type="button" className="rounded-lg bg-destructive px-3 py-1.5 text-xs font-medium text-on-solid hover:bg-destructive-hover" onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</button>
+            <button type="button" className={`rounded-lg px-3 py-1.5 text-xs font-medium text-on-solid ${options.tone === 'primary' ? 'bg-primary hover:bg-primary-hover' : 'bg-destructive hover:bg-destructive-hover'}`} onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</button>
           </div>
         </div>
       </div>, document.body,

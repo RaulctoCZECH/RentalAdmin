@@ -1,5 +1,4 @@
 import type { ScheduleAdjustmentInput } from '../../server/src/shared/contracts';
-import { isPayableSchedule, isActuallyPaidSchedule } from '../utils/financeUtils';
 import { todayInPrague } from '../../server/src/shared/dates';
 import type { RentalAttachment } from '../../server/src/shared/contracts';
 import type { ApiDocument } from '../api/client';
@@ -48,7 +47,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   overdueThresholdDays: 5,
 };
 import { apiClient } from '../api/client';
-import { getCurrentBillingPeriod, getMaxBillingPeriod } from '../utils/financeUtils';
+import { getCurrentBillingPeriod } from '../utils/financeUtils';
 
 export interface BankAccountInput {
   accountNumber: string;
@@ -82,9 +81,7 @@ export interface AppContextType {
   transactions: BankTransaction[];
   allocations: PaymentAllocation[];
   settings: AppSettings;
-  selectedPeriod: string;
-  setSelectedPeriod: (period: string) => Promise<void>;
-  availablePeriods: string[];
+  currentBillingPeriod: string;
   currentView: NavigationView;
   setCurrentView: (view: NavigationView) => void;
 
@@ -181,19 +178,6 @@ export interface AppContextType {
   getCustomerDevices: (customerId: string) => Device[];
   getDeviceSchedules: (deviceId: string) => PaymentSchedule[];
   getDeviceAllocations: (deviceId: string) => PaymentAllocation[];
-  getPeriodSummary: (period: string) => {
-    totalSchedules: number;
-    scheduledAmount: number;
-    paidAmount: number;
-    remainingAmount: number;
-    overdueAmount: number;
-    paidCount: number;
-    partialCount: number;
-    unpaidCount: number;
-    overdueCount: number;
-    unassignedTransactionsCount: number;
-    unassignedTransactionsAmount: number;
-  };
   formatCurrency: (amount: number) => string;
   formatDate: (dateStr?: string) => string;
   formatPeriod: (periodStr: string) => string;
@@ -204,8 +188,6 @@ export interface AppContextType {
   toasts: ToastMessage[];
   addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   removeToast: (id: string) => void;
-  isFetching: boolean;
-  setIsFetching: (loading: boolean) => void;
   setIsLoading: (loading: boolean) => void;
   loadError: string | null;
   retryLoad: () => void;
@@ -215,7 +197,6 @@ const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
-  const [isFetching, setIsFetching] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -224,9 +205,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const wasReauthRequired = React.useRef(false);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
-  const currentAccountingPeriod = todayInPrague().slice(0, 7);
-  const [selectedPeriod, setSelectedPeriodState] = useState<string>(currentAccountingPeriod);
-  const [billingPeriods, setBillingPeriods] = useState<string[]>([]);
+  const currentBillingPeriod = getCurrentBillingPeriod();
 
   // URL-based navigation (React Router)
   const navigate = useNavigate();
@@ -393,14 +372,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLoading(true);
       setLoadError(null);
       try {
-        const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiAllocations, apiPeriods, storedSettings] = await Promise.all([
+        const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiAllocations, storedSettings] = await Promise.all([
           apiClient.customers.getAll(),
           apiClient.equipment.getAll({ includeArchived: true }),
           apiClient.rentals.getAll(),
           apiClient.finance.getSchedules(),
           apiClient.finance.getTransactions(),
           apiClient.finance.getAllocations(),
-          apiClient.billing.getPeriods(),
           apiClient.settings.get(),
         ]);
 
@@ -474,7 +452,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCustomers(apiCustomers || []);
         setDevices([...mergedDevices, ...equipmentlessRentals]);
         setSchedules(apiSchedules || []);
-        setBillingPeriods(apiPeriods.periods || []);
 
         // Ensure allocations is always an array to prevent "Cannot read properties of undefined (reading 'length')"
         const safeTransactions = apiTransactions;
@@ -508,36 +485,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => { cancelled = true; };
   }, [loadAttempt]);
 
-  const availablePeriods = useMemo(() => {
-    const horizon = getMaxBillingPeriod();
-    const pSet = new Set<string>(billingPeriods.filter((period) => period <= horizon));
-    schedules.forEach((s) => { if (s.period <= horizon) pSet.add(s.period); });
-    pSet.add(getCurrentBillingPeriod());
-    pSet.add(horizon);
-    return Array.from(pSet).sort().reverse();
-  }, [billingPeriods, schedules]);
-
-  const setSelectedPeriod = async (period: string) => {
-    if (period === selectedPeriod) return;
-    setIsFetching(true);
-    try {
-      const [freshSchedules, freshCustomers, freshPeriods] = await Promise.all([
-        apiClient.finance.getSchedules(),
-        apiClient.customers.getAll(),
-        apiClient.billing.getPeriods(),
-      ]);
-      setSchedules(freshSchedules || []);
-      setCustomers(freshCustomers || []);
-      setBillingPeriods(freshPeriods.periods || []);
-      setSelectedPeriodState(period);
-    } catch (error) {
-      addToast('Zúčtovací období se nepodařilo načíst.', 'error');
-      throw error;
-    } finally {
-      setIsFetching(false);
-    }
-  };
-
   // Helpers
   const getCustomer = (id: string) => customers.find((c) => c.id === id);
   const getDevice = (id: string) => devices.find((d) => d.id === id);
@@ -556,55 +503,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const getDeviceAllocations = (deviceId: string) =>
     allocations.filter((a) => a.deviceId === deviceId);
-
-  const getPeriodSummary = (period: string) => {
-    const today = new Date().toLocaleDateString('en-CA');
-
-    // Scoped to selected period
-    const periodSchedules = schedules.filter((s) => s.period === period && s.status !== 'cancelled');
-    const scheduledAmount = periodSchedules.reduce((sum, s) => sum + s.scheduledAmount, 0);
-    // Oprava: Zaplaceno bere sumu všech PŘEDPISŮ se stavem 'paid'
-    const paidAmount = periodSchedules
-      .filter((s) => s.status === 'paid')
-      .reduce((sum, s) => sum + s.scheduledAmount, 0);
-    const remainingAmount = periodSchedules.reduce((sum, s) => sum + s.remainingAmount, 0);
-
-    const paidCount = periodSchedules.filter(isActuallyPaidSchedule).length;
-    const partialCount = periodSchedules.filter((s) => s.status === 'partially_paid' && s.remainingAmount > 0).length;
-    const unpaidCount = periodSchedules.filter((s) => s.remainingAmount > 0 && s.paidAmount === 0).length;
-
-    const unpaidAmount = periodSchedules
-      .filter((s) => s.remainingAmount > 0)
-      .reduce((sum, s) => sum + s.remainingAmount, 0);
-
-    // Global overdue (scoped to selected period and past periods)
-    const overdueSchedulesToPeriod = schedules.filter(
-      (s) => isPayableSchedule(s) && s.period <= period && (s.status === 'overdue' || s.dueDate < today)
-    );
-    const overdueAmount = overdueSchedulesToPeriod.reduce((sum, s) => sum + s.remainingAmount, 0);
-    const overdueCount = overdueSchedulesToPeriod.length;
-
-    const unassignedTx = transactions.filter(
-      (t) => t.status === 'unassigned' || t.status === 'requires_confirmation'
-    );
-    const unassignedTransactionsCount = unassignedTx.length;
-    const unassignedTransactionsAmount = unassignedTx.reduce((sum, t) => sum + t.amount, 0);
-
-    return {
-      totalSchedules: periodSchedules.length,
-      scheduledAmount,
-      paidAmount,
-      remainingAmount,
-      unpaidAmount,
-      overdueAmount,
-      paidCount,
-      partialCount,
-      unpaidCount,
-      overdueCount,
-      unassignedTransactionsCount,
-      unassignedTransactionsAmount,
-    };
-  };
 
   const formatCurrency = (amount: number) => currencyText(amount, settings.currencyFormat);
 
@@ -1357,10 +1255,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const navigateToSchedule = (scheduleId: string) => {
-    const sch = schedules.find((s) => s.id === scheduleId);
-    if (sch) {
-      setSelectedPeriod(sch.period);
-    }
     setSelectedScheduleId(scheduleId);
   };
 
@@ -1371,8 +1265,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsLoading,
       loadError,
       retryLoad,
-        isFetching,
-        setIsFetching,
         customers,
         devices,
         deviceTypes,
@@ -1382,9 +1274,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         transactions,
         allocations,
         settings,
-        selectedPeriod,
-        setSelectedPeriod,
-        availablePeriods,
+        currentBillingPeriod,
         currentView,
         setCurrentView,
         selectedDeviceId,
@@ -1446,7 +1336,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         getCustomerDevices,
         getDeviceSchedules,
         getDeviceAllocations,
-        getPeriodSummary,
         formatCurrency,
         formatDate,
         formatPeriod,
