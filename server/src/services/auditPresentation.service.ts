@@ -553,7 +553,7 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
 
   switch (row.operation) {
     case 'BACKUP_DOWNLOAD': {
-      const kindLabel = after.kind === 'manual' ? 'Ruční' : after.kind === 'uploaded' ? 'Nahraná' : 'Automatická';
+      const kindLabel = after.kind === 'manual' ? 'Ruční' : 'Automatická';
       title = 'Stažení zálohy';
       subtitle = str(after.originalFilename) || str(after.filename) || null;
       subjectParts = subtitle ? [{ label: subtitle }] : [];
@@ -595,54 +595,50 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
       break;
     }
     case 'BACKUP_UPLOAD': {
-      const displayName = str(after.originalFilename) || str(after.filename);
-      title = 'Nahrání archivu zálohy';
-      subtitle = displayName || null;
-      subjectParts = subtitle ? [{ label: subtitle }] : [];
+      const displayName = str(after.originalFilename) || str(after.filename) || null;
+      title = 'Načtení zálohy ke kontrole';
+      subtitle = displayName;
+      subjectParts = displayName ? [{ label: displayName }] : [];
       badgeLabel = 'Záloha';
-      detailLabel = 'Detail zálohy';
+      badgeTone = 'neutral';
+      detailLabel = 'Detail načtení';
       detailKind = 'info';
-      details.push({ label: 'Typ kopie', value: 'Nahraná' });
-      if (str(after.filename)) details.push({ label: 'Uloženo jako', value: str(after.filename) });
-      if (str(after.originalFilename)) details.push({ label: 'Původní soubor', value: str(after.originalFilename) });
-      if (after.managedAttachments != null || after.embeddedAttachments != null) {
-        details.push({
-          label: 'Kontrolovaný obsah',
-          value: `Mimo databázi: ${Number(after.managedAttachments ?? 0)} · Uvnitř databáze: ${Number(after.embeddedAttachments ?? 0)}`,
-        });
+      if (displayName) details.push({ label: 'Soubor', value: displayName });
+      const issuesCount = Number(after.issuesCount ?? 0);
+      if (issuesCount > 0) {
+        details.push({ label: 'Upozornění při kontrole', value: String(issuesCount) });
       }
-      summary = `${actorName} nahrál a zkontroloval archiv zálohy pro zkušební obnovu.`;
-      targetLabel = displayName || null;
+      summary = displayName
+        ? `${actorName} načetl a zkontroloval archiv zálohy „${displayName}“.`
+        : `${actorName} načetl a zkontroloval archiv zálohy.`;
+      targetLabel = displayName;
       break;
     }
     case 'BACKUP_RESTORE_VERIFY': {
       const outcome = str(after.outcome) || 'success';
       const succeeded = outcome === 'success';
-      const kindLabel = after.kind === 'manual' ? 'Ruční' : after.kind === 'uploaded' ? 'Nahraná' : 'Automatická';
-      const displayName = str(after.originalFilename) || str(after.filename);
-      title = succeeded ? 'Ověření obnovy zálohy' : 'Neúspěšné ověření obnovy zálohy';
-      subtitle = displayName || null;
-      subjectParts = subtitle ? [{ label: subtitle }] : [];
+      const displayName = str(after.originalFilename) || str(after.filename) || null;
+      title = succeeded ? 'Zkušební obnova zálohy' : 'Neúspěšná zkušební obnova zálohy';
+      subtitle = displayName;
+      subjectParts = displayName ? [{ label: displayName }] : [];
       badgeLabel = 'Záloha';
       badgeTone = succeeded ? 'success' : 'danger';
-      detailLabel = 'Detail ověření obnovy';
+      detailLabel = 'Detail zkušební obnovy';
       detailKind = 'info';
-      details.push({ label: 'Typ kopie', value: kindLabel });
-      if (str(after.filename)) details.push({ label: 'Archiv', value: str(after.filename) });
-      if (succeeded && after.documents != null) {
-        details.push({
-          label: 'Ověřeno v izolaci',
-          value: `Zákazníci: ${Number(after.customers ?? 0)} · Dokumenty: ${Number(after.documents ?? 0)} · Obnovené přílohy: ${Number(after.restoredAttachmentsCount ?? 0)}`,
-        });
-      }
+      if (displayName) details.push({ label: 'Soubor', value: displayName });
+      details.push({ label: 'Výsledek', value: succeeded ? 'Zkušební obnova dokončena' : 'Zkušební obnova selhala' });
       if (str(after.reason)) {
         reason = str(after.reason);
         details.push({ label: 'Důvod', value: reason });
       }
       summary = succeeded
-        ? `${actorName} úspěšně ověřil obnovu zálohy v izolované databázi a úložišti příloh.`
-        : `${actorName} spustil zkušební obnovu zálohy, která selhala.`;
-      targetLabel = displayName || null;
+        ? (displayName
+          ? `${actorName} dokončil zkušební obnovu zálohy „${displayName}“ v izolovaném prostředí.`
+          : `${actorName} dokončil zkušební obnovu zálohy v izolovaném prostředí.`)
+        : (displayName
+          ? `${actorName} spustil zkušební obnovu zálohy „${displayName}“, která selhala.`
+          : `${actorName} spustil zkušební obnovu zálohy, která selhala.`);
+      targetLabel = displayName;
       break;
     }
     case 'ACCOUNT_CREATE': {

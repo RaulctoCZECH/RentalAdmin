@@ -88,11 +88,8 @@ try {
   await page.getByRole('heading', { name: 'Zálohy', exact: true }).waitFor();
   if (backup.data?.filename) {
     const historyRegion = page.getByLabel('Historie záloh');
-    if (backup.data.restoreVerifiedAt) {
-      await historyRegion.getByText('Obnova ověřena', { exact: true }).first().waitFor();
-    }
-    await page.getByText('Podrobnosti').click();
-    await page.getByText('Poslední ověřená obnova', { exact: true }).waitFor();
+    await historyRegion.locator('tbody tr').first().waitFor();
+    await historyRegion.getByText('Automatická', { exact: true }).first().waitFor();
     const pending = page.waitForEvent('download');
     await historyRegion.getByRole('link', { name: /^Stáhnout/ }).first().click();
     const file = await pending;
@@ -344,7 +341,8 @@ try {
   await call(operatorRole.c, 'GET', '/settings/backup-status', undefined, 403);
   await call(operatorRole.c, 'GET', '/settings/backup-download', undefined, 403);
   await call(operatorRole.c, 'POST', '/settings/backup-create', undefined, 403);
-  await call(operatorRole.c, 'POST', '/settings/backup-verify-restore', { filename: 'rental-2026-11-28T00-00-00-000Z-00000000.zip' }, 403);
+  await call(operatorRole.c, 'POST', '/settings/backup-verify-restore', { uploadToken: '0'.repeat(32) }, 403);
+  await call(operatorRole.c, 'DELETE', '/settings/backup-upload/' + '0'.repeat(32), undefined, 403);
   console.log('PASS delegated export access (including device details without devices.read) and administrator-only backup status');
 
   await page.goto(base + '/settings?tab=access');

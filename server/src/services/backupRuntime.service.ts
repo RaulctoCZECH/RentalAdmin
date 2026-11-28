@@ -62,7 +62,6 @@ export interface NormalizedBackupState {
   retention: {
     automatic: number;
     manual: number;
-    uploaded: number;
   };
   history: BackupHistoryEntry[];
 }
@@ -90,6 +89,7 @@ interface BackupOpsModule {
 }
 
 interface BackupLoopModule {
+  cleanupExpiredStagedBackups: (directory?: string, nowMs?: number) => Promise<{ removed: number }>;
   runManualBackup: (opts: {
     databaseUrl?: string;
     directory: string;
@@ -104,33 +104,41 @@ interface BackupLoopModule {
     backup?: BackupHistoryEntry;
     state: NormalizedBackupState;
   }>;
-  registerUploadedBackup: (opts: {
+  stageUploadedBackup: (opts: {
     databaseUrl?: string;
     directory: string;
     tempZipPath: string;
     originalFilename?: string | null;
+    ownerUserId?: string | null;
+    replaceToken?: string | null;
     now?: Date;
   }) => Promise<{
     ok: boolean;
-    busy?: boolean;
-    error?: string;
-    backup?: BackupHistoryEntry;
-    inspection?: BackupInspectionSummary;
-    state: NormalizedBackupState;
+    uploadToken: string;
+    expiresAt: string;
+    filename: string;
+    createdAt: string | null;
+    issues: string[];
+    inspection: BackupInspectionSummary;
   }>;
-  verifyBackupRestoreByFilename: (opts: {
+  verifyStagedBackupRestore: (opts: {
     databaseUrl?: string;
     verifyDatabaseUrl?: string;
     directory: string;
-    filename: string;
-    key?: string;
+    uploadToken: string;
+    ownerUserId?: string | null;
     now?: Date;
   }) => Promise<{
     ok: boolean;
     busy?: boolean;
     notFound?: boolean;
+    expired?: boolean;
+    forbidden?: boolean;
+    filename?: string;
+    createdAt?: string | null;
+    verifiedAt?: string;
+    message?: string;
     error?: string;
-    backup?: BackupHistoryEntry;
     restored?: {
       database: string;
       customers: number;
@@ -141,8 +149,13 @@ interface BackupLoopModule {
       externalUrlsCount: number;
       sessionsRevoked: boolean;
     };
-    state?: NormalizedBackupState;
   }>;
+  discardStagedBackup: (opts: {
+    directory: string;
+    uploadToken: string;
+    ownerUserId?: string | null;
+    now?: Date;
+  }) => Promise<{ discarded: boolean; forbidden?: boolean }>;
 }
 
 interface BackupStatusModule {
@@ -167,6 +180,11 @@ export async function normalizeBackupStateOp(raw: unknown): Promise<NormalizedBa
   return statusMod.normalizeBackupState(raw, Date.now());
 }
 
+export async function cleanupExpiredStagedBackupsOp(directory: string): Promise<{ removed: number }> {
+  const { loopMod } = await loadOps();
+  return loopMod.cleanupExpiredStagedBackups(directory, Date.now());
+}
+
 export async function runManualBackupOp(opts: {
   databaseUrl?: string;
   directory: string;
@@ -176,14 +194,36 @@ export async function runManualBackupOp(opts: {
   return loopMod.runManualBackup(opts);
 }
 
-export async function registerUploadedBackupOp(opts: {
+export async function stageUploadedBackupOp(opts: {
   databaseUrl?: string;
   directory: string;
   tempZipPath: string;
   originalFilename?: string | null;
+  ownerUserId?: string | null;
+  replaceToken?: string | null;
 }) {
   const { loopMod } = await loadOps();
-  return loopMod.registerUploadedBackup(opts);
+  return loopMod.stageUploadedBackup(opts);
+}
+
+export async function verifyStagedBackupRestoreOp(opts: {
+  databaseUrl?: string;
+  verifyDatabaseUrl?: string;
+  directory: string;
+  uploadToken: string;
+  ownerUserId?: string | null;
+}) {
+  const { loopMod } = await loadOps();
+  return loopMod.verifyStagedBackupRestore(opts);
+}
+
+export async function discardStagedBackupOp(opts: {
+  directory: string;
+  uploadToken: string;
+  ownerUserId?: string | null;
+}) {
+  const { loopMod } = await loadOps();
+  return loopMod.discardStagedBackup(opts);
 }
 
 export async function resolveOptionalBackupKey(): Promise<string | undefined> {
@@ -191,15 +231,4 @@ export async function resolveOptionalBackupKey(): Promise<string | undefined> {
     return (await readFile(process.env.BACKUP_KEY_FILE, 'utf8')).trim();
   }
   return process.env.BACKUP_KEY || undefined;
-}
-
-export async function verifyBackupRestoreOp(opts: {
-  databaseUrl?: string;
-  verifyDatabaseUrl?: string;
-  directory: string;
-  filename: string;
-}) {
-  const { loopMod } = await loadOps();
-  const key = await resolveOptionalBackupKey();
-  return loopMod.verifyBackupRestoreByFilename({ ...opts, key });
 }

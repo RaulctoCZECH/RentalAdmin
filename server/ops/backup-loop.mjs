@@ -19,7 +19,6 @@ import {
 import {
   RETAIN_ENCRYPTED_BACKUPS,
   RETAIN_MANUAL_ZIPS,
-  RETAIN_UPLOADED_ZIPS,
   RETAIN_WEEKLY_ZIPS,
   backupStatusFile,
   computeNextRetentionHistory,
@@ -35,6 +34,93 @@ import {
 import { sendBackupAlert, verifyRemoteBackup } from './backup-delivery.mjs';
 
 export const BACKUP_RUN_LOCK_KEY = 73190424;
+export const STAGING_DIR_NAME = '.verify-staging';
+const DEFAULT_STAGING_TTL_MS = 30 * 60 * 1000;
+const STAGING_TOKEN_RE = /^[a-f0-9]{32}$/;
+
+function resolveStagingTtlMs() {
+  const configured = Number(process.env.BACKUP_STAGING_TTL_MS);
+  return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_STAGING_TTL_MS;
+}
+
+function isValidStagingToken(value) {
+  return typeof value === 'string' && STAGING_TOKEN_RE.test(value);
+}
+
+export async function cleanupExpiredStagedBackups(
+  directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
+  nowMs = Date.now(),
+  { ttlMs = resolveStagingTtlMs() } = {},
+) {
+  const stagingDir = path.join(directory, STAGING_DIR_NAME);
+  let entries;
+  try {
+    entries = await readdir(stagingDir, { withFileTypes: true });
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return { removed: 0 };
+    throw error;
+  }
+
+  let removed = 0;
+  const validTokens = new Set();
+
+  for (const entry of entries) {
+    if (!entry.isFile() || !/^[a-f0-9]{32}\.json$/.test(entry.name)) continue;
+    const token = entry.name.slice(0, 32);
+    const metaPath = path.join(stagingDir, entry.name);
+    const zipPath = path.join(stagingDir, `${token}.zip`);
+    let keep = false;
+    try {
+      const meta = JSON.parse(await readFile(metaPath, 'utf8'));
+      const expiresMs = Date.parse(meta?.expiresAt);
+      const zipStat = await stat(zipPath).catch(() => null);
+      if (
+        isValidStagingToken(meta?.token)
+        && meta.token === token
+        && Number.isFinite(expiresMs)
+        && expiresMs > nowMs
+        && zipStat?.isFile()
+      ) {
+        keep = true;
+        validTokens.add(token);
+      }
+    } catch {
+      keep = false;
+    }
+
+    if (!keep) {
+      await rm(metaPath, { force: true }).catch(() => {});
+      await rm(zipPath, { force: true }).catch(() => {});
+      removed += 1;
+    }
+  }
+
+  const tmpGraceMs = Math.min(ttlMs, 5 * 60_000);
+  for (const entry of entries) {
+    if (entry.name.endsWith('.json')) continue;
+    const fullPath = path.join(stagingDir, entry.name);
+    if (!entry.isFile()) {
+      await rm(fullPath, { recursive: true, force: true }).catch(() => {});
+      removed += 1;
+      continue;
+    }
+    if (/^[a-f0-9]{32}\.zip$/.test(entry.name)) {
+      const token = entry.name.slice(0, 32);
+      if (!validTokens.has(token)) {
+        await rm(fullPath, { force: true }).catch(() => {});
+        removed += 1;
+      }
+      continue;
+    }
+    const fileStat = await stat(fullPath).catch(() => null);
+    if (fileStat && fileStat.mtimeMs + tmpGraceMs <= nowMs) {
+      await rm(fullPath, { force: true }).catch(() => {});
+      removed += 1;
+    }
+  }
+
+  return { removed };
+}
 
 function sanitizeFailureMessage(error) {
   if (!error) return 'Neznámá chyba při zálohování.';
@@ -136,6 +222,7 @@ export async function runBackupCycle({
 } = {}) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const effectiveNow = now ? new Date(now) : new Date();
+  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime()).catch(() => {});
   const initialState = normalizeBackupState(await readBackupState(directory), effectiveNow.getTime());
 
   const resolvedKey = key ?? (
@@ -222,7 +309,6 @@ export async function runBackupCycle({
     const { kept, evicted } = computeNextRetentionHistory(state.history, historyEntry, {
       automatic: retainWeeks,
       manual: RETAIN_MANUAL_ZIPS,
-      uploaded: RETAIN_UPLOADED_ZIPS,
     });
 
     const verifiedBackupFilename = restoreVerifiedAt ? filename : state.verifiedBackupFilename;
@@ -360,6 +446,7 @@ export async function runManualBackup({
 } = {}) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const effectiveNow = now ? new Date(now) : new Date();
+  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime()).catch(() => {});
 
   return withBackupLock(databaseUrl, async ({ busy }) => {
     const rawState = await readBackupState(directory);
@@ -407,11 +494,23 @@ export async function runManualBackup({
       const { kept, evicted } = computeNextRetentionHistory(currentState.history, entry, {
         automatic: RETAIN_WEEKLY_ZIPS,
         manual: retainManual,
-        uploaded: RETAIN_UPLOADED_ZIPS,
       });
+
+      const rawVerifiedKind = rawState?.verifiedBackupFilename
+        ? inferBackupKind(rawState.verifiedBackupFilename, rawState.verifiedBackupKind)
+        : null;
+      const cleanedVerificationFields = rawVerifiedKind === 'uploaded'
+        ? {
+            verifiedAt: currentState.verifiedAt,
+            verifiedBackupAt: currentState.verifiedBackupAt,
+            verifiedBackupFilename: currentState.verifiedBackupFilename,
+            verifiedBackupKind: currentState.verifiedBackupKind,
+          }
+        : {};
 
       const nextRaw = {
         ...rawState,
+        ...cleanedVerificationFields,
         lastManualAttempt: {
           at: recordedAt,
           status: 'success',
@@ -426,7 +525,7 @@ export async function runManualBackup({
 
       const keptZips = new Set(kept.map((item) => item.filename));
       for (const old of evicted) {
-        if (old?.filename && !keptZips.has(old.filename)) {
+        if (old?.filename && inferBackupKind(old.filename, old.kind) !== 'uploaded' && !keptZips.has(old.filename)) {
           await rm(path.join(directory, old.filename), { force: true }).catch(() => {});
         }
       }
@@ -474,97 +573,120 @@ export async function runManualBackup({
   });
 }
 
-export async function registerUploadedBackup({
+function buildUploadedInspectionIssues(inspection) {
+  const issues = [];
+  if (inspection.format === 'rental-pg-zip-v1') {
+    issues.push('Starší formát archivu obsahuje pouze databázi bez spravovaných příloh.');
+  }
+  const extCount = Number(inspection.externalUrls ?? 0);
+  if (extCount > 0) {
+    if (extCount === 1) {
+      issues.push('Archiv obsahuje 1 externí odkaz, který není součástí ZIP souboru.');
+    } else if (extCount >= 2 && extCount <= 4) {
+      issues.push(`Archiv obsahuje ${extCount} externí odkazy, které nejsou součástí ZIP souboru.`);
+    } else {
+      issues.push(`Archiv obsahuje ${extCount} externích odkazů, které nejsou součástí ZIP souboru.`);
+    }
+  }
+  return issues;
+}
+
+export async function discardStagedBackup({
+  directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
+  uploadToken,
+  ownerUserId,
+  now,
+} = {}) {
+  const effectiveNow = now ? new Date(now) : new Date();
+  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime()).catch(() => {});
+
+  if (!isValidStagingToken(uploadToken)) {
+    return { discarded: false };
+  }
+
+  const stagingDir = path.join(directory, STAGING_DIR_NAME);
+  const metaPath = path.join(stagingDir, `${uploadToken}.json`);
+  const zipPath = path.join(stagingDir, `${uploadToken}.zip`);
+
+  let meta;
+  try {
+    meta = JSON.parse(await readFile(metaPath, 'utf8'));
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      return { discarded: false };
+    }
+    await rm(metaPath, { force: true }).catch(() => {});
+    await rm(zipPath, { force: true }).catch(() => {});
+    return { discarded: false };
+  }
+
+  if (ownerUserId && meta?.ownerUserId && meta.ownerUserId !== ownerUserId) {
+    return { discarded: false, forbidden: true };
+  }
+
+  await rm(zipPath, { force: true }).catch(() => {});
+  await rm(metaPath, { force: true }).catch(() => {});
+  return { discarded: true };
+}
+
+export async function stageUploadedBackup({
   databaseUrl = process.env.DATABASE_URL,
   directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
   tempZipPath,
   originalFilename = null,
+  ownerUserId = null,
+  replaceToken = null,
   now,
-  retainUploaded = RETAIN_UPLOADED_ZIPS,
 } = {}) {
-  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const stagingDir = path.join(directory, STAGING_DIR_NAME);
+  await mkdir(stagingDir, { recursive: true, mode: 0o700 });
   const effectiveNow = now ? new Date(now) : new Date();
+  const ttlMs = resolveStagingTtlMs();
+
+  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime(), { ttlMs }).catch(() => {});
+  if (isValidStagingToken(replaceToken)) {
+    await discardStagedBackup({ directory, uploadToken: replaceToken, ownerUserId, now: effectiveNow }).catch(() => {});
+  }
 
   try {
     const inspection = await inspectBackupZip({ zipPath: tempZipPath, databaseUrl });
 
-    return await withBackupLock(databaseUrl, async ({ busy }) => {
-      const rawState = await readBackupState(directory);
-      const currentState = normalizeBackupState(rawState, effectiveNow.getTime());
-      if (busy) {
-        return {
-          ok: false,
-          busy: true,
-          error: 'Právě probíhá jiná operace se zálohou. Zkuste to prosím za chvíli.',
-          state: currentState,
-        };
-      }
+    const token = randomBytes(16).toString('hex');
+    const stagedZipPath = path.join(stagingDir, `${token}.zip`);
+    const stagedMetaPath = path.join(stagingDir, `${token}.json`);
+    const cleanOriginalName = typeof originalFilename === 'string' && originalFilename.trim()
+      ? path.basename(originalFilename.trim()).replace(/[\r\n\0/\\]+/g, '_').slice(0, 180)
+      : 'zaloha.zip';
+    const uploadedAt = effectiveNow.toISOString();
+    const expiresAt = new Date(effectiveNow.getTime() + ttlMs).toISOString();
 
-      const uploadedAt = now ? effectiveNow.toISOString() : new Date().toISOString();
-      const stamp = uploadedAt.replace(/[:.]/g, '-');
-      const filename = `rental-uploaded-${stamp}-${randomBytes(4).toString('hex')}.zip`;
-      const destination = path.join(directory, filename);
-
-      await moveFileAtomic(tempZipPath, destination);
-
-      const cleanOriginalName = typeof originalFilename === 'string' && originalFilename.trim()
-        ? path.basename(originalFilename.trim()).replace(/[\r\n\0/\\]+/g, '_').slice(0, 180)
-        : null;
-
-      const entry = normalizeHistoryEntry({
-        filename,
-        kind: 'uploaded',
+    await moveFileAtomic(tempZipPath, stagedZipPath);
+    try {
+      await writeFile(stagedMetaPath, JSON.stringify({
+        token,
+        ownerUserId,
         originalFilename: cleanOriginalName,
-        slotKey: null,
-        createdAt: inspection.createdAt ?? uploadedAt,
-        recordedAt: uploadedAt,
-        uploadedAt,
-        size: inspection.zipBytes,
+        createdAt: inspection.createdAt,
         sha256: inspection.zipSha256,
         format: inspection.format,
-        appVersion: inspection.appVersion,
-        schemaVersion: inspection.schemaVersion,
-        counts: inspection.counts,
-        integrityVerifiedAt: inspection.verifiedAt,
-        restoreVerifiedAt: null,
-        managedAttachments: inspection.managedAttachments,
-        embeddedAttachments: inspection.embeddedAttachments,
         externalUrls: inspection.externalUrls,
-      });
+        uploadedAt,
+        expiresAt,
+      }) + '\n', { mode: 0o600 });
+    } catch (error) {
+      await rm(stagedZipPath, { force: true }).catch(() => {});
+      throw error;
+    }
 
-      const { kept, evicted } = computeNextRetentionHistory(currentState.history, entry, {
-        automatic: RETAIN_WEEKLY_ZIPS,
-        manual: RETAIN_MANUAL_ZIPS,
-        uploaded: retainUploaded,
-      });
-
-      const nextRaw = {
-        ...rawState,
-        history: kept,
-      };
-      await writeStatusAtomic(directory, nextRaw);
-
-      const keptZips = new Set(kept.map((item) => item.filename));
-      for (const old of evicted) {
-        if (old?.filename && !keptZips.has(old.filename)) {
-          await rm(path.join(directory, old.filename), { force: true }).catch(() => {});
-        }
-      }
-      const dirEntries = await readdir(directory);
-      for (const name of dirEntries) {
-        if (isValidBackupZipName(name) && inferBackupKind(name) === 'uploaded' && !keptZips.has(name)) {
-          await rm(path.join(directory, name), { force: true }).catch(() => {});
-        }
-      }
-
-      const normalized = normalizeBackupState(nextRaw, effectiveNow.getTime());
-      return {
-        ok: true,
-        backup: normalized.history.find((item) => item.filename === entry.filename) ?? entry,
-        inspection,
-        state: normalized,
-      };
-    });
+    return {
+      ok: true,
+      uploadToken: token,
+      expiresAt,
+      filename: cleanOriginalName,
+      createdAt: inspection.createdAt,
+      issues: buildUploadedInspectionIssues(inspection),
+      inspection,
+    };
   } catch (error) {
     if (error instanceof BackupValidationError) {
       throw error;
@@ -577,93 +699,90 @@ export async function registerUploadedBackup({
   }
 }
 
-export async function verifyBackupRestoreByFilename({
+export async function verifyStagedBackupRestore({
   databaseUrl = process.env.DATABASE_URL,
   verifyDatabaseUrl = process.env.BACKUP_VERIFY_DATABASE_URL || process.env.DATABASE_URL,
   directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
-  filename,
-  key,
+  uploadToken,
+  ownerUserId = null,
   now,
 } = {}) {
-  if (!isValidBackupZipName(filename)) {
-    return { ok: false, notFound: true, error: 'Neplatný název zálohy.' };
+  const effectiveNow = now ? new Date(now) : new Date();
+  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime()).catch(() => {});
+
+  if (!isValidStagingToken(uploadToken)) {
+    return { ok: false, notFound: true, error: 'Neplatný identifikátor načtené zálohy.' };
   }
 
-  const effectiveNow = now ? new Date(now) : new Date();
+  const stagingDir = path.join(directory, STAGING_DIR_NAME);
+  const metaPath = path.join(stagingDir, `${uploadToken}.json`);
+  const zipPath = path.join(stagingDir, `${uploadToken}.zip`);
+
+  let meta;
+  try {
+    meta = JSON.parse(await readFile(metaPath, 'utf8'));
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      await rm(zipPath, { force: true }).catch(() => {});
+      return {
+        ok: false,
+        expired: true,
+        error: 'Platnost načteného archivu vypršela nebo soubor již není dostupný. Načtěte ZIP soubor znovu.',
+      };
+    }
+    await rm(metaPath, { force: true }).catch(() => {});
+    await rm(zipPath, { force: true }).catch(() => {});
+    return { ok: false, expired: true, error: 'Načtený archiv již není dostupný. Načtěte ZIP soubor znovu.' };
+  }
+
+  if (ownerUserId && meta?.ownerUserId && meta.ownerUserId !== ownerUserId) {
+    return { ok: false, forbidden: true, error: 'K ověření tohoto načteného archivu nemáte oprávnění.' };
+  }
+
+  const expiresMs = Date.parse(meta?.expiresAt);
+  const zipStat = await stat(zipPath).catch(() => null);
+  if (!Number.isFinite(expiresMs) || expiresMs <= effectiveNow.getTime() || !zipStat?.isFile()) {
+    await rm(metaPath, { force: true }).catch(() => {});
+    await rm(zipPath, { force: true }).catch(() => {});
+    return {
+      ok: false,
+      expired: true,
+      error: 'Platnost načteného archivu vypršela. Načtěte ZIP soubor znovu.',
+    };
+  }
 
   return withBackupLock(databaseUrl, async ({ busy }) => {
-    const rawState = await readBackupState(directory);
-    const currentState = normalizeBackupState(rawState, effectiveNow.getTime());
     if (busy) {
       return {
         ok: false,
         busy: true,
         error: 'Právě probíhá jiná operace se zálohou. Zkuste to prosím za chvíli.',
-        state: currentState,
       };
-    }
-
-    const targetEntry = currentState.history.find((item) => item.filename === filename);
-    if (!targetEntry) {
-      return {
-        ok: false,
-        notFound: true,
-        error: 'Vybraná záloha již není v historii dostupná.',
-        state: currentState,
-      };
-    }
-
-    const root = path.resolve(directory);
-    const targetPath = path.resolve(root, filename);
-    if (!targetPath.startsWith(root + path.sep)) {
-      return { ok: false, notFound: true, error: 'Neplatná cesta ke souboru zálohy.', state: currentState };
     }
 
     try {
-      const st = await stat(targetPath);
-      if (!st.isFile()) {
-        return { ok: false, notFound: true, error: 'Soubor zálohy nebyl nalezen.', state: currentState };
-      }
-    } catch {
-      return { ok: false, notFound: true, error: 'Soubor zálohy nebyl nalezen.', state: currentState };
-    }
-
-    try {
-      const restored = await verifyRestoreInIsolation(verifyDatabaseUrl, targetPath, key, targetEntry.sha256);
-      const verifiedAt = now ? effectiveNow.toISOString() : new Date().toISOString();
-
-      const updatedHistory = currentState.history.map((item) =>
-        item.filename === filename ? { ...item, restoreVerifiedAt: verifiedAt } : item,
-      );
-
-      const isCurrentAutomatic = Boolean(rawState.filename && rawState.filename === filename);
-      const nextRaw = {
-        ...rawState,
-        verifiedAt,
-        verifiedBackupAt: targetEntry.createdAt,
-        verifiedBackupFilename: targetEntry.filename,
-        verifiedBackupKind: targetEntry.kind,
-        ...(isCurrentAutomatic ? { restoreVerifiedAt: verifiedAt } : {}),
-        history: updatedHistory,
-      };
-
-      await writeStatusAtomic(directory, nextRaw);
-      const normalized = normalizeBackupState(nextRaw, effectiveNow.getTime());
+      const restored = await verifyRestoreInIsolation(verifyDatabaseUrl, zipPath, undefined, meta.sha256);
+      const verifiedAt = (now ? effectiveNow : new Date()).toISOString();
       return {
         ok: true,
-        backup: normalized.history.find((item) => item.filename === filename) ?? { ...targetEntry, restoreVerifiedAt: verifiedAt },
+        filename: meta.originalFilename,
+        createdAt: meta.createdAt ?? null,
+        verifiedAt,
+        message: 'Zkušební obnova dokončena',
         restored,
-        state: normalized,
       };
     } catch (error) {
       const message = sanitizeFailureMessage(error);
       return {
         ok: false,
+        filename: meta.originalFilename,
         error: /[áčďéěíňóřšťúůýž]/i.test(message)
           ? message
           : `Zkušební obnova zálohy selhala: ${message}`,
-        state: currentState,
       };
+    } finally {
+      await rm(zipPath, { force: true }).catch(() => {});
+      await rm(metaPath, { force: true }).catch(() => {});
     }
   });
 }

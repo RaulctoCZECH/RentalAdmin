@@ -9,12 +9,14 @@ import { db, rootDb } from '../db/index.js';
 import { appSettings } from '../db/schema.js';
 import { logAccess } from '../services/access.service.js';
 import {
+  cleanupExpiredStagedBackupsOp,
+  discardStagedBackupOp,
   normalizeBackupStateOp,
-  registerUploadedBackupOp,
   runManualBackupOp,
-  verifyBackupRestoreOp,
+  stageUploadedBackupOp,
+  verifyStagedBackupRestoreOp,
 } from '../services/backupRuntime.service.js';
-import { isValidBackupZipName } from '../shared/backupSchedule.js';
+import { inferBackupKind, isValidBackupZipName } from '../shared/backupSchedule.js';
 
 const text = (max: number) => z.string().trim().max(max);
 
@@ -41,7 +43,11 @@ const settingsSchema = z.object({
 }).partial().strict();
 
 const verifyRestoreSchema = z.object({
-  filename: z.string().trim().refine((val) => isValidBackupZipName(val), 'Neplatný název souboru zálohy.'),
+  uploadToken: z.string().trim().regex(/^[a-f0-9]{32}$/, 'Neplatný identifikátor načtené zálohy.'),
+}).strict();
+
+const stagingTokenParamsSchema = z.object({
+  token: z.string().trim().regex(/^[a-f0-9]{32}$/, 'Neplatný identifikátor načtené zálohy.'),
 }).strict();
 
 function present(row: typeof appSettings.$inferSelect | undefined) {
@@ -131,10 +137,25 @@ async function writeUploadStreamToTempFile(payload: unknown, tempPath: string, m
   return totalBytes;
 }
 
+function sanitizeOptionalToken(rawHeader: string | string[] | undefined): string | null {
+  const raw = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return /^[a-f0-9]{32}$/.test(trimmed) ? trimmed : null;
+}
+
 export default async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
   const getDirectory = () => process.env.BACKUP_DIR || '/var/lib/rental/backups';
   const getAttachmentsDir = () => process.env.ATTACHMENTS_DIR || '/var/lib/rental/attachments';
   const readState = async (): Promise<unknown> => JSON.parse(await readFile(path.join(getDirectory(), 'backup-status.json'), 'utf8'));
+
+  const stagingCleanupTimer = setInterval(() => {
+    void cleanupExpiredStagedBackupsOp(getDirectory()).catch(() => {});
+  }, 10 * 60_000);
+  stagingCleanupTimer.unref();
+  fastify.addHook('onClose', async () => {
+    clearInterval(stagingCleanupTimer);
+  });
 
   fastify.addContentTypeParser(
     ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
@@ -147,6 +168,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     if (request.access?.roleId !== 'admin' && !request.access?.permissions.includes('backup.read')) {
       return reply.code(403).send({ error: 'K zobrazení stavu záloh nemáte oprávnění.' });
     }
+    void cleanupExpiredStagedBackupsOp(getDirectory()).catch(() => {});
     reply.header('Cache-Control', 'no-store');
     try {
       const raw = await readState();
@@ -170,8 +192,8 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
       let targetFilename: string | null = null;
 
       if (requested !== undefined && requested !== '') {
-        if (!isValidBackupZipName(requested)) {
-          return reply.code(404).send({ error: 'Neplatný název zálohy.' });
+        if (!isValidBackupZipName(requested) || inferBackupKind(requested) === 'uploaded') {
+          return reply.code(404).send({ error: 'Vybraná záloha není dostupná.' });
         }
         const inHistory = status.history.some((item) => item.filename === requested);
         if (!inHistory && status.filename !== requested) {
@@ -303,14 +325,15 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
 
   fastify.post('/backup-upload', { bodyLimit: MAX_BACKUP_UPLOAD_BYTES }, async (request, reply) => {
     if (request.access?.roleId !== 'admin') {
-      return reply.code(403).send({ error: 'Nahrát zálohu může pouze Správce.' });
+      return reply.code(403).send({ error: 'Načíst zálohu může pouze Správce.' });
     }
 
     const directory = getDirectory();
-    const tmpDir = path.join(directory, '.uploads-tmp');
-    await mkdir(tmpDir, { recursive: true, mode: 0o700 });
-    const tempZipPath = path.join(tmpDir, `upload-${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}.tmp.zip`);
+    const stagingDir = path.join(directory, '.verify-staging');
+    await mkdir(stagingDir, { recursive: true, mode: 0o700 });
+    const tempZipPath = path.join(stagingDir, `upload-${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}.tmp.zip`);
     const originalFilename = sanitizeOriginalFilename(request.headers['x-backup-filename']);
+    const replaceToken = sanitizeOptionalToken(request.headers['x-replace-upload-token']);
 
     const actorMeta = {
       actorRole: request.access.roleId,
@@ -321,19 +344,14 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     try {
       await writeUploadStreamToTempFile(request.body, tempZipPath, MAX_BACKUP_UPLOAD_BYTES);
 
-      const outcome = await registerUploadedBackupOp({
+      const outcome = await stageUploadedBackupOp({
         databaseUrl: process.env.DATABASE_URL,
         directory,
         tempZipPath,
         originalFilename,
+        ownerUserId: request.user.userId,
+        replaceToken,
       });
-
-      if (outcome.busy) {
-        return reply.code(409).send({ error: outcome.error || 'Právě probíhá jiná operace se zálohou. Zkuste to za chvíli.' });
-      }
-      if (!outcome.ok || !outcome.backup) {
-        return reply.code(400).send({ error: outcome.error || 'Nahraný archiv zálohy se nepodařilo zpracovat.' });
-      }
 
       await logAccess(
         rootDb,
@@ -341,23 +359,20 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
         'BACKUP_UPLOAD',
         null,
         {
-          filename: outcome.backup.filename,
-          originalFilename: outcome.backup.originalFilename ?? originalFilename,
-          kind: 'uploaded',
-          createdAt: outcome.backup.createdAt,
-          size: outcome.backup.size,
-          format: outcome.backup.format,
-          managedAttachments: outcome.backup.managedAttachments,
-          embeddedAttachments: outcome.backup.embeddedAttachments,
-          externalUrls: outcome.backup.externalUrls,
+          originalFilename: outcome.filename,
+          createdAt: outcome.createdAt,
+          issuesCount: outcome.issues.length,
+          temporary: true,
         },
         actorMeta,
       );
 
-      return reply.code(201).send({
-        backup: outcome.backup,
-        inspection: outcome.inspection,
-        status: outcome.state,
+      return reply.code(200).send({
+        uploadToken: outcome.uploadToken,
+        expiresAt: outcome.expiresAt,
+        filename: outcome.filename,
+        createdAt: outcome.createdAt,
+        issues: outcome.issues,
       });
     } catch (error) {
       if (error instanceof UploadPayloadError) {
@@ -369,11 +384,30 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
       if (error && typeof error === 'object' && (error as { statusCode?: number }).statusCode === 413) {
         return reply.code(413).send({ error: 'Nahraný archiv překračuje maximální povolenou velikost.' });
       }
-      request.log.error({ err: error }, 'Backup upload failed');
-      return reply.code(400).send({ error: 'Nahraný archiv se nepodařilo ověřit.' });
+      request.log.error({ err: error }, 'Backup upload staging failed');
+      return reply.code(400).send({ error: 'Vybraný ZIP soubor se nepodařilo zkontrolovat.' });
     } finally {
       await rm(tempZipPath, { force: true }).catch(() => {});
     }
+  });
+
+  fastify.delete<{ Params: { token: string } }>('/backup-upload/:token', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Odstranit dočasnou zálohu může pouze Správce.' });
+    }
+    const parsed = stagingTokenParamsSchema.safeParse(request.params);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Neplatný identifikátor načtené zálohy.' });
+    }
+    const result = await discardStagedBackupOp({
+      directory: getDirectory(),
+      uploadToken: parsed.data.token,
+      ownerUserId: request.user.userId,
+    });
+    if (result.forbidden) {
+      return reply.code(403).send({ error: 'K odebrání tohoto načteného archivu nemáte oprávnění.' });
+    }
+    return reply.code(200).send({ discarded: result.discarded });
   });
 
   fastify.post('/backup-verify-restore', async (request, reply) => {
@@ -383,7 +417,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
 
     const parsed = verifyRestoreSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Vyberte platnou zálohu k ověření.' });
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Načtěte prosím platný ZIP archiv zálohy.' });
     }
 
     const actorMeta = {
@@ -393,21 +427,27 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     };
 
     try {
-      const outcome = await verifyBackupRestoreOp({
+      const outcome = await verifyStagedBackupRestoreOp({
         databaseUrl: process.env.DATABASE_URL,
         verifyDatabaseUrl: process.env.BACKUP_VERIFY_DATABASE_URL || process.env.DATABASE_URL,
         directory: getDirectory(),
-        filename: parsed.data.filename,
+        uploadToken: parsed.data.uploadToken,
+        ownerUserId: request.user.userId,
       });
 
       if (outcome.busy) {
         return reply.code(409).send({ error: outcome.error || 'Právě probíhá jiná operace se zálohou. Zkuste to za chvíli.' });
       }
-      if (outcome.notFound) {
-        return reply.code(404).send({ error: outcome.error || 'Vybraná záloha již není v historii dostupná.' });
+      if (outcome.forbidden) {
+        return reply.code(403).send({ error: outcome.error || 'K ověření tohoto archivu nemáte oprávnění.' });
+      }
+      if (outcome.expired || outcome.notFound) {
+        return reply.code(outcome.expired ? 410 : 404).send({
+          error: outcome.error || 'Platnost načteného archivu vypršela. Načtěte ZIP soubor znovu.',
+        });
       }
 
-      if (!outcome.ok || !outcome.backup) {
+      if (!outcome.ok) {
         const reason = outcome.error || 'Zkušební obnova zálohy selhala.';
         await logAccess(
           rootDb,
@@ -415,9 +455,10 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
           'BACKUP_RESTORE_VERIFY',
           null,
           {
-            filename: parsed.data.filename,
+            originalFilename: outcome.filename ?? null,
             outcome: 'failed',
             reason,
+            temporary: true,
           },
           actorMeta,
         ).catch(() => {});
@@ -432,24 +473,19 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
         'BACKUP_RESTORE_VERIFY',
         null,
         {
-          filename: outcome.backup.filename,
-          originalFilename: outcome.backup.originalFilename ?? null,
-          kind: outcome.backup.kind,
+          originalFilename: outcome.filename ?? null,
           outcome: 'success',
-          customers: outcome.restored?.customers ?? outcome.backup.counts?.customers ?? null,
-          payments: outcome.restored?.payments ?? outcome.backup.counts?.payments ?? null,
-          schedules: outcome.restored?.schedules ?? outcome.backup.counts?.schedules ?? null,
-          documents: outcome.restored?.documents ?? outcome.backup.counts?.documents ?? null,
-          restoredAttachmentsCount: outcome.restored?.restoredAttachmentsCount ?? outcome.backup.managedAttachments ?? 0,
+          temporary: true,
         },
         actorMeta,
       );
 
       return reply.code(200).send({
         verified: true,
-        backup: outcome.backup,
-        restored: outcome.restored,
-        status: outcome.state,
+        filename: outcome.filename,
+        createdAt: outcome.createdAt ?? null,
+        verifiedAt: outcome.verifiedAt,
+        message: outcome.message ?? 'Zkušební obnova dokončena',
       });
     } catch (error) {
       request.log.error({ err: error }, 'Backup verify-restore route failed');

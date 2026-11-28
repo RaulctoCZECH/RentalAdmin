@@ -19,6 +19,7 @@ const messages: Record<number, string> = {
 const nonTransactionalBackupRoutes = new Set([
   '/api/settings/backup-create',
   '/api/settings/backup-upload',
+  '/api/settings/backup-upload/:token',
   '/api/settings/backup-verify-restore',
 ]);
 export function registerApi(app: FastifyInstance) {

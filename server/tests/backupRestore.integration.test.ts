@@ -503,7 +503,7 @@ test('full backup & restore: DB + managed files, PPD fidelity, retention (6 week
       process.env.BACKUP_DIR = backupDir;
     }
 
-    // 6c. Manual backup creation, concurrency lock, independent retention (5 auto / 5 manual / 3 uploaded), upload inspection & restore verification, audit trail & RBAC
+    // 6c. Manual backup creation, concurrency lock, 5 auto / 5 manual retention, legacy uploaded filtering without disk deletion, temporary staging + isolated restore verification, TTL cleanup, audit trail & RBAC
     const manualBackupDir = path.join(workDir, 'manual-pool-backups');
     await mkdir(manualBackupDir, { recursive: true, mode: 0o700 });
     process.env.BACKUP_DIR = manualBackupDir;
@@ -536,10 +536,11 @@ test('full backup & restore: DB + managed files, PPD fidelity, retention (6 week
         storage: 'filesystem',
       })).body).data;
 
-      // Non-admin RBAC 403 on create / upload / verify-restore
+      // Non-admin RBAC 403 on create / upload / verify-restore / discard
       assert.equal((await call(readerToken, 'POST', '/settings/backup-create')).status, 403);
       assert.equal((await call(readerToken, 'POST', '/settings/backup-upload', Buffer.from('PK'), { 'content-type': 'application/zip' })).status, 403);
-      assert.equal((await call(readerToken, 'POST', '/settings/backup-verify-restore', { filename: autoFilename })).status, 403);
+      assert.equal((await call(readerToken, 'POST', '/settings/backup-verify-restore', { uploadToken: '0'.repeat(32) })).status, 403);
+      assert.equal((await call(readerToken, 'DELETE', `/settings/backup-upload/${'0'.repeat(32)}`)).status, 403);
 
       // Concurrency lock blocks manual backup while automatic/lock holder runs
       const lockConn = postgres(databaseUrl, { max: 1, onnotice: () => {} });
@@ -581,7 +582,34 @@ test('full backup & restore: DB + managed files, PPD fidelity, retention (6 week
       assert.ok(postAutoManifestItem);
       assert.equal(sha256(Buffer.from(manualMembers[postAutoManifestItem.archivePath])), sha256(postAutoPdfBytes));
 
-      // Create 5 more manual backups -> 6 total -> retains 5 manual AND preserves auto1
+      // Seed a legacy `uploaded` item in backup-status.json + file on disk -> hidden from status & 404 download, NEVER deleted on subsequent manual/auto runs
+      const legacyUploadedName = 'rental-uploaded-2026-11-20T12-00-00-000Z-cafebabe.zip';
+      await writeFile(path.join(manualBackupDir, legacyUploadedName), dlManualRes.raw, { mode: 0o600 });
+      const seededLegacyStatus = JSON.parse(await readFile(path.join(manualBackupDir, 'backup-status.json'), 'utf8'));
+      seededLegacyStatus.verifiedBackupFilename = legacyUploadedName;
+      seededLegacyStatus.verifiedBackupKind = 'uploaded';
+      seededLegacyStatus.history.unshift({
+        filename: legacyUploadedName,
+        kind: 'uploaded',
+        originalFilename: 'stara-nahrana.zip',
+        slotKey: null,
+        createdAt: manualManifest.createdAt,
+        recordedAt: '2026-11-20T12:00:00.000Z',
+        uploadedAt: '2026-11-20T12:00:00.000Z',
+        size: dlManualRes.raw.length,
+        sha256: sha256(dlManualRes.raw),
+        integrityVerifiedAt: '2026-11-20T12:00:01.000Z',
+        restoreVerifiedAt: '2026-11-20T12:00:10.000Z',
+      });
+      await writeFile(path.join(manualBackupDir, 'backup-status.json'), JSON.stringify(seededLegacyStatus, null, 2), { mode: 0o600 });
+
+      const statusFilteringLegacy = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
+      assert.equal(statusFilteringLegacy.history.some((h: { filename: string; kind: string }) => h.kind === 'uploaded' || h.filename === legacyUploadedName), false);
+      assert.equal(statusFilteringLegacy.verifiedBackupFilename, autoFilename);
+      assert.equal((await call(adminToken, 'GET', `/settings/backup-download?filename=${encodeURIComponent(legacyUploadedName)}`)).status, 404);
+      assert.equal(await backupIsRecent(manualBackupDir), true);
+
+      // Create 5 more manual backups -> 6 total -> retains 5 manual AND preserves auto1 AND keeps legacy uploaded file intact on disk
       let manualHistoryCount = 0;
       for (let i = 0; i < 5; i += 1) {
         const res = await call(adminToken, 'POST', '/settings/backup-create');
@@ -591,16 +619,16 @@ test('full backup & restore: DB + managed files, PPD fidelity, retention (6 week
       assert.equal(manualHistoryCount, 5);
       const manualStatusAfter6 = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
       assert.equal(manualStatusAfter6.history.filter((h: { kind: string }) => h.kind === 'automatic').length, 1);
+      assert.equal(manualStatusAfter6.history.filter((h: { kind: string }) => h.kind === 'uploaded').length, 0);
       assert.equal((await call(adminToken, 'GET', `/settings/backup-download?filename=${encodeURIComponent(createdPayload.backup.filename)}`)).status, 404);
+      assert.ok(await stat(path.join(manualBackupDir, legacyUploadedName)), 'Legacy uploaded ZIP on disk must not be deleted automatically');
 
-      // Invalid uploads rejected cleanly with 400 and no leftover temp files
+      // Invalid uploads rejected cleanly with 400 and no leftover temp files in .verify-staging
       assert.equal((await call(adminToken, 'POST', '/settings/backup-upload', Buffer.alloc(0), { 'content-type': 'application/zip' })).status, 400);
       assert.equal((await call(adminToken, 'POST', '/settings/backup-upload', Buffer.from('not-a-zip'), { 'content-type': 'application/zip' })).status, 400);
 
-      const badZipPath = path.join(workDir, 'upload-bad-crc.zip');
       const corruptedBytes = Buffer.from(dlManualRes.raw);
       corruptedBytes[Math.floor(corruptedBytes.length / 2)] ^= 0xff;
-      await writeFile(badZipPath, corruptedBytes);
       assert.equal((await call(adminToken, 'POST', '/settings/backup-upload', corruptedBytes, { 'content-type': 'application/zip', 'x-backup-filename': 'corrupted.zip' })).status, 400);
 
       // ZIP missing a declared attachment
@@ -630,46 +658,116 @@ test('full backup & restore: DB + managed files, PPD fidelity, retention (6 week
       const newerRes = await call(adminToken, 'POST', '/settings/backup-upload', await readFile(newerSchemaZip), { 'content-type': 'application/zip', 'x-backup-filename': 'newer.zip' });
       assert.equal(newerRes.status, 400);
       assert.match(JSON.parse(newerRes.body).error.message, /novější verze databázového schématu/i);
-      assert.equal((await readdir(path.join(manualBackupDir, '.uploads-tmp'))).length, 0);
+      assert.equal((await readdir(path.join(manualBackupDir, '.verify-staging'))).length, 0);
 
-      // Upload 4 valid ZIPs -> keeps 3 uploaded AND preserves all 5 manual + 1 auto
-      let lastUploadedFilename = '';
-      for (let i = 1; i <= 4; i += 1) {
-        const upRes = await call(
+      // Temporary staging upload -> verify issues -> replace with second upload -> verify restore in isolation -> cleans staging and keeps history & status untouched
+      const statusBeforeStage = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
+      const stage1Res = await call(
+        adminToken,
+        'POST',
+        '/settings/backup-upload',
+        dlManualRes.raw,
+        { 'content-type': 'application/zip', 'x-backup-filename': encodeURIComponent('Prvni_vstup.zip') },
+      );
+      assert.equal(stage1Res.status, 200);
+      const stage1Body = JSON.parse(stage1Res.body).data;
+      assert.match(stage1Body.uploadToken, /^[a-f0-9]{32}$/);
+      assert.equal(stage1Body.filename, 'Prvni_vstup.zip');
+      assert.ok(Array.isArray(stage1Body.issues));
+      assert.equal(stage1Body.issues.length, 1); // 1 externalUrl in archive
+      assert.equal((await readdir(path.join(manualBackupDir, '.verify-staging'))).length, 2);
+
+      // Replacing staged upload discards previous token cleanly
+      const stage2Res = await call(
+        adminToken,
+        'POST',
+        '/settings/backup-upload',
+        dlManualRes.raw,
+        {
+          'content-type': 'application/zip',
+          'x-backup-filename': encodeURIComponent('Kontrolovana_zaloha.zip'),
+          'x-replace-upload-token': stage1Body.uploadToken,
+        },
+      );
+      assert.equal(stage2Res.status, 200);
+      const stage2Body = JSON.parse(stage2Res.body).data;
+      assert.equal(stage2Body.filename, 'Kontrolovana_zaloha.zip');
+      assert.equal((await readdir(path.join(manualBackupDir, '.verify-staging'))).length, 2);
+
+      // History and status remain identical after loading
+      const statusDuringStage = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
+      assert.deepEqual(statusDuringStage.history, statusBeforeStage.history);
+      assert.equal(statusDuringStage.verifiedBackupFilename, statusBeforeStage.verifiedBackupFilename);
+
+      // Verify restore in isolation -> deletes staged zip/json, leaves history & other backup statuses unchanged, does not overwrite live DB/attachments
+      const verifyStageRes = await call(adminToken, 'POST', '/settings/backup-verify-restore', {
+        uploadToken: stage2Body.uploadToken,
+      });
+      assert.equal(verifyStageRes.status, 200);
+      const verifyStageBody = JSON.parse(verifyStageRes.body).data;
+      assert.equal(verifyStageBody.verified, true);
+      assert.equal(verifyStageBody.filename, 'Kontrolovana_zaloha.zip');
+      assert.equal(verifyStageBody.message, 'Zkušební obnova dokončena');
+      assert.equal((await readdir(path.join(manualBackupDir, '.verify-staging'))).length, 0);
+      assert.ok(await stat(postAutoPath));
+
+      const statusAfterVerify = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
+      assert.deepEqual(statusAfterVerify.history, statusBeforeStage.history);
+      assert.equal(statusAfterVerify.verifiedBackupFilename, statusBeforeStage.verifiedBackupFilename);
+      assert.equal(statusAfterVerify.verifiedAt, statusBeforeStage.verifiedAt);
+
+      // Re-using consumed token returns 410
+      const reusedRes = await call(adminToken, 'POST', '/settings/backup-verify-restore', {
+        uploadToken: stage2Body.uploadToken,
+      });
+      assert.equal(reusedRes.status, 410);
+
+      // Staging + manual cancel via DELETE removes temporary files cleanly
+      const stageCancelRes = await call(
+        adminToken,
+        'POST',
+        '/settings/backup-upload',
+        dlManualRes.raw,
+        { 'content-type': 'application/zip', 'x-backup-filename': 'Zrusena_kontrola.zip' },
+      );
+      assert.equal(stageCancelRes.status, 200);
+      const cancelToken = JSON.parse(stageCancelRes.body).data.uploadToken;
+      assert.equal((await readdir(path.join(manualBackupDir, '.verify-staging'))).length, 2);
+      const discardRes = await call(adminToken, 'DELETE', `/settings/backup-upload/${cancelToken}`);
+      assert.equal(discardRes.status, 200);
+      assert.equal(JSON.parse(discardRes.body).data.discarded, true);
+      assert.equal((await readdir(path.join(manualBackupDir, '.verify-staging'))).length, 0);
+
+      // TTL expiration removes staged files cleanly and returns 410
+      const origTtlEnv = process.env.BACKUP_STAGING_TTL_MS;
+      process.env.BACKUP_STAGING_TTL_MS = '30';
+      try {
+        const expRes = await call(
           adminToken,
           'POST',
           '/settings/backup-upload',
           dlManualRes.raw,
-          { 'content-type': 'application/zip', 'x-backup-filename': encodeURIComponent(`Nahraná záloha ${i}.zip`) },
+          { 'content-type': 'application/zip', 'x-backup-filename': 'Expirovany.zip' },
         );
-        assert.equal(upRes.status, 201);
-        const upBody = JSON.parse(upRes.body).data;
-        assert.equal(upBody.backup.kind, 'uploaded');
-        assert.equal(upBody.backup.restoreVerifiedAt, null);
-        assert.equal(upBody.backup.originalFilename, `Nahraná záloha ${i}.zip`);
-        lastUploadedFilename = upBody.backup.filename;
+        assert.equal(expRes.status, 200);
+        const expToken = JSON.parse(expRes.body).data.uploadToken;
+        await new Promise((r) => setTimeout(r, 60));
+        const verifyExpiredRes = await call(adminToken, 'POST', '/settings/backup-verify-restore', {
+          uploadToken: expToken,
+        });
+        assert.equal(verifyExpiredRes.status, 410);
+        assert.equal((await readdir(path.join(manualBackupDir, '.verify-staging'))).length, 0);
+      } finally {
+        if (origTtlEnv === undefined) delete process.env.BACKUP_STAGING_TTL_MS;
+        else process.env.BACKUP_STAGING_TTL_MS = origTtlEnv;
       }
-      const statusAfter4Uploads = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
-      assert.equal(statusAfter4Uploads.history.filter((h: { kind: string }) => h.kind === 'automatic').length, 1);
-      assert.equal(statusAfter4Uploads.history.filter((h: { kind: string }) => h.kind === 'manual').length, 5);
-      assert.equal(statusAfter4Uploads.history.filter((h: { kind: string }) => h.kind === 'uploaded').length, 3);
-
-      // Verify restore of uploaded copy sets restoreVerifiedAt ONLY on that uploaded copy without touching live data
-      const verifyUpRes = await call(adminToken, 'POST', '/settings/backup-verify-restore', { filename: lastUploadedFilename });
-      assert.equal(verifyUpRes.status, 200);
-      const verifyUpBody = JSON.parse(verifyUpRes.body).data;
-      assert.equal(verifyUpBody.verified, true);
-      assert.ok(verifyUpBody.backup.restoreVerifiedAt);
-      assert.equal(verifyUpBody.restored.restoredAttachmentsCount, 4);
-      assert.ok(await stat(postAutoPath));
-      assert.ok(verifyUpBody.status.history.filter((h: { kind: string }) => h.kind === 'manual').every((h: { restoreVerifiedAt: string | null }) => h.restoreVerifiedAt === null));
 
       // Verify Czech audit events for BACKUP_CREATE, BACKUP_UPLOAD, BACKUP_RESTORE_VERIFY, BACKUP_DOWNLOAD
       const auditRes = JSON.parse((await call(adminToken, 'GET', '/access/audit?limit=30')).body).data;
       const titles = auditRes.items.map((item: { title: string }) => item.title);
       assert.ok(titles.includes('Ruční vytvoření zálohy'));
-      assert.ok(titles.includes('Nahrání archivu zálohy'));
-      assert.ok(titles.includes('Ověření obnovy zálohy'));
+      assert.ok(titles.includes('Načtení zálohy ke kontrole'));
+      assert.ok(titles.includes('Zkušební obnova zálohy'));
       assert.ok(titles.includes('Stažení zálohy'));
     } finally {
       process.env.BACKUP_DIR = backupDir;

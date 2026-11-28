@@ -7,7 +7,6 @@ export const BACKUP_HOUR = 4;
 export const BACKUP_MINUTE = 0;
 export const RETAIN_WEEKLY_ZIPS = 5;
 export const RETAIN_MANUAL_ZIPS = 5;
-export const RETAIN_UPLOADED_ZIPS = 3;
 export const RETAIN_ENCRYPTED_BACKUPS = 14;
 export const STALE_BACKUP_HOURS = 192;
 
@@ -212,23 +211,25 @@ function resolveRetentionLimits(limitsOrMaxWeeks) {
     return {
       automatic: Math.max(1, limitsOrMaxWeeks),
       manual: RETAIN_MANUAL_ZIPS,
-      uploaded: RETAIN_UPLOADED_ZIPS,
     };
   }
   const src = limitsOrMaxWeeks && typeof limitsOrMaxWeeks === 'object' ? limitsOrMaxWeeks : {};
   return {
     automatic: Math.max(1, Number.isSafeInteger(src.automatic) ? src.automatic : RETAIN_WEEKLY_ZIPS),
     manual: Math.max(1, Number.isSafeInteger(src.manual) ? src.manual : RETAIN_MANUAL_ZIPS),
-    uploaded: Math.max(1, Number.isSafeInteger(src.uploaded) ? src.uploaded : RETAIN_UPLOADED_ZIPS),
   };
 }
 
 /**
- * Compute updated retention history partitioned cleanly by kind (`automatic` / `manual` / `uploaded`).
- * None of the three pools can ever evict entries from another pool.
+ * Compute updated retention history partitioned cleanly by server backup kind (`automatic` / `manual`).
+ * Legacy `uploaded` items are excluded from user history without ever being put into `evicted` (so files on disk stay untouched).
  */
 export function computeNextRetentionHistory(existingHistory, newEntry, limitsOrMaxWeeks = RETAIN_WEEKLY_ZIPS) {
   const limits = resolveRetentionLimits(limitsOrMaxWeeks);
+  const current = Array.isArray(existingHistory)
+    ? existingHistory.map(normalizeHistoryEntry).filter((item) => Boolean(item) && item.kind !== 'uploaded')
+    : [];
+
   const normalizedNew = normalizeHistoryEntry(newEntry) ?? {
     ...newEntry,
     kind: inferBackupKind(newEntry?.filename, newEntry?.kind),
@@ -236,9 +237,9 @@ export function computeNextRetentionHistory(existingHistory, newEntry, limitsOrM
   };
   const newKind = normalizedNew.kind;
 
-  const current = Array.isArray(existingHistory)
-    ? existingHistory.map(normalizeHistoryEntry).filter(Boolean)
-    : [];
+  if (newKind === 'uploaded') {
+    return { kept: [...current].sort(compareRecordedDesc), evicted: [] };
+  }
 
   const samePool = current.filter((item) => item.kind === newKind);
   const otherPools = current.filter((item) => item.kind !== newKind);
@@ -264,7 +265,7 @@ export function computeNextRetentionHistory(existingHistory, newEntry, limitsOrM
   } else {
     const distinct = samePool.filter((item) => item.filename !== normalizedNew.filename);
     const sorted = [normalizedNew, ...distinct].sort(compareRecordedDesc);
-    const limit = newKind === 'manual' ? limits.manual : limits.uploaded;
+    const limit = limits.manual;
     keptSamePool = sorted.slice(0, limit);
     evicted = sorted.slice(limit);
   }
@@ -311,11 +312,11 @@ export function normalizeBackupState(raw, now = Date.now()) {
     ? validIsoDate(src.restoreVerifiedAt)
     : (verifiedAt && verifiedBackupAt === createdAt ? verifiedAt : null);
   const remoteVerifiedAt = validIsoDate(src.remoteVerifiedAt);
-  const verifiedBackupFilename = isValidBackupZipName(src.verifiedBackupFilename)
+  const rawVerifiedFilename = isValidBackupZipName(src.verifiedBackupFilename)
     ? src.verifiedBackupFilename
     : (!hasExplicitRestoreField && verifiedBackupAt && verifiedBackupAt === createdAt ? filename : null);
-  const verifiedBackupKind = verifiedBackupFilename
-    ? inferBackupKind(verifiedBackupFilename, src.verifiedBackupKind)
+  const rawVerifiedKind = rawVerifiedFilename
+    ? inferBackupKind(rawVerifiedFilename, src.verifiedBackupKind)
     : null;
 
   const rawHistory = Array.isArray(src.history) ? src.history : [];
@@ -323,8 +324,7 @@ export function normalizeBackupState(raw, now = Date.now()) {
 
   const autoPool = parsedHistory.filter((item) => item.kind === 'automatic').slice(0, RETAIN_WEEKLY_ZIPS);
   const manualPool = parsedHistory.filter((item) => item.kind === 'manual').sort(compareRecordedDesc).slice(0, RETAIN_MANUAL_ZIPS);
-  const uploadedPool = parsedHistory.filter((item) => item.kind === 'uploaded').sort(compareRecordedDesc).slice(0, RETAIN_UPLOADED_ZIPS);
-  const normalizedHistory = [...autoPool, ...manualPool, ...uploadedPool].sort(compareRecordedDesc);
+  const normalizedHistory = [...autoPool, ...manualPool].sort(compareRecordedDesc);
 
   if (autoPool.length === 0 && filename && createdAt && Number.isSafeInteger(src.size) && src.size > 0) {
     normalizedHistory.push(normalizeHistoryEntry({
@@ -346,6 +346,34 @@ export function normalizeBackupState(raw, now = Date.now()) {
     normalizedHistory.sort(compareRecordedDesc);
   }
 
+  let effectiveVerifiedAt = verifiedAt;
+  let effectiveVerifiedBackupAt = verifiedBackupAt;
+  let verifiedBackupFilename = rawVerifiedFilename;
+  let verifiedBackupKind = rawVerifiedKind;
+
+  if (rawVerifiedKind === 'uploaded') {
+    // Legacy uploaded restore verification must not replace or shadow server-created backup status.
+    const autoEntry = filename
+      ? normalizedHistory.find((item) => item.filename === filename && item.kind === 'automatic')
+      : null;
+    const latestVerifiedServer =
+      (autoEntry?.restoreVerifiedAt ? autoEntry : null)
+      ?? (restoreVerifiedAt && filename && createdAt
+        ? { filename, kind: 'automatic', createdAt, restoreVerifiedAt }
+        : normalizedHistory.find((item) => Boolean(item.restoreVerifiedAt)) ?? null);
+    if (latestVerifiedServer) {
+      effectiveVerifiedAt = latestVerifiedServer.restoreVerifiedAt ?? restoreVerifiedAt;
+      effectiveVerifiedBackupAt = latestVerifiedServer.createdAt;
+      verifiedBackupFilename = latestVerifiedServer.filename;
+      verifiedBackupKind = latestVerifiedServer.kind;
+    } else {
+      effectiveVerifiedAt = null;
+      effectiveVerifiedBackupAt = null;
+      verifiedBackupFilename = null;
+      verifiedBackupKind = null;
+    }
+  }
+
   const verifiedBackupRetained = Boolean(
     verifiedBackupFilename && normalizedHistory.some((item) => item.filename === verifiedBackupFilename),
   );
@@ -364,8 +392,8 @@ export function normalizeBackupState(raw, now = Date.now()) {
       : createdAt
         ? currentScheduleSlot(Date.parse(createdAt)).slotKey
         : null,
-    verifiedAt,
-    verifiedBackupAt,
+    verifiedAt: effectiveVerifiedAt,
+    verifiedBackupAt: effectiveVerifiedBackupAt,
     verifiedBackupFilename,
     verifiedBackupKind,
     verifiedBackupRetained,
@@ -386,7 +414,6 @@ export function normalizeBackupState(raw, now = Date.now()) {
     retention: {
       automatic: RETAIN_WEEKLY_ZIPS,
       manual: RETAIN_MANUAL_ZIPS,
-      uploaded: RETAIN_UPLOADED_ZIPS,
     },
     history: normalizedHistory,
   };

@@ -111,8 +111,14 @@ test('retention history keeps 5 distinct weeks and replaces repeated runs within
   assert.equal(repeat.evicted[0].filename, 'rental-2026-11-23T03-00-00-000Z-00000005.zip');
 });
 
-test('independent retention pools for automatic (5), manual (5), and uploaded (3) never evict across types', async () => {
-  const { computeNextRetentionHistory, inferBackupKind, isValidBackupZipName, weeklyBackupDue } = await import('../ops/backup-status.mjs');
+test('independent retention pools for automatic (5) and manual (5) exclude legacy uploaded items without evicting them', async () => {
+  const {
+    computeNextRetentionHistory,
+    inferBackupKind,
+    isValidBackupZipName,
+    normalizeBackupState,
+    weeklyBackupDue,
+  } = await import('../ops/backup-status.mjs');
 
   const names = [
     ['rental-2026-11-23T03-00-00-000Z-a1a2b3c4.zip', 'automatic', true],
@@ -129,7 +135,17 @@ test('independent retention pools for automatic (5), manual (5), and uploaded (3
     }
   }
 
-  let history: Array<Record<string, unknown>> = [];
+  let history: Array<Record<string, unknown>> = [
+    {
+      filename: 'rental-uploaded-2026-11-22T12-00-00-000Z-cafebabe.zip',
+      kind: 'uploaded',
+      originalFilename: 'legacy-upload.zip',
+      createdAt: '2026-11-20T03:00:00.000Z',
+      recordedAt: '2026-11-22T12:00:00.000Z',
+      uploadedAt: '2026-11-22T12:00:00.000Z',
+      size: 3001,
+    },
+  ];
   for (const slot of ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23']) {
     const res = computeNextRetentionHistory(history, {
       filename: `rental-${slot}T03-00-00-000Z-aa000001.zip`,
@@ -139,6 +155,8 @@ test('independent retention pools for automatic (5), manual (5), and uploaded (3
       size: 1000,
     });
     history = res.kept;
+    // Legacy uploaded entries are filtered out from user history and NEVER placed into evicted (not deleted).
+    assert.equal(res.evicted.some((e) => e.filename?.startsWith('rental-uploaded-')), false);
   }
 
   // Add 6 manual backups -> retains 5 manual AND preserves all 5 automatic
@@ -157,26 +175,35 @@ test('independent retention pools for automatic (5), manual (5), and uploaded (3
   }
   assert.equal(history.filter((h) => h.kind === 'automatic').length, 5);
   assert.equal(history.filter((h) => h.kind === 'manual').length, 5);
+  assert.equal(history.filter((h) => h.kind === 'uploaded').length, 0);
 
-  // Add 4 uploaded backups -> retains 3 uploaded AND preserves all 5 auto + 5 manual
-  for (let i = 1; i <= 4; i += 1) {
-    const ts = `2026-11-25T11-0${i}-00-000Z`;
-    const iso = `2026-11-25T11:0${i}:00.000Z`;
-    const res = computeNextRetentionHistory(history, {
-      filename: `rental-uploaded-${ts}-cc00000${i}.zip`,
-      kind: 'uploaded',
-      originalFilename: `orig-${i}.zip`,
-      createdAt: '2026-11-20T03:00:00.000Z',
-      recordedAt: iso,
-      uploadedAt: iso,
-      size: 3000 + i,
-    });
-    history = res.kept;
-    assert.equal(res.evicted.length, i <= 3 ? 0 : 1);
-  }
-  assert.equal(history.filter((h) => h.kind === 'automatic').length, 5);
-  assert.equal(history.filter((h) => h.kind === 'manual').length, 5);
-  assert.equal(history.filter((h) => h.kind === 'uploaded').length, 3);
+  // normalizeBackupState hides legacy uploaded items and recovers server verified backup if legacy status pointed to uploaded
+  const normalized = normalizeBackupState({
+    filename: 'rental-2026-11-23T03-00-00-000Z-aa000001.zip',
+    slotKey: '2026-11-23',
+    createdAt: '2026-11-23T03:00:00.000Z',
+    size: 1000,
+    restoreVerifiedAt: '2026-11-23T03:01:00.000Z',
+    verifiedAt: '2026-11-24T09:00:00.000Z',
+    verifiedBackupAt: '2026-11-20T03:00:00.000Z',
+    verifiedBackupFilename: 'rental-uploaded-2026-11-24T08-59-00-000Z-cafebabe.zip',
+    verifiedBackupKind: 'uploaded',
+    history: [
+      {
+        filename: 'rental-uploaded-2026-11-24T08-59-00-000Z-cafebabe.zip',
+        kind: 'uploaded',
+        createdAt: '2026-11-20T03:00:00.000Z',
+        recordedAt: '2026-11-24T08:59:00.000Z',
+        size: 3001,
+        restoreVerifiedAt: '2026-11-24T09:00:00.000Z',
+      },
+      ...history,
+    ],
+  });
+  assert.equal(normalized.history.filter((h) => h.kind === 'uploaded').length, 0);
+  assert.equal(normalized.verifiedBackupFilename, 'rental-2026-11-23T03-00-00-000Z-aa000001.zip');
+  assert.equal(normalized.verifiedBackupKind, 'automatic');
+  assert.equal(normalized.verifiedBackupRetained, true);
 
   // Manual backup filename cannot satisfy automatic weekly slot due check
   assert.equal(weeklyBackupDue({ filename: 'rental-manual-2026-11-23T10-00-00-000Z-deadbeef.zip', createdAt: '2026-11-23T10:00:00.000Z' }, Date.parse('2026-11-24T10:00:00.000Z')), true);

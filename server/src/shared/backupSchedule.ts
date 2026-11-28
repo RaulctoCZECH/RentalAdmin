@@ -4,10 +4,10 @@ export const BACKUP_HOUR = 4;
 export const BACKUP_MINUTE = 0;
 export const RETAIN_WEEKLY_ZIPS = 5;
 export const RETAIN_MANUAL_ZIPS = 5;
-export const RETAIN_UPLOADED_ZIPS = 3;
 export const STALE_BACKUP_HOURS = 192;
 
-export type BackupKind = 'automatic' | 'manual' | 'uploaded';
+export type ServerBackupKind = 'automatic' | 'manual';
+export type BackupKind = ServerBackupKind | 'uploaded';
 
 const WEEKDAY_MAP: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
