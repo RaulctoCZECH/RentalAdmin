@@ -99,6 +99,8 @@ export function useOnEscape(handler: DismissHandler, enabled = true): void {
   }, [enabled]);
 }
 
+const focusTraps: symbol[] = [];
+
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]):not([aria-hidden="true"]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])';
 
@@ -112,12 +114,13 @@ export function useFocusTrap<T extends HTMLElement>(
   useEffect(() => {
     if (!enabled) return;
 
-    // 1. Zaznamenej prvek, který měl fokus před otevřením modálu
-    if (document.activeElement instanceof HTMLElement) {
-      previousActiveElementRef.current = document.activeElement;
-    }
+    const trap = Symbol('focus-trap');
+    focusTraps.push(trap);
+    const isTopTrap = () => focusTraps.at(-1) === trap && !document.querySelector('[role="alertdialog"]');
+    previousActiveElementRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const focusInitial = () => {
+      if (!isTopTrap()) return;
       const container = ref.current;
       if (!container) return;
 
@@ -141,7 +144,7 @@ export function useFocusTrap<T extends HTMLElement>(
 
     // 2. Tab & Shift+Tab zachytávání
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || !isTopTrap()) return;
       const container = ref.current;
       if (!container) return;
       if (document.querySelector('[data-reauth-dialog]') && !container.hasAttribute('data-reauth-dialog')) return;
@@ -180,12 +183,14 @@ export function useFocusTrap<T extends HTMLElement>(
     // 3. Po zavření vrať fokus na původní spouštěcí tlačítko
     return () => {
       cancelAnimationFrame(rafId);
+      const index = focusTraps.indexOf(trap);
+      if (index !== -1) focusTraps.splice(index, 1);
       document.removeEventListener('keydown', handleKeyDown);
       const toRestore = previousActiveElementRef.current;
       if (toRestore && document.body.contains(toRestore)) {
         requestAnimationFrame(() => {
           try {
-            toRestore.focus();
+            if (toRestore.getClientRects().length && !toRestore.closest('[inert]')) toRestore.focus({ preventScroll: true });
           } catch {
             // Ignorovat, pokud prvek již nelze zafokusovat
           }
