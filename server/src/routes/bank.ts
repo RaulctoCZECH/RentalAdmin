@@ -381,16 +381,20 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
             .where(eq(customers.id, customerId));
         }
 
-        return {
+        const summary = {
           committed: results.filter((item) => item.status !== 'DUPLICATE').length,
           matched: results.filter((item) => item.status === 'MATCHED').length,
           unmatched: results.filter((item) => item.status === 'UNMATCHED').length,
           duplicates: results.filter((item) => item.status === 'DUPLICATE').length,
           results,
         };
+        await logAccess(tx, request.user.userId, 'GPC_COMMIT', null, {
+          ...summary,
+          results: summary.results.map(item => ({ id: item.transactionId, status: item.status })),
+        });
+        return summary;
       });
 
-      await logAccess(db,request.user.userId,'GPC_COMMIT',null,{...result, results:result.results.map(item => ({id:item.transactionId,status:item.status}))});
       return result;
     } catch (error) {
       if (error instanceof BankImportConflictError) {

@@ -13,9 +13,9 @@ try {
     await tx`SELECT pg_advisory_xact_lock(73190423)`;
     const existing = await tx`SELECT id FROM users WHERE lower(email) = ${email.toLowerCase()}`;
     if ((operation === 'create') === Boolean(existing.length)) throw new Error('Account operation does not match current state; nothing changed.');
-    if (operation === 'create') await tx`INSERT INTO users(email, full_name, password_hash, role, credentials_verified_at) VALUES (${email.toLowerCase()}, ${name.trim()}, ${passwordHash}, 'admin', now())`;
+    if (operation === 'create') await tx`INSERT INTO users(email, full_name, password_hash, role, must_change_password, initial_password_expires_at, credentials_verified_at) VALUES (${email.toLowerCase()}, ${name.trim()}, ${passwordHash}, 'admin', false, null, now())`;
     else {
-      await tx`UPDATE users SET full_name = ${name.trim()}, password_hash = ${passwordHash}, credentials_verified_at = now(), updated_at = now() WHERE id = ${existing[0].id}`;
+      await tx`UPDATE users SET full_name = ${name.trim()}, password_hash = ${passwordHash}, must_change_password = false, initial_password_expires_at = null, disabled_at = null, credentials_verified_at = now(), updated_at = now() WHERE id = ${existing[0].id}`;
       await tx`UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ${existing[0].id}`;
     }
   });

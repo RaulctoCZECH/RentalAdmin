@@ -38,8 +38,8 @@ declare module 'fastify' {
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { userId: string; type: 'session' | '2fa_pending'; sid?: string };
-    user: { userId: string; type: 'session' | '2fa_pending'; sid?: string };
+    payload: { userId: string; type: 'session' | '2fa_pending' | 'password_change_required'; sid?: string };
+    user: { userId: string; type: 'session' | '2fa_pending' | 'password_change_required'; sid?: string };
   }
 }
 
@@ -74,8 +74,9 @@ export async function buildApp() {
 
   await runMigrations();
   if (IS_PRODUCTION) {
-    const [qualification] = await db.execute(sql`SELECT count(*) FILTER (WHERE role = 'admin' AND disabled_at IS NULL) AS admins,
-      count(*) FILTER (WHERE role = 'admin' AND disabled_at IS NULL AND (credentials_verified_at IS NULL OR length(trim(full_name)) < 2)) AS unqualified FROM users`);
+    const [qualification] = await db.execute(sql`SELECT
+      count(*) FILTER (WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false AND credentials_verified_at IS NOT NULL AND length(trim(full_name)) >= 2) AS admins,
+      count(*) FILTER (WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false AND (credentials_verified_at IS NULL OR length(trim(full_name)) < 2)) AS unqualified FROM users`);
     if (Number(qualification.admins) === 0 || Number(qualification.unqualified) > 0) throw new Error('Production requires explicitly provisioned administrators. Use ops/admin.mjs after migrations.');
   }
   registerApi(app);
@@ -114,7 +115,7 @@ export async function buildApp() {
         return;
       }
 
-      const payload = app.jwt.verify<{ userId: string; type: 'session' | '2fa_pending'; sid?: string }>(sessionId);
+      const payload = app.jwt.verify<{ userId: string; type: 'session' | '2fa_pending' | 'password_change_required'; sid?: string }>(sessionId);
       const access = payload.type === 'session' && await getSessionAccess(payload.userId,payload.sid);
       if (!access) {
         await reply.status(401).send({ error: 'Přístup účtu se změnil nebo relace vypršela. Přihlaste se znovu.' });
@@ -133,7 +134,7 @@ export async function buildApp() {
       if (!allowedOrigins.includes(request.headers.origin)) return reply.code(403).send({ error: 'Tento původ požadavku není povolen.' });
     }
     if (request.url.startsWith('/api/')) {
-      const publicPaths = ['/api/auth/login', '/api/auth/register', '/api/auth/2fa/verify', '/api/auth/accept-invitation', '/api/health'];
+      const publicPaths = ['/api/auth/login', '/api/auth/register', '/api/auth/2fa/verify', '/api/auth/complete-initial-password', '/api/auth/accept-invitation', '/api/health'];
       const requestPath = request.url.split('?')[0];
       const isPublic = publicPaths.includes(requestPath);
 

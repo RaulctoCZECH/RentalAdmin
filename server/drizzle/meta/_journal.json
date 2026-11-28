@@ -232,6 +232,13 @@
       "when": 1800000000005,
       "tag": "0032_access_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1800000000006,
+      "tag": "0033_settings_accounts_audit",
+      "breakpoints": true
     }
   ]
 }
