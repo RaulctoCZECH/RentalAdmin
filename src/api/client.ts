@@ -531,6 +531,9 @@ export const apiClient = {
   },
 
   settings: {
+    backupDownloadUrl: (filename: string) => `${API_BASE_URL}/settings/backup-download?filename=${encodeURIComponent(filename)}`,
+    backupStatus: () => fetchApi<BackupStatus | null>('/settings/backup-status'),
+
     get: () => fetchApi<Partial<AppSettings>>('/settings'),
     update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
   },
@@ -731,4 +734,15 @@ export interface AuditFeedResponse {
   items: ReadableAuditEvent[];
   nextCursor: number | null;
   hasMore: boolean;
+}
+
+export interface BackupStatus {
+  createdAt: string | null;
+  verifiedAt: string | null;
+  verifiedBackupAt: string | null;
+  remoteVerifiedAt: string | null;
+  size: number | null;
+  filename: string | null;
+  failure: string | null;
+  externalAttachments: number | null;
 }

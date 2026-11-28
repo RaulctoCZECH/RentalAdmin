@@ -1,3 +1,4 @@
+import { BackupSettings } from './BackupSettings';
 import { SecurityTab } from "./SecurityTab";
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -18,6 +19,7 @@ const settingsSections = [
   {id:'general', label:'Organizace a doklady', View:GeneralSettings, permission:'organization.manage'},
   {id:'access', label:'Účty a role', View:AccessSettings, permission:'accounts.manage'},
   {id:'audit', label:'Důležité změny', View:AccessAudit, permission:'audit.read'},
+  {id:'backup', label:'Zálohy', View:BackupSettings, permission:'backup.read'},
 ] as const;
 
 export const SettingsView: React.FC = () => {

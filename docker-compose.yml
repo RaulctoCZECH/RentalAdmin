@@ -45,7 +45,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    environment: *app_environment
+    environment:
+      <<: *app_environment
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_RESTORE_REMOTE: ${BACKUP_RESTORE_REMOTE:-}
+      RCLONE_CONFIG: /run/rclone/rclone.conf
+      BACKUP_ALERT_URL: ${BACKUP_ALERT_URL:-}
+      BACKUP_ALERT_TOKEN: ${BACKUP_ALERT_TOKEN:-}
+      BACKUP_VERIFY_DATABASE_URL: ${BACKUP_VERIFY_DATABASE_URL:-}
     command: ["node", "ops/backup-loop.mjs"]
     healthcheck:
       test: ["CMD", "node", "--input-type=module", "-e", "import {backupIsRecent} from './ops/readiness.mjs'; process.exit(await backupIsRecent(process.env.BACKUP_DIR)?0:1)"]
@@ -55,6 +62,7 @@ services:
       retries: 1
     volumes:
       - backups:/var/lib/rental/backups
+      - ${BACKUP_RCLONE_CONFIG_DIR:-./ops-config}:/run/rclone:ro
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
