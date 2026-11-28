@@ -34,6 +34,14 @@ try {
  app = await backend.buildApp(); await app.ready();
  const {fixtureSession} = await import(workspace+'/server/tests/authFixture.ts');
  const token = await fixtureSession(app);
+ if (process.env.AUDIT_ACCESS_ROLES === '1') {
+   const {db} = await import(workspace+'/server/src/db/index.ts');
+   const {users} = await import(workspace+'/server/src/db/schema.ts');
+   const {hash} = await import('@node-rs/argon2');
+   await db.insert(users).values({email:'legacy-cashier@example.invalid',fullName:'Historický pokladník',
+     role:'cashier',passwordHash:await hash('Synthetic-roles-test-phrase-91')});
+ }
+
  if(credentialPath){
    const {db}=await import(workspace+'/server/src/db/index.ts');
    const {users}=await import(workspace+'/server/src/db/schema.ts');
@@ -59,7 +67,7 @@ try {
  await call('PUT','/api/settings',{companyName:'ZZ-AUDIT-IZO Pronájmy',ico:'00000001',address:'Testovací 1',overdueGraceDays:0});
  await app.listen({port:3011,host:'127.0.0.1'});
  const viteModule = await import(workspace+'/node_modules/vite/dist/node/index.js');
- vite = await viteModule.createServer({root:workspace,configFile:workspace+'/vite.config.ts',server:{watch:{ignored:['**/audit/**','**/docs/**']},host:'127.0.0.1',port:3010,strictPort:true,proxy:{'/api':{target:'http://127.0.0.1:3011',changeOrigin:true}}},plugins:[{name:'audit-synthetic-login',configureServer(server){server.middlewares.use('/audit-harness',(req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({isolated:true,protocol:'release-audit-v1'}));});server.middlewares.use('/audit-mobile',(req,res)=>{res.setHeader('Content-Type','text/html');res.end('<html lang="cs"><title>Izolované ověření 390 px</title><body style="margin:0;background:#ddd"><iframe title="Aplikace 390 px" src="/dashboard" style="width:390px;height:844px;border:0"></iframe></body></html>');});server.middlewares.use('/audit-login',(req,res)=>{res.setHeader('Set-Cookie',`sessionId=${token}; Path=/; HttpOnly; SameSite=Lax`);res.writeHead(302,{Location:'/dashboard'});res.end();});}}]});
+ vite = await viteModule.createServer({root:workspace,cacheDir:'/tmp/rental-browser-vite-'+databaseName,configFile:workspace+'/vite.config.ts',server:{watch:{ignored:['**/audit/**','**/docs/**']},host:'127.0.0.1',port:3010,strictPort:true,proxy:{'/api':{target:'http://127.0.0.1:3011',changeOrigin:true}}},plugins:[{name:'audit-synthetic-login',configureServer(server){server.middlewares.use('/audit-harness',(req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({isolated:true,protocol:'release-audit-v1'}));});server.middlewares.use('/audit-mobile',(req,res)=>{res.setHeader('Content-Type','text/html');res.end('<html lang="cs"><title>Izolované ověření 390 px</title><body style="margin:0;background:#ddd"><iframe title="Aplikace 390 px" src="/dashboard" style="width:390px;height:844px;border:0"></iframe></body></html>');});server.middlewares.use('/audit-login',(req,res)=>{res.setHeader('Set-Cookie',`sessionId=${token}; Path=/; HttpOnly; SameSite=Lax`);res.writeHead(302,{Location:'/dashboard'});res.end();});}}]});
  await vite.listen();
  console.log('AUDIT_BROWSER_READY port=3010 (isolated synthetic database)');
  process.once('SIGINT',()=>{cleanup().then(()=>process.exit(0));});

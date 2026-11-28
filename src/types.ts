@@ -373,6 +373,7 @@ export interface ReceiptData {
 }
 
 export interface BankTransaction {
+  payerDisplayName?: string | null;
   receivedByUsername?: string;
   cancelledByUsername?: string;
   cancellationNote?: string | null;

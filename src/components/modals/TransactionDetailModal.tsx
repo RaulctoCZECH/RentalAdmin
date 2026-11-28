@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { hideInternalIds, paymentConfirmationNumber, storedPaymentDocumentNumber, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
 import React, { useRef, useState, useEffect } from 'react';
 import {
@@ -20,6 +21,7 @@ import { Button } from '../ui/Button';
 import './modal-workspace.css';
 
 export const TransactionDetailModal: React.FC = () => {
+  const can = useCan();
   const {
     selectedTransactionId,
     setSelectedTransactionId,
@@ -84,7 +86,8 @@ export const TransactionDetailModal: React.FC = () => {
   const receiptNumber = paymentConfirmationNumber(transaction);
   const hasReceipt = Boolean(receiptNumber);
   const isCash = transaction.paymentType === 'cash';
-  const canUnpair = transaction.status !== 'cancelled' && (transaction.status === 'paired' || transaction.status === 'partially_allocated');
+  const mayPair = can('payments.pair');
+  const canUnpair = can(isCash ? 'payments.cancel' : 'payments.reallocate') && transaction.status !== 'cancelled' && (transaction.status === 'paired' || transaction.status === 'partially_allocated');
   const displayNote = getPaymentDisplayNote(transaction);
   const cleanedSystemNote = transaction.systemNote ? hideInternalIds(transaction.systemNote) : '';
   const isDuplicateCancelDisplay = transaction.status === 'cancelled'
@@ -127,7 +130,7 @@ export const TransactionDetailModal: React.FC = () => {
     date: transaction.date,
     totalAmount: transaction.amount,
     cashierName: transaction.receivedByUsername || 'Neznámý uživatel',
-    payerName: primaryCustomer?.name || transaction.counterAccountName || 'Plátce',
+    payerName: primaryCustomer?.name || transaction.payerDisplayName || transaction.counterAccountName || 'Plátce',
     payerIc: primaryCustomer?.ic,
     payerAddress: [primaryCustomer?.street, primaryCustomer?.city, primaryCustomer?.zip].filter(Boolean).join(', '),
     purpose: displayNote !== '—' ? displayNote : (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet'),
@@ -207,7 +210,7 @@ export const TransactionDetailModal: React.FC = () => {
                 ) : (
                   <>
                     <span className="text-muted text-xs font-medium">Zbývá přiřadit</span>
-                    <strong className={`text-base font-semibold ${remainingToAllocate > 0 ? 'text-warning' : 'text-muted'}`}>
+                    <strong className={`text-base font-semibold ${mayPair && remainingToAllocate > 0 ? 'text-warning' : 'text-muted'}`}>
                       {formatCurrency(remainingToAllocate)}
                     </strong>
                   </>
@@ -381,7 +384,7 @@ export const TransactionDetailModal: React.FC = () => {
               <p className="text-xs text-ink-secondary leading-relaxed">
                 {isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} <strong className="text-ink">{formatCurrency(transaction.amount)}</strong>? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.
               </p>
-              {isCash && <PaymentCancellationNote value={cancellationNote} onChange={setCancellationNote} disabled={isUnpairing} />}
+              <PaymentCancellationNote value={cancellationNote} onChange={setCancellationNote} disabled={isUnpairing} unpair={!isCash} />
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Button
                   type="button"
@@ -397,12 +400,13 @@ export const TransactionDetailModal: React.FC = () => {
                   variant="danger"
                   size="sm"
                   className="gap-1.5"
+                  disabled={!cancellationNote.trim()}
                   isLoading={isUnpairing}
                   loadingText={isCash ? 'Stornuji PPD…' : 'Odpáruji platbu…'}
                   onClick={async () => {
                     setIsUnpairing(true);
                     try {
-                      const success = isCash ? await cancelCashPayment(transaction.id, cancellationNote) : await unpairBankPayment(transaction.id);
+                      const success = isCash ? await cancelCashPayment(transaction.id, cancellationNote) : await unpairBankPayment(transaction.id, cancellationNote);
                       if (success) setSelectedTransactionId(null);
                     } catch (err: any) {
                       addToast(err.message || 'Chyba při odpárování', 'error');
@@ -419,7 +423,7 @@ export const TransactionDetailModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className={`dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 ${(hasReceipt || canUnpair || remainingToAllocate > 0) ? 'justify-between' : 'justify-end'}`}>
+        <div className={`dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 ${(hasReceipt || canUnpair || mayPair && remainingToAllocate > 0) ? 'justify-between' : 'justify-end'}`}>
           <button
             type="button"
             onClick={() => setSelectedTransactionId(null)}
@@ -427,7 +431,7 @@ export const TransactionDetailModal: React.FC = () => {
           >
             Zavřít
           </button>
-          {(hasReceipt || canUnpair || remainingToAllocate > 0) && (
+          {(hasReceipt || canUnpair || mayPair && remainingToAllocate > 0) && (
             <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
               {hasReceipt && (
                 <button
@@ -455,7 +459,7 @@ export const TransactionDetailModal: React.FC = () => {
                   <span>{isCash ? 'Stornovat PPD' : 'Odpárovat platbu'}</span>
                 </Button>
               )}
-              {remainingToAllocate > 0 && (
+              {mayPair && remainingToAllocate > 0 && (
                 <Button
                   type="button"
                   size="sm"

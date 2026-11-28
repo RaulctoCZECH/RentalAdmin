@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { ScheduleAdjustmentDrawer } from './ScheduleAdjustmentDrawer';
 import { PaymentInlineActions } from '../common/PaymentInlineActions';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
@@ -33,6 +34,7 @@ import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDis
 import './modal-workspace.css';
 
 export const ScheduleDetailModal: React.FC = () => {
+  const can = useCan();
   const {
     selectedScheduleId,
     setSelectedScheduleId,
@@ -101,8 +103,8 @@ export const ScheduleDetailModal: React.FC = () => {
 
   const today = new Date().toLocaleDateString('en-CA');
   const isOverdue = schedule.dueDate < today && isPayableSchedule(schedule);
-  const canCashPay = isPayableSchedule(schedule);
-  const canWriteOff = schedule.status !== 'paid' && schedule.status !== 'cancelled' && schedule.remainingAmount > 0;
+  const canCashPay = can('payments.cash') && isPayableSchedule(schedule);
+  const canWriteOff = can('schedules.adjust') && schedule.status !== 'paid' && schedule.status !== 'cancelled' && schedule.remainingAmount > 0;
   const availableCredit = Number(customer?.creditBalance) || 0;
   const canApplyCredit = Boolean(
     customer &&

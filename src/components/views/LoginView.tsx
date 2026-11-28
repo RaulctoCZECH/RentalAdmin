@@ -106,3 +106,34 @@ export const LoginView: React.FC = () => {
     </div>
   </div>;
 };
+
+
+export function InvitationView({token}: {token:string}) {
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (password !== confirmation) { setError('Hesla se neshodují.'); return; }
+    setBusy(true); setError('');
+    try {
+      await api.post('/auth/accept-invitation',{token,password});
+      setAccepted(true);
+      window.history.replaceState(window.history.state,'',window.location.pathname);
+    } catch (cause) { setError(getErrorMessage(cause)); }
+    finally { setBusy(false); }
+  }
+  if (accepted) return <><p role="status" className="p-4 text-success">Účet je aktivní. Přihlaste se novým heslem.</p><LoginView/></>;
+  return <main className="workspace-page p-4">
+    <form className="panel mx-auto max-w-lg p-5 space-y-4" onSubmit={submit}>
+      <h1 className="page-title">Přijmout pozvánku</h1>
+      <label className="block">Nové heslo<input className="form-control w-full border border-field-border p-2" type="password" autoComplete="new-password" required minLength={12} value={password} onChange={event=>setPassword(event.target.value)}/></label>
+      <label className="block">Potvrďte heslo<input className="form-control w-full border border-field-border p-2" type="password" autoComplete="new-password" required value={confirmation} onChange={event=>setConfirmation(event.target.value)}/></label>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      <button className="page-action" disabled={busy}>Přijmout pozvánku</button>
+    </form>
+  </main>;
+}

@@ -1,3 +1,4 @@
+import { logAccess } from '../services/access.service.js';
 import { isPeriodBeyondHorizon } from '../utils/billingHorizon.js';
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
 import { cents as toCents, decimal as formatCents, minCents, maxCents, wholeMoney } from '../shared/money.js';
@@ -389,6 +390,7 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
         };
       });
 
+      await logAccess(db,request.user.userId,'GPC_COMMIT',null,{...result, results:result.results.map(item => ({id:item.transactionId,status:item.status}))});
       return result;
     } catch (error) {
       if (error instanceof BankImportConflictError) {

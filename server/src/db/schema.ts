@@ -90,6 +90,8 @@ export const users = pgTable('users', {
   credentialsVerifiedAt: timestamp('credentials_verified_at', { withTimezone: true }),
   passwordHash: text('password_hash').notNull(),
   role: userRoleEnum('role').default('admin').notNull(),
+  accessRoleId: text('access_role_id'),
+  disabledAt: timestamp('disabled_at', { withTimezone: true }),
   twoFactorSecret: text('two_factor_secret'),
   twoFactorEnabled: boolean('two_factor_enabled').default(false).notNull(),
   twoFactorBackupCodes: text('two_factor_backup_codes').array(),

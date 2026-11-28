@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { canonicalBankAccount } from '../../../server/src/shared/accounts';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
@@ -90,6 +91,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [status, setStatus] = useState<CustomerStatus>('active');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const mayEditMatching = useCan()('customers.matching') || isNew;
   const [variableSymbol, setVariableSymbol] = useState('');
   const [address, setAddress] = useState('');
   const [relationshipStartDate, setRelationshipStartDate] = useState('');
@@ -532,7 +534,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   Variabilní symbol zákazníka
                 </label>
                 <input
-                  id="customerVs"
+                  id="customerVs" disabled={!mayEditMatching}
                   inputMode="numeric"
                   maxLength={10}
                   value={variableSymbol}
@@ -578,7 +580,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           </div>
 
           {/* 2. BANKOVNÍ ÚČTY PRO AUTOMATICKÉ PÁROVÁNÍ */}
-          <div className="space-y-2.5">
+          <fieldset className="space-y-2.5 min-w-0" disabled={!mayEditMatching}>
             <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
               <CreditCard className="w-3.5 h-3.5 text-ink-secondary" />
               <span>Bankovní účty pro automatické párování</span>
@@ -765,7 +767,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 ))}
               </div>
             )}
-          </div>
+          </fieldset>
 
           {/* Interní poznámka */}
           <div className="space-y-2">

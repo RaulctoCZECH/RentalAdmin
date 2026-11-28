@@ -129,7 +129,7 @@ test('audit fixes: validace vstupů, VS, zpětné datum, import banky', { skip: 
     const credit = await call('POST', '/api/finance/cash-payments', { customerId: cId, items: [], directAmount: '10', paymentDate: today(), receiptNumber: `AF-${tag}-CR` });
     assert.equal(credit.statusCode, 201, credit.body);
     assert.equal((await call('PATCH', `/api/customers/${cId}/archive`, {})).statusCode, 409, 'nevyčerpaný kredit');
-    assert.equal((await call('POST', `/api/customers/${cId}/credit/refund`, { amount: '10', paymentMethod: 'cash' })).statusCode, 200);
+    assert.equal((await call('POST', `/api/customers/${cId}/credit/refund`, { amount: '10', note:'Syntetický důvod vratky',paymentMethod: 'cash' })).statusCode, 200);
     assert.equal((await call('PATCH', `/api/customers/${cId}/archive`, {})).statusCode, 200);
     assert.ok(!(await call('GET', '/api/customers')).json().data.some((row: { id: string }) => row.id === cId));
     assert.ok((await call('GET', '/api/customers?includeArchived=true')).json().data.some((row: { id: string; isArchived: boolean }) => row.id === cId && row.isArchived));

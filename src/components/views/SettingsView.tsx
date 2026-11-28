@@ -5,79 +5,51 @@ import {
   Building, 
   CheckCircle2,
 } from 'lucide-react';
-import { Shield } from 'lucide-react';
+import { useAuth, useCan } from '../../context/AuthContext';
+import { AccessSettings, AccessAudit } from './AccessSettings';
 import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { useSettingsDraftGuard } from './useSettingsDraftGuard';
 
-type SettingsTab = 'general' | 'security';
+const settingsSections = [
+  {id:'security', label:'Můj účet', View:SecurityTab},
+  {id:'general', label:'Organizace a doklady', View:GeneralSettings, permission:'organization.manage'},
+  {id:'access', label:'Účty a role', View:AccessSettings, permission:'accounts.manage'},
+  {id:'audit', label:'Důležité změny', View:AccessAudit, permission:'audit.read'},
+] as const;
 
 export const SettingsView: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab: SettingsTab = searchParams.get('tab') === 'security' ? 'security' : 'general';
-  const selectTab = (tab: SettingsTab) => {
-    if (tab === activeTab) return;
-    setSearchParams(previous => {
-      const next = new URLSearchParams(previous);
-      if (tab === 'security') next.set('tab', tab);
-      else next.delete('tab');
-      return next;
-    });
-  };
-  return (
-    <div className="workspace-page">
-      {/* Header & Tabs */}
-      <div className="page-heading items-start">
-        <h2 className="page-title">Nastavení systému</h2>
-      </div>
-
-      <div
-        className="settings-tabs"
-        role="tablist"
-        aria-label="Sekce nastavení"
-        onKeyDown={event => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          const tab = event.key === 'Home' ? 'general' : event.key === 'End' ? 'security' : activeTab === 'general' ? 'security' : 'general';
-          event.currentTarget.querySelector<HTMLButtonElement>(`#settings-tab-${tab}`)?.focus();
-          selectTab(tab);
-        }}
-      >
-        <button
-          type="button"
-          id="settings-tab-general"
-          role="tab"
-          aria-controls="settings-panel-general"
-          aria-selected={activeTab === 'general'}
-          tabIndex={activeTab === 'general' ? 0 : -1}
-          onClick={() => selectTab('general')}
-          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${activeTab === 'general' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
-        >
-          Obecné nastavení
-        </button>
-        <button
-          type="button"
-          id="settings-tab-security"
-          role="tab"
-          aria-controls="settings-panel-security"
-          aria-selected={activeTab === 'security'}
-          tabIndex={activeTab === 'security' ? 0 : -1}
-          onClick={() => selectTab('security')}
-          className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${activeTab === 'security' ? 'border-primary text-primary-ink' : 'border-transparent text-muted hover:text-ink'}`}
-        >
-          <Shield className="w-4 h-4" aria-hidden="true" /> Zabezpečení
-        </button>
-      </div>
-
-      <div id="settings-panel-security" role="tabpanel" aria-labelledby="settings-tab-security" hidden={activeTab !== 'security'}>
-        {activeTab === 'security' && <SecurityTab />}
-      </div>
-      <div id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general" hidden={activeTab !== 'general'}>
-        {activeTab === 'general' && <GeneralSettings />}
-      </div>
+  const can = useCan();
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const sections = settingsSections.filter(section => !('permission' in section) || can(section.permission));
+  const selected = params.get('tab') ?? 'security';
+  const active = sections.find(section => section.id === selected);
+  return <div className="workspace-page">
+    <div className="page-heading"><h2 className="page-title">Nastavení systému</h2></div>
+    <div className="settings-tabs flex-wrap" role="tablist" aria-label="Sekce nastavení" onKeyDown={event => {
+      const key = event.key;
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(key)) return;
+      event.preventDefault();
+      const index = Math.max(0, sections.findIndex(section => section.id === selected));
+      const next = key === 'Home' ? 0 : key === 'End' ? sections.length-1 : (index + (key === 'ArrowRight' ? 1 : sections.length-1)) % sections.length;
+      const id = sections[next].id;
+      setParams({tab:id});
+      event.currentTarget.querySelector<HTMLElement>('#settings-tab-'+id)?.focus();
+    }}>
+      {sections.map(section => <button key={section.id} type="button" role="tab" id={'settings-tab-'+section.id}
+        aria-controls={'settings-panel-'+section.id} aria-selected={section.id===selected}
+        tabIndex={section.id===(active?.id ?? sections[0].id) ? 0 : -1} onClick={() => setParams({tab:section.id})}
+        className={'pb-2.5 text-sm font-semibold border-b-2 '+(section.id===selected?'border-primary text-primary-ink':'border-transparent text-muted')}>
+        {section.label}
+      </button>)}
     </div>
-  );
+    {active ? <div role="tabpanel" id={'settings-panel-'+active.id} aria-labelledby={'settings-tab-'+active.id}>
+      {active.id==='security' && <p className="text-sm text-muted mb-3">{user?.email} · {user?.roleName || (user?.role==='admin' ? 'Správce' : 'Uživatel')}</p>}
+      <active.View/>
+    </div> : <div className="panel p-4" role="alert">K této části nemáte oprávnění. <button className="record-action" onClick={() => setParams({tab:'security'})}>Přejít do Mého účtu</button></div>}
+  </div>;
 };
 
 function GeneralSettings() {
