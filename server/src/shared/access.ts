@@ -1,6 +1,7 @@
 export const accessGroups = [
   ['Přehled', [
     ['overview', 'Zobrazit přehled', true, true],
+    ['debtors.export', 'Exportovat dlužníky do Excelu', false, true, 'customers.read', 'schedules.read'],
   ]],
   ['Zákazníci', [
     ['customers.read', 'Zobrazit zákazníky', true, true],

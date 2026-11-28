@@ -45,16 +45,30 @@ export const getScheduleEffectiveStatus = (s: Pick<PaymentSchedule, 'period' | '
   return isOverdue ? 'overdue' : 'unpaid';
 };
 
+export const getOpenCustomerDebtSchedules = (
+  customerId: string,
+  schedules: readonly PaymentSchedule[],
+  requestedPeriod: string,
+  today = todayInPrague(),
+): PaymentSchedule[] => {
+  // Budoucí období se nikdy nezapočítává do dluhu.
+  const currentPeriod = today.slice(0, 7);
+  const selectedPeriod = requestedPeriod > currentPeriod ? currentPeriod : requestedPeriod;
+  return schedules.filter(
+    (s) => s.customerId === customerId && isPayableSchedule(s) && getScheduleAccountingPeriod(s) <= selectedPeriod,
+  );
+};
+
 export const calculateCustomerDebt = (
   customerId: string,
   schedules: PaymentSchedule[],
-  requestedPeriod: string
+  requestedPeriod: string,
+  today = todayInPrague(),
 ) => {
   // Budoucí období se nikdy nezapočítává do dluhu.
-  const currentPeriod = getCurrentBillingPeriod();
+  const currentPeriod = today.slice(0, 7);
   const selectedPeriod = requestedPeriod > currentPeriod ? currentPeriod : requestedPeriod;
-  const customerSchedules = schedules.filter((s) => s.customerId === customerId && isPayableSchedule(s));
-  const today = todayInPrague();
+  const customerSchedules = getOpenCustomerDebtSchedules(customerId, schedules, requestedPeriod, today);
   
   let currentDebtAmount = 0;
   let pastDebtAmount = 0;
@@ -68,7 +82,6 @@ export const calculateCustomerDebt = (
 
   for (const schedule of customerSchedules) {
     const period = getScheduleAccountingPeriod(schedule);
-    if (period > selectedPeriod) continue;
     const amount = schedule.remainingAmount;
     const overdue = schedule.dueDate < today;
     totalDebtAmount += amount;

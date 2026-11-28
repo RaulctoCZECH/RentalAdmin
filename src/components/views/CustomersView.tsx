@@ -6,6 +6,7 @@ import { schedulePaymentMethod, paymentDocumentLabel, hideInternalIds, unifiedSc
 import { customerPaymentHistory } from '../../utils/customerPaymentHistory';
 import { matchesSearch } from '../../utils/search';
 import { czechCount } from '../../utils/formatters';
+import { buildDebtorsWorkbook } from '../../utils/debtorsXlsx';
 import { isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
@@ -46,7 +47,7 @@ import { AssignDeviceToCustomerModal } from '../modals/AssignDeviceToCustomerMod
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { TerminateLeaseModal } from '../modals/TerminateLeaseModal';
 import { CustomerDocumentsModal, formatDocumentType } from '../modals/CustomerDocumentsModal';
-import { CreditLedgerEntry, Customer, Device, PaymentAllocation, Rental } from '../../types';
+import { CreditLedgerEntry, Customer, Device, PaymentAllocation, PaymentSchedule, Rental } from '../../types';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { FilterSelect } from '../ui/FilterSelect';
@@ -60,6 +61,16 @@ import { SortableHeader, SortDirection } from '../common/SortableHeader';
 import { useTableSort, sortRows } from '../../hooks/useTableSort';
 import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '../../utils/historyFilters';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+
+const customerStatusLabels = {
+  '': 'Všechny stavy',
+  active: 'Aktivní',
+  inactive: 'Neaktivní',
+  paused: 'Pozastaveno',
+  archived: 'Archiv',
+};
+const debtorExportLabel = 'Stáhnout dlužníky do Excelu';
+type CustomerDebtFilter = 'overdue' | 'inTerm' | 'all' | 'paid';
 
 export const CustomersView: React.FC = () => {
   const can = useCan();
@@ -167,8 +178,28 @@ export const CustomersView: React.FC = () => {
   const selectedCustomer = selectedCustomerInStore ?? fetchedCustomer ?? undefined;
 
 
-  const [customerTab, setCustomerTab] = useState<'all' | 'debt' | 'overdue' | 'unpaid' | 'paid'>('all');
-  const [filterStatus, setFilterStatus] = useState('');
+  const requestedDebt = searchParams.get('debt');
+  const legacyDebtors = !selectedCustomerId && searchParams.get('tab') === 'debtors';
+  const customerDebtFilter = requestedDebt === 'overdue' || requestedDebt === 'inTerm' || requestedDebt === 'all' || requestedDebt === 'paid'
+    ? requestedDebt : legacyDebtors ? 'overdue' : '';
+  const [filterStatus, setFilterStatus] = useState<keyof typeof customerStatusLabels>('');
+  const canExportDebtors = can('debtors.export');
+  const [exportingDebtors, setExportingDebtors] = useState(false);
+
+  useEffect(() => {
+    if (!legacyDebtors) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('tab');
+    next.set('debt', customerDebtFilter || 'overdue');
+    setSearchParams(next, { replace: true });
+  }, [legacyDebtors, customerDebtFilter, searchParams, setSearchParams]);
+
+  function setCustomerDebtFilter(filter: CustomerDebtFilter | '') {
+    const next = new URLSearchParams(searchParams);
+    if (filter) next.set('debt', filter);
+    else next.delete('debt');
+    setSearchParams(next, { replace: true });
+  }
 
   // Archivovaní zákazníci se v globálním stavu nenačítají; načtou se při otevření záložky Archiv.
   const [archivedCustomers, setArchivedCustomers] = useState<Customer[]>([]);
@@ -222,7 +253,7 @@ export const CustomersView: React.FC = () => {
   };
 
   const [searchTerm, setSearchTerm] = useState('');
-  const hasListFilters = Boolean(searchTerm || filterStatus || customerTab !== 'all');
+  const hasListFilters = Boolean(searchTerm || filterStatus || customerDebtFilter);
   const isFirstCustomer = customers.length === 0 && !hasListFilters;
 
   // List view pagination
@@ -233,52 +264,7 @@ export const CustomersView: React.FC = () => {
   // Reset list pagination on filter change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterStatus, customerTab]);
-
-  // Counts and receivable amounts for header summary & quick tabs
-  const {
-    debtCount,
-    overdueCount,
-    inTermCount,
-    paidCount,
-    totalReceivablesAmount,
-    overdueReceivablesAmount,
-    inTermReceivablesAmount,
-  } = useMemo(() => {
-    let debt = 0;
-    let overdue = 0;
-    let inTerm = 0;
-    let paid = 0;
-    let totalRec = 0;
-    let overdueRec = 0;
-    let inTermRec = 0;
-
-    customers.forEach((c) => {
-      const debtInfo = calculateCustomerDebt(c.id, schedules, currentBillingPeriod);
-      totalRec += debtInfo.totalDebtAmount;
-      overdueRec += debtInfo.overdueDebtAmount;
-      if (debtInfo.overallStatus === 'overdue') {
-        debt += 1;
-        overdue += 1;
-      } else if (debtInfo.overallStatus === 'unpaid') {
-        debt += 1;
-        inTerm += 1;
-        inTermRec += debtInfo.inTermDebtAmount;
-      } else {
-        paid += 1;
-      }
-    });
-
-    return {
-      debtCount: debt,
-      overdueCount: overdue,
-      inTermCount: inTerm,
-      paidCount: paid,
-      totalReceivablesAmount: totalRec,
-      overdueReceivablesAmount: overdueRec,
-      inTermReceivablesAmount: inTermRec,
-    };
-  }, [customers, schedules, currentBillingPeriod]);
+  }, [searchTerm, filterStatus, customerDebtFilter]);
 
   // Detail view modals
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -349,7 +335,7 @@ export const CustomersView: React.FC = () => {
   const [deviceTab, setDeviceTab] = useState<'active' | 'terminated'>('active');
 
   // Detail view schedule history filters & pagination
-  const [historyStatusFilter, setHistoryStatusFilter] = useState<'all' | 'unpaid' | 'overdue' | 'paid'>('all');
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<'all' | 'unpaid' | 'overdue' | 'inTerm' | 'paid'>('all');
   const [historyPeriodFilter, setHistoryPeriodFilter] = useState<string>('all');
   const [rentalPage, setRentalPage] = useState(1);
   const [paymentPage, setPaymentPage] = useState(1);
@@ -400,7 +386,7 @@ export const CustomersView: React.FC = () => {
   useEffect(() => {
     // Read schedule filter from URL param (set by navigateToCustomer) or from context
     const urlFilter = searchParams.get('filter');
-    const filterFromUrl = urlFilter === 'all' || urlFilter === 'unpaid' || urlFilter === 'overdue' || urlFilter === 'paid' ? urlFilter : null;
+    const filterFromUrl = urlFilter === 'all' || urlFilter === 'unpaid' || urlFilter === 'overdue' || urlFilter === 'inTerm' || urlFilter === 'paid' ? urlFilter : null;
     setHistoryStatusFilter(filterFromUrl || customerScheduleFilter);
   }, [selectedCustomerId, customerScheduleFilter, searchParams]);
 
@@ -419,37 +405,57 @@ export const CustomersView: React.FC = () => {
     setCreditPage(1);
   }, [historyStatusFilter, historyPeriodFilter, historyDeviceFilter, historyMethodFilter, scheduleSort, selectedCustomerId, deviceTab, historyPageSize, paymentSort]);
 
-  // Filtered customer list
-  const filteredCustomers = useMemo(() => {
+  const schedulesByCustomer = useMemo(() => {
+    const groups = new Map<string, PaymentSchedule[]>();
+    for (const schedule of schedules) {
+      const group = groups.get(schedule.customerId);
+      if (group) group.push(schedule);
+      else groups.set(schedule.customerId, [schedule]);
+    }
+    return groups;
+  }, [schedules]);
+
+  // The cards describe the search and status scope. The selected card then narrows the list and Excel.
+  const customersInScope = useMemo(() => {
     const source = filterStatus === 'archived'
       ? [...customers, ...archivedCustomers.filter((archived) => !customers.some((c) => c.id === archived.id))]
       : customers;
-    return source.filter((c) => {
+    const matching = source.filter((c) => {
       if (searchTerm) {
         if (!matchesSearch(searchTerm, c.name, c.address, c.street, c.city, c.phone, c.email, c.variableSymbol, c.bankAccount,
           ...c.bankAccounts.map(account => typeof account === 'string' ? account : account.account))) return false;
       }
 
-      if (filterStatus === 'archived') {
-        if (!c.isArchived) return false;
-      } else if (filterStatus) {
-        if (c.isArchived) return false;
-        const custStatus = c.status || 'active';
-        if (filterStatus === 'active' && custStatus !== 'active') return false;
-        if (filterStatus === 'inactive' && custStatus !== 'inactive') return false;
-        if (filterStatus === 'paused' && custStatus !== 'paused') return false;
-      } else if (c.isArchived) return false;
-
-      const debtInfo = calculateCustomerDebt(c.id, schedules, currentBillingPeriod);
-      if (customerTab === 'debt' && debtInfo.totalDebtAmount === 0) return false;
-      const financialStatus = debtInfo.overallStatus;
-      if (customerTab === 'overdue' && financialStatus !== 'overdue') return false;
-      if (customerTab === 'unpaid' && financialStatus !== 'unpaid') return false;
-      if (customerTab === 'paid' && debtInfo.totalDebtAmount > 0) return false;
-
-      return true;
+      if (filterStatus === 'archived') return Boolean(c.isArchived);
+      return !c.isArchived && (!filterStatus || (c.status || 'active') === filterStatus);
     });
-  }, [customers, archivedCustomers, schedules, searchTerm, filterStatus, customerTab, currentBillingPeriod]);
+    return matching.map(customer => ({
+      customer,
+      debtInfo: calculateCustomerDebt(customer.id, schedulesByCustomer.get(customer.id) ?? [], currentBillingPeriod),
+    }));
+  }, [customers, archivedCustomers, schedulesByCustomer, searchTerm, filterStatus, currentBillingPeriod]);
+
+  const summary = useMemo(() => {
+    const totals = { debt: 0, overdue: 0, inTerm: 0, paid: 0, totalAmount: 0, overdueAmount: 0, inTermAmount: 0 };
+    for (const { debtInfo } of customersInScope) {
+      totals.totalAmount += debtInfo.totalDebtAmount;
+      totals.overdueAmount += debtInfo.overdueDebtAmount;
+      totals.inTermAmount += debtInfo.inTermDebtAmount;
+      if (debtInfo.totalDebtAmount > 0) totals.debt++;
+      else totals.paid++;
+      if (debtInfo.overdueDebtAmount > 0) totals.overdue++;
+      if (debtInfo.inTermDebtAmount > 0) totals.inTerm++;
+    }
+    return totals;
+  }, [customersInScope]);
+
+  const filteredCustomers = useMemo(() => customersInScope.filter(({ debtInfo }) => {
+    if (customerDebtFilter === 'overdue') return debtInfo.overdueDebtAmount > 0;
+    if (customerDebtFilter === 'inTerm') return debtInfo.inTermDebtAmount > 0;
+    if (customerDebtFilter === 'all') return debtInfo.totalDebtAmount > 0;
+    if (customerDebtFilter === 'paid') return debtInfo.totalDebtAmount === 0;
+    return true;
+  }), [customersInScope, customerDebtFilter]);
 
   const { sort: customerSort, toggle: toggleCustomerSort } = useTableSort<'name' | 'devices' | 'debt'>();
 
@@ -464,10 +470,38 @@ export const CustomersView: React.FC = () => {
   }, [devices]);
 
   const sortedCustomers = useMemo(() => sortRows(filteredCustomers, customerSort, {
-    name: (c) => c.name,
-    devices: (c) => customerActiveDeviceCounts.get(c.id) || 0,
-    debt: (c) => calculateCustomerDebt(c.id, schedules, currentBillingPeriod).totalDebtAmount,
-  }), [filteredCustomers, customerSort, schedules, currentBillingPeriod, customerActiveDeviceCounts]);
+    name: ({ customer }) => customer.name,
+    devices: ({ customer }) => customerActiveDeviceCounts.get(customer.id) || 0,
+    debt: ({ debtInfo }) => debtInfo.totalDebtAmount,
+  }), [filteredCustomers, customerSort, customerActiveDeviceCounts]);
+
+  const exportableCustomers = sortedCustomers.filter(({ debtInfo }) => debtInfo.totalDebtAmount > 0);
+  const exportUnavailable = isLoading || (filterStatus === 'archived' && (archiveLoading || archiveError));
+  const exportDisabled = exportingDebtors || exportUnavailable || exportableCustomers.length === 0;
+
+  async function downloadDebtors() {
+    if (!canExportDebtors || exportDisabled) return;
+    setExportingDebtors(true);
+    try {
+      const date = todayInPrague();
+      const scope = customerDebtFilter === 'overdue' ? 'Po splatnosti' : customerDebtFilter === 'inTerm' ? 'Ve lhůtě' : 'Všechny dluhy';
+      const filter = [scope, filterStatus && customerStatusLabels[filterStatus], searchTerm.trim()].filter(Boolean).join(' · ');
+      const workbook = buildDebtorsWorkbook({
+        customers: exportableCustomers.map(({ customer }) => customer),
+        schedules,
+        devices,
+        reportDate: date,
+        billingPeriod: currentBillingPeriod,
+        filter,
+      });
+      const { default: writeXlsxFile } = await import('write-excel-file/browser');
+      await writeXlsxFile(workbook.sheets, workbook.options).toFile(`dluznici_${date}.xlsx`);
+    } catch {
+      addToast('Excel se nepodařilo vytvořit. Opakujte stažení.', 'error');
+    } finally {
+      setExportingDebtors(false);
+    }
+  }
 
   useEffect(() => {
     setCurrentPage(1);
@@ -623,6 +657,7 @@ export const CustomersView: React.FC = () => {
   const filteredCustomerSchedules = eligibleCustomerSchedules.filter(s =>
     historyStatusFilter === 'unpaid' ? isPayableSchedule(s)
       : historyStatusFilter === 'overdue' ? isPayableSchedule(s) && s.dueDate < todayInPrague()
+      : historyStatusFilter === 'inTerm' ? isPayableSchedule(s) && s.dueDate >= todayInPrague()
       : historyStatusFilter === 'paid' ? isActuallyPaidSchedule(s)
       : true);
 
@@ -1208,6 +1243,7 @@ export const CustomersView: React.FC = () => {
                   ['all', `Vše (${eligibleCustomerSchedules.length})`],
                   ['unpaid', `K úhradě (${unpaidCount})`],
                   ['overdue', `Po splatnosti (${overdueCount})`],
+                  ['inTerm', 'Ve lhůtě'],
                   ['paid', `Zaplacené (${paidCount})`],
                 ] as const).map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={historyStatusFilter === id} onClick={() => {
@@ -1965,13 +2001,13 @@ export const CustomersView: React.FC = () => {
       <section className="panel overflow-hidden" aria-label="Rychlé finanční filtry">
         <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat zákazníky podle pohledávek">
           {([
-            ['all', 'Zákazníci mimo archiv', customers.length, '', 'text-ink'],
-            ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, overdueCount > 0 ? 'text-danger' : 'text-ink'],
-            ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-ink'],
-            ['paid', 'Bez dluhu', paidCount, '', paidCount > 0 ? 'text-success' : 'text-ink'],
-            ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků'), 'text-ink'],
+            ['', filterStatus === 'archived' ? 'Archivovaní zákazníci' : 'Zákazníci mimo archiv', customersInScope.length, '', 'text-ink'],
+            ['overdue', 'Po splatnosti', summary.overdue, `${formatCurrency(summary.overdueAmount)} k úhradě`, summary.overdue > 0 ? 'text-danger' : 'text-ink'],
+            ['inTerm', 'V termínu', summary.inTerm, `${formatCurrency(summary.inTermAmount)} k úhradě`, 'text-ink'],
+            ['paid', 'Bez dluhu', summary.paid, '', summary.paid > 0 ? 'text-success' : 'text-ink'],
+            ['all', 'Pohledávky celkem', formatCurrency(summary.totalAmount), czechCount(summary.debt, 'zákazník', 'zákazníci', 'zákazníků'), 'text-ink'],
           ] as const).map(([id, label, value, description, tone]) => (
-            <button key={id} type="button" aria-pressed={filterStatus !== 'archived' && customerTab === id} onClick={() => { setCustomerTab(id); if (filterStatus === 'archived') setFilterStatus(''); }} className="kpi-tile">
+            <button key={id} type="button" aria-pressed={customerDebtFilter === id} onClick={() => setCustomerDebtFilter(id)} className="kpi-tile">
               <span className="kpi-label">{label}</span><strong className={`kpi-value ${tone}`}>{value}</strong>{description && <span className="kpi-sub">{description}</span>}
             </button>
           ))}
@@ -1979,27 +2015,31 @@ export const CustomersView: React.FC = () => {
       </section>
 
       {/* Main Customers Panel: Unified Filter Toolbar + Table + Pagination */}
-      <div className="panel customer-ledger-panel workspace-main-list-panel overflow-hidden">
+      <div className="panel customer-ledger-panel workspace-main-list-panel customer-list-panel overflow-hidden">
         <WorkspaceTableToolbar
           title={filterStatus === 'archived' ? 'Archiv zákazníků' : 'Přehled zákazníků'}
           count={filteredCustomers.length}
           onReset={hasListFilters ? () => {
             setSearchTerm('');
             setFilterStatus('');
-            setCustomerTab('all');
+            setCustomerDebtFilter('');
           } : undefined}
         >
           <WorkspaceTableSearch id="filter-customer-search" label="Hledat zákazníka, telefon nebo variabilní symbol" placeholder="Jméno, telefon nebo variabilní symbol…" value={searchTerm} onChange={setSearchTerm} />
-          <FilterSelect id="filter-customer-status" aria-label="Filtrovat podle stavu zákazníka" value={filterStatus} onChange={event => {
-            setFilterStatus(event.target.value);
-            if (event.target.value === 'archived') setCustomerTab('all');
-          }}>
-            <option value="">Všechny stavy</option>
-            <option value="active">Aktivní</option>
-            <option value="inactive">Neaktivní</option>
-            <option value="paused">Pozastaveno</option>
-            <option value="archived">Archiv</option>
+          <FilterSelect id="filter-customer-status" aria-label="Filtrovat podle stavu zákazníka" value={filterStatus} onChange={event => setFilterStatus(event.target.value as keyof typeof customerStatusLabels)}>
+            {Object.entries(customerStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </FilterSelect>
+          {canExportDebtors && (
+            <button
+              type="button"
+              className="page-action workspace-export-action"
+              aria-busy={exportingDebtors}
+              disabled={exportDisabled}
+              onClick={() => void downloadDebtors()}
+            >
+              {debtorExportLabel}
+            </button>
+          )}
         </WorkspaceTableToolbar>
 
         <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
@@ -2061,12 +2101,10 @@ export const CustomersView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                paginatedCustomers.map((c) => {
+                paginatedCustomers.map(({ customer: c, debtInfo }) => {
                   const activeDevCount = customerActiveDeviceCounts.get(c.id) || 0;
 
-                  const debtInfo = calculateCustomerDebt(c.id, schedules, currentBillingPeriod);
-
-                  const custSchedules = schedules.filter((s) => s.customerId === c.id);
+                  const custSchedules = schedulesByCustomer.get(c.id) ?? [];
                   const customerVs = c.variableSymbol || custSchedules[0]?.vs || '';
 
                   return (

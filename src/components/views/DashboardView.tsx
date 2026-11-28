@@ -3,7 +3,7 @@ import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/Workspace
 import './overview-workspace.css';
 import './dashboard-workspace.css';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { matchesSearch } from '../../utils/search';
 import { isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 import { czechCount, formatPhone } from '../../utils/formatters';
@@ -43,6 +43,7 @@ const getMonthNameLower = (period: string) => {
 
 export const DashboardView: React.FC = () => {
   const can = useCan();
+  const navigate = useNavigate();
   const [cashCustomerId, setCashCustomerId] = useState<string | null>(null);
   const [isCashOpen, setIsCashOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -290,7 +291,8 @@ export const DashboardView: React.FC = () => {
               key={tile.id}
               type="button"
               aria-pressed={filterActionStatus === tile.id}
-              onClick={() => setFilterActionStatus(tile.id)}
+              onClick={() => tile.id === 'overdue' && can('customers.read') && can('schedules.read')
+                ? navigate('/customers?debt=overdue') : setFilterActionStatus(tile.id)}
               className="kpi-tile"
             >
               <span className="kpi-label">{tile.label}</span>
