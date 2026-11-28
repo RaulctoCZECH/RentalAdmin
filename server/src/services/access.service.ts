@@ -96,6 +96,9 @@ allow('POST', 'auth', { '/logout': [], '/profile': [], '/password': [], '/2fa/se
 export function allowsRequest(request: FastifyRequest, access: Access) {
   if (access.roleId === 'admin') return true;
   const path = request.routeOptions.url?.replace(/\/$/, '');
+  if (request.method === 'GET' && path === '/api/documents/:id/content') {
+    return access.permissions.includes('customers.read') || access.permissions.includes('rentals.read');
+  }
   const required = rules[request.method + ' ' + path];
   if (!required || !required.every(key => access.permissions.includes(key))) return false;
   const body = (request.body ?? {}) as Record<string, unknown>;

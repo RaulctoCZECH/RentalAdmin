@@ -52,7 +52,7 @@ import { CreditLedgerEntry, Customer, Device, PaymentAllocation, PaymentSchedule
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { FilterSelect } from '../ui/FilterSelect';
-import { ApiError, apiClient, ApiDocument } from '../../api/client';
+import { ApiError, apiClient, ApiDocument, getDocumentLinkProps } from '../../api/client';
 import { calculateCustomerDebt, isCurrentDebtSchedule, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { readLedgerPageSize, readPageSize, writeLedgerPageSize, writePageSize } from '../../utils/pageSize';
@@ -1771,8 +1771,7 @@ export const CustomersView: React.FC = () => {
                               </div>
                             </div>
                             <a
-                              href={doc.fileUrl}
-                              download={doc.fileName}
+                              {...getDocumentLinkProps(doc)}
                               className="p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md transition-colors shrink-0"
                               title="Stáhnout dokument"
                             >

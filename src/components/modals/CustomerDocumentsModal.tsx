@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle, Link2 } from 'lucide-react';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
-import { apiClient, ApiDocument } from '../../api/client';
+import { apiClient, ApiDocument, getDocumentLinkProps } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone, AttachedDocument, formatFileSize } from '../common/FileDropzone';
 import { DocumentType, Rental } from '../../types';
@@ -295,8 +295,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                           </div>
                           <div className="flex items-center gap-1 shrink-0 ml-4">
                             <a
-                              href={doc.fileUrl}
-                              download={doc.fileName}
+                              {...getDocumentLinkProps(doc)}
                               className="p-1.5 text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md transition-colors"
                               title="Stáhnout dokument"
                             >

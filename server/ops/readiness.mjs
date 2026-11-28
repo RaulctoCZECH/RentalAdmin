@@ -1,9 +1,10 @@
 /** Read-only release gate. Reports aggregate counts, never account or customer records. */
 import 'dotenv/config';
 import { stat } from 'node:fs/promises';
-import { readBackupState, staleBackupStages } from './backup-status.mjs';
 import path from 'node:path';
 import postgres from 'postgres';
+import { isValidBackupZipName, normalizeBackupState, readBackupState, staleBackupStages } from './backup-status.mjs';
+
 export async function financialIntegrity(query) {
   const [counts] = await query`SELECT
     (SELECT count(*)::int FROM payment_schedules s WHERE s.paid_amount <> coalesce((SELECT sum(a.amount) FROM payment_allocations a JOIN bank_transactions b ON b.id = a.bank_transaction_id WHERE a.payment_schedule_id = s.id AND b.status <> 'cancelled'),0)
@@ -19,27 +20,50 @@ export async function financialIntegrity(query) {
   counts.duplicate_documents ||= 0;
   return counts;
 }
-export async function backupIsRecent(directory) {
+
+export async function backupIsRecent(directory, now = Date.now()) {
   try {
-    const state = await readBackupState(directory);
-    if (state.failure || staleBackupStages(state).length ||
-        typeof state.filename !== 'string' || !/^rental-[0-9TZA-Fa-f-]+\.(?:backup|zip)$/.test(state.filename)) return false;
+    const raw = await readBackupState(directory);
+    const state = normalizeBackupState(raw, now);
+    if (state.failure || staleBackupStages(state, now).length) return false;
+    if (!isValidBackupZipName(state.filename) || !state.createdAt) return false;
+    // Integrity verification alone does not satisfy restore verification.
+    if (!state.restoreVerifiedAt || state.verifiedBackupAt !== state.createdAt) return false;
     const file = path.join(directory, state.filename);
-    if (state.filename.endsWith('.zip')) {
-      const zip = await stat(file);
-      return zip.isFile() && zip.size > 0 && zip.size === state.size && state.verifiedBackupAt === state.createdAt;
+    const zip = await stat(file);
+    if (!zip.isFile() || zip.size <= 0 || zip.size !== state.size) return false;
+    for (const item of state.history) {
+      const entryStat = await stat(path.join(directory, item.filename));
+      if (!entryStat.isFile() || entryStat.size !== item.size) return false;
     }
-    const [archive, manifest] = await Promise.all([stat(file), stat(file + '.json')]);
-    return archive.isFile() && archive.size > 0 && manifest.isFile() && manifest.size > 0;
-  } catch { return false; }
+    return true;
+  } catch {
+    return false;
+  }
 }
+
 if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
   const query = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
   try {
     const counts = await financialIntegrity(query);
     const backupVerified = await backupIsRecent(process.env.BACKUP_DIR || '/var/lib/rental/backups');
-    const passed = !counts.allocation_mismatches && !counts.invalid_schedules && !counts.credit_mismatches && !counts.duplicate_documents && !counts.payment_mismatches && !counts.ambiguous_symbols && !counts.unqualified_admins && counts.administrators > 0 && counts.configured_company === 1 && backupVerified;
-    console.log(JSON.stringify({ passed, ...counts, backupVerified })); process.exitCode = passed ? 0 : 1;
-  } catch { console.error('Readiness check failed; no data was changed.'); process.exitCode = 1; }
-  finally { await query.end(); }
+    const passed =
+      !counts.allocation_mismatches &&
+      !counts.invalid_schedules &&
+      !counts.credit_mismatches &&
+      !counts.duplicate_documents &&
+      !counts.payment_mismatches &&
+      !counts.ambiguous_symbols &&
+      !counts.unqualified_admins &&
+      counts.administrators > 0 &&
+      counts.configured_company === 1 &&
+      backupVerified;
+    console.log(JSON.stringify({ passed, ...counts, backupVerified }));
+    process.exitCode = passed ? 0 : 1;
+  } catch {
+    console.error('Readiness check failed; no data was changed.');
+    process.exitCode = 1;
+  } finally {
+    await query.end();
+  }
 }

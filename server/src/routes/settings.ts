@@ -1,11 +1,12 @@
-import { logAccess } from '../services/access.service.js';
-import { open, readFile } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.js';
 import { appSettings } from '../db/schema.js';
+import { logAccess } from '../services/access.service.js';
+import { isValidBackupZipName, nextScheduledBackupAt, RETAIN_WEEKLY_ZIPS } from '../shared/backupSchedule.js';
 
 const text = (max: number) => z.string().trim().max(max);
 
@@ -45,43 +46,202 @@ function present(row: typeof appSettings.$inferSelect | undefined) {
   };
 }
 
+interface RawBackupState {
+  createdAt?: unknown;
+  slotKey?: unknown;
+  verifiedAt?: unknown;
+  verifiedBackupAt?: unknown;
+  verifiedBackupFilename?: unknown;
+  integrityVerifiedAt?: unknown;
+  restoreVerifiedAt?: unknown;
+  remoteVerifiedAt?: unknown;
+  size?: unknown;
+  sha256?: unknown;
+  filename?: unknown;
+  failure?: unknown;
+  lastAttempt?: unknown;
+  externalAttachments?: unknown;
+  managedAttachments?: unknown;
+  embeddedAttachments?: unknown;
+  externalUrls?: unknown;
+  history?: unknown;
+}
+
+const VALID_STAGES = new Set(['create', 'attachments', 'zip', 'integrity', 'restore', 'remote', 'cleanup']);
+
+function validIsoDate(value: unknown): string | null {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+function validCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function formatBackupStatus(state: RawBackupState | null) {
+  const src = state ?? {};
+  const createdAt = validIsoDate(src.createdAt);
+  const verifiedAt = validIsoDate(src.verifiedAt);
+  const verifiedBackupAt = validIsoDate(src.verifiedBackupAt);
+  const integrityVerifiedAt = validIsoDate(src.integrityVerifiedAt);
+  const hasExplicitRestore = Object.hasOwn(src, 'restoreVerifiedAt');
+  const restoreVerifiedAt = hasExplicitRestore
+    ? validIsoDate(src.restoreVerifiedAt)
+    : (verifiedAt && verifiedBackupAt === createdAt ? verifiedAt : null);
+  const remoteVerifiedAt = validIsoDate(src.remoteVerifiedAt);
+  const filename = isValidBackupZipName(src.filename) ? src.filename : null;
+  const verifiedBackupFilename = isValidBackupZipName(src.verifiedBackupFilename)
+    ? src.verifiedBackupFilename
+    : (!hasExplicitRestore && verifiedBackupAt && verifiedBackupAt === createdAt ? filename : null);
+  const size = typeof src.size === 'number' && Number.isSafeInteger(src.size) && src.size > 0 ? src.size : null;
+  const failure = typeof src.failure === 'string' && VALID_STAGES.has(src.failure) ? src.failure : null;
+
+  const rawHistory = Array.isArray(src.history) ? src.history : [];
+  const history = rawHistory
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .filter((item) => isValidBackupZipName(item.filename) && validIsoDate(item.createdAt) && typeof item.size === 'number' && Number.isSafeInteger(item.size) && item.size > 0)
+    .slice(0, RETAIN_WEEKLY_ZIPS)
+    .map((item) => ({
+      filename: item.filename as string,
+      slotKey: typeof item.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.slotKey) ? item.slotKey : null,
+      createdAt: item.createdAt as string,
+      size: item.size as number,
+      sha256: typeof item.sha256 === 'string' ? item.sha256 : null,
+      integrityVerifiedAt: validIsoDate(item.integrityVerifiedAt),
+      restoreVerifiedAt: validIsoDate(item.restoreVerifiedAt),
+      managedAttachments: validCount(item.managedAttachments),
+      embeddedAttachments: validCount(item.embeddedAttachments),
+      externalUrls: validCount(item.externalUrls),
+    }));
+
+  if (history.length === 0 && filename && createdAt && size) {
+    history.push({
+      filename,
+      slotKey: typeof src.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.slotKey) ? src.slotKey : null,
+      createdAt,
+      size,
+      sha256: typeof src.sha256 === 'string' ? src.sha256 : null,
+      integrityVerifiedAt: integrityVerifiedAt ?? (verifiedBackupAt === createdAt ? verifiedAt : null),
+      restoreVerifiedAt,
+      managedAttachments: validCount(src.managedAttachments),
+      embeddedAttachments: validCount(src.embeddedAttachments),
+      externalUrls: validCount(src.externalUrls),
+    });
+  }
+
+  const verifiedBackupRetained = Boolean(
+    verifiedBackupFilename && history.some((item) => item.filename === verifiedBackupFilename),
+  );
+
+  const rawAttempt = src.lastAttempt && typeof src.lastAttempt === 'object' ? (src.lastAttempt as Record<string, unknown>) : null;
+  const lastAttempt = rawAttempt && validIsoDate(rawAttempt.at) && (rawAttempt.status === 'success' || rawAttempt.status === 'failed')
+    ? {
+        at: rawAttempt.at as string,
+        status: rawAttempt.status as 'success' | 'failed',
+        stage: typeof rawAttempt.stage === 'string' && VALID_STAGES.has(rawAttempt.stage) ? rawAttempt.stage : null,
+        message: typeof rawAttempt.message === 'string' ? rawAttempt.message : null,
+        missingAttachments: Array.isArray(rawAttempt.missingAttachments)
+          ? rawAttempt.missingAttachments.filter((entry): entry is string => typeof entry === 'string')
+          : [],
+      }
+    : (createdAt || failure)
+      ? {
+          at: (createdAt ?? new Date().toISOString()),
+          status: (failure ? 'failed' : 'success') as 'success' | 'failed',
+          stage: failure,
+          message: null,
+          missingAttachments: [],
+        }
+      : null;
+
+  return {
+    createdAt,
+    slotKey: typeof src.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.slotKey) ? src.slotKey : null,
+    verifiedAt,
+    verifiedBackupAt,
+    verifiedBackupFilename,
+    verifiedBackupRetained,
+    integrityVerifiedAt,
+    restoreVerifiedAt,
+    remoteVerifiedAt,
+    nextScheduledAt: nextScheduledBackupAt(),
+    size,
+    sha256: typeof src.sha256 === 'string' ? src.sha256 : null,
+    filename,
+    failure,
+    lastAttempt,
+    externalAttachments: validCount(src.externalAttachments),
+    managedAttachments: validCount(src.managedAttachments),
+    embeddedAttachments: validCount(src.embeddedAttachments),
+    externalUrls: validCount(src.externalUrls),
+    history,
+  };
+}
+
 export default async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
-  const directory = process.env.BACKUP_DIR || '/var/lib/rental/backups';
-  const readState = async () => JSON.parse(await readFile(path.join(directory, 'backup-status.json'), 'utf8'));
-  const backupFilename = (value: unknown) => typeof value === 'string' &&
-    /^rental-[0-9TZA-Fa-f-]+\.zip$/.test(value) ? value : null;
-  fastify.get('/backup-status', async (_request, reply) => {
+  const getDirectory = () => process.env.BACKUP_DIR || '/var/lib/rental/backups';
+  const readState = async (): Promise<RawBackupState> => JSON.parse(await readFile(path.join(getDirectory(), 'backup-status.json'), 'utf8'));
+
+  fastify.get('/backup-status', async (request, reply) => {
+    if (request.access?.roleId !== 'admin' && !request.access?.permissions.includes('backup.read')) {
+      return reply.code(403).send({ error: 'K zobrazení stavu záloh nemáte oprávnění.' });
+    }
     reply.header('Cache-Control', 'no-store');
     try {
       const state = await readState();
-      const date = (field: string) => typeof state[field] === 'string' && Number.isFinite(Date.parse(state[field])) ? state[field] as string : null;
-      return {
-        createdAt: date('createdAt'), verifiedAt: date('verifiedAt'), verifiedBackupAt: date('verifiedBackupAt'),
-        size: Number.isSafeInteger(state.size) && state.size > 0 ? state.size as number : null,
-        remoteVerifiedAt: date('remoteVerifiedAt'),
-        filename: backupFilename(state.filename),
-        failure: ['create', 'restore', 'remote', 'cleanup'].includes(state.failure) ? state.failure as string : null,
-        externalAttachments: Number.isSafeInteger(state.externalAttachments) ? state.externalAttachments as number : null,
-      };
+      return formatBackupStatus(state);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return formatBackupStatus(null);
+      }
       return reply.code(503).send({ error: 'Stav záloh se nepodařilo načíst.' });
     }
   });
 
   fastify.get<{ Querystring: { filename?: string } }>('/backup-download', { exposeHeadRoute: false }, async (request, reply) => {
-    if (request.access?.roleId !== 'admin') return reply.code(403).send({ error: 'Zálohu může stáhnout pouze Správce.' });
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Zálohu může stáhnout pouze Správce.' });
+    }
     try {
-      const filename = backupFilename((await readState()).filename);
-      if (!filename) return reply.code(404).send({ error: 'Zatím není dostupná ověřená záloha.' });
-      if (request.query.filename !== filename) return reply.code(404).send({ error: 'Záloha se mezitím změnila. Obnovte stránku.' });
-      const file = await open(path.join(directory, filename), 'r');
+      const directory = getDirectory();
+      const status = formatBackupStatus(await readState());
+      const requested = request.query.filename;
+      let targetFilename: string | null = null;
+
+      if (requested !== undefined && requested !== '') {
+        if (!isValidBackupZipName(requested)) {
+          return reply.code(404).send({ error: 'Neplatný název zálohy.' });
+        }
+        const inHistory = status.history.some((item) => item.filename === requested);
+        if (!inHistory && status.filename !== requested) {
+          return reply.code(404).send({ error: 'Vybraná záloha již není dostupná. Obnovte stránku.' });
+        }
+        targetFilename = requested;
+      } else {
+        targetFilename = status.filename;
+      }
+
+      if (!targetFilename) {
+        return reply.code(404).send({ error: 'Zatím není dostupná ověřená záloha.' });
+      }
+
+      const root = path.resolve(directory);
+      const targetPath = path.resolve(root, targetFilename);
+      if (!targetPath.startsWith(root + path.sep)) {
+        return reply.code(404).send({ error: 'Soubor není dostupný.' });
+      }
+
+      const fileStat = await stat(targetPath);
+      if (!fileStat.isFile()) {
+        return reply.code(404).send({ error: 'Soubor není dostupný.' });
+      }
+
+      const file = await open(targetPath, 'r');
       let size: number;
       try {
         const info = await file.stat();
         if (!info.isFile()) throw new Error('Backup is not a file.');
         size = info.size;
-        await logAccess(db, request.user.userId, 'BACKUP_DOWNLOAD', null, { filename });
+        await logAccess(db, request.user.userId, 'BACKUP_DOWNLOAD', null, { filename: targetFilename });
       } catch (error) {
         await file.close();
         throw error;
@@ -89,10 +249,12 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
       return reply.type('application/zip')
         .header('Cache-Control', 'private, no-store')
         .header('Content-Length', size)
-        .header('Content-Disposition', `attachment; filename="${filename}"`)
+        .header('Content-Disposition', `attachment; filename="${targetFilename}"`)
         .send(file.createReadStream());
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return reply.code(404).send({ error: 'Soubor není dostupný.' });
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return reply.code(404).send({ error: 'Soubor není dostupný.' });
+      }
       return reply.code(503).send({ error: 'Zálohu se nepodařilo načíst.' });
     }
   });

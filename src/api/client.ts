@@ -544,7 +544,9 @@ export const apiClient = {
   },
 
   settings: {
-    backupDownloadUrl: (filename: string) => `${API_BASE_URL}/settings/backup-download?filename=${encodeURIComponent(filename)}`,
+    backupDownloadUrl: (filename?: string) => filename
+      ? `${API_BASE_URL}/settings/backup-download?filename=${encodeURIComponent(filename)}`
+      : `${API_BASE_URL}/settings/backup-download`,
     backupStatus: () => fetchApi<BackupStatus | null>('/settings/backup-status'),
     get: () => fetchApi<Partial<AppSettings>>('/settings'),
     update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
@@ -574,6 +576,7 @@ export const apiClient = {
   },
 
   documents: {
+    contentUrl: (id: string) => `${API_BASE_URL}/documents/${encodeURIComponent(id)}/content`,
     getAll: (params?: { customerId?: string; rentalId?: string; documentType?: string }) => {
       const qs = new URLSearchParams();
       if (params?.customerId) qs.set('customerId', params.customerId);
@@ -593,6 +596,7 @@ export const apiClient = {
       mimeType?: string;
       documentType?: DocumentType;
       description?: string;
+      storage?: 'database' | 'filesystem';
     }) => fetchApi<ApiDocument>('/documents', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: { documentType?: DocumentType; description?: string; fileName?: string }) =>
       fetchApi<ApiDocument>(`/documents/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
@@ -748,13 +752,64 @@ export interface AuditFeedResponse {
   hasMore: boolean;
 }
 
+export function getDocumentLinkProps(doc: { id: string; fileName: string; fileUrl: string }): {
+  href: string;
+  download?: string;
+  target?: string;
+  rel?: string;
+} {
+  if (/^data:/i.test(doc.fileUrl)) {
+    return { href: doc.fileUrl, download: doc.fileName };
+  }
+  if (/^https?:\/\//i.test(doc.fileUrl)) {
+    return { href: doc.fileUrl, target: '_blank', rel: 'noopener noreferrer' };
+  }
+  return {
+    href: `${API_BASE_URL}/documents/${encodeURIComponent(doc.id)}/content`,
+    download: doc.fileName,
+  };
+}
+
+export interface BackupHistoryItem {
+  filename: string;
+  slotKey: string | null;
+  createdAt: string;
+  size: number;
+  sha256: string | null;
+  integrityVerifiedAt: string | null;
+  restoreVerifiedAt: string | null;
+  managedAttachments: number | null;
+  embeddedAttachments: number | null;
+  externalUrls: number | null;
+}
+
+export interface BackupAttemptInfo {
+  at: string;
+  status: 'success' | 'failed';
+  stage: string | null;
+  message: string | null;
+  missingAttachments: string[];
+}
+
 export interface BackupStatus {
   createdAt: string | null;
+  slotKey: string | null;
   verifiedAt: string | null;
   verifiedBackupAt: string | null;
+  verifiedBackupFilename: string | null;
+  verifiedBackupRetained?: boolean;
+  integrityVerifiedAt: string | null;
+  restoreVerifiedAt: string | null;
   remoteVerifiedAt: string | null;
+  nextScheduledAt: string | null;
   size: number | null;
+  sha256: string | null;
   filename: string | null;
   failure: string | null;
+  lastAttempt: BackupAttemptInfo | null;
   externalAttachments: number | null;
+  managedAttachments: number | null;
+  embeddedAttachments: number | null;
+  externalUrls: number | null;
+  history: BackupHistoryItem[];
 }

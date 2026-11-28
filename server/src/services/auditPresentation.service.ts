@@ -553,11 +553,11 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
 
   switch (row.operation) {
     case 'BACKUP_DOWNLOAD': {
-      title = 'Stažení zálohy databáze';
+      title = 'Stažení zálohy';
       subtitle = str(after.filename) || null;
       subjectParts = subtitle ? [{ label: subtitle }] : [];
       badgeLabel = 'Záloha';
-      summary = `${actorName} zahájil stažení zálohy databáze.`;
+      summary = `${actorName} zahájil stažení zálohy.`;
       targetLabel = subtitle;
       break;
     }

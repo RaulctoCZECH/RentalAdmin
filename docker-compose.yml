@@ -30,11 +30,13 @@ services:
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?Set TOTP_ENCRYPTION_KEY}
       BACKUP_KEY: ${BACKUP_KEY:?Set BACKUP_KEY}
       BACKUP_DIR: /var/lib/rental/backups
+      ATTACHMENTS_DIR: /var/lib/rental/attachments
       CORS_ORIGIN: ${CORS_ORIGIN:?Set HTTPS CORS_ORIGIN}
     ports:
       - "127.0.0.1:${PORT:-3001}:3001"
     volumes:
       - backups:/var/lib/rental/backups:ro
+      - attachments:/var/lib/rental/attachments
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
@@ -62,6 +64,7 @@ services:
       retries: 1
     volumes:
       - backups:/var/lib/rental/backups
+      - attachments:/var/lib/rental/attachments:ro
       - ${BACKUP_RCLONE_CONFIG_DIR:-./ops-config}:/run/rclone:ro
     read_only: true
     tmpfs: [/tmp]
@@ -70,3 +73,4 @@ services:
 volumes:
   pgdata:
   backups:
+  attachments:

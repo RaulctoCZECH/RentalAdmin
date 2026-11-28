@@ -1,0 +1,11 @@
+[Unit]
+Description=RentalAdmin weekly encrypted and downloadable full backup
+After=rental-backend.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/var/lib/rental/app/server
+Environment=BACKUP_DIR=/var/lib/rental/backups
+Environment=ATTACHMENTS_DIR=/var/lib/rental/attachments
+UMask=0077
+ExecStart=/usr/bin/env node ops/backup-loop.mjs --once
