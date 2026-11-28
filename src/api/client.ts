@@ -669,6 +669,9 @@ export interface ResetAccessPasswordResponse extends OneTimePasswordResult {
 }
 
 export type AuditCategory = 'accounts' | 'payments' | 'adjustments' | 'organization';
+export type AuditDetailKind = 'payment' | 'adjustment' | 'cancellation' | 'diff' | 'info';
+export type AuditBadgeTone = 'success' | 'neutral' | 'warning' | 'danger';
+export type AuditTargetKind = 'payment' | 'schedule' | 'customer' | 'accounts' | 'organization';
 
 export interface AuditChangeDiff {
   label: string;
@@ -676,14 +679,48 @@ export interface AuditChangeDiff {
   after: string | null;
 }
 
+export interface AuditDetailItem {
+  label: string;
+  value?: string | null;
+  before?: string | null;
+  after?: string | null;
+}
+
+export interface AuditAdjustmentComparison {
+  originalAmount: string;
+  resultingAmount: string;
+}
+
+export interface AuditSubjectPart {
+  label: string;
+  targetKind?: AuditTargetKind;
+}
+
+export type AuditResolvedTarget =
+  | { kind: 'payment'; transactionId: string; searchQuery: string }
+  | { kind: 'schedule'; scheduleId: string; customerId: string }
+  | { kind: 'customer'; customerId: string; tab?: 'credit' | 'schedules' }
+  | { kind: 'accounts' }
+  | { kind: 'organization' };
+
 export interface ReadableAuditEvent {
   id: number;
   eventNumber: number;
   category: AuditCategory;
   categoryLabel: string;
+  badgeLabel: string;
+  badgeTone: AuditBadgeTone;
   createdAt: string;
   actorName: string;
   actorRoleName: string | null;
+  title: string;
+  subtitle: string | null;
+  subjectParts: AuditSubjectPart[];
+  detailLabel: string;
+  detailKind: AuditDetailKind;
+  detailSummary: string | null;
+  adjustmentAmounts: AuditAdjustmentComparison | null;
+  details: AuditDetailItem[];
   summary: string;
   targetLabel: string | null;
   reason: string | null;

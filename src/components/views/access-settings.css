@@ -10,13 +10,19 @@
 
 .access-panel-actions {
   display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem var(--space-md);
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-surface);
+}
+
+.access-panel-actions-top {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid var(--color-rule);
-  background: var(--color-surface);
 }
 
 .access-panel-actions--dirty {
@@ -28,7 +34,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.625rem;
+  gap: 0.25rem 0.5rem;
   font-size: var(--text-xs);
   color: var(--color-ink-secondary);
 }
@@ -36,6 +42,45 @@
 .access-dirty-summary strong {
   color: var(--color-ink);
   font-weight: 600;
+}
+
+.access-dirty-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.access-dirty-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1875rem 0.5rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-info-border);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.access-dirty-chip-hidden {
+  margin-left: 0.125rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 9999px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.access-section-panel .workspace-table-toolbar {
+  padding: 0.625rem var(--space-md);
+}
+
+.access-section-panel .workspace-table-filters .filter-select {
+  max-width: 12.5rem;
 }
 
 .access-filter-banner {
@@ -70,9 +115,30 @@
 
 .access-accounts-table .filter-select select {
   width: 100%;
-  height: 2.125rem;
-  min-height: 2.125rem;
+  height: 2rem;
+  min-height: 2rem;
   font-size: var(--text-xs);
+}
+
+@media (min-width: 768px) {
+  .access-accounts-table thead tr,
+  .access-accounts-table thead th {
+    height: 2.125rem;
+  }
+  .access-accounts-table tbody tr {
+    height: auto;
+  }
+  .access-accounts-table tbody td {
+    padding-block: 0.375rem;
+    vertical-align: middle;
+    line-height: 1.3;
+  }
+  .access-accounts-table :is(th, td):first-child {
+    padding-inline-start: var(--space-md);
+  }
+  .access-accounts-table :is(th, td):last-child {
+    padding-inline-end: var(--space-md);
+  }
 }
 
 .access-row-dirty td:first-child {
@@ -135,6 +201,9 @@
     display: block;
     padding: 0;
     border: 0;
+  }
+  .access-accounts-table td.access-cell-empty {
+    display: none;
   }
   .access-accounts-table td[data-label]::before {
     content: attr(data-label);
@@ -362,31 +431,221 @@
   }
 }
 
-.access-audit-details > summary {
+/* Důležité změny: compact 2-line rows, top-aligned toggle, clickable record links & inset detail */
+.access-audit-item {
+  position: relative;
+  padding: 0.65rem var(--space-md);
+}
+
+.access-audit-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.access-audit-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding-right: 10.5rem;
+}
+
+.access-audit-badge {
+  flex-shrink: 0;
+}
+
+.access-audit-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.access-audit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.4rem;
+  font-size: var(--text-xs);
+  color: var(--color-ink-secondary);
+  line-height: 1.45;
+}
+
+.access-audit-subject {
+  color: var(--color-ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.access-audit-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  line-height: inherit;
+  color: var(--color-primary-ink);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.access-audit-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.access-audit-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.access-audit-link:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.access-audit-sep {
+  color: var(--color-muted);
+}
+
+.access-audit-actor,
+.access-audit-time {
+  color: var(--color-ink-secondary);
+}
+
+.access-audit-details {
+  margin: 0;
+}
+
+.access-audit-toggle {
+  position: absolute;
+  top: 0.72rem;
+  right: var(--space-md);
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   cursor: pointer;
+  list-style: none;
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--color-primary-ink);
+  white-space: nowrap;
+  border-radius: var(--radius-control);
 }
 
-.access-audit-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-xs);
+.access-audit-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.access-audit-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.access-audit-chevron {
+  transition: transform 150ms ease;
+}
+
+.access-audit-details[open] .access-audit-chevron {
+  transform: rotate(180deg);
+}
+
+.access-audit-detail-body {
   margin-top: 0.5rem;
+  margin-left: 0.125rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--color-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
-.access-audit-table th,
-.access-audit-table td {
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-rule);
-  vertical-align: top;
+.access-audit-detail-lead {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-ink);
+  line-height: 1.4;
 }
 
-.access-audit-table th {
+.access-audit-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--text-xs);
+}
+
+.access-audit-dl-row {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, 11.5rem) minmax(0, 1fr);
+  gap: 0.125rem 0.75rem;
+  align-items: baseline;
+}
+
+.access-audit-dl-row dt {
+  margin: 0;
+  font-weight: 500;
   color: var(--color-muted);
-  font-weight: 600;
+}
+
+.access-audit-dl-row dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.access-audit-diff {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.access-audit-arrow {
+  color: var(--color-muted);
+}
+
+.access-audit-record-id {
+  margin: 0.15rem 0 0;
+  font-size: 0.7rem;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 639px) {
+  .access-audit-headline {
+    padding-right: 0;
+  }
+
+  .access-audit-toggle {
+    position: static;
+    margin-top: 0.35rem;
+  }
+
+  .access-audit-dl-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.05rem;
+  }
+}
+
+/* Organizace a doklady: account + bank code row inside two-card layout */
+.settings-org-bank-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+
+@media (min-width: 640px) {
+  .settings-org-bank-row {
+    grid-template-columns: minmax(0, 1fr) 8.5rem;
+  }
 }

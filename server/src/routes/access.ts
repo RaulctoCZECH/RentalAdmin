@@ -12,7 +12,12 @@ import {
   validateDelegablePermissions,
 } from '../shared/access.js';
 import { getBuiltInUserRole, logAccess, revokeAccessSessions } from '../services/access.service.js';
-import { listReadableAuditEvents, type AuditCategory } from '../services/auditPresentation.service.js';
+import {
+  listReadableAuditEvents,
+  resolveAuditEventTarget,
+  type AuditCategory,
+  type AuditTargetKind,
+} from '../services/auditPresentation.service.js';
 
 const roleName = z
   .string()
@@ -155,6 +160,20 @@ export default async function accessRoutes(app: FastifyInstance) {
       : undefined;
     const query = typeof request.query.q === 'string' ? request.query.q : undefined;
     return listReadableAuditEvents({ cursor, limit, category, query });
+  });
+
+  app.get<{ Params: { eventNumber: string }; Querystring: { kind?: string } }>('/audit/:eventNumber/target', async (request, reply) => {
+    const eventNumber = Number(request.params.eventNumber);
+    const allowedKinds = new Set<AuditTargetKind>(['payment', 'schedule', 'customer', 'accounts', 'organization']);
+    const kind = request.query.kind as AuditTargetKind;
+    if (!Number.isSafeInteger(eventNumber) || eventNumber <= 0 || !allowedKinds.has(kind)) {
+      return reply.code(400).send({ error: 'Neplatný odkaz na cílový záznam.' });
+    }
+    const target = await resolveAuditEventTarget(eventNumber, kind);
+    if (!target) {
+      return reply.code(404).send({ error: 'Cílový záznam již není dostupný.' });
+    }
+    return target;
   });
 
   app.post('/roles', async (request, reply) => {

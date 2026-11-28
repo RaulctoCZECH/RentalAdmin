@@ -242,6 +242,66 @@ test('settings overhaul: initial passwords, atomic batch roles, editable User ro
     });
     assert.equal(adjRes.statusCode, 200, adjRes.body);
 
+    // Cash payment covering a single prescription in full (Nov 2026, 900 Kč)
+    const equipCash = await apiCall('POST', '/api/equipment', { name: 'Pokladna Test', type: 'Pokladna', monthlyPrice: '900' });
+    assert.equal(equipCash.statusCode, 201);
+    const rentalCashRes = await apiCall('POST', '/api/rentals', { customerId: custId, equipmentId: equipCash.json().data.id, monthlyPrice: '900', startDate: '2026-11-01' });
+    assert.equal(rentalCashRes.statusCode, 201);
+    const cashScheduleId = rentalCashRes.json().data.schedules[0].id;
+    const cashFullRes = await apiCall('POST', '/api/finance/cash-payments', {
+      customerId: custId,
+      items: [{ scheduleId: cashScheduleId, amount: 900 }],
+      paymentDate: '2026-11-12',
+      receiptNumber: 'PPD-2026-000777',
+    });
+    assert.equal(cashFullRes.statusCode, 201, cashFullRes.body);
+
+    // Partial bank payment pairing without customerId -> partially_allocated with Nepřiřazeno remainder
+    const equipPartial = await apiCall('POST', '/api/equipment', { name: 'Čtečka Test', type: 'Čtečka', monthlyPrice: '600' });
+    assert.equal(equipPartial.statusCode, 201);
+    const rentalPartialRes = await apiCall('POST', '/api/rentals', { customerId: custId, equipmentId: equipPartial.json().data.id, monthlyPrice: '600', startDate: '2026-11-01' });
+    assert.equal(rentalPartialRes.statusCode, 201);
+    const partialScheduleId = rentalPartialRes.json().data.schedules[0].id;
+    const partialBankId = `TXN-${randomUUID()}`;
+    await db.insert(bankTransactions).values({ id: partialBankId, date: '2026-11-13', amount: '1000.00', vs: '887766', status: 'unassigned', paymentType: 'bank' });
+    const partialPairRes = await apiCall('POST', `/api/finance/payments/${partialBankId}/pair`, {
+      allocations: [{ scheduleId: partialScheduleId, amount: 600 }],
+    });
+    assert.equal(partialPairRes.statusCode, 200, partialPairRes.body);
+
+    // Cash payment (450 Kč) followed by real cancellation with explicit reason
+    const equipCancel = await apiCall('POST', '/api/equipment', { name: 'Váha Test', type: 'Váha', monthlyPrice: '450' });
+    assert.equal(equipCancel.statusCode, 201);
+    const rentalCancelRes = await apiCall('POST', '/api/rentals', { customerId: custId, equipmentId: equipCancel.json().data.id, monthlyPrice: '450', startDate: '2026-11-01' });
+    assert.equal(rentalCancelRes.statusCode, 201);
+    const cancelScheduleId = rentalCancelRes.json().data.schedules[0].id;
+    const cashForCancelRes = await apiCall('POST', '/api/finance/cash-payments', {
+      customerId: custId,
+      items: [{ scheduleId: cancelScheduleId, amount: 450 }],
+      paymentDate: '2026-11-14',
+      receiptNumber: 'PPD-2026-000888',
+      note: 'Původní poznámka pokladního dokladu',
+    });
+    assert.equal(cashForCancelRes.statusCode, 201, cashForCancelRes.body);
+    const cancelRes = await apiCall('POST', `/api/finance/payments/${cashForCancelRes.json().data.id}/cancel`, {
+      note: 'Chybně zadaná částka pokladníkem',
+    });
+    assert.equal(cancelRes.statusCode, 200, cancelRes.body);
+
+    // Write-off (odpis) on a schedule
+    const equipWriteoff = await apiCall('POST', '/api/equipment', { name: 'Terminál Test', type: 'Terminál', monthlyPrice: '350' });
+    assert.equal(equipWriteoff.statusCode, 201);
+    const rentalWriteoffRes = await apiCall('POST', '/api/rentals', { customerId: custId, equipmentId: equipWriteoff.json().data.id, monthlyPrice: '350', startDate: '2026-11-01' });
+    assert.equal(rentalWriteoffRes.statusCode, 201);
+    const writeoffScheduleId = rentalWriteoffRes.json().data.schedules[0].id;
+    const writeoffRes = await apiCall('POST', `/api/finance/schedules/${writeoffScheduleId}/adjustments`, {
+      kind: 'writeoff',
+      amount: 350,
+      expectedRemainingAmount: 350,
+      reason: 'Nedobytný nedoplatek po ukončení pronájmu',
+    });
+    assert.equal(writeoffRes.statusCode, 200, writeoffRes.body);
+
     // Inject legacy audit rows with embedded UUIDs & legacy cancellation note
     const legacyRentalId = rental2Res.json().data.rental.id;
     const legacyTxId = `TX-CASH-${randomUUID()}`;
@@ -264,6 +324,16 @@ test('settings overhaul: initial passwords, atomic batch roles, editable User ro
       eventNumber: number;
       actorName: string;
       actorRoleName: string | null;
+      badgeLabel: string;
+      badgeTone: string;
+      title: string;
+      subtitle: string | null;
+      subjectParts: Array<{ label: string; targetKind?: string }>;
+      detailLabel: string;
+      detailKind: string;
+      detailSummary: string | null;
+      adjustmentAmounts: { originalAmount: string; resultingAmount: string } | null;
+      details: Array<{ label: string; value?: string | null; before?: string | null; after?: string | null }>;
       summary: string;
       targetLabel: string | null;
       reason: string | null;
@@ -271,25 +341,117 @@ test('settings overhaul: initial passwords, atomic batch roles, editable User ro
     }>;
 
     // Manual pairing preserved as readable event
-    const manualPairEvent = items.find(i => i.summary.includes('ručně spároval'));
+    const manualPairEvent = items.find(i => i.summary.includes('ručně spároval') && i.subtitle?.includes('998877'));
     assert.ok(manualPairEvent, 'manual pairing must appear as a standalone readable event');
     assert.equal(manualPairEvent.actorName, 'Jana Nováková', 'actor snapshot must survive profile rename');
     assert.equal(manualPairEvent.actorRoleName, 'Správce');
+    assert.equal(manualPairEvent.badgeLabel, 'Platba');
+    assert.equal(manualPairEvent.badgeTone, 'success');
+    assert.equal(manualPairEvent.detailLabel, 'Detail platby');
 
-    // Adjustment reason preserved (fixing old note vs reason bug)
-    const discountEvent = items.find(i => i.summary.includes('uplatnil slevu'));
+    // Full cash receipt covering single Nov 2026 prescription
+    const cashFullEvent = items.find(i => i.subtitle?.includes('PPD-2026-000777'));
+    assert.ok(cashFullEvent);
+    assert.equal(cashFullEvent.badgeLabel, 'Platba');
+    assert.equal(cashFullEvent.badgeTone, 'success');
+    assert.equal(cashFullEvent.title, 'Přijata hotovost 900 Kč');
+    assert.equal(cashFullEvent.detailLabel, 'Detail platby');
+    assert.equal(cashFullEvent.detailSummary, 'Úhrada předpisu za listopad 2026 v plné výši');
+
+    // Partial bank pairing shows documented unallocated amount
+    const partialBankEvent = items.find(i => i.subtitle?.includes('VS 887766'));
+    assert.ok(partialBankEvent);
+    assert.equal(partialBankEvent.badgeLabel, 'Platba');
+    assert.equal(partialBankEvent.detailLabel, 'Detail platby');
+    assert.ok(partialBankEvent.details.some(d => d.label === 'Předpis za listopad 2026' && d.value === '600 Kč'));
+    assert.ok(partialBankEvent.details.some(d => d.label === 'Nepřiřazeno' && d.value === '400 Kč'));
+
+    // Adjustment discount + writeoff: single-line Předepsaná částka before -> after + reason
+    const discountEvent = items.find(i => i.title.includes('Uplatněna sleva'));
     assert.ok(discountEvent);
+    assert.equal(discountEvent.badgeLabel, 'Sleva');
+    assert.equal(discountEvent.badgeTone, 'warning');
+    assert.equal(discountEvent.detailLabel, 'Detail slevy');
+    assert.ok(discountEvent.details.some(d => d.label === 'Předepsaná částka' && d.before === '300 Kč' && d.after === '200 Kč'));
     assert.equal(discountEvent.reason, 'Smluvená sleva za pozdní dodání');
+    assert.ok(discountEvent.details.some(d => d.label === 'Důvod' && d.value === 'Smluvená sleva za pozdní dodání'));
 
-    // Zero UUIDs, 32-hex hashes, table names, or SQL verbs anywhere in items
+    const writeoffEvent = items.find(i => i.title.includes('Odepsán nedoplatek'));
+    assert.ok(writeoffEvent);
+    assert.equal(writeoffEvent.badgeLabel, 'Odpis');
+    assert.equal(writeoffEvent.badgeTone, 'warning');
+    assert.equal(writeoffEvent.detailLabel, 'Detail odpisu');
+    assert.ok(writeoffEvent.details.some(d => d.label === 'Předepsaná částka' && d.before === '350 Kč' && d.after === '0 Kč'));
+    assert.ok(writeoffEvent.details.some(d => d.label === 'Důvod' && d.value === 'Nedobytný nedoplatek po ukončení pronájmu'));
+
+    // Real cancellation: status diff + reason without duplicating Doklad or amount already shown in header
+    const cancelEvent = items.find(i => i.title.startsWith('Stornována hotovostní platba') && i.subtitle?.includes('PPD-2026-000888'));
+    assert.ok(cancelEvent);
+    assert.equal(cancelEvent.badgeLabel, 'Storno');
+    assert.equal(cancelEvent.badgeTone, 'danger');
+    assert.equal(cancelEvent.detailLabel, 'Detail storna');
+    assert.equal(cancelEvent.details.some(d => d.label === 'Doklad' || d.label === 'Částka stornovaného dokladu'), false, 'doc and amount already in header must not repeat in details');
+    assert.ok(cancelEvent.details.some(d => d.label === 'Stav dokladu' && d.before === 'Spárováno' && d.after === 'Stornováno'));
+    assert.ok(cancelEvent.details.some(d => d.label === 'Důvod' && d.value === 'Chybně zadaná částka pokladníkem'));
+
+    // Role change uses genuine before -> after comparison
+    const roleChangeEvent = items.find(i => i.detailLabel === 'Detail změny role');
+    assert.ok(roleChangeEvent);
+    assert.equal(roleChangeEvent.badgeLabel, 'Role');
+    assert.equal(roleChangeEvent.badgeTone, 'neutral');
+    assert.ok(roleChangeEvent.details.some(d => d.label === 'Role účtu' && d.before && d.after));
+
+    // Search matches detailSummary & reason
+    const searchFullRes = await apiCall('GET', `/api/access/audit?q=${encodeURIComponent('listopad 2026 v plné výši')}`);
+    assert.equal(searchFullRes.statusCode, 200);
+    assert.ok(searchFullRes.json().data.items.some((i: { subtitle: string | null }) => i.subtitle?.includes('PPD-2026-000777')));
+
+    // Zero UUIDs, 32-hex hashes, table names, SQL verbs, or stray double periods anywhere in items
     const serialized = JSON.stringify(items);
     assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(serialized), false, `Found UUID in audit output: ${serialized}`);
     assert.equal(/[0-9a-f]{32,}/i.test(serialized), false, 'Found long hex hash in audit output');
     assert.equal(/\b(?:bank_transactions|payment_allocations|schedule_adjustments|customer_credit_ledger|access_control|app_settings|INSERT|UPDATE|DELETE)\b/.test(serialized), false, `Found technical identifier in audit output: ${serialized}`);
+    assert.equal(/(?<!\.)\.\.(?!\.)/.test(serialized), false, `Found stray double period in audit output: ${serialized}`);
 
-    const legacyCancel = items.find(i => i.summary.includes('PPD-2026-000999'));
+    const legacyCancel = items.find(i => i.subtitle?.includes('PPD-2026-000999'));
     assert.ok(legacyCancel);
+    assert.equal(legacyCancel.badgeLabel, 'Storno');
     assert.equal(legacyCancel.reason, null, 'legacy placeholder cancellation string must not leak as user reason');
+    assert.equal(legacyCancel.details.some(d => d.label === 'Důvod' || d.label === 'Doklad' || d.label === 'Částka stornovaného dokladu'), false);
+    assert.ok(legacyCancel.details.some(d => d.label === 'Stav dokladu' && d.before === 'Spárováno' && d.after === 'Stornováno'));
+
+    // Direct navigation targets: live records resolve cleanly without exposing UUIDs; missing legacy record stays plain text
+    assert.ok(cashFullEvent.subjectParts.some(p => p.label === 'Testovací Zákazník s.r.o.' && p.targetKind === 'customer'));
+    assert.ok(cashFullEvent.subjectParts.some(p => p.label === 'PPD-2026-000777' && p.targetKind === 'payment'));
+    const fullPayTarget = await apiCall('GET', `/api/access/audit/${cashFullEvent.eventNumber}/target?kind=payment`);
+    assert.equal(fullPayTarget.statusCode, 200, fullPayTarget.body);
+    assert.deepEqual(fullPayTarget.json().data, {
+      kind: 'payment',
+      transactionId: cashFullRes.json().data.id,
+      searchQuery: 'PPD-2026-000777',
+    });
+
+    assert.ok(cancelEvent.subjectParts.some(p => p.label === 'PPD-2026-000888' && p.targetKind === 'payment'));
+    const cancelTarget = await apiCall('GET', `/api/access/audit/${cancelEvent.eventNumber}/target?kind=payment`);
+    assert.equal(cancelTarget.statusCode, 200, cancelTarget.body);
+    assert.deepEqual(cancelTarget.json().data, {
+      kind: 'payment',
+      transactionId: cashForCancelRes.json().data.id,
+      searchQuery: 'PPD-2026-000888',
+    });
+
+    assert.ok(writeoffEvent.subjectParts.some(p => p.label === 'Testovací Zákazník s.r.o.' && p.targetKind === 'customer'));
+    assert.ok(writeoffEvent.subjectParts.some(p => p.label === 'Listopad 2026' && p.targetKind === 'schedule'));
+    const writeoffTarget = await apiCall('GET', `/api/access/audit/${writeoffEvent.eventNumber}/target?kind=schedule`);
+    assert.equal(writeoffTarget.statusCode, 200, writeoffTarget.body);
+    assert.deepEqual(writeoffTarget.json().data, {
+      kind: 'schedule',
+      scheduleId: writeoffScheduleId,
+      customerId: custId,
+    });
+
+    assert.ok(legacyCancel.subjectParts.some(p => p.label === 'PPD-2026-000999' && !p.targetKind), 'missing legacy doc must stay plain text');
+    assert.equal((await apiCall('GET', `/api/access/audit/${legacyCancel.eventNumber}/target?kind=payment`)).statusCode, 404);
 
     // Legacy accept-invitation returns 410
     assert.equal((await app.inject({ method: 'POST', url: '/api/auth/accept-invitation', payload: { token: 'x'.repeat(43), password: 'Long-Password-1234' } })).statusCode, 410);

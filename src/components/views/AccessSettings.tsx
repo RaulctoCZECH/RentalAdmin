@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   Copy,
   KeyRound,
@@ -26,6 +28,9 @@ import {
   type ActivateAccessAccountResponse,
   type AuditCategory,
   type AuditFeedResponse,
+  type AuditResolvedTarget,
+  type AuditSubjectPart,
+  type AuditTargetKind,
   type CreateAccessAccountResponse,
   type OneTimePasswordResult,
   type ReadableAuditEvent,
@@ -43,7 +48,9 @@ import {
   samePermissions,
   type Permission,
 } from '../../../server/src/shared/access';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, useCan } from '../../context/AuthContext';
+import { useApp } from '../../context/AppContext';
+import { hasPaymentDetail } from '../../utils/paymentPresentation';
 import { czechCount } from '../../utils/formatters';
 import { getErrorMessage } from '../../utils/errors';
 import { matchesSearch } from '../../utils/search';
@@ -558,7 +565,7 @@ function UsedRoleModal({
         </div>
         <div className="dialog-body space-y-3">
           <p className="text-sm text-ink-secondary">
-            Nejprve těmto účtům vyberte v seznamu účtů jinou roli a změny uložte tlačítkem <strong>Uložit</strong>:
+            Nejprve těmto účtům vyberte v seznamu účtů jinou roli a změny uložte tlačítkem <strong>Uložit změny rolí</strong>:
           </p>
           <ul className="divide-y divide-rule rounded-control border border-rule max-h-60 overflow-y-auto">
             {accounts.map(account => (
@@ -641,15 +648,25 @@ export function AccessSettings() {
     [directory],
   );
 
+  const workingAdminCount = useMemo(
+    () => (directory?.accounts.filter(a => a.roleId === 'admin' && a.state === 'active').length ?? 0),
+    [directory],
+  );
+
+  const isSoleWorkingAdmin = useCallback(
+    (account: AccessAccount) => account.roleId === 'admin' && account.state === 'active' && workingAdminCount <= 1,
+    [workingAdminCount],
+  );
+
   // Unsaved account role edits
   const dirtyAccountChanges = useMemo(() => {
     if (!directory) return [];
     return directory.accounts.filter(account => {
-      if (account.state === 'inactive') return false;
+      if (account.state === 'inactive' || isSoleWorkingAdmin(account)) return false;
       const next = roleDrafts[account.id];
       return Boolean(next && next !== account.roleId);
     });
-  }, [directory, roleDrafts]);
+  }, [directory, roleDrafts, isSoleWorkingAdmin]);
 
   // Unsaved role editor state
   const savedRoleBaseline = useMemo(
@@ -668,14 +685,6 @@ export function AccessSettings() {
   }, [roleDraft, savedRoleBaseline, directory]);
 
   useSettingsDraftGuard(dirtyAccountChanges.length > 0 || isRoleDirty || Boolean(otpModal));
-
-  const workingAdminCount = useMemo(
-    () => (directory?.accounts.filter(a => a.roleId === 'admin' && a.state === 'active').length ?? 0),
-    [directory],
-  );
-
-  const isSoleWorkingAdmin = (account: AccessAccount) =>
-    account.roleId === 'admin' && account.state === 'active' && workingAdminCount <= 1;
 
   const filteredAccounts = useMemo(() => {
     if (!directory) return [];
@@ -1019,8 +1028,11 @@ export function AccessSettings() {
   const leftGroups = accessGroups.filter(([group]) => LEFT_GROUP_NAMES.has(group));
   const rightGroups = accessGroups.filter(([group]) => !LEFT_GROUP_NAMES.has(group));
 
+  const filteredAccountIds = new Set(filteredAccounts.map(account => account.id));
+  const hiddenDirtyChanges = dirtyAccountChanges.filter(account => !filteredAccountIds.has(account.id));
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="access-subnav-bar">
         <div className="customer-ledger-segments" role="group" aria-label="Pohled správy přístupu">
           <button
@@ -1029,7 +1041,6 @@ export function AccessSettings() {
             onClick={() => void switchSubView('accounts')}
           >
             <span>Účty</span>
-            <span className="text-muted">({directory.accounts.length})</span>
           </button>
           <button
             type="button"
@@ -1037,7 +1048,6 @@ export function AccessSettings() {
             onClick={() => void switchSubView('roles')}
           >
             <span>Role</span>
-            <span className="text-muted">({directory.roles.length})</span>
           </button>
         </div>
 
@@ -1076,7 +1086,7 @@ export function AccessSettings() {
       )}
 
       {subView === 'accounts' && (
-        <section className="panel overflow-hidden" aria-label="Účty">
+        <section className="panel overflow-hidden access-section-panel" aria-label="Účty">
           <WorkspaceTableToolbar
             title="Účty"
             count={filteredAccounts.length}
@@ -1119,7 +1129,7 @@ export function AccessSettings() {
           {accountRoleFilter && (
             <div className="access-filter-banner" role="status">
               <span>
-                Zobrazeny pouze účty s rolí <strong>{roleName(accountRoleFilter)}</strong>. Změňte jim roli a změny potvrďte tlačítkem <strong>Uložit</strong>.
+                Zobrazeny pouze účty s rolí <strong>{roleName(accountRoleFilter)}</strong>. Změňte jim roli a klikněte na <strong>Uložit změny rolí</strong>.
               </span>
               <button
                 type="button"
@@ -1131,34 +1141,58 @@ export function AccessSettings() {
             </div>
           )}
 
-          <div className={`access-panel-actions ${dirtyAccountChanges.length > 0 ? 'access-panel-actions--dirty' : ''}`}>
-            <div className="access-dirty-summary" role="status">
-              {dirtyAccountChanges.length > 0 ? (
-                <>
-                  <strong>{czechCount(dirtyAccountChanges.length, 'neuložená změna', 'neuložené změny', 'neuložených změn')}</strong>
-                  <span>· po uložení budou dotčené účty odhlášeny.</span>
-                </>
-              ) : (
-                <span>Změny rolí u účtů potvrďte tlačítkem Uložit. Dotčené účty budou po uložení odhlášeny.</span>
-              )}
+          {dirtyAccountChanges.length > 0 && (
+            <div className="access-panel-actions access-panel-actions--dirty">
+              <div className="access-panel-actions-top">
+                <div className="access-dirty-summary" role="status">
+                  <strong>{czechCount(dirtyAccountChanges.length, 'neuložená změna role', 'neuložené změny rolí', 'neuložených změn rolí')}</strong>
+                  <span>Po uložení budou dotčené účty odhlášeny.</span>
+                  {hiddenDirtyChanges.length > 0 && (
+                    <>
+                      <span>({czechCount(hiddenDirtyChanges.length, 'změna je skrytá filtrem', 'změny jsou skryté filtrem', 'změn je skrytých filtrem')})</span>
+                      <button
+                        type="button"
+                        className="workspace-filter-reset"
+                        onClick={() => {
+                          setAccountSearch('');
+                          setAccountRoleFilter('');
+                          setAccountStateFilter('');
+                        }}
+                      >
+                        Zobrazit všechny účty
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 ml-auto">
+                  <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={handleDiscardAccountRoles}>
+                    Zahodit
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    isLoading={busy}
+                    onClick={() => void handleSaveAccountRoles()}
+                  >
+                    {`Uložit změny rolí (${dirtyAccountChanges.length})`}
+                  </Button>
+                </div>
+              </div>
+              <ul className="access-dirty-list" aria-label="Dotčené účty ke změně role">
+                {dirtyAccountChanges.map(account => {
+                  const hidden = !filteredAccountIds.has(account.id);
+                  return (
+                    <li key={account.id} className="access-dirty-chip">
+                      <span className="font-medium text-ink">{`${account.fullName || account.email}:`}</span>
+                      <span className="text-ink-secondary">{roleName(account.roleId)} → {roleName(roleDrafts[account.id])}</span>
+                      {hidden && <span className="access-dirty-chip-hidden">skryto filtrem</span>}
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-            <div className="flex flex-wrap items-center gap-2 ml-auto">
-              {dirtyAccountChanges.length > 0 && (
-                <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={handleDiscardAccountRoles}>
-                  Zahodit
-                </Button>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                disabled={dirtyAccountChanges.length === 0 || busy}
-                isLoading={busy && dirtyAccountChanges.length > 0}
-                onClick={() => void handleSaveAccountRoles()}
-              >
-                {dirtyAccountChanges.length > 0 ? `Uložit (${dirtyAccountChanges.length})` : 'Uložit'}
-              </Button>
-            </div>
-          </div>
+          )}
 
           {filteredAccounts.length === 0 ? (
             <div className="p-6">
@@ -1217,9 +1251,17 @@ export function AccessSettings() {
                         </td>
                         <td data-label="Role">
                           {account.state === 'inactive' ? (
-                            <span className="text-sm text-muted">
-                              {account.isHistoricalCashier ? 'Bez aktivní role' : roleName(account.roleId)}
-                            </span>
+                            <div className="space-y-0.5">
+                              <div className="text-sm font-medium text-muted">
+                                {account.isHistoricalCashier ? 'Bez aktivní role' : roleName(account.roleId)}
+                              </div>
+                              <p className="text-xs text-muted">Roli nastavíte při aktivaci účtu</p>
+                            </div>
+                          ) : isSoleWorkingAdmin(account) ? (
+                            <div className="space-y-0.5">
+                              <div className="text-sm font-medium text-ink">{roleName(account.roleId)}</div>
+                              <p className="text-xs text-muted">Poslední aktivní správce – roli nelze odebrat</p>
+                            </div>
                           ) : (
                             <div className="space-y-1">
                               <FilterSelect
@@ -1261,46 +1303,48 @@ export function AccessSettings() {
                             </div>
                           )}
                         </td>
-                        <td data-label="Akce">
-                          <div className="access-row-actions flex flex-wrap items-center gap-1.5">
-                            {account.state === 'inactive' ? (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => setActivateTarget(account)}
-                              >
-                                Aktivovat účet
-                              </Button>
-                            ) : account.id !== currentUser?.id ? (
-                              <>
+                        {account.state === 'inactive' || account.id !== currentUser?.id ? (
+                          <td data-label="Akce">
+                            <div className="access-row-actions flex flex-wrap items-center gap-1.5">
+                              {account.state === 'inactive' ? (
                                 <Button
                                   type="button"
                                   variant="secondary"
                                   size="sm"
                                   disabled={busy}
-                                  onClick={() => void handleResetPassword(account)}
+                                  onClick={() => setActivateTarget(account)}
                                 >
-                                  <KeyRound className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
-                                  Vydat heslo
+                                  Aktivovat účet
                                 </Button>
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="sm"
-                                  disabled={busy || isSoleWorkingAdmin(account)}
-                                  title={isSoleWorkingAdmin(account) ? 'Posledního aktivního Správce nelze deaktivovat.' : undefined}
-                                  onClick={() => void handleDeactivate(account)}
-                                >
-                                  Deaktivovat
-                                </Button>
-                              </>
-                            ) : (
-                              <span className="text-xs text-muted">Přihlášený účet</span>
-                            )}
-                          </div>
-                        </td>
+                              ) : (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={busy}
+                                    onClick={() => void handleResetPassword(account)}
+                                  >
+                                    <KeyRound className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                                    Vydat heslo
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={busy || isSoleWorkingAdmin(account)}
+                                    title={isSoleWorkingAdmin(account) ? 'Posledního aktivního Správce nelze deaktivovat.' : undefined}
+                                    onClick={() => void handleDeactivate(account)}
+                                  >
+                                    Deaktivovat
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        ) : (
+                          <td className="access-cell-empty" />
+                        )}
                       </tr>
                     );
                   })}
@@ -1614,29 +1658,124 @@ export function AccessSettings() {
   );
 }
 
-const categoryVariant = (category: AuditCategory): 'neutral' | 'success' | 'warning' | 'danger' => {
-  if (category === 'accounts') return 'neutral';
-  if (category === 'payments') return 'success';
-  if (category === 'adjustments') return 'warning';
-  return 'neutral';
-};
+const AUDIT_CATEGORIES: ReadonlySet<AuditCategory> = new Set(['accounts', 'payments', 'adjustments', 'organization']);
+
+interface StoredAuditFeedState {
+  scrollTop: number;
+  count: number;
+  openIds: number[];
+}
 
 export function AccessAudit() {
+  const can = useCan();
+  const { transactions, schedules, refreshFinanceData, addToast } = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+
+  const rawCategory = searchParams.get('cat') ?? '';
+  const category: AuditCategory | '' = AUDIT_CATEGORIES.has(rawCategory as AuditCategory)
+    ? (rawCategory as AuditCategory)
+    : '';
+  const urlQuery = searchParams.get('q') ?? '';
+  const stateKey = `auditFeedState:${location.pathname}${location.search}`;
+
+  const [searchInput, setSearchInput] = useState(urlQuery);
+  const lastUrlQueryRef = useRef(urlQuery);
+  useEffect(() => {
+    if (urlQuery !== lastUrlQueryRef.current) {
+      lastUrlQueryRef.current = urlQuery;
+      setSearchInput(urlQuery);
+    }
+  }, [urlQuery]);
+
   const [items, setItems] = useState<ReadableAuditEvent[]>();
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
-  const [category, setCategory] = useState<AuditCategory | ''>('');
-  const [search, setSearch] = useState('');
+  const [resolvingKey, setResolvingKey] = useState<string | null>(null);
 
-  const fetchFeed = useCallback(async (opts?: { cursor?: number; append?: boolean; cat?: AuditCategory | ''; q?: string }) => {
+  const openEventNumbersRef = useRef<Set<number>>(new Set());
+  const detailsNodesRef = useRef<Map<number, HTMLDetailsElement>>(new Map());
+  const pendingRestoreRef = useRef<StoredAuditFeedState | null>(null);
+  const didCheckInitialRestoreRef = useRef(false);
+  if (!didCheckInitialRestoreRef.current) {
+    didCheckInitialRestoreRef.current = true;
+    if (navigationType === 'POP') {
+      try {
+        const rawSaved = sessionStorage.getItem(stateKey);
+        if (rawSaved) {
+          const parsed = JSON.parse(rawSaved) as Partial<StoredAuditFeedState>;
+          pendingRestoreRef.current = {
+            scrollTop: typeof parsed.scrollTop === 'number' ? parsed.scrollTop : 0,
+            count: typeof parsed.count === 'number' && parsed.count > 0 ? parsed.count : 30,
+            openIds: Array.isArray(parsed.openIds) ? parsed.openIds.filter(n => typeof n === 'number') : [],
+          };
+        }
+      } catch {
+        // Ignore malformed storage entries.
+      }
+    }
+  }
+
+  const updateQueryParams = useCallback((updates: { cat?: AuditCategory | ''; q?: string }) => {
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev);
+        next.set('tab', 'audit');
+        if (updates.cat !== undefined) {
+          if (updates.cat) next.set('cat', updates.cat);
+          else next.delete('cat');
+        }
+        if (updates.q !== undefined) {
+          const trimmed = updates.q.trim();
+          if (trimmed) next.set('q', updates.q);
+          else next.delete('q');
+        }
+        return next;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  }, [setSearchParams]);
+
+  useEffect(() => {
+    if (searchInput === urlQuery) return;
+    const timer = window.setTimeout(() => {
+      updateQueryParams({ q: searchInput });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, urlQuery, updateQueryParams]);
+
+  const fetchFeed = useCallback(async (opts?: { cursor?: number; append?: boolean; cat?: AuditCategory | ''; q?: string; minCount?: number }) => {
+    const requestedLimit = opts?.minCount && !opts.append ? Math.min(Math.max(opts.minCount, 30), 100) : 30;
     const qs = new URLSearchParams();
-    qs.set('limit', '30');
+    qs.set('limit', String(requestedLimit));
     if (opts?.cursor) qs.set('cursor', String(opts.cursor));
     if (opts?.cat) qs.set('category', opts.cat);
     if (opts?.q?.trim()) qs.set('q', opts.q.trim());
-    const response = await api.get<AuditFeedResponse>(`/access/audit?${qs.toString()}`);
+
+    let response = await api.get<AuditFeedResponse>(`/access/audit?${qs.toString()}`);
+    if (!opts?.append && opts?.minCount && response.items.length < opts.minCount && response.hasMore && response.nextCursor) {
+      let accumulated = [...response.items];
+      let curCursor: number | null = response.nextCursor;
+      let curHasMore: boolean = response.hasMore;
+      while (accumulated.length < opts.minCount && curHasMore && curCursor) {
+        const pageQs = new URLSearchParams();
+        pageQs.set('limit', String(Math.min(opts.minCount - accumulated.length, 100)));
+        pageQs.set('cursor', String(curCursor));
+        if (opts?.cat) pageQs.set('category', opts.cat);
+        if (opts?.q?.trim()) pageQs.set('q', opts.q.trim());
+        const nextPage = await api.get<AuditFeedResponse>(`/access/audit?${pageQs.toString()}`);
+        accumulated = [...accumulated, ...nextPage.items];
+        curCursor = nextPage.nextCursor;
+        curHasMore = nextPage.hasMore;
+        if (!nextPage.items.length) break;
+      }
+      response = { items: accumulated, nextCursor: curCursor, hasMore: curHasMore };
+    }
+
     setItems(prev => (opts?.append && prev ? [...prev, ...response.items] : response.items));
     setNextCursor(response.nextCursor);
     setHasMore(response.hasMore);
@@ -1644,36 +1783,126 @@ export function AccessAudit() {
 
   useEffect(() => {
     let active = true;
-    const timer = window.setTimeout(() => {
-      void fetchFeed({ cat: category, q: search })
-        .catch(cause => { if (active) setError(getErrorMessage(cause)); });
-    }, search ? 200 : 0);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [fetchFeed, category, search]);
+    const minCount = pendingRestoreRef.current?.count;
+    void fetchFeed({ cat: category, q: urlQuery, minCount })
+      .catch(cause => { if (active) setError(getErrorMessage(cause)); });
+    return () => { active = false; };
+  }, [fetchFeed, category, urlQuery]);
 
-  if (error) return <ErrorState message={error} onRetry={() => { setError(''); void fetchFeed({ cat: category, q: search }).catch(c => setError(getErrorMessage(c))); }} />;
+  useEffect(() => {
+    const saved = pendingRestoreRef.current;
+    if (!items || !saved) return;
+    pendingRestoreRef.current = null;
+    try {
+      sessionStorage.removeItem(stateKey);
+    } catch {
+      // Ignore storage failures.
+    }
+    for (const id of saved.openIds) {
+      openEventNumbersRef.current.add(id);
+      const node = detailsNodesRef.current.get(id);
+      if (node) node.open = true;
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const main = document.getElementById('main-content');
+        if (main) main.scrollTop = saved.scrollTop;
+      });
+    });
+  }, [items, stateKey]);
+
+  const canFollowTarget = (kind: AuditTargetKind): boolean => {
+    if (kind === 'payment') return can('payments.read');
+    if (kind === 'schedule') return can('schedules.read') && can('customers.read');
+    if (kind === 'customer') return can('customers.read');
+    if (kind === 'accounts') return can('accounts.manage');
+    return can('organization.manage');
+  };
+
+  const handleOpenTarget = async (event: ReadableAuditEvent, part: AuditSubjectPart, idx: number) => {
+    if (!part.targetKind) return;
+    const key = `${event.eventNumber}:${part.targetKind}:${idx}`;
+    setResolvingKey(key);
+    try {
+      try {
+        const main = document.getElementById('main-content');
+        sessionStorage.setItem(
+          stateKey,
+          JSON.stringify({
+            scrollTop: main?.scrollTop ?? 0,
+            count: items?.length ?? 30,
+            openIds: [...openEventNumbersRef.current],
+          } satisfies StoredAuditFeedState),
+        );
+      } catch {
+        // Ignore storage quota errors.
+      }
+
+      const target = await api.get<AuditResolvedTarget>(
+        `/access/audit/${event.eventNumber}/target?kind=${encodeURIComponent(part.targetKind)}`,
+      );
+
+      if (target.kind === 'payment') {
+        const existingTx = transactions.find(t => t.id === target.transactionId);
+        if (!existingTx) await refreshFinanceData();
+        const url = `/payments?tab=all${target.searchQuery ? `&q=${encodeURIComponent(target.searchQuery)}` : ''}`;
+        if (existingTx && !hasPaymentDetail(existingTx) && existingTx.status !== 'cancelled' && can('payments.pair')) {
+          navigate(url, { state: { openPairingTransactionId: existingTx.id } });
+        } else {
+          navigate(url, { state: { openTransactionId: target.transactionId } });
+        }
+        return;
+      }
+
+      if (target.kind === 'schedule') {
+        if (!schedules.some(s => s.id === target.scheduleId)) await refreshFinanceData();
+        navigate(`/customers/${encodeURIComponent(target.customerId)}?tab=schedules`, {
+          state: { openScheduleId: target.scheduleId },
+        });
+        return;
+      }
+
+      if (target.kind === 'customer') {
+        navigate(`/customers/${encodeURIComponent(target.customerId)}${target.tab ? `?tab=${target.tab}` : ''}`);
+        return;
+      }
+
+      if (target.kind === 'accounts') {
+        navigate('/settings?tab=access');
+        return;
+      }
+
+      navigate('/settings?tab=general');
+    } catch {
+      addToast('Cílový záznam již není dostupný.', 'info');
+    } finally {
+      setResolvingKey(null);
+    }
+  };
+
+  if (error) return <ErrorState message={error} onRetry={() => { setError(''); void fetchFeed({ cat: category, q: urlQuery }).catch(c => setError(getErrorMessage(c))); }} />;
   if (!items) return <LoadingState />;
 
-  const hasFilters = Boolean(category || search.trim());
+  const hasFilters = Boolean(category || searchInput.trim() || urlQuery.trim());
 
   return (
-    <section className="panel overflow-hidden" aria-label="Důležité změny">
+    <section className="panel overflow-hidden access-section-panel" aria-label="Důležité změny">
       <WorkspaceTableToolbar
         title="Důležité změny"
         count={items.length}
-        onReset={hasFilters ? () => { setCategory(''); setSearch(''); } : undefined}
+        onReset={hasFilters ? () => { setSearchInput(''); updateQueryParams({ cat: '', q: '' }); } : undefined}
       >
         <WorkspaceTableSearch
           id="audit-search"
           label="Hledat v důležitých změnách"
           placeholder="Hledat aktéra, doklad, účet…"
-          value={search}
-          onChange={setSearch}
+          value={searchInput}
+          onChange={setSearchInput}
         />
         <FilterSelect
           aria-label="Filtrovat události podle oblasti"
           value={category}
-          onChange={e => setCategory(e.target.value as AuditCategory | '')}
+          onChange={e => updateQueryParams({ cat: e.target.value as AuditCategory | '' })}
         >
           <option value="">Všechny oblasti</option>
           <option value="accounts">Účty a role</option>
@@ -1691,57 +1920,109 @@ export function AccessAudit() {
         </div>
       ) : (
         <ul className="divide-y divide-rule">
-          {items.map(event => (
-            <li key={event.id} className="p-4 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={categoryVariant(event.category)}>{event.categoryLabel}</Badge>
-                  <span className="tabular-nums">{new Date(event.createdAt).toLocaleString('cs-CZ')}</span>
-                  <span>·</span>
-                  <span className="font-medium text-ink-secondary">
-                    {event.actorName}
-                    {event.actorRoleName ? ` (${event.actorRoleName})` : ''}
-                  </span>
+          {items.map(event => {
+            const formattedDateTime = new Date(event.createdAt).toLocaleString('cs-CZ', {
+              day: 'numeric',
+              month: 'numeric',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+            return (
+              <li key={event.id} className="access-audit-item">
+                <div className="access-audit-main">
+                  <div className="access-audit-headline">
+                    <Badge variant={event.badgeTone} className="access-audit-badge">
+                      {event.badgeLabel}
+                    </Badge>
+                    <span className="access-audit-title">{event.title}</span>
+                  </div>
+
+                  <div className="access-audit-meta">
+                    {event.subjectParts.length > 0 && (
+                      <>
+                        {event.subjectParts.map((part, idx) => {
+                          const clickable = Boolean(part.targetKind && canFollowTarget(part.targetKind));
+                          return (
+                            <React.Fragment key={idx}>
+                              {idx > 0 && <span className="access-audit-sep" aria-hidden="true">·</span>}
+                              {clickable ? (
+                                <button
+                                  type="button"
+                                  className="access-audit-link"
+                                  disabled={resolvingKey === `${event.eventNumber}:${part.targetKind}:${idx}`}
+                                  onClick={() => void handleOpenTarget(event, part, idx)}
+                                >
+                                  {part.label}
+                                </button>
+                              ) : (
+                                <span className="access-audit-subject">{part.label}</span>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                        <span className="access-audit-sep" aria-hidden="true">·</span>
+                      </>
+                    )}
+                    <span className="access-audit-actor">
+                      {event.actorName}
+                      {event.actorRoleName ? ` (${event.actorRoleName})` : ''}
+                    </span>
+                    <span className="access-audit-sep" aria-hidden="true">·</span>
+                    <time dateTime={event.createdAt} className="access-audit-time tabular-nums">
+                      {formattedDateTime}
+                    </time>
+                  </div>
                 </div>
-                <span className="tabular-nums">Záznam #{event.eventNumber}</span>
-              </div>
 
-              <p className="text-sm font-medium text-ink">{event.summary}</p>
+                <details
+                  className="access-audit-details"
+                  ref={node => {
+                    if (node) detailsNodesRef.current.set(event.eventNumber, node);
+                    else detailsNodesRef.current.delete(event.eventNumber);
+                  }}
+                  onToggle={e => {
+                    if (e.currentTarget.open) openEventNumbersRef.current.add(event.eventNumber);
+                    else openEventNumbersRef.current.delete(event.eventNumber);
+                  }}
+                >
+                  <summary className="access-audit-toggle">
+                    <span>{event.detailLabel}</span>
+                    <ChevronDown className="access-audit-chevron" size={14} aria-hidden="true" />
+                  </summary>
 
-              {(event.targetLabel || event.reason) && (
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary">
-                  {event.targetLabel && <span>Předmět: {event.targetLabel}</span>}
-                  {event.reason && <span>Důvod: <strong className="font-medium text-ink">{event.reason}</strong></span>}
-                </div>
-              )}
+                  <div className="access-audit-detail-body">
+                    {event.detailSummary && (
+                      <p className="access-audit-detail-lead">{event.detailSummary}</p>
+                    )}
 
-              {event.changes.length > 0 && (
-                <details className="access-audit-details pt-1">
-                  <summary>Detail změn ({event.changes.length})</summary>
-                  <div className="overflow-x-auto">
-                    <table className="access-audit-table">
-                      <thead>
-                        <tr>
-                          <th>Položka</th>
-                          <th>Původní hodnota</th>
-                          <th>Nová hodnota</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {event.changes.map((change, idx) => (
-                          <tr key={idx}>
-                            <td className="font-medium text-ink">{change.label}</td>
-                            <td className="text-muted">{change.before ?? '—'}</td>
-                            <td className="text-ink">{change.after ?? '—'}</td>
-                          </tr>
+                    {event.details.length > 0 && (
+                      <dl className="access-audit-dl">
+                        {event.details.map((item, idx) => (
+                          <div key={idx} className="access-audit-dl-row">
+                            <dt>{item.label}</dt>
+                            <dd>
+                              {item.before != null && item.after != null ? (
+                                <span className="access-audit-diff">
+                                  <span className="text-muted tabular-nums">{item.before}</span>
+                                  <span className="access-audit-arrow" aria-hidden="true">→</span>
+                                  <span className="font-medium text-ink tabular-nums">{item.after}</span>
+                                </span>
+                              ) : (
+                                <span className="text-ink tabular-nums">{item.value ?? item.after ?? item.before ?? ''}</span>
+                              )}
+                            </dd>
+                          </div>
                         ))}
-                      </tbody>
-                    </table>
+                      </dl>
+                    )}
+
+                    <p className="access-audit-record-id">Záznam #{event.eventNumber}</p>
                   </div>
                 </details>
-              )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -1754,7 +2035,7 @@ export function AccessAudit() {
             isLoading={loadingMore}
             onClick={() => {
               setLoadingMore(true);
-              void fetchFeed({ cursor: nextCursor, append: true, cat: category, q: search })
+              void fetchFeed({ cursor: nextCursor, append: true, cat: category, q: urlQuery })
                 .catch(cause => setError(getErrorMessage(cause)))
                 .finally(() => setLoadingMore(false));
             }}
