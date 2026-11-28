@@ -798,3 +798,131 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Před nasazením vytvořena privátní záloha vývojové databáze a ověřeno čtení seznamu obsahu archivu. Aplikován ověřený patch, API převzal stávající vývojový proces.
 - **Ověření:** Migrace `0032_access_roles` je v evidenci DB, veřejné `/api/health` vrátilo 200 s připojenou databází, `git diff --check` prošel. Ve veřejném DEV přes Chromium ověřeno přihlášení stávajícího správce, sekce Účty a role a otevření editoru se správně dostupným přepínačem GPC a zamčeným stornem.
 - **Zbývá / rizika:** Na DEV nebyla při ověření uložena role ani spuštěna obchodní operace. Obnova zálohy nasazované instance se neprováděla.
+
+### 2026-11-27 · AGY · Přepracování Účty a role a Důležité změny v izolované kopii
+- **Úkol:** Implementovat a ověřit v izolované kopii správu účtů s 24h počátečním heslem bez pozvánek, hromadné ukládání rolí, úpravy výchozí role `Uživatel` a čitelné `Důležité změny` bez technických identifikátorů.
+- **Změněné soubory:** Aplikační změny, migrace `0033_settings_accounts_audit.sql` a testy jsou v izolované kopii `/home/coder/rental-settings-v2` a v patchi `/home/coder/rental-settings-v2/settings-v2.patch` (23 souborů); v živém checkoutu přibyl pouze tento záznam.
+- **Provedeno:** Pravý drawer Přidat účet s jednorázovým 24h heslem a vynucenou změnou při prvním přihlášení (vč. zachování 2FA), oddělená aktivace deaktivovaných a historických `cashier` účtů, atomické dávkové ukládání rolí s potvrzením a transakční ochranou role Správce, editovatelná vestavěná role `Uživatel` s obnovením výchozích práv a hlídáním závislostí, a překlad událostí `Důležité změny` do češtiny bez UUID a názvů tabulek.
+- **Ověření:** Prošly `npm run lint`, `npm run build`, serverové `npx tsc --noEmit`, kompletní izolovaná DB sada `test:audit` (70/70) a prohlížečová sada Chromium `accessRoles.browser.mjs` (7/7 průchodů vč. 390 px mobilu, světlého/tmavého režimu a inspekce screenshotů). Ověřeno čisté `git apply --check settings-v2.patch` vůči `/home/coder/workspace` a `/api/health` na `pay.raulcto.dev`. Do živé DB ani aplikace nebylo zapsáno; dočasné testovací databáze odstraněny.
+- **Zbývá / rizika:** Změny a migrace `0033` čekají na aplikaci v cílovém checkoutu po schválení uživatelem; reset 2FA přes UI byl záměrně vynechán. Projektový `cloudcli-browser` nebyl použit (vizuální kontrola proběhla na screenshotech z izolované instance Chromium).
+
+### 2026-11-27 · AGY · Nasazení Účtů a rolí v2 a Důležitých změn na pay.raulcto.dev
+- **Úkol:** Aplikovat ověřený patch `settings-v2.patch` na živý vývojový checkout a zpřístupnit změny na `https://pay.raulcto.dev`.
+- **Změněné soubory:** Aplikováno 23 souborů z `/home/coder/rental-settings-v2/settings-v2.patch` do `/home/coder/workspace` (vč. `0033_settings_accounts_audit.sql`), `docs/CURRENT_STATE.md` a tento záznam.
+- **Provedeno:** Před nasazením vytvořena šifrovaná záloha vývojové DB do `/home/coder/rental-backups`. Patch aplikován do checkoutu a kontrolován přes `git diff --check`; `tsx watch` automaticky restartoval API a spustil migraci `0033`.
+- **Ověření:** `https://pay.raulcto.dev/api/health` vrátilo `200` s `db: "connected"`, `POST /api/auth/accept-invitation` vrátil `410`. V DEV DB ověřen záznam migrace `0033` (`1800000000006`), přítomnost `built_in_role_overrides`, odstranění `access_invitations`, sloupce `audit_events.operation` a `auth_sessions.kind` jako `text`, nové sloupce na `users` a aktivní správce s `must_change_password = false`. Dále prošly `npm run lint`, serverové `tsc --noEmit` i načtení `https://pay.raulcto.dev/login` v headless Chromium (`200`, nadpis `Přihlášení`, `0` page errors; očekávané `401` na `/api/auth/me` před přihlášením). Bez zápisů do reálných provozních dat.
+- **Zbývá / rizika:** Živý zápisový průchod v `pay.raulcto.dev` ponechán k prohlídce uživatelem; projektový `cloudcli-browser` nebyl použit. Obnova zálohy nasazované DEV instance se neprováděla.
+
+### 2026-11-27 · Codex · Cílený UI/UX audit Účtů a rolí a Důležitých změn
+- **Úkol:** Prověřit obě sekce Nastavení bez změn aplikace, dat a nasazení.
+- **Změněné soubory:** Pouze tento záznam v `docs/WORKLOG.md`.
+- **Provedeno:** Na DEV prohlédnuty účty, formulář pro založení účtu, pevná a výchozí role a přehled změn. Pro srovnání použity Zařízení a Můj účet.
+- **Ověření:** T3 Preview, desktop 1280 × 800 a 1440 × 900, mobilní viewport 390 × 720. Vyzkoušeny lokální koncepty a jejich zahození, závislosti oprávnění a starší události. Prověřeno 74 položek a text 73 detailů. Uložení, vydání hesla a deaktivace se na DEV nespouštěly.
+- **Zbývá / rizika:** Filtr může skrýt účet s neuloženou změnou, mobilní editor odděluje souhrn a uložení od spodních práv, starší události obsahují technické poznámky a některé detaily storna směšují stav s částkou. Přiložené screenshoty nebyly dostupné.
+
+### 2026-11-27 · Codex · Cílené opravy Účtů a rolí a Důležitých změn
+- **Úkol:** Zapracovat čtyři skupiny oprav z cíleného auditu Nastavení bez změny nasazení.
+- **Změněné soubory:** V izolované kopii `/home/coder/rental-settings-fixes.Emgffu` upraveny `AccessSettings.tsx`, `access-settings.css`, `auditPresentation.service.ts` a dvě stávající testovací sady. Patch `/home/coder/rental-settings-fixes.Emgffu/settings-audit-fixes.patch`. V obsluhovaném checkoutu jen tento záznam.
+- **Provedeno:** Doplněn souhrn čekajících rolí a zobrazení skrytých dotčených účtů, mobilní patička editoru se souhrnem, upozornění k počátečnímu heslu, čitelné důvody a peněžní hodnoty storna a skládané hodnoty detailu.
+- **Ověření:** Lint, build, serverové `tsc --noEmit`, izolovaný `test:audit` (70/70), prohlížečový scénář s více syntetickými účty a kontrola patche prošly. T3 Preview a Chromium ověřily desktop a 390 px včetně dostupné patičky, uložení a revokace relací, vydání hesla a storna bez vodorovného posunu.
+- **Zbývá / rizika:** Živý DEV nebyl měněn ani použit k zápisu. Vizuální ověření proběhlo v emulovaném viewportu. `cloudcli-browser` nebyl k dispozici.
+
+### 2026-11-27 · AGY · Vizuální doladění čtyř záložek Nastavení systému
+- **Úkol:** Zkompaktnit a sjednotit všechny čtyři záložky v Nastavení systému (`Účty a role`, `Důležité změny`, `Organizace a doklady`, `Můj účet`) bez změny API, databáze a nasazení.
+- **Změněné soubory:** `src/components/views/AccessSettings.tsx`, `src/components/views/access-settings.css`, `src/components/views/SettingsView.tsx`, `src/components/views/SecurityTab.tsx`, `server/tests/accessRoles.browser.mjs`, tento záznam.
+- **Provedeno:** V `Účty a role` odstraněny duplicitní počty v přepínači pohledů a text `Přihlášený účet` (ponechán štítek `Vy`), zmenšeno svislé odsazení řádků, lišta `Uložit změny rolí` s výpisem všech dotčených účtů (vč. skrytých filtrem) se zobrazuje jen při neuložených změnách a nezměnitelné role (`Správce` jako poslední správce, neaktivní účty) mají statický text s vysvětlením. V `Důležitých změnách` zvýrazněna hlavní věta bez dvojitých teček (např. po `s.r.o.`), `Předmět` jen když přidává novou informaci, `Záznam #` přesunut do detailu a detail na mobilu se skládá bez vodorovného posunu. V `Organizaci a dokladech` karta zarovnána vlevo s omezenou šířkou a poli podle obsahu (na mobilu pod sebe). V `Mém účtu` zkrácen nadpis na `Změna hesla`, u 2FA ponechán jeden nadpis se stavovým štítkem a instrukcí.
+- **Ověření:** `npm run lint`, `npm run build`, `git diff --check`, izolovaná sada `accessRoles.browser.mjs` (7/7 PASS) a ověřovací průchod Chromium na `1440×900` a `390×844` se snímky všech čtyř záložek (vč. čistého a rozpracovaného/filtrovaného stavu účtů, detailu `Důležitých změn` s `s.r.o.`, rozložení formuláře organizace a karty 2FA) prošly bez vodorovného přetečení. Do živé DB nebylo zapisováno, dočasné DB i služby byly uklizeny a `/api/health` na `pay.raulcto.dev` vrací `200`.
+- **Zbývá / rizika:** Změny jsou přímo v checkoutu DEV (viditelné přes běžící Vite dev server); projektový `cloudcli-browser` nebyl použit (vizuální kontrola provedena ze screenshotů v headless Chromium).
+
+### 2026-11-27 · AGY · Dvě karty v Nastavení → Organizace a doklady
+- **Úkol:** Přestavět záložku `Organizace a doklady` do dvousloupcové mřížky karet podle `Můj účet` se společným tlačítkem uložení a jednou poznámkou nahoře, bez změny API, databáze a nasazení.
+- **Změněné soubory:** `src/components/views/SettingsView.tsx`, `src/components/views/access-settings.css`, tento záznam.
+- **Provedeno:** V `GeneralSettings` vytvořeny dvě horní hranou zarovnané karty v `grid-cols-1 xl:grid-cols-2 gap-4 items-start`: `Údaje společnosti` (název, `IČO`/`DIČ` vedle sebe v `sm:grid-cols-2`, sídlo) a `Kontakty a bankovní účet` (e-mail, telefon, číslo účtu + kód banky v `.settings-org-bank-row`), společná poznámka nad formulářem a společné tlačítko `Uložit údaje společnosti` vpravo pod oběma kartami; pod `xl`/`sm` se karty i páry polí skládají pod sebe.
+- **Ověření:** `npm run lint`, `npm run build`, `git diff --check` a izolovaný průchod Chromium (`1440×900`, `1920×1080` a `390×844`) s ověřením geometrie karet/polí, validace e-mailu a uložení proti syntetické `audit_browser_*` DB prošly bez vodorovného posunu. Dočasná DB i harness uklizeny, `/api/health` na `pay.raulcto.dev` vrací `200`.
+- **Zbývá / rizika:** Změny jsou přímo v checkoutu DEV (viditelné přes běžící Vite); projektový `cloudcli-browser` nebyl použit.
+
+### 2026-11-27 · AGY · Jednotný panel s patičkou pro Nastavení → Organizace a doklady
+- **Úkol:** Sloučit dvousloupcový formulář `Organizace a doklady` do jednoho `.panel` boxu tak, aby společné tlačítko `Uložit údaje společnosti` sedělo uvnitř patičky boxu podle designového standardu.
+- **Změněné soubory:** `src/components/views/SettingsView.tsx`, tento záznam.
+- **Provedeno:** Obě sekce (`Údaje společnosti` a `Kontakty a bankovní účet`) vloženy jako dvousloupcová mřížka s oddělovačem (`divide-y xl:divide-y-0 xl:divide-x divide-rule`) do společného `<form className="panel overflow-hidden">` se sdílenou patičkou uvnitř boxu (`border-t border-rule`).
+- **Ověření:** `npm run lint`, `npm run build`, `git diff --check` a izolovaný průchod Chromium (`1440×900` světlý/tmavý, `1920×1080` a `390×844`) potvrdily umístění tlačítka uvnitř panelu, zarovnání obou sekcí, validaci e-mailu i uložení bez vodorovného posunu. Dočasná DB i harness uklizeny, `/api/health` na `pay.raulcto.dev` vrací `200`.
+- **Zbývá / rizika:** Změny jsou přímo v checkoutu DEV (viditelné přes běžící Vite); projektový `cloudcli-browser` nebyl použit.
+
+### 2026-11-27 · AGY · Přehledné Důležité změny s přímými odkazy na záznamy
+- **Úkol:** Přepracovat `Nastavení → Důležité změny` (kompaktní dvouřádkový seznam s tlumenými barevnými štítky typu události, rozbalovací detail podle typu akce bez šedých boxů a duplicit, zarovnání ovladače detailu k prvnímu řádku na desktopu, čitelnější aktér a čas) a přidat přímé odkazy na konkrétní záznamy se zachováním filtru a pozice při návratu zpět.
+- **Změněné soubory:** `server/src/services/auditPresentation.service.ts`, `server/src/routes/access.ts`, `src/api/client.ts`, `src/context/AppContext.tsx`, `src/components/views/AccessSettings.tsx`, `src/components/views/access-settings.css`, `server/tests/settingsAccountsAudit.integration.test.ts`, tento záznam.
+- **Provedeno:** V `auditPresentation.service.ts` sjednocena struktura událostí (štítky `Platba`, `Storno`, `Odpis`, `Sleva`, `Role`, `Účet` aj. přes existující `Badge`, první řádek akce a výsledek, druhý řádek předmět + aktér + čas, specifický detail pro příjem platby včetně `Úhrada předpisu za <měsíc rok> v plné výši`, jednorázové porovnání `Předepsaná částka` u odpisu/slevy s důvodem, storno bez opakování dokladu/částky z záhlaví a bez přebírání původní poznámky bankovní transakce). Přidána `subjectParts` s označením cíle pouze u existujících jednoznačných záznamů a admin endpoint `GET /api/access/audit/:eventNumber/target` (`resolveAuditEventTarget`) bez UUID v auditním feedu. V `AppContext.tsx` napojeno otevírání detailu předpisu/platby na `location.state` při přechodu vpřed (při `POP` se překryvy zavřou). V `AccessSettings.tsx` (`AccessAudit`) a `access-settings.css` zarovnán ovladač `Detail …` vpravo k prvnímu řádku na desktopu, vylepšen kontrast aktéra a času, filtry navázány na URL (`?tab=audit&cat=...&q=...`) a pozice scrollu `#main-content`, počet načtených řádků i otevřené detaily obnoveny přes `sessionStorage` při návratu zpět.
+- **Ověření:** `npm run lint`, `npm run build`, serverové `npx tsc --noEmit`, `git diff --check`, izolovaná integrační sada `test:audit` (70/70) a prohlížečová sada Chromium `accessRoles.browser.mjs` (7/7) + Playwright průchod na `1440×900` (světlý/tmavý) i `390×844` (zarovnání ovladače detailu, rozbalení detailů, přímé odkazy na PPD platby, PPD storna a odpis předpisu, prostý text u nedostupného záznamu a zachování filtru i scrollu po návratu zpět) prošly. Dočasná databáze i testovací harness uklizeny, porty `3010`/`3011` volné a `/api/health` na `pay.raulcto.dev` vrací `200` (`db: "connected"`).
+- **Zbývá / rizika:** Změny jsou v checkoutu DEV (nasazení neměněno); projektový `cloudcli-browser` nebyl použit (vizuální kontrola proběhla v headless Chromium nad izolovanou syntetickou DB `audit_browser_*`).
+
+### 2026-11-27 · Codex · Předprodukční audit aktuálního checkoutu
+- **Úkol:** Nezapisující průchod živého DEV, izolované životní cykly, účetní kontrola a podmínky produkce.
+- **Změněné soubory:** Auditní report a důkazy v `audit/pre-production-2026-11-27/`, provozní souhrn a tento záznam.
+- **Provedeno:** Tři role na stejném nájmu, nový výdej, vratka, storno a oprava. Obnoven a migrován listopadový archiv DEV do samostatné DB.
+- **Ověření:** 70/70 testů, sestavený frontend a server, Chromium 1440/390, sedm skupin účtů a rolí, lokální HTTPS a odvolání relace. Čisté inkaso i alokace původního zákazníka 4 390 Kč.
+- **Zbývá / rizika:** NO-GO. Přímý prodej dosud nepronajatého kusu vrací 500, přejmenování zařízení mění položku historického PPD, samostatný zápis jména přes API může rozdělit údaje UI a dokladu. Důkazy pro cílové nasazení jsou v [reportu](../audit/pre-production-2026-11-27/AUDIT.md).
+
+### 2026-11-27 · Codex · Tři opravy předprodukčního auditu v odděleném worktree
+- **Úkol:** Opravit přímý skladový prodej, opis PPD a aktualizaci jména. Navrhnout provozní zálohy, prvotní import a XLSX k samostatnému schválení.
+- **Změněné soubory:** Nová migrace 0034, API prodeje a předpisů, ukládání položek PPD, vykreslení a tisk dokladu, zákaznické API, cílené testy a návrh.
+- **Provedeno:** Přímý prodej vytvoří samostatný předpis s vazbou na kus; hotovost přidá jednu alokaci a PPD. Položky PPD se ukládají při vystavení. Rozporný požadavek na jméno osoby vrací 400, platná změna jména nebo příjmení přepočítá celé jméno.
+- **Ověření:** Tři regresní testy selhaly před opravou a po ní prošly. Lint, Vite build, serverový TypeScript, izolovaná sada 73/73 a Chromium prodej, jméno, opis a výstup A4 prošly. Migrace listopadové kopie DEV z 33 na 35 záznamů a opakované spuštění prošly se shodnými součty.
+- **Zbývá / rizika:** Cílové nasazení zůstává otevřené. Návrh a konkrétní akceptační důkazy jsou v [návrhu před spuštěním](NAVRH_PRED_SPUSTENIM_2026-11-27.md).
+
+### 2026-11-27 · Codex · Kandidát dalšího vydání, zálohy a XLSX
+- **Úkol:** Začlenit tři auditní opravy, implementovat zálohy a export dlužníků, ponechat prvotní import v návrhu.
+- **Změněné soubory:** Oddělený worktree na release větvi, zálohovací skripty a Compose, stav záloh v Nastavení, XLSX v Přehledu, přístupová práva a testy, lockfily, provozní příručka a protokol kandidáta.
+- **Ověření:** 73/73 serverových a integračních testů, lint, TypeScript, Vite, Docker přes lokální HTTPS po obnově a migraci, Chromium pro tři opravy i XLSX a role. WebDAV upload/download/restore a testovací HTTPS alert prošly v izolaci.
+- **Zbývá / rizika:** Schválený cílový obraz a data, nezávislé úložiště a přílohy, skutečný příjemce alertu a nácvik návratu obrazu s kompatibilní DB. [Protokol kandidáta](RELEASE_CANDIDATE_2026-11-27.md)
+
+### 2026-11-28 · Codex · Nasazení kandidáta na DEV
+- **Úkol:** Commitnout a zpřístupnit ověřeného kandidáta na DEV, ověřit podmínky pro vydání.
+- **Provedeno:** Commit `35bf846`, samostatný checkout `/home/coder/rental-dev-candidate`, přepnuty uživatelské jednotky `rental-backend` a `rental-frontend`. Před přepnutím vytvořen a ověřen šifrovaný archiv DEV. Původní checkout slouží jako zdroj předchozí verze.
+- **Ověření:** Obnovený předmigrační snapshot spustil předchozí API s HTTP 200. Migrace kandidáta v kopii prošla dvakrát. Živá 0034 má shodný hash a účetní kontrola hlásí nula nesouladů. Veřejné HTTPS v T3 vrátilo API health 200 a obsloužilo moduly XLSX a Záloh. Stav záloh odmítá anonymní dotaz 401. Obraz `rental-release:35bf846` má runtime vrstvy shodné s obrazem ověřeným v izolaci.
+- **Zbývá:** Cílová produkční infrastruktura, nezávislá obnova, skutečný příjemce a nácvik produkčního návratu. V živém browseru ověřena anonymní cesta, přihlášené scénáře doložilo předchozí izolované ověření.
+
+### 2026-11-28 · Codex · Lokální týdenní zálohy ke stažení
+- **Zadání:** Ukládat zálohy na server a umožnit Správci ruční stažení. Automatické odesílání archivů a upozornění je odloženo.
+- **Provedeno:** Týdenní šifrovaná záloha, ověřovací obnova do nové DB, dva odkazy v Nastavení a viditelné chyby. Na DEV aktivován uživatelský timer na pondělí 03:00 Europe/Prague.
+- **Ověření:** První záloha DEV prošla obnovou a readiness vrací `passed:true`. Nasazení používá existující šifrovací klíč a soukromý adresář.
+- **Stažení a oprávnění:** V izolovaném Chromium staženy obě části a porovnány SHA‑256 i počet bajtů. Uživatel bez role Správce dostal pro stav i oba downloady 403. Lint, serverový TypeScript a Vite build prošly.
+
+### 2026-11-28 · Codex · Dlužníci a záloha databáze v jednom ZIPu
+- **Úkol:** Přesunout Excel do Zákazníci → Dlužníci, zpřístupnit viditelný filtr a sjednotit souhrn s exportem. Zjednodušit ruční zálohu a ponechat týdenní šifrovanou provozní kopii.
+- **Provedeno:** Jedna lišta se stavem dluhu, vyhledáváním a exportem. Přehled odkazuje na dlužníky po splatnosti, řádky odkazují na odpovídající předpisy. Správce stahuje ověřený ZIP, zahájení stažení má událost v Důležitých změnách.
+- **Ověření:** Lint, Vite build, serverový TypeScript a 74/74 serverových testů. Chromium potvrdil tři filtry, smíšený dluh, VS s nulami, Excel z druhé stránky, návaznost na předpisy a ZIP s auditem a omezením oprávnění. Ověřena zkušební síťová obnova šifrované kopie, kontrolní součty, finance a otevření PNG z obnoveného ZIPu. Simulovaná chyba zachovala ZIP a případ převzal testovací HTTPS webhook.
+- **Zbývá:** V cíli ověřit vzdálené úložiště, jeho retenci, skutečného příjemce upozornění a externí přílohy. Živý DEV i produkční nasazení zůstávají na dosavadní verzi.
+
+### 2026-11-28 · Codex · Přepnutí DEV na Dlužníky a ZIP
+- **Provedeno:** DEV frontend, API a týdenní služba převedeny na samostatný checkout `/home/coder/rental-dev-debtors`. Původní checkout a dřívější archivy jsou zachované.
+- **Ověření:** První nový ZIP se obnovil v izolované DB, readiness `passed:true`, veřejný health HTTP 200, modul Dlužníků doručen a anonymní ZIP HTTP 401. Další týdenní běh pondělí 03:00 Europe/Prague.
+
+### 2026-11-28 · Codex · Přesun exportu dlužníků a nasazení na DEV
+- **Provedeno:** Excel je v Přehledu zákazníků. Rozsah přebírá hledání, stav a finanční kartu. Historické odkazy na Dlužníky se přesměrují do přehledu. Na DEV nasazena také dříve ověřená karta Záloh.
+- **Ověření:** Lint, build a existující prohlížečová sada prošly v izolaci. XLSX z druhé stránky, tři rozsahy dluhu, zákazník s 1 000 Kč po splatnosti a 500 Kč v termínu, nulový výsledek, oprávnění a simulovaný historický archivovaný dlužník. Rozložení ověřeno při 1440 a 390 px.
+- **Nasazení:** Veřejné HTTPS vrátilo 200 a nové moduly Zákazníků, Přehledu a Záloh. Produkční nasazení a data nebyla dotčena.
+
+### 2026-11-28 · AGY · Rozšíření XLSX exportu dlužníků o kontakty a rozpis pohledávek
+- **Úkol:** Rozšířit stávající export dlužníků v Přehledu zákazníků na dvoulistový XLSX (`Dlužníci` a `Rozpis pohledávek`) se zachováním umístění tlačítka a oprávnění `debtors.export`.
+- **Provedeno:** `src/utils/debtorsXlsx.ts` generuje list `Dlužníci` (hlavička s datem sestavy a filtrem nahoře, sloupce Zákazník, Telefon hned za jménem, E-mail, VS, Po splatnosti, Ve lhůtě, Celkem k úhradě, deduplikovaná období po splatnosti včetně skutečných typů jednorázových pohledávek jako `Prodej zařízení` / `Odkup zařízení`, Nejstarší neuhrazená splatnost a součtový řádek) a list `Rozpis pohledávek` (jeden řádek na otevřený předpis se zařízením, evidenčním kódem, splatností, stavem, dny po splatnosti, předepsanou částkou, samostatným sloupcem `Sleva / odpis`, započtenými úhradami a zbývající částkou). Zapnuto zvýraznění záhlaví, AutoFilter, ukotvení hlavičky, dynamické šířky sloupců a datové typy (čísla `#,##0 "Kč"`, data `dd.mm.yyyy`, text `@` pro telefon/VS/kód). `GET /api/finance/schedules` vrací i `deviceName` a `deviceCode`, aby rozpis fungoval i rolím s `debtors.export` bez `devices.read`. Sdílený výběr otevřených předpisů přes `getOpenCustomerDebtSchedules` v `src/utils/financeUtils.ts`.
+- **Ověření:** `npm run lint`, server `tsc --noEmit`, `npm run build`, jednotkové testy `debtorsXlsx.test.ts` + `uiPaymentStatus.test.ts` (5/5), izolovaný prohlížečový běh `accessRoles.browser.mjs` (stažení XLSX přes tlačítko v Přehledu zákazníků pro zákazníka se 2 měsíci po splatnosti, částečnou úhradou 300 Kč a 1 předpisem ve lhůtě, kontrola součtů, 2 listů, filtrů a delegované role `debtors.export` bez `devices.read`), izolovaná sada `test:audit` 75/76 (jediné nesouvisející selhání `backupRestore.integration.test.ts` kvůli chybějícímu binárnímu příkazu `zip` v PATH) a živý DEV health (`200`).
+- **Omezení:** V prostředí není nainstalovaný desktopový tabulkový procesor (LibreOffice Calc / Excel) ani `cloudcli-browser`; stažený XLSX byl ověřen přímo rozbalením a kontrolou OOXML struktury, typů buněk, formátů, AutoFilteru, ukotvení a šířek sloupců.
+
+### 2026-11-28 · AGY · Provozní XLSX exporty (dlužníci, platby a doklady, zařízení)
+- **Úkol:** Doladit XLSX export dlužníků (kompaktní souvislé měsíce, dynamická výška řádků) a doplnit provozní XLSX exporty přímo do lišt `Platby` (`Platby` + `Doklady` včetně VPD a meziměsíčního storna) a `Zařízení` (aktivní stav a filtry bez údajů z ukončených pronájmů).
+- **Provedeno:** Sdílený základ `src/utils/xlsxCommon.ts` (formáty `#,##0 "Kč"`, `dd.mm.yyyy`, `@`, ochrana proti Excel vzorcům, výpočet výšky zalomených řádků, AutoFilter, ukotvení hlavičky). `src/utils/debtorsXlsx.ts` komprimuje 3+ po sobě jdoucí měsíce po splatnosti v rámci roku a počítá dynamickou výšku řádků. `src/utils/paymentsXlsx.ts` + `PaymentsView.tsx` + `GET /api/finance/refunds` (`payments.read`) a `occurred_at` storna v `GET /api/finance/transactions` exportují 2 listy (`Platby` bez duplikování rozdělených plateb a s výdeji VPD záporně; `Doklady` včetně dříve vystavených PPD stornovaných ve vybraném měsíci bez dvojího započtení). `src/utils/devicesXlsx.ts` + `DevicesView.tsx` exportují aktuální výběr zařízení (všechny záložky včetně `V pronájmu`, `Skladem`, `Prodáno`, `Archiv`), bez údajů z ukončených pronájmů a s respektem k oprávněním `customers.read` / `rentals.read`. Odstraněny nadbytečné textové souhrny počtů pod exportními tlačítky ve všech třech hlavních přehledech (`CustomersView`, `PaymentsView`, `DevicesView`) a sjednoceno zarovnání lišty (`.workspace-table-filters`, `.workspace-export-action`) v `src/index.css`.
+- **Ověření:** `npm run lint`, `npm run build`, `git diff --check`, jednotkové testy `debtorsXlsx.test.ts` + `paymentsXlsx.test.ts` + `devicesXlsx.test.ts` + `uiPaymentStatus.test.ts` (10/10), `server npx tsc --noEmit` (před závěrečnou UI úpravou bez zásahu do serverového kódu), izolované prohlížečové sady proti `browserHarness.mjs` `accessRoles.browser.mjs` (9/9) a `workExports.browser.mjs` (4/4 po odstranění popisků, včetně vizuální kontroly 6 screenshotů na 1440px a 390px, všech 3 exportů ze stránky 2, prázdného stavu, omezených rolí a nulových UUID), izolovaná serverová sada `test:audit` 80/81 (před závěrečnou UI úpravou bez zásahu do serveru; jediný pád `backupRestore.integration.test.ts` kvůli chybějící binárce `zip`), živý DEV health (`200`, `db: connected`).
+- **Omezení:** V kontejneru není LibreOffice Calc ani Microsoft Excel (neověřeno fyzické otevření v desktopovém tabulkovém procesoru; ověřena OOXML struktura, typy buněk, formáty, výšky řádků, šířky sloupců, ukotvení a AutoFilter přímo z reálně stažených `.xlsx` souborů) ani CLI `zip` pro integrační test zálohy.
+
+### 2026-11-28 · Codex · Izolovaná inventura a sjednocení větví
+
+- **Úkol:** Zachytit zdrojový stav provozovaného DEV a připravit tematické větve nad vzdáleným main.
+- **Provedeno:** Izolovaná kopie odpojeného DEV na c01d0cb včetně zdrojových změn mimo Git. Rozděleny vrstvy období, UI, účtů a rolí, auditu, oprav financí, záloh a tří XLSX. Spojený zdroj byl proti kopii porovnán před přidáním tohoto záznamu.
+- **Ověření:** Shoda hashů 35 aplikovaných migrací. Lint, build, serverový TypeScript, 81 integračních testů a izolované Chromium scénáře rolí, zálohy, prodeje, dokladů a všech XLSX prošly.
+- **Stav:** První instalace v izolované kopii zasáhla sdílené závislosti přes dva zkopírované symlinky. Vite ohlásil 500 a API přestalo naslouchat. Obnova živého běhu čeká na svolení. Merge a úklid původních větví čekají na dokončení živé inventury.
+
+### 2026-11-28 · Codex · Obnova a ověření DEV
+
+- **Úkol:** Po výslovném povolení obnovit provoz a pokračovat v přípravě PR.
+- **Provedeno:** Ověřeny adresáře systemd služeb a dva cíle symlinků. Obnoveny původní závislosti podle shodných lockfilů a restartovány původní služby. Zdrojové soubory a konfigurace zůstaly zachovány.
+- **Ověření:** Veřejný frontend a health check odpovídají. Přihlášený průchod zobrazil přehled, předpisy, zákazníky, zařízení, platby, import a nastavení včetně rolí, auditu a záloh. Shodné záznamy všech aplikovaných migrací před restartem a po něm.
