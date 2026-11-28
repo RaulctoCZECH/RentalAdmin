@@ -416,6 +416,18 @@ export interface BankTransaction {
   };
 }
 
+export interface CashRefund {
+  id: number;
+  customerId: string;
+  date: string;
+  createdAt: string;
+  amount: number;
+  receiptNumber?: string | null;
+  receiptSnapshot?: BankTransaction['receiptSnapshot'] | null;
+  note?: string | null;
+  payerDisplayName?: string | null;
+}
+
 export type GpcMatchStatus = 'MATCHED' | 'UNMATCHED';
 
 export interface GpcStatementPreview {

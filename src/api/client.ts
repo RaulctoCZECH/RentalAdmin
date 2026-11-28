@@ -4,6 +4,7 @@ import type {
   AppSettings,
   BankTransaction,
   BankTransactionStatus,
+  CashRefund,
   CreditLedgerEntry,
   Customer,
   CustomerBankAccountItem,
@@ -132,6 +133,10 @@ interface CreditLedgerEntryDto extends Omit<CreditLedgerEntry, 'amount'> {
 interface CreditRefundDto {
   creditBalance: NumericValue;
   ledgerEntry?: CreditLedgerEntryDto;
+}
+
+interface CashRefundDto extends Omit<CashRefund, 'amount'> {
+  amount: NumericValue;
 }
 
 export interface PeriodSummary {
@@ -351,6 +356,11 @@ const parseTransaction = (transaction: BankTransactionDto): BankTransaction => (
   allocations: (transaction.allocations ?? []).map(parseAllocation),
 });
 
+const parseRefund = (refund: CashRefundDto): CashRefund => ({
+  ...refund,
+  amount: toNumber(refund.amount),
+});
+
 const parseCustomer = (customer: CustomerDto): Customer => ({
   ...customer,
   id: customer.id,
@@ -503,6 +513,7 @@ export const apiClient = {
     cashPayment: (data: { items: Array<{ scheduleId: string; amount: number }>; paymentDate: string; receiptNumber?: string; customerId?: string; directAmount?: number; note?: string; cashierName?: string }) =>
       fetchApi<BankTransactionDto>('/finance/cash-payments', { method: 'POST', body: JSON.stringify(data) }).then(parseTransaction),
     getTransactions: () => fetchApi<BankTransactionDto[]>('/finance/transactions').then((rows) => rows.map(parseTransaction)),
+    getRefunds: () => fetchApi<CashRefundDto[]>('/finance/refunds').then((rows) => rows.map(parseRefund)),
     getSchedules: () => fetchApi<PaymentScheduleDto[]>('/finance/schedules').then((rows) => rows.map(parseSchedule)),
     getAllocations: () => fetchApi<PaymentAllocationDto[]>('/finance/allocations').then((rows) => rows.map(parseAllocation)),
     getPeriodSummary: (period: string) => fetchApi<PeriodSummary>(`/finance/period-summary/${period}`),
@@ -535,7 +546,6 @@ export const apiClient = {
   settings: {
     backupDownloadUrl: (filename: string) => `${API_BASE_URL}/settings/backup-download?filename=${encodeURIComponent(filename)}`,
     backupStatus: () => fetchApi<BackupStatus | null>('/settings/backup-status'),
-
     get: () => fetchApi<Partial<AppSettings>>('/settings'),
     update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
   },

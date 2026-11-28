@@ -1,7 +1,7 @@
 import { logAccess } from '../services/access.service.js';
 import { adjustSchedule, getScheduleAdjustments } from '../services/scheduleAdjustment.service.js';
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
-import { todayInPrague } from '../utils/dates.js';
+import { todayInPrague, pragueDateFromTimestamp } from '../utils/dates.js';
 import { reconcileSettlementAllocations } from '../services/settlementAllocation.service.js';
 import { reserveCashDocument, snapshotCashItems } from '../services/cashDocument.service.js';
 import { pairPaymentSchema, moneySchema, dateOnlySchema, scheduleAdjustmentSchema } from '../shared/contracts.js';
@@ -10,7 +10,7 @@ import { pairPayment, PaymentError } from '../services/payment.service.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { bankTransactions, customerCreditLedger, equipment, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts, users } from '../db/schema.js';
-import { eq, sql, and, ne, gt, inArray, asc } from 'drizzle-orm';
+import { eq, sql, and, ne, gt, inArray, asc, desc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getErrorMessage } from '../utils/errors.js';
@@ -366,7 +366,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       const actorEvents = await db.execute(sql`
         SELECT DISTINCT ON (new_row->>'id', operation, new_row->>'status')
           new_row->>'id' AS payment_id, operation, new_row->>'status' AS status, actor,
-          new_row->>'pairing_reason' AS pairing_reason
+          new_row->>'pairing_reason' AS pairing_reason,
+          created_at AS occurred_at
         FROM audit_events WHERE table_name = 'bank_transactions'
           AND (operation = 'INSERT' OR (operation = 'UPDATE' AND new_row->>'status' = 'cancelled' AND old_row->>'status' <> 'cancelled'))
         ORDER BY new_row->>'id', operation, new_row->>'status', created_at, id
@@ -470,17 +471,22 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           }
         }
         
+        const cancelEvent = cancelledBy.get(tx.id);
+        const cancelledAtRaw = cancelEvent?.occurred_at;
+        const cancelledAtValue = cancelledAtRaw
+          ? new Date(String(cancelledAtRaw))
+          : tx.updatedAt;
         return {
           ...tx,
           receivedByUsername: receivedBy.get(tx.id) || username(tx.cashierName),
-          cancelledByUsername: username(cancelledBy.get(tx.id)?.actor),
+          cancelledByUsername: username(cancelEvent?.actor),
           pairingReason: tx.status === 'cancelled' ? null : tx.pairingReason,
-          cancellationNote: tx.status === 'cancelled' ? readCancellationNote(cancelledBy.get(tx.id)?.pairing_reason) : null,
+          cancellationNote: tx.status === 'cancelled' ? readCancellationNote(cancelEvent?.pairing_reason) : null,
           customerId: tx.customerId ?? txAllocs[0]?.customerId ?? txCredits[0]?.customerId ?? null,
           creditAmount: Number(decimal(txCredits.reduce((sum, entry) => sum + cents(entry.amount), 0n))),
           clientNote: tx.message,
           systemNote: tx.status === 'cancelled' ? null : tx.pairingReason,
-          cancelledAt: tx.status === 'cancelled' ? tx.updatedAt : null,
+          cancelledAt: tx.status === 'cancelled' ? (Number.isNaN(cancelledAtValue.getTime()) ? tx.updatedAt : cancelledAtValue) : null,
           allocations: txAllocs,
           matchSuggestion
         };
@@ -507,6 +513,50 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to fetch transactions' });
+    }
+  });
+
+  // GET /api/finance/refunds – returns issued cash credit refunds (VPD)
+  fastify.get('/refunds', async (request, reply) => {
+    try {
+      const rows = await db
+        .select({
+          id: customerCreditLedger.id,
+          customerId: customerCreditLedger.customerId,
+          amount: customerCreditLedger.amount,
+          receiptNumber: customerCreditLedger.receiptNumber,
+          receiptSnapshot: customerCreditLedger.receiptSnapshot,
+          note: customerCreditLedger.note,
+          createdAt: customerCreditLedger.createdAt,
+          customerName: customers.name,
+        })
+        .from(customerCreditLedger)
+        .leftJoin(customers, eq(customerCreditLedger.customerId, customers.id))
+        .where(eq(customerCreditLedger.entryType, 'refund'))
+        .orderBy(desc(customerCreditLedger.createdAt), desc(customerCreditLedger.id));
+
+      return rows.map((row) => {
+        const rawCents = cents(row.amount || '0');
+        const absCents = rawCents < 0n ? -rawCents : rawCents;
+        const snapshot = row.receiptSnapshot as { payerName?: string } | null;
+        const snapshotPayerName = typeof snapshot?.payerName === 'string' && snapshot.payerName.trim()
+          ? snapshot.payerName.trim()
+          : null;
+        return {
+          id: row.id,
+          customerId: row.customerId,
+          date: pragueDateFromTimestamp(row.createdAt),
+          createdAt: row.createdAt.toISOString(),
+          amount: Number(decimal(absCents)),
+          receiptNumber: row.receiptNumber ?? null,
+          receiptSnapshot: row.receiptSnapshot ?? null,
+          note: row.note ?? null,
+          payerDisplayName: snapshotPayerName || row.customerName || null,
+        };
+      });
+    } catch (error: unknown) {
+      request.log.error(error);
+      return reply.status(500).send({ error: 'Failed to fetch cash refunds' });
     }
   });
 

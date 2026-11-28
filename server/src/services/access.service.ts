@@ -87,7 +87,7 @@ allow('POST', 'rentals', { '': ['rentals.create'] });
 allow('PATCH', 'rentals', { '/:id': ['rentals.edit'] });
 allow('GET', 'documents', { '': ['customers.read', 'rentals.read'], '/by-customer/:customerId': ['customers.read'], '/by-rental/:rentalId': ['rentals.read'], '/:id': ['customers.read', 'rentals.read'] });
 allow('GET', 'billing', { '/periods': ['schedules.read'], '/preview-period': ['schedules.read'] });
-allow('GET', 'finance', { '/transactions': ['payments.read'], '/allocations': ['payments.read', 'schedules.read', 'customers.read'], '/schedules': ['schedules.read'], '/customer-summary/:customerId': ['customers.read', 'payments.read'], '/period-summary/:period': ['schedules.read'] });
+allow('GET', 'finance', { '/transactions': ['payments.read'], '/refunds': ['payments.read'], '/allocations': ['payments.read', 'schedules.read', 'customers.read'], '/schedules': ['schedules.read'], '/customer-summary/:customerId': ['customers.read', 'payments.read'], '/period-summary/:period': ['schedules.read'] });
 allow('POST', 'finance', { '/cash-payments': ['payments.cash'], '/payments/:id/pair': ['payments.pair'] });
 allow('POST', 'bank', { '/parse': ['gpc.preview'], '/commit': ['gpc.commit'] });
 allow('GET', 'auth', { '/me': [] });

@@ -12,6 +12,7 @@ import {
   Device,
   PaymentSchedule,
   BankTransaction,
+  CashRefund,
   PaymentAllocation,
   AppSettings,
   NavigationView,
@@ -79,6 +80,7 @@ export interface AppContextType {
   removeDeviceType: (typeToRemove: string) => void;
   schedules: PaymentSchedule[];
   transactions: BankTransaction[];
+  refunds: CashRefund[];
   allocations: PaymentAllocation[];
   settings: AppSettings;
   currentBillingPeriod: string;
@@ -208,6 +210,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loadRentals = () => can('rentals.read') ? apiClient.rentals.getAll() : Promise.resolve([]);
   const loadSchedules = () => can('schedules.read') ? apiClient.finance.getSchedules() : Promise.resolve([]);
   const loadTransactions = () => can('payments.read') ? apiClient.finance.getTransactions() : Promise.resolve([]);
+  const loadRefunds = () => can('payments.read') ? apiClient.finance.getRefunds() : Promise.resolve([]);
   const loadAllocations = () => can('payments.read') && can('customers.read') && can('schedules.read') ? apiClient.finance.getAllocations() : Promise.resolve([]);
   const loadSettings = () => can('organization.manage') ? apiClient.settings.get() : Promise.resolve({});
   const wasReauthRequired = React.useRef(false);
@@ -353,6 +356,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [schedules, setSchedules] = useState<PaymentSchedule[]>([]);
   const [transactions, setTransactions] = useState<BankTransaction[]>([]);
+  const [refunds, setRefunds] = useState<CashRefund[]>([]);
   const [allocations, setAllocations] = useState<PaymentAllocation[]>([]);
 
   // Selection states
@@ -455,12 +459,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLoading(true);
       setLoadError(null);
       try {
-        const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiAllocations, storedSettings] = await Promise.all([
+        const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiRefunds, apiAllocations, storedSettings] = await Promise.all([
           loadCustomers(),
           loadEquipment(),
           loadRentals(),
           loadSchedules(),
           loadTransactions(),
+          loadRefunds(),
           loadAllocations(),
           loadSettings(),
         ]);
@@ -539,6 +544,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Ensure allocations is always an array to prevent "Cannot read properties of undefined (reading 'length')"
         const safeTransactions = apiTransactions;
         setTransactions(safeTransactions);
+        setRefunds(apiRefunds || []);
 
         // Load allocations from both database payment_allocations and embedded transactions.allocations
         const loadedAllocations: PaymentAllocation[] = [...apiAllocations];
@@ -640,6 +646,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCustomers((prev) => prev.map((customer) => customer.id === customerId
         ? { ...customer, creditBalance: result.creditBalance }
         : customer));
+      await loadRefunds().then(setRefunds).catch(() => {});
       addToast('Přeplatek byl úspěšně vrácen.', 'success');
       return true;
     } catch (error: unknown) {
@@ -1216,13 +1223,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const reloadFinanceAfterPaymentChange = async (): Promise<void> => {
-    const [apiTransactions, apiSchedules, apiAllocations, apiCustomers] = await Promise.all([
+    const [apiTransactions, apiRefunds, apiSchedules, apiAllocations, apiCustomers] = await Promise.all([
       loadTransactions(),
+      loadRefunds(),
       loadSchedules(),
       loadAllocations(),
       loadCustomers(),
     ]);
     setTransactions(apiTransactions);
+    setRefunds(apiRefunds);
     setSchedules(apiSchedules);
     setAllocations(apiAllocations);
     setCustomers(apiCustomers);
@@ -1268,16 +1277,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
 
   const refreshFinanceData = async (): Promise<void> => {
-    const [freshCustomers, freshSchedules, freshTransactions, freshAllocations] = await Promise.all([
+    const [freshCustomers, freshSchedules, freshTransactions, freshRefunds, freshAllocations] = await Promise.all([
       loadCustomers(),
       loadSchedules(),
       loadTransactions(),
+      loadRefunds(),
       loadAllocations(),
     ]);
 
     setCustomers(freshCustomers);
     setSchedules(freshSchedules);
     setTransactions(freshTransactions);
+    setRefunds(freshRefunds);
     setAllocations(freshAllocations);
   };
 
@@ -1363,6 +1374,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         removeDeviceType,
         schedules,
         transactions,
+        refunds,
         allocations,
         settings,
         currentBillingPeriod,

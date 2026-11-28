@@ -9,3 +9,16 @@ export function todayInPrague(now: Date = new Date()): string {
 export function monthsBetween(from: string, to: string): number {
   return (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + (Number(to.slice(5, 7)) - Number(from.slice(5, 7)));
 }
+
+/** Kalendářní datum YYYY-MM-DD v časovém pásmu Europe/Prague z libovolného časového razítka nebo data. */
+export function pragueDateFromTimestamp(value?: string | Date | null): string {
+  if (!value) return '';
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? '' : todayInPrague(parsed);
+  }
+  return Number.isNaN(value.getTime()) ? '' : todayInPrague(value);
+}
