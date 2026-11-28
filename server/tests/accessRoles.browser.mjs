@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { unzipSync, strFromU8 } from '../../node_modules/fflate/esm/index.mjs';
 import { generate } from 'otplib';
 const playwrightMod = await import(process.env.PLAYWRIGHT_MODULE || '/home/coder/node_modules/playwright/index.js');
 const chromium = playwrightMod.chromium ?? playwrightMod.default?.chromium;
 
-const base = 'http://127.0.0.1:3010';
+const base = process.env.AUDIT_BROWSER_BASE || 'http://127.0.0.1:3010';
+assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.equal((await fetch(base + '/audit-harness').then(res => res.json())).protocol, 'release-audit-v1');
 const chrome = await chromium.launch({
   executablePath: process.env.AUDIT_CHROME || '/home/coder/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell',
@@ -78,6 +81,265 @@ async function createAndActivateUser(email, fullName, roleId, finalPassword = ow
 
 try {
   await page.goto(base + '/audit-login');
+  await page.goto(base + '/settings?tab=backup');
+  const downloadLabel = 'Stáhnout dlužníky do Excelu';
+  const download = page.getByRole('button', { name: downloadLabel, exact: true });
+  const backup = await api('GET', '/settings/backup-status', undefined, 200);
+  await page.getByText('Poslední ověřená obnova', { exact: true }).waitFor();
+  if (backup.data?.filename) {
+    if (backup.data.verifiedAt && backup.data.verifiedBackupAt === backup.data.createdAt) {
+      await page.getByText('Z této kopie', { exact: true }).waitFor();
+    }
+    const pending = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Stáhnout zálohu databáze' }).click();
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), backup.data.filename);
+    const zip = readFileSync(await file.path());
+    assert.equal(zip.length, backup.data.size);
+    if (backup.data.failure) assert.match(await page.getByRole('alert').innerText(), /Selhání/);
+    const members = unzipSync(zip);
+    assert.deepEqual(Object.keys(members).sort(), ['database.dump', 'manifest.json']);
+    const manifest = JSON.parse(strFromU8(members['manifest.json']));
+    assert.equal(createHash('sha256').update(members['database.dump']).digest('hex'), manifest.sha256);
+    const audit = await api('GET', '/access/audit?q=' + encodeURIComponent('Stažení zálohy databáze'), undefined, 200);
+    assert.ok(audit.data.items.some(event => event.title === 'Stažení zálohy databáze'));
+    console.log('PASS ZIP download, actual size, internal checksum and audit event');
+  }
+
+  const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const firstDayTwoMonthsAgo = new Date(now.slice(0, 7) + '-01T12:00:00Z');
+  firstDayTwoMonthsAgo.setUTCMonth(firstDayTwoMonthsAgo.getUTCMonth() - 2);
+  const startDateTwoMonthsAgo = firstDayTwoMonthsAgo.toISOString().slice(0, 10);
+  const firstDay = new Date(now.slice(0, 7) + '-01T12:00:00Z');
+  firstDay.setUTCMonth(firstDay.getUTCMonth() - 1);
+  const startDate = firstDay.toISOString().slice(0, 10);
+  const lastDay = new Date(now.slice(0, 7) + '-01T12:00:00Z');
+  lastDay.setUTCDate(0);
+  const endDate = lastDay.toISOString().slice(0, 10);
+  const buyer = 'Kontrola exportu ' + Date.now().toString().slice(-7);
+  let archivedDebtorId;
+  let mixedEquipmentCode = '';
+  const archivedDebtorName = 'Historický archivovaný dlužník ' + buyer.slice(-7);
+  for (let i = 0; i < 9; i++) {
+    const customer = (await api('POST', '/customers', {
+      name: i < 7 ? buyer + ' ' + i : i === 8 ? archivedDebtorName : 'Mimo filtr ' + buyer.slice(-7),
+      phone: i === 0 ? '+420 777 654 321' : '',
+      email: i === 0 ? 'dluznik0@example.invalid' : '',
+      variableSymbol: '00' + buyer.slice(-7) + i,
+    }, 201)).data;
+    const equipment = (await api('POST', '/equipment', { name: 'Export test ' + i, type: 'QA' }, 201)).data;
+    if (i === 0) {
+      mixedEquipmentCode = equipment.internalCode;
+      // 2 overdue months (each 650 Kč -> 1300 Kč), partial payment 300 Kč -> 1000 Kč overdue remaining
+      const overdueRental = (await api('POST', '/rentals', {
+        customerId: customer.id,
+        equipmentId: equipment.id,
+        startDate: startDateTwoMonthsAgo,
+        endDate,
+        monthlyPrice: 650,
+        firstMonthMode: 'full',
+        billingDayInMonth: 15,
+      }, 201)).data;
+      const oldestSchedule = [...overdueRental.schedules].sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+      await api('POST', '/finance/cash-payments', {
+        customerId: customer.id,
+        items: [{ scheduleId: oldestSchedule.id, amount: '300' }],
+        paymentDate: now,
+      }, 201);
+      // 1 in-term schedule (500 Kč)
+      const second = (await api('POST', '/equipment', { name: 'Export mixed', type: 'QA' }, 201)).data;
+      const rental = (await api('POST', '/rentals', { customerId: customer.id, equipmentId: second.id, startDate: now, monthlyPrice: 500, firstMonthMode: 'full', billingDayInMonth: 28 }, 201)).data;
+      await api('PUT', '/finance/schedules/' + rental.schedules[0].id, { dueDate: now }, 200);
+    } else {
+      await api('POST', '/rentals', { customerId: customer.id, equipmentId: equipment.id, startDate, endDate, monthlyPrice: 100, billingDayInMonth: 28 }, 201);
+    }
+    if (i === 6) await api('PUT', '/customers/' + customer.id, { status: 'paused' }, 200);
+    if (i === 8) archivedDebtorId = customer.id;
+  }
+
+  // Model a legacy archived customer with a balance. The current API prevents this transition.
+  const customerList = url => url.pathname === '/api/customers';
+  await page.route(customerList, async route => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data = body.data.flatMap(customer => customer.id !== archivedDebtorId ? [customer]
+      : url.searchParams.has('includeArchived') ? [{ ...customer, isArchived: true, status: 'inactive' }] : []);
+    await route.fulfill({ response, json: body });
+  });
+
+  await page.goto(base + '/dashboard');
+  await page.getByRole('button', { name: /^Po splatnosti/ }).first().click();
+  await page.waitForURL(/\/customers\?debt=overdue$/);
+  const search = page.getByRole('searchbox', { name: /Hledat zákazníka, telefon/ });
+  const status = page.getByLabel('Filtrovat podle stavu zákazníka');
+  const cards = page.getByRole('group', { name: 'Filtrovat zákazníky podle pohledávek' });
+  const cardNames = { overdue: /^Po splatnosti/, inTerm: /^V termínu/, all: /^Pohledávky celkem/, general: /^Zákazníci mimo archiv/ };
+  const card = state => cards.getByRole('button', { name: cardNames[state] });
+  const selectFilter = async state => {
+    await card(state).click();
+    await cards.getByRole('button', { name: cardNames[state], pressed: true }).waitFor();
+  };
+  const rows = page.locator('.customer-list-table tbody tr[id^="customer-row-"]');
+  const mixed = rows.filter({ hasText: buyer + ' 0' });
+  const money = label => Number(label.replace(/[^0-9]/g, ''));
+  const cardAmounts = async () => Promise.all([
+    card('overdue').locator('.kpi-sub').innerText().then(money),
+    card('inTerm').locator('.kpi-sub').innerText().then(money),
+    card('all').locator('.kpi-value').innerText().then(money),
+  ]);
+
+  const readXlsx = async (targetPage = page, targetDownload = download) => {
+    const pending = targetPage.waitForEvent('download');
+    await targetDownload.click();
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), 'dluznici_' + now + '.xlsx');
+    const workbook = unzipSync(readFileSync(await file.path()));
+    const sharedStringsXml = strFromU8(workbook['xl/sharedStrings.xml']);
+    const sharedStrings = Array.from(sharedStringsXml.matchAll(/<si>([\s\S]*?)<\/si>/g), m =>
+      Array.from(m[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g), t =>
+        t[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'"),
+      ).join(''),
+    );
+    const parseCells = xml => {
+      const cells = new Map();
+      for (const m of xml.matchAll(/<c\s+([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = m[1].match(/r="([A-Z]+\d+)"/)?.[1];
+        if (!ref) continue;
+        const type = m[1].match(/t="([^"]+)"/)?.[1] ?? 'n';
+        const raw = (m[2] ?? '').match(/<v>([\s\S]*?)<\/v>/)?.[1];
+        cells.set(ref, raw === undefined ? null : type === 's' ? (sharedStrings[Number(raw)] ?? '') : Number(raw));
+      }
+      return cells;
+    };
+    const sheet1Xml = strFromU8(workbook['xl/worksheets/sheet1.xml']);
+    const sheet2Xml = strFromU8(workbook['xl/worksheets/sheet2.xml']);
+    return {
+      workbookXml: strFromU8(workbook['xl/workbook.xml']),
+      stylesXml: strFromU8(workbook['xl/styles.xml']),
+      xml: sheet1Xml,
+      sheet2Xml,
+      sheet1: parseCells(sheet1Xml),
+      sheet2: parseCells(sheet2Xml),
+      strings: sharedStringsXml,
+    };
+  };
+  const assertTotals = (xml, row, amounts) => {
+    for (const [index, column] of ['E', 'F', 'G'].entries()) {
+      assert.match(xml, new RegExp('<c[^>]*r="' + column + row + '"[^>]*><v>' + amounts[index] + '</v></c>'));
+    }
+  };
+
+  await download.waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Dlužníci', exact: true }).count(), 0);
+  assert.equal(await page.locator('.customer-list-panel table').count(), 1);
+  await search.fill('00' + buyer.slice(-7) + '0');
+  assert.equal(await page.locator('#customer-debt-export-scope').count(), 0);
+  for (const state of ['overdue', 'inTerm', 'all', 'general']) {
+    await selectFilter(state);
+    await mixed.waitFor();
+    assert.equal(await rows.count(), 1);
+    assert.equal(money(await mixed.locator('[data-label="Pohledávky"]').innerText()), 1500);
+    const amounts = await cardAmounts();
+    assert.deepEqual(amounts, [1000, 500, 1500]);
+    const xlsx = await readXlsx();
+    assert.match(xlsx.workbookXml, /name="Dlužníci"/);
+    assert.match(xlsx.workbookXml, /name="Rozpis pohledávek"/);
+    // Sheet 1: 1 customer row (row 5) + Celkem (row 6), phone right after name, overdue reminder = 1000 only
+    assert.equal(xlsx.sheet1.get('A5'), buyer + ' 0');
+    assert.equal(xlsx.sheet1.get('B5'), '+420 777 654 321');
+    assert.equal(xlsx.sheet1.get('C5'), 'dluznik0@example.invalid');
+    assert.equal(xlsx.sheet1.get('D5'), '00' + buyer.slice(-7) + '0');
+    assertTotals(xlsx.xml, 5, amounts);
+    assertTotals(xlsx.xml, 6, amounts);
+    // Sheet 2: 3 open schedules (rows 2, 3, 4) + Celkem (row 5)
+    assert.equal(xlsx.sheet2.get('G2'), 'Po splatnosti');
+    assert.equal(xlsx.sheet2.get('K2'), 300);
+    assert.equal(xlsx.sheet2.get('L2'), 350);
+    assert.equal(xlsx.sheet2.get('E2'), mixedEquipmentCode);
+    assert.equal(xlsx.sheet2.get('G3'), 'Po splatnosti');
+    assert.equal(xlsx.sheet2.get('L3'), 650);
+    assert.equal(xlsx.sheet2.get('G4'), 'Ve lhůtě');
+    assert.equal(xlsx.sheet2.get('H4'), 0);
+    assert.equal(xlsx.sheet2.get('L4'), 500);
+    assert.equal(xlsx.sheet2.get('A5'), 'Celkem');
+    assert.equal(xlsx.sheet2.get('I5'), 1800);
+    assert.equal(xlsx.sheet2.get('J5'), 0);
+    assert.equal(xlsx.sheet2.get('K5'), 300);
+    assert.equal(xlsx.sheet2.get('L5'), 1500);
+    assert.match(xlsx.xml, /<autoFilter ref="A4:I5"\/>/);
+    assert.match(xlsx.sheet2Xml, /<autoFilter ref="A1:L4"\/>/);
+  }
+  await search.fill('neznamy-dluznik-000');
+  await page.getByText('Zadaným filtrům neodpovídá žádný zákazník.').waitFor();
+  assert.ok(await download.isDisabled());
+
+  await search.fill(buyer);
+  await selectFilter('inTerm');
+  assert.equal(await rows.count(), 1);
+  await mixed.waitFor();
+  await selectFilter('overdue');
+  await page.getByRole('button', { name: 'Následující stránka' }).click();
+  await page.getByRole('button', { name: 'Stránka 2' }).waitFor();
+  const { xml, strings } = await readXlsx();
+  assert.ok(strings.includes('Po splatnosti · ' + buyer));
+  assert.doesNotMatch(strings, /Mimo filtr/);
+  assert.equal((strings.match(new RegExp(buyer + ' [0-6]', 'g')) || []).length, 7);
+  assert.ok(strings.includes('00' + buyer.slice(-7) + '0'));
+  assertTotals(xml, 12, await cardAmounts());
+
+  await selectFilter('general');
+  await status.selectOption('paused');
+  await rows.filter({ hasText: buyer + ' 6' }).waitFor();
+  assert.equal(await rows.count(), 1);
+  const paused = await readXlsx();
+  assert.match(paused.strings, /Všechny dluhy · Pozastaveno/);
+  assertTotals(paused.xml, 6, [100, 0, 100]);
+
+  await status.selectOption('');
+  await search.fill(archivedDebtorName);
+  await page.getByText('Zadaným filtrům neodpovídá žádný zákazník.').waitFor();
+  assert.ok(await download.isDisabled());
+  await status.selectOption('archived');
+  await rows.filter({ hasText: archivedDebtorName }).waitFor();
+  const archive = await readXlsx();
+  assert.ok(archive.strings.includes(archivedDebtorName));
+  assertTotals(archive.xml, 6, [100, 0, 100]);
+  await page.unroute(customerList);
+
+  for (const debt of ['', 'overdue', 'inTerm', 'all']) {
+    await page.goto(base + '/customers?tab=debtors' + (debt ? '&debt=' + debt : ''));
+    await page.waitForURL(base + '/customers?debt=' + (debt || 'overdue'));
+    await cards.getByRole('button', { name: cardNames[debt || 'overdue'], pressed: true }).waitFor();
+  }
+  await page.goto(base + '/customers?debt=overdue');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await download.waitFor();
+    const action = await download.boundingBox();
+    assert.ok(action.x >= 0 && action.x + action.width <= width);
+    assert.equal(await page.locator('main').evaluate(main => main.scrollWidth - main.clientWidth), 0);
+    if (process.env.AUDIT_SCREENSHOT_DIR) await page.screenshot({ path: shotDir + '/customers-export-' + width + '.png', fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  console.log('PASS customer cards, mixed debt 1000 + 500, search/status/archive, XLSX totals/all pages, legacy URLs and desktop/mobile layout');
+
+  const exportRole = (await api('POST', '/access/roles', {
+    name: 'Audit export', permissions: ['overview', 'customers.read', 'schedules.read', 'debtors.export'],
+  }, 201)).data;
+  await page.goto(base + '/settings?tab=access');
+  const operatorRole = await createAndActivateUser('export-role@example.invalid', 'Export obsluha', exportRole.id);
+  await operatorRole.p.goto(base + '/customers');
+  const operatorDownload = operatorRole.p.getByRole('button', { name: downloadLabel, exact: true });
+  await operatorDownload.waitFor();
+  await operatorRole.p.getByRole('searchbox', { name: /Hledat zákazníka, telefon/ }).fill('00' + buyer.slice(-7) + '0');
+  const operatorXlsx = await readXlsx(operatorRole.p, operatorDownload);
+  assert.equal(operatorXlsx.sheet2.get('D2'), 'Export test 0');
+  assert.equal(operatorXlsx.sheet2.get('E2'), mixedEquipmentCode);
+  await call(operatorRole.c, 'GET', '/settings/backup-status', undefined, 403);
+  await call(operatorRole.c, 'GET', '/settings/backup-download', undefined, 403);
+  console.log('PASS delegated export access (including device details without devices.read) and administrator-only backup status');
+
   await page.goto(base + '/settings?tab=access');
   await subview(/^Účty/).waitFor();
   await page.screenshot({ path: `${shotDir}/desktop-1440-accounts-light.png` });
@@ -170,6 +432,9 @@ try {
   await reader.p.getByRole('button', { name: 'Náhled PPD' }).click();
   await reader.p.locator('#printable-receipt-card').waitFor();
   await assertNoAction(reader.p, /Tisk|Uložit PDF/);
+  await reader.p.goto(base + '/dashboard');
+  await assertNoAction(reader.p, /Stáhnout dlužníky do Excelu/);
+  await call(reader.c, 'GET', '/settings/backup-status', undefined, 403);
   console.log('PASS viewer projection & PPD preview');
 
   // Delete used role modal -> navigate to filtered accounts -> ordinary batch role change WITHOUT confirmation -> delete role
@@ -179,7 +444,7 @@ try {
   await page.getByRole('dialog', { name: /Roli „Náhled plateb“ nelze smazat/ }).waitFor();
   await page.getByRole('button', { name: 'Přejít na dotčené účty' }).click();
   await page.getByLabel('Role účtu Petra Čtenářová').selectOption('user');
-  await page.getByRole('button', { name: 'Uložit (1)', exact: true }).click();
+  await page.getByRole('button', { name: 'Uložit změny rolí (1)', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Změny rolí byly uloženy.' }).waitFor();
   await call(reader.c, 'GET', '/auth/me', undefined, 401);
   await subview(/^Role/).click();
@@ -232,6 +497,9 @@ try {
   await page.getByRole('tab', { name: 'Důležité změny' }).click();
   await page.getByRole('heading', { name: 'Důležité změny' }).waitFor();
   const auditSection = page.getByRole('region', { name: 'Důležité změny' });
+  const collapsedAuditText = await auditSection.innerText();
+  assert.equal(collapsedAuditText.includes('Záznam #'), false, 'audit record number must live inside details');
+  assert.equal(/(?<!\.)\.\.(?!\.)/.test(collapsedAuditText), false, `Found double period in Důležité změny: ${collapsedAuditText}`);
   // Expand all detail blocks to check them too
   for (const summaryEl of await auditSection.locator('details summary').all()) {
     await summaryEl.click();

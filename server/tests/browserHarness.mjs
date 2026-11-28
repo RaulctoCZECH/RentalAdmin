@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 const workspace = fileURLToPath(new URL('../../', import.meta.url));
 if (process.env.AUDIT_INTEGRATION !== '1') throw new Error('Run only with AUDIT_INTEGRATION=1; creates and removes its own audit_ database.');
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { writeFile, rm } from 'node:fs/promises';
 const require = createRequire(new URL('../package.json', import.meta.url));
 const postgres = require('postgres');
@@ -65,6 +66,14 @@ try {
  const rental = await call('POST','/api/rentals',{customerId:cust.id,equipmentId:equipment.id,startDate:today.slice(0,7)+'-01',monthlyPrice:'1001',variableSymbol:'9876501'});
  await call('POST','/api/finance/cash-payments',{customerId:cust.id,items:[{scheduleId:rental.schedules[0].id,amount:'107'}],paymentDate:today,receiptNumber:'AUDIT-IZO-107'});
  await call('PUT','/api/settings',{companyName:'ZZ-AUDIT-IZO Pronájmy',ico:'00000001',address:'Testovací 1',overdueGraceDays:0});
+ if (process.env.AUDIT_PREPARE_BACKUP === '1') {
+   if (!process.env.BACKUP_DIR?.startsWith('/tmp/')) throw new Error('Use a disposable backup directory.');
+   await call('POST','/api/documents',{ customerId:cust.id, fileName:'fixture.png', mimeType:'image/png', fileUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=' });
+   const result = spawnSync(process.execPath, ['ops/backup-loop.mjs', '--once'], {
+     cwd: workspace + '/server', env: { ...process.env, BACKUP_KEY: Buffer.from(randomUUID().slice(0, 32)).toString('base64') }, stdio: 'inherit',
+   });
+   if (result.status !== 0) throw new Error('Synthetic backup verification failed.');
+ }
  await app.listen({port:3011,host:'127.0.0.1'});
  const viteModule = await import(workspace+'/node_modules/vite/dist/node/index.js');
  vite = await viteModule.createServer({root:workspace,cacheDir:'/tmp/rental-browser-vite-'+databaseName,configFile:workspace+'/vite.config.ts',server:{watch:{ignored:['**/audit/**','**/docs/**']},host:'127.0.0.1',port:3010,strictPort:true,proxy:{'/api':{target:'http://127.0.0.1:3011',changeOrigin:true}}},plugins:[{name:'audit-synthetic-login',configureServer(server){server.middlewares.use('/audit-harness',(req,res)=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify({isolated:true,protocol:'release-audit-v1'}));});server.middlewares.use('/audit-mobile',(req,res)=>{res.setHeader('Content-Type','text/html');res.end('<html lang="cs"><title>Izolované ověření 390 px</title><body style="margin:0;background:#ddd"><iframe title="Aplikace 390 px" src="/dashboard" style="width:390px;height:844px;border:0"></iframe></body></html>');});server.middlewares.use('/audit-login',(req,res)=>{res.setHeader('Set-Cookie',`sessionId=${token}; Path=/; HttpOnly; SameSite=Lax`);res.writeHead(302,{Location:'/dashboard'});res.end();});}}]});
