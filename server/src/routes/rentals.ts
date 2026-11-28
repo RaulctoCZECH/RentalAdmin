@@ -1,7 +1,7 @@
 import { scheduleReduction } from '../services/scheduleAdjustment.service.js';
 import { todayInPrague } from '../utils/dates.js';
 import { reconcileSettlementAllocations } from '../services/settlementAllocation.service.js';
-import { reserveCashDocument } from '../services/cashDocument.service.js';
+import { reserveCashDocument, snapshotCashItems } from '../services/cashDocument.service.js';
 import { PaymentError } from '../services/payment.service.js';
 import { createRental } from '../services/rentalCreate.service.js';
 import { updateRental } from '../services/rentalUpdate.service.js';
@@ -439,6 +439,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
               receiptNumber,
               note: `PPD ${receiptNumber} při ukončení pronájmu`,
             });
+            await snapshotCashItems(tx, txId);
           }
 
           // Neuhrazené budoucí předpisy po vrácení již nemají účetní titul.
@@ -533,6 +534,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
                     receiptNumber,
                     note: `PPD ${receiptNumber} při odkupu zařízení`,
                   });
+                  await snapshotCashItems(tx, txId);
                 }
               }
             } else {
