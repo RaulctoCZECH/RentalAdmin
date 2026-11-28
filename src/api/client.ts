@@ -318,6 +318,8 @@ const parseRental = (rental: RentalDto): Rental => ({
 const parseSchedule = (schedule: PaymentScheduleDto): PaymentSchedule => ({
   ...schedule,
   deviceId: schedule.deviceId || schedule.rentalId || '',
+  deviceName: schedule.deviceName ?? null,
+  deviceCode: schedule.deviceCode ?? null,
   vs: schedule.vs || schedule.variableSymbol || '',
   scheduledAmount: toNumber(schedule.scheduledAmount),
   paidAmount: toNumber(schedule.paidAmount),

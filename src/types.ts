@@ -263,6 +263,8 @@ export interface PaymentSchedule {
   id: string;
   period: string; // YYYY-MM (e.g. '2026-09')
   deviceId: string;
+  deviceName?: string | null;
+  deviceCode?: string | null;
   customerId: string;
   vs: string;
   dueDate: string; // YYYY-MM-DD

@@ -9,7 +9,7 @@ import { cents, decimal, multiplyMoney, maxCents, minCents } from '../shared/mon
 import { pairPayment, PaymentError } from '../services/payment.service.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { bankTransactions, customerCreditLedger, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts, users } from '../db/schema.js';
+import { bankTransactions, customerCreditLedger, equipment, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts, users } from '../db/schema.js';
 import { eq, sql, and, ne, gt, inArray, asc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -747,9 +747,12 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           createdAt: paymentSchedules.createdAt,
           updatedAt: paymentSchedules.updatedAt,
           deviceId: sql<string | null>`coalesce(${paymentSchedules.saleEquipmentId}, ${rentals.equipmentId})`,
+          deviceName: equipment.name,
+          deviceCode: equipment.internalCode,
         })
         .from(paymentSchedules)
-        .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id));
+        .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id))
+        .leftJoin(equipment, eq(equipment.id, sql`coalesce(${paymentSchedules.saleEquipmentId}, ${rentals.equipmentId})`));
       const adjustments = await getScheduleAdjustments();
       // A manual write-off is a schedule cancellation, not an incoming payment.
       // Read its original outstanding amount from the immutable audit record.
