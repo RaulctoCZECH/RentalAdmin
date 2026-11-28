@@ -5,6 +5,7 @@ import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { useFocusTrap } from './hooks/useDismiss';
 import { Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
+import { WorkspaceScroll } from './components/layout/WorkspaceScroll';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { AuthProvider, useAuth, useCan } from './context/AuthContext';
@@ -108,6 +109,7 @@ const MainLayout: React.FC = () => {
               onNavigateDashboard={() => navigate('/dashboard')}
             >
               <Suspense fallback={<ViewFallback />}>
+                <WorkspaceScroll>
                 <div key={location.pathname} className="route-stage">
                   <Routes>
                     <Route path="/" element={<Navigate to={can('overview') ? "/dashboard" : can('payments.read') ? "/payments" : "/settings"} replace />} />
@@ -135,6 +137,7 @@ const MainLayout: React.FC = () => {
                     } />
                   </Routes>
                 </div>
+                </WorkspaceScroll>
               </Suspense>
             </ViewErrorBoundary>
           )}

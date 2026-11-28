@@ -11,6 +11,7 @@ import { readLedgerPageSize, writeLedgerPageSize, readPageSize, writePageSize } 
 import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
 import { FilterSelect } from '../ui/FilterSelect';
+import { RecordBackLink } from '../common/RecordBackLink';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
@@ -417,10 +418,7 @@ export const DevicesView: React.FC = () => {
             </button>}
           </div>
         )}
-        <button type="button" onClick={() => setSelectedDeviceId(null)} className="record-back-link lg:hidden">
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          Zpět na seznam zařízení
-        </button>
+        <RecordBackLink list="/devices" />
         <div className="record-workspace-grid">
         <div className="record-workspace-main">
           <div className="customer-sticky-chrome record-sticky-chrome">

@@ -221,6 +221,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // URL-based navigation (React Router)
   const navigate = useNavigate();
   const location = useLocation();
+  const recordOrigin = { recordOrigin: location.pathname + location.search };
   const navigationType = useNavigationType();
 
   // Derive currentView from the URL pathname so App state always mirrors the address bar.
@@ -362,7 +363,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Selection states
   const selectedDeviceId = location.pathname.startsWith('/devices/') ? decodeURIComponent(location.pathname.slice('/devices/'.length)) : null;
   const setSelectedDeviceId = (id: string | null) => {
-    if (id) navigate(`/devices/${encodeURIComponent(id)}`);
+    if (id) navigate(`/devices/${encodeURIComponent(id)}`, { state: recordOrigin });
     else if (location.pathname.startsWith('/devices/')) navigate('/devices');
   };
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -1345,7 +1346,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const navigateToDevice = (deviceId: string) => {
     setSelectedCustomerId(null);
     closeGlobalOverlays();
-    navigate(`/devices/${encodeURIComponent(deviceId)}`);
+    navigate(`/devices/${encodeURIComponent(deviceId)}`, { state: recordOrigin });
   };
 
   const navigateToCustomer = (customerId: string, scheduleFilter: 'all' | 'unpaid' | 'paid' = 'all') => {
@@ -1353,7 +1354,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     closeGlobalOverlays();
     // Navigate to the customer detail URL – CustomersView will read :customerId from useParams.
     const params = scheduleFilter !== 'all' ? `?tab=schedules&filter=${scheduleFilter}` : '';
-    navigate(`/customers/${customerId}${params}`);
+    navigate(`/customers/${encodeURIComponent(customerId)}${params}`, { state: recordOrigin });
   };
 
   const navigateToSchedule = (scheduleId: string) => {

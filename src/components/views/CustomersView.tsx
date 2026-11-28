@@ -10,9 +10,10 @@ import { buildDebtorsWorkbook } from '../../utils/debtorsXlsx';
 import { isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
+import { RecordBackLink } from '../common/RecordBackLink';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   HardDrive,
   ArrowLeft,
@@ -77,6 +78,8 @@ export const CustomersView: React.FC = () => {
   // URL-based state: customer ID from route param, tab from search param
   const { customerId: urlCustomerId } = useParams<{ customerId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const recordOrigin = { recordOrigin: location.pathname + location.search };
   const navigate = useNavigate();
 
   const {
@@ -90,6 +93,7 @@ export const CustomersView: React.FC = () => {
     setSelectedScheduleId,
     setSelectedTransactionId,
     navigateToDevice,
+    navigateToCustomer,
     formatCurrency,
     formatDate,
     formatPeriod,
@@ -911,13 +915,7 @@ export const CustomersView: React.FC = () => {
           </div>
         )}
 
-        <Link
-          to="/customers"
-          className="lg:hidden self-start inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-ink"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Zpět na seznam zákazníků</span>
-        </Link>
+        <RecordBackLink list="/customers" />
 
         <div className="record-workspace-grid grid grid-cols-1 min-[1440px]:grid-cols-[minmax(0,7fr)_minmax(22.5rem,3fr)] gap-5 items-start">
         <div className="min-w-0 space-y-5">
@@ -2111,13 +2109,13 @@ export const CustomersView: React.FC = () => {
                     <tr
                       id={`customer-row-${c.id}`}
                       key={c.id}
-                      onClick={() => navigate(`/customers/${c.id}`)}
+                      onClick={() => navigateToCustomer(c.id)}
                       className="group cursor-pointer hover:bg-surface-subtle/80 transition-colors"
                     >
                       {/* 1. Zákazník: [Příjmení Jméno] + VS přímo pod ním */}
                       <td className="py-1.5 px-4 align-middle">
                         <div className="list-customer-name">
-                          <Link to={`/customers/${c.id}`} title={c.name} onClick={event => event.stopPropagation()} className="list-record-link group-hover:text-primary-ink transition-colors focus:underline">
+                          <Link to={`/customers/${c.id}`} state={recordOrigin} title={c.name} onClick={event => event.stopPropagation()} className="list-record-link group-hover:text-primary-ink transition-colors focus:underline">
                             {c.name}
                           </Link>
                           {Number(c.creditBalance) > 0 && (
@@ -2207,7 +2205,7 @@ export const CustomersView: React.FC = () => {
                               className="list-text-action"
                               onClick={event => {
                                 event.stopPropagation();
-                                navigate(`/customers/${c.id}`);
+                                navigateToCustomer(c.id);
                               }}
                             >
                               <span>Otevřít</span>
