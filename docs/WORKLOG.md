@@ -742,3 +742,10 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Návrh zákazníka je tlumený text pod stavovým štítkem. Oba prvky jsou vycentrované v desktopovém sloupci a zarovnané doleva v mobilní kartě.
 - **Ověření:** Lint, kontrola diffu a tři syntetické kontroly v Chromium prošly. Při 390 a 1920 px ověřeno zarovnání a otevření párování, prohlédnut desktopový snímek. Bez reálných zápisů.
 - **Zbývá / rizika:** Kontrola přes cloudcli-browser neproběhla.
+
+### 2026-11-19 · Codex · Místní období předpisů a plateb
+- **Úkol:** Přehodnotit globální přepínání měsíců a na samostatné větvi oddělit provozní stav od měsíční evidence.
+- **Změněné soubory:** `src/App.tsx`, kontext aplikace, hlavička, navigace, potvrzovací dialog, hlavní přehledy, nový `MonthlySchedulesView` a jeho styly, `financeUtils.ts`, regresní kontroly a dokumentace.
+- **Provedeno:** Měsíc předpisu a datum přijetí platby mají samostatné filtry v URL. Z měsíčního přehledu lze otevřít detail i připravit chybějící předpisy po náhledu využití kreditu. Dnešní dluh respektuje splatnost i u předpisu staršího období. Navigace na související předpis zachovává filtr plateb.
+- **Ověření:** Lint, build a 69 testů v izolované databázi. Syntetické Chromium prošlo 7 kontrol období, 10 desktopových a 11 kontrol úprav předpisů a navigace. Prověřena listopadová úhrada říjnového předpisu, návrat do výpisu, shoda dluhu, prázdné období, neúspěšný náhled a odeslání zvoleného měsíce po potvrzení. Mobilní tabulka se vejde při 320 a 390 px. Bez zápisu do provozních dat.
+- **Zbývá / rizika:** MCP cloudcli-browser nebyl dostupný. Rozložení zkontrolováno lokálně v Chromium.

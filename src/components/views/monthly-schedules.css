@@ -1,0 +1,19 @@
+.monthly-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.monthly-totals > div { min-width: 0; padding: var(--space-sm) var(--space-md); }
+.monthly-totals > div + div { border-inline-start: 1px solid var(--color-rule); }
+.monthly-totals dd { overflow-wrap: anywhere; }
+.monthly-schedules-table { min-width: 52rem; }
+.monthly-schedules-table :is(th, td):is(:nth-child(4), :nth-child(5)) { text-align: right; white-space: nowrap; }
+.monthly-schedules-table :is(td, th):last-child { text-align: center; }
+@media (max-width: 767px) {
+  .monthly-totals > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; padding: var(--space-xs); }
+  .monthly-schedules .record-actions { width: 100%; }
+  .monthly-schedules-table, .monthly-schedules-table tbody { display: block; width: 100%; min-width: 0; }
+  .monthly-schedules-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .monthly-schedules-table tbody tr { display: grid; height: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-sm); gap: var(--space-xs) var(--space-sm); }
+  .monthly-schedules-table tbody tr td { display: block; padding: 0; text-align: left; overflow-wrap: anywhere; }
+  .monthly-schedules-table td:first-child, .monthly-schedules-table td:last-child { grid-column: 1 / -1; }
+  .monthly-schedules-table tbody td:first-child { position: static; min-width: 0; box-shadow: none; }
+  .monthly-schedules-table tbody td[data-label] { text-align: start; white-space: normal; }
+  .monthly-schedules-table td[data-label]::before { display: block; content: attr(data-label); color: var(--color-muted); font-size: var(--text-xs); }
+}

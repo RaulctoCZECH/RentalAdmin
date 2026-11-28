@@ -5,9 +5,8 @@ import { statusPresentation } from '../../utils/statusPresentation';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
-  Calendar,
   ChevronDown,
-  CheckCircle2, Lock, LogOut, X,
+  Lock, LogOut, X,
   ArrowRight,
   HardDrive,
   Users,
@@ -24,9 +23,6 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
   const { user, logout } = useAuth();
   const {
     currentView,
-    selectedPeriod,
-    setSelectedPeriod,
-    availablePeriods,
     formatPeriod,
     globalSearchQuery,
     setGlobalSearchQuery,
@@ -39,37 +35,31 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
   } = useApp();
 
-  const [isPeriodMenuOpen, setIsPeriodMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
-  const periodMenuRef = useRef<HTMLDivElement>(null);
-  const periodButtonRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useOnClickOutside(profileMenuRef, () => setIsProfileMenuOpen(false), isProfileMenuOpen);
-  useOnClickOutside(periodMenuRef, () => setIsPeriodMenuOpen(false), isPeriodMenuOpen);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   useOnClickOutside(searchRef, () => setIsSearchOpen(false), isSearchOpen);
   useOnEscape(() => {
     if (isProfileMenuOpen && profileMenuRef.current?.contains(document.activeElement)) profileButtonRef.current?.focus();
-    if (isPeriodMenuOpen && periodMenuRef.current?.contains(document.activeElement)) periodButtonRef.current?.focus();
     setIsProfileMenuOpen(false);
-    setIsPeriodMenuOpen(false);
     setIsSearchOpen(false);
     setActiveSearchIndex(-1);
-  }, isProfileMenuOpen || isPeriodMenuOpen || isSearchOpen);
+  }, isProfileMenuOpen || isSearchOpen);
 
   const getSectionTitle = () => {
-    if (!/^\/(?:(?:devices|customers)(?:\/[^/]+)?|dashboard|payments|import|settings)?\/?$/.test(pathname)) {
+    if (!/^\/(?:(?:devices|customers)(?:\/[^/]+)?|dashboard(?:\/schedules)?|payments|import|settings)?\/?$/.test(pathname)) {
       return { title: 'Stránka nenalezena', subtitle: 'Zvolte sekci v navigaci nebo se vraťte na přehled' };
     }
     switch (currentView) {
       case 'dashboard':
-        return { title: 'Přehled a párování', subtitle: 'Správa úhrad za vybrané zúčtovací období' };
+        return { title: 'Přehled a párování', subtitle: 'Aktuální pohledávky a příchozí platby' };
       case 'devices':
         return { title: 'Evidence zařízení', subtitle: 'Přehled hardwaru, nájemních smluv a plateb' };
       case 'customers':
@@ -154,14 +144,14 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       </div>
 
       {/* Center / Right controls */}
-      <div className="relative flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
+      <div className="relative flex items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
         {/* Global Search with Live Dropdown */}
         <div ref={searchRef} onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) {
             setIsSearchOpen(false);
             setActiveSearchIndex(-1);
           }
-        }} className="w-full min-[360px]:w-auto min-[360px]:flex-1 lg:relative lg:flex-none min-w-0">
+        }} className="flex-1 lg:relative lg:flex-none min-w-0">
           <div className="relative flex items-center">
             <Search className="w-3.5 h-3.5 text-ink-secondary absolute left-2.5 pointer-events-none" />
             <input
@@ -334,55 +324,8 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
           )}
         </div>
 
-        {/* Global Period Selector */}
-        <div ref={periodMenuRef} className="relative">
-          <button
-            id="period-selector-btn"
-            ref={periodButtonRef}
-            type="button"
-            aria-expanded={isPeriodMenuOpen}
-            aria-label={`Zúčtovací období: ${formatPeriod(selectedPeriod)}`}
-            onClick={() => setIsPeriodMenuOpen(!isPeriodMenuOpen)}
-            className="flex shrink-0 items-center gap-2 px-2.5 py-1 bg-surface hover:bg-surface-subtle border border-rule rounded-control text-xs font-medium text-ink-secondary transition-colors shadow-2xs"
-          >
-            <Calendar className="w-3.5 h-3.5 text-muted" />
-            <span className="font-semibold text-ink">{formatPeriod(selectedPeriod)}</span>
-            <ChevronDown className="w-3 h-3 text-muted" />
-          </button>
-
-          {isPeriodMenuOpen && (
-            <div className="absolute left-0 min-[360px]:left-auto min-[360px]:right-0 mt-1 w-44 max-h-[min(18rem,45dvh)] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-40">
-              <div className="px-3 py-1 text-xs font-semibold text-muted ">
-                Zúčtovací období
-              </div>
-              {availablePeriods.map((period) => (
-                <button
-                  key={period}
-                  type="button"
-                  aria-current={selectedPeriod === period ? 'true' : undefined}
-                  onClick={async () => {
-                    periodButtonRef.current?.focus();
-                    setIsPeriodMenuOpen(false);
-                    if (selectedPeriod !== period) {
-                      await setSelectedPeriod(period).catch(() => undefined);
-                    }
-                  }}
-                  className={`w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between transition-colors ${
-                    selectedPeriod === period
-                      ? 'bg-surface-subtle text-ink font-semibold'
-                      : 'text-ink-secondary hover:bg-surface-subtle'
-                  }`}
-                >
-                  <span>{formatPeriod(period)}</span>
-                  {selectedPeriod === period && <CheckCircle2 className="w-3.5 h-3.5 text-primary-ink" />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* User Badge */}
-        <div className="relative ml-auto shrink-0 pl-2.5 border-l border-rule min-[360px]:ml-0" ref={profileMenuRef}>
+        <div className="relative shrink-0 pl-2.5 border-l border-rule" ref={profileMenuRef}>
           <button
             ref={profileButtonRef}
             type="button"

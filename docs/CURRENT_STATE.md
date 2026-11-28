@@ -1,5 +1,7 @@
 # Aktuální stav projektu
 
+**19. 11. 2026 – období předpisu a datum platby:** Přehled, Zákazníci a Zařízení zobrazují aktuální pohledávky. „Předpisy za měsíc“ na `/dashboard/schedules` mají vlastní volbu měsíce, dosavadní úhrady a potvrzení přípravy období. Platby mají místní filtr data přijetí. Fronty k přiřazení zahrnují všechna období.
+
 **19. 11. 2026 – audit UI/UX napříč aplikací:** opraveny mobilní nabídky a finance detailů, přístupnost přihlášení, dokumenty, zamknutí platebních formulářů během odesílání, náhledy dokladů, nastavení, import a zotavení po výpadku modulu. Lint, build a diff prošly. Sestavený frontend prošel 40/40 kontrolami rout a široká syntetická sada 96 unikátními kontrolami po cíleném opakování dvou případů. Vizuální průchod v T3 Preview a Chromium. Otevřené zůstávají některé role, kombinace stavů a ověření skutečných zápisů. [Checklist a výsledky](UI_UX_CHECKLIST_2026-11-19.md).
 
 **16. 11. 2026 – jednorázové slevy a dokončení UX:** drawer „Odpis / sleva“ upravuje jediný předpis do výše nedoplatku, zachovává úhrady a ukládá neměnnou historii (nová migrace `0031`). Ukončení zvýrazňuje celý dluh za pronájem a trvání starších nedoplatků; sleva přetrvá i při následném ukončení. Opraven návrat filtrů plateb, Enter výběru zákazníka, výchozí cena pronájmu a klávesnicové hledání. Finální lint/build/server TypeScript PASS, izolovaný audit 68/68 (exit 0), 11/11 syntetických UI kontrol a T3 FHD/QHD ověření. Bez reálných obchodních zápisů při testování a bez commitu. [Rozsah a ověření](UX_ADJUSTMENTS_IMPLEMENTATION_2026-11-16.md).
