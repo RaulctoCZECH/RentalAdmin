@@ -920,3 +920,9 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Izolovaná kopie odpojeného DEV na c01d0cb včetně zdrojových změn mimo Git. Rozděleny vrstvy období, UI, účtů a rolí, auditu, oprav financí, záloh a tří XLSX. Spojený zdroj byl proti kopii porovnán před přidáním tohoto záznamu.
 - **Ověření:** Shoda hashů 35 aplikovaných migrací. Lint, build, serverový TypeScript, 81 integračních testů a izolované Chromium scénáře rolí, zálohy, prodeje, dokladů a všech XLSX prošly.
 - **Stav:** První instalace v izolované kopii zasáhla sdílené závislosti přes dva zkopírované symlinky. Vite ohlásil 500 a API přestalo naslouchat. Obnova živého běhu čeká na svolení. Merge a úklid původních větví čekají na dokončení živé inventury.
+
+### 2026-11-28 · Codex · Obnova a ověření DEV
+
+- **Úkol:** Po výslovném povolení obnovit provoz a pokračovat v přípravě PR.
+- **Provedeno:** Ověřeny adresáře systemd služeb a dva cíle symlinků. Obnoveny původní závislosti podle shodných lockfilů a restartovány původní služby. Zdrojové soubory a konfigurace zůstaly zachovány.
+- **Ověření:** Veřejný frontend a health check odpovídají. Přihlášený průchod zobrazil přehled, předpisy, zákazníky, zařízení, platby, import a nastavení včetně rolí, auditu a záloh. Shodné záznamy všech aplikovaných migrací před restartem a po něm.

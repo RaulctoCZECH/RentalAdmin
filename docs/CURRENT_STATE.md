@@ -1,5 +1,7 @@
 # Aktuální stav projektu
 
+**28. 11. 2026 – DEV obnoven.** Frontend a API obsluhuje oddělený worktree `rental-dev-debtors` na `c01d0cb` s pracovními změnami. Po obnově závislostí z ověřených lockfilů funguje veřejný health check, přihlášení a průchod hlavními obrazovkami. Záznamy 35 aplikovaných migrací zůstaly shodné.
+
 **28. 11. 2026 – Export dlužníků v Přehledu zákazníků na DEV.** Karty Po splatnosti a V termínu filtrují stávající seznam i stejný export XLSX. Staré odkazy na Dlužníky vedou do přehledu s odpovídající kartou. Na DEV je také sjednocené zobrazení Záloh. Ověřeno na syntetických datech při 1440 a 390 px, nasazení potvrzeno přes veřejné HTTPS.
 
 **28. 11. 2026 – Dlužníci a jediný ZIP na DEV.** Živý frontend, API i týdenní služba používají checkout `/home/coder/rental-dev-debtors`. První stažitelná kopie prošla izolovanou obnovou, readiness je `passed:true` a veřejné API zdravé. Vzdálené odesílání na DEV je vypnuté.
