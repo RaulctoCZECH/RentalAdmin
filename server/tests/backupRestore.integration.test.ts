@@ -61,13 +61,19 @@ test('full backup & restore: DB + managed files, PPD fidelity, retention (6 week
     await app.ready();
     const adminToken = await fixtureSession(app);
 
-    const call = async (token: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: unknown) => {
+    const call = async (
+      token: string,
+      method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+      url: string,
+      payload?: unknown,
+      extraHeaders?: Record<string, string>,
+    ) => {
       const res = await app!.inject({
         method,
         url: `/api${url}`,
         ...(payload !== undefined ? { payload } : {}),
+        ...(extraHeaders ? { headers: { 'idempotency-key': randomUUID(), ...extraHeaders } } : { headers: { 'idempotency-key': randomUUID() } }),
         cookies: { sessionId: token },
-        headers: { 'idempotency-key': randomUUID() },
       });
       return { status: res.statusCode, headers: res.headers, body: res.body, raw: res.rawPayload };
     };
@@ -493,6 +499,178 @@ test('full backup & restore: DB + managed files, PPD fidelity, retention (6 week
         await lockHolder`SELECT pg_advisory_unlock(${BACKUP_RUN_LOCK_KEY})`.catch(() => {});
         await lockHolder.end().catch(() => {});
       }
+    } finally {
+      process.env.BACKUP_DIR = backupDir;
+    }
+
+    // 6c. Manual backup creation, concurrency lock, independent retention (5 auto / 5 manual / 3 uploaded), upload inspection & restore verification, audit trail & RBAC
+    const manualBackupDir = path.join(workDir, 'manual-pool-backups');
+    await mkdir(manualBackupDir, { recursive: true, mode: 0o700 });
+    process.env.BACKUP_DIR = manualBackupDir;
+    try {
+      const autoSeed = await runBackupCycle({
+        databaseUrl,
+        verifyDatabaseUrl: databaseUrl,
+        directory: manualBackupDir,
+        attachmentsDir: sourceAttachmentsDir,
+        key,
+        now: new Date(Date.parse(currentSlot.scheduledAt) + 5_000),
+        skipRestoreVerify: false,
+        skipRemoteVerify: true,
+      });
+      assert.equal(autoSeed.ok, true);
+      assert.equal(await backupIsRecent(manualBackupDir), true);
+      const nextSchedBeforeManual = autoSeed.state.nextScheduledAt;
+      const autoFilename = autoSeed.state.filename!;
+
+      // Upload a new file AFTER automatic backup
+      const postAutoPdfBytes = Buffer.concat([Buffer.from('%PDF-1.5\n%PostAutoDoc\n'), randomBytes(512)]);
+      const postAutoDoc = JSON.parse((await call(adminToken, 'POST', '/documents', {
+        customerId: cust.id,
+        rentalId: rental.rental.id,
+        fileName: 'Dodatek_po_automaticke.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: postAutoPdfBytes.length,
+        fileUrl: `data:application/pdf;base64,${postAutoPdfBytes.toString('base64')}`,
+        documentType: 'contract',
+        storage: 'filesystem',
+      })).body).data;
+
+      // Non-admin RBAC 403 on create / upload / verify-restore
+      assert.equal((await call(readerToken, 'POST', '/settings/backup-create')).status, 403);
+      assert.equal((await call(readerToken, 'POST', '/settings/backup-upload', Buffer.from('PK'), { 'content-type': 'application/zip' })).status, 403);
+      assert.equal((await call(readerToken, 'POST', '/settings/backup-verify-restore', { filename: autoFilename })).status, 403);
+
+      // Concurrency lock blocks manual backup while automatic/lock holder runs
+      const lockConn = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+      try {
+        await lockConn`SELECT pg_advisory_lock(${BACKUP_RUN_LOCK_KEY})`;
+        assert.equal((await call(adminToken, 'POST', '/settings/backup-create')).status, 409);
+      } finally {
+        await lockConn`SELECT pg_advisory_unlock(${BACKUP_RUN_LOCK_KEY})`.catch(() => {});
+        await lockConn.end().catch(() => {});
+      }
+
+      // Missing attachment during manual create returns 422 and preserves auto copy
+      const postAutoPath = path.join(sourceAttachmentsDir, postAutoDoc.fileUrl.slice('/uploads/'.length));
+      const postAutoSaved = await readFile(postAutoPath);
+      await rm(postAutoPath);
+      const failManual = await call(adminToken, 'POST', '/settings/backup-create');
+      assert.equal(failManual.status, 422);
+      assert.equal((await call(adminToken, 'GET', `/settings/backup-download?filename=${encodeURIComponent(autoFilename)}`)).status, 200);
+      assert.equal(await backupIsRecent(manualBackupDir), true);
+      await writeFile(postAutoPath, postAutoSaved, { mode: 0o600 });
+
+      // Manual create includes new attachment, keeps auto nextScheduledAt untouched
+      const createdRes = await call(adminToken, 'POST', '/settings/backup-create');
+      assert.equal(createdRes.status, 201);
+      const createdPayload = JSON.parse(createdRes.body).data;
+      assert.equal(createdPayload.backup.kind, 'manual');
+      assert.equal(createdPayload.backup.restoreVerifiedAt, null);
+      assert.ok(createdPayload.backup.integrityVerifiedAt);
+      assert.equal(createdPayload.backup.managedAttachments, 4);
+      assert.equal(createdPayload.status.filename, autoFilename);
+      assert.equal(createdPayload.status.nextScheduledAt, nextSchedBeforeManual);
+      assert.equal(await backupIsRecent(manualBackupDir), true);
+
+      const dlManualRes = await call(adminToken, 'GET', `/settings/backup-download?filename=${encodeURIComponent(createdPayload.backup.filename)}`);
+      assert.equal(dlManualRes.status, 200);
+      const manualMembers = unzipSync(dlManualRes.raw);
+      const manualManifest = JSON.parse(strFromU8(manualMembers['manifest.json']));
+      const postAutoManifestItem = manualManifest.attachments.find((a: { documentId: string }) => a.documentId === postAutoDoc.id);
+      assert.ok(postAutoManifestItem);
+      assert.equal(sha256(Buffer.from(manualMembers[postAutoManifestItem.archivePath])), sha256(postAutoPdfBytes));
+
+      // Create 5 more manual backups -> 6 total -> retains 5 manual AND preserves auto1
+      let manualHistoryCount = 0;
+      for (let i = 0; i < 5; i += 1) {
+        const res = await call(adminToken, 'POST', '/settings/backup-create');
+        assert.equal(res.status, 201);
+        manualHistoryCount = JSON.parse(res.body).data.status.history.filter((h: { kind: string }) => h.kind === 'manual').length;
+      }
+      assert.equal(manualHistoryCount, 5);
+      const manualStatusAfter6 = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
+      assert.equal(manualStatusAfter6.history.filter((h: { kind: string }) => h.kind === 'automatic').length, 1);
+      assert.equal((await call(adminToken, 'GET', `/settings/backup-download?filename=${encodeURIComponent(createdPayload.backup.filename)}`)).status, 404);
+
+      // Invalid uploads rejected cleanly with 400 and no leftover temp files
+      assert.equal((await call(adminToken, 'POST', '/settings/backup-upload', Buffer.alloc(0), { 'content-type': 'application/zip' })).status, 400);
+      assert.equal((await call(adminToken, 'POST', '/settings/backup-upload', Buffer.from('not-a-zip'), { 'content-type': 'application/zip' })).status, 400);
+
+      const badZipPath = path.join(workDir, 'upload-bad-crc.zip');
+      const corruptedBytes = Buffer.from(dlManualRes.raw);
+      corruptedBytes[Math.floor(corruptedBytes.length / 2)] ^= 0xff;
+      await writeFile(badZipPath, corruptedBytes);
+      assert.equal((await call(adminToken, 'POST', '/settings/backup-upload', corruptedBytes, { 'content-type': 'application/zip', 'x-backup-filename': 'corrupted.zip' })).status, 400);
+
+      // ZIP missing a declared attachment
+      const missingEntryZip = path.join(workDir, 'upload-missing-att.zip');
+      await createZipArchive([
+        { name: 'database.dump', content: Buffer.from(manualMembers['database.dump']) },
+        { name: 'manifest.json', content: Buffer.from(manualMembers['manifest.json']) },
+      ], missingEntryZip);
+      const missingRes = await call(adminToken, 'POST', '/settings/backup-upload', await readFile(missingEntryZip), { 'content-type': 'application/zip', 'x-backup-filename': 'missing.zip' });
+      assert.equal(missingRes.status, 400);
+      assert.match(JSON.parse(missingRes.body).error.message, /chybí deklarované přílohy/i);
+
+      // Incompatible newer schema
+      const newerManifest = {
+        ...manualManifest,
+        schemaVersion: { ...manualManifest.schemaVersion, migrationCount: 9999 },
+      };
+      const newerSchemaZip = path.join(workDir, 'upload-newer-schema.zip');
+      await createZipArchive([
+        { name: 'manifest.json', content: Buffer.from(JSON.stringify(newerManifest)) },
+        { name: 'database.dump', content: Buffer.from(manualMembers['database.dump']) },
+        ...manualManifest.attachments.map((att: { archivePath: string }) => ({
+          name: att.archivePath,
+          content: Buffer.from(manualMembers[att.archivePath]),
+        })),
+      ], newerSchemaZip);
+      const newerRes = await call(adminToken, 'POST', '/settings/backup-upload', await readFile(newerSchemaZip), { 'content-type': 'application/zip', 'x-backup-filename': 'newer.zip' });
+      assert.equal(newerRes.status, 400);
+      assert.match(JSON.parse(newerRes.body).error.message, /novější verze databázového schématu/i);
+      assert.equal((await readdir(path.join(manualBackupDir, '.uploads-tmp'))).length, 0);
+
+      // Upload 4 valid ZIPs -> keeps 3 uploaded AND preserves all 5 manual + 1 auto
+      let lastUploadedFilename = '';
+      for (let i = 1; i <= 4; i += 1) {
+        const upRes = await call(
+          adminToken,
+          'POST',
+          '/settings/backup-upload',
+          dlManualRes.raw,
+          { 'content-type': 'application/zip', 'x-backup-filename': encodeURIComponent(`Nahraná záloha ${i}.zip`) },
+        );
+        assert.equal(upRes.status, 201);
+        const upBody = JSON.parse(upRes.body).data;
+        assert.equal(upBody.backup.kind, 'uploaded');
+        assert.equal(upBody.backup.restoreVerifiedAt, null);
+        assert.equal(upBody.backup.originalFilename, `Nahraná záloha ${i}.zip`);
+        lastUploadedFilename = upBody.backup.filename;
+      }
+      const statusAfter4Uploads = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
+      assert.equal(statusAfter4Uploads.history.filter((h: { kind: string }) => h.kind === 'automatic').length, 1);
+      assert.equal(statusAfter4Uploads.history.filter((h: { kind: string }) => h.kind === 'manual').length, 5);
+      assert.equal(statusAfter4Uploads.history.filter((h: { kind: string }) => h.kind === 'uploaded').length, 3);
+
+      // Verify restore of uploaded copy sets restoreVerifiedAt ONLY on that uploaded copy without touching live data
+      const verifyUpRes = await call(adminToken, 'POST', '/settings/backup-verify-restore', { filename: lastUploadedFilename });
+      assert.equal(verifyUpRes.status, 200);
+      const verifyUpBody = JSON.parse(verifyUpRes.body).data;
+      assert.equal(verifyUpBody.verified, true);
+      assert.ok(verifyUpBody.backup.restoreVerifiedAt);
+      assert.equal(verifyUpBody.restored.restoredAttachmentsCount, 4);
+      assert.ok(await stat(postAutoPath));
+      assert.ok(verifyUpBody.status.history.filter((h: { kind: string }) => h.kind === 'manual').every((h: { restoreVerifiedAt: string | null }) => h.restoreVerifiedAt === null));
+
+      // Verify Czech audit events for BACKUP_CREATE, BACKUP_UPLOAD, BACKUP_RESTORE_VERIFY, BACKUP_DOWNLOAD
+      const auditRes = JSON.parse((await call(adminToken, 'GET', '/access/audit?limit=30')).body).data;
+      const titles = auditRes.items.map((item: { title: string }) => item.title);
+      assert.ok(titles.includes('Ruční vytvoření zálohy'));
+      assert.ok(titles.includes('Nahrání archivu zálohy'));
+      assert.ok(titles.includes('Ověření obnovy zálohy'));
+      assert.ok(titles.includes('Stažení zálohy'));
     } finally {
       process.env.BACKUP_DIR = backupDir;
     }

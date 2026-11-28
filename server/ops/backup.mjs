@@ -8,8 +8,8 @@ import { pipeline } from 'node:stream/promises';
 import { execFile, spawn } from 'node:child_process';
 import postgres from 'postgres';
 import dotenv from 'dotenv';
-import { ATTACHMENTS_BACKUP_LOCK_KEY, assertSafeRegularFile, classifyDocumentUrl, resolveManagedAttachmentPath } from './attachments.mjs';
-import { currentScheduleSlot } from './backup-status.mjs';
+import { ATTACHMENTS_BACKUP_LOCK_KEY, assertSafeRegularFile, classifyDocumentUrl, isValidManagedStoragePath, resolveManagedAttachmentPath } from './attachments.mjs';
+import { currentScheduleSlot, RETAIN_ENCRYPTED_BACKUPS } from './backup-status.mjs';
 import { createZipArchive, extractZipEntryToFile, readZipEntryBuffer, readZipIndex } from './zip.mjs';
 
 const MAGIC_V1 = Buffer.from('RENTALBK1');
@@ -31,6 +31,15 @@ export class MissingAttachmentsError extends Error {
     this.name = 'MissingAttachmentsError';
     this.stage = 'attachments';
     this.missingAttachments = missingAttachments;
+  }
+}
+
+export class BackupValidationError extends Error {
+  constructor(message, { code = 'INVALID_BACKUP', missingFiles = [] } = {}) {
+    super(message);
+    this.name = 'BackupValidationError';
+    this.code = code;
+    this.missingFiles = missingFiles;
   }
 }
 
@@ -336,36 +345,197 @@ export async function verifyZipIntegrity(zipPath) {
   }
 }
 
-export async function createBackup({
-  databaseUrl,
-  directory,
-  key,
-  attachmentsDir = process.env.ATTACHMENTS_DIR || '/var/lib/rental/attachments',
-  now = new Date(),
-  retain = 14,
-  retainDays = false,
-  prune = false,
-  onAttachmentsStaged,
-}) {
-  keyOf(key);
-  if (!databaseUrl || !path.isAbsolute(directory)) {
-    throw new Error('DATABASE_URL and an absolute BACKUP_DIR are required.');
+async function queryCurrentSchemaVersion(databaseUrl) {
+  const conn = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  try {
+    const migrationRows = await conn`SELECT tag FROM drizzle.audit_migrations ORDER BY tag`;
+    return {
+      migrationCount: migrationRows.length,
+      latestMigration: migrationRows.at(-1)?.tag ?? null,
+    };
+  } finally {
+    await conn.end().catch(() => {});
   }
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  await chmod(directory, 0o700);
+}
 
-  const createdAtDate = now instanceof Date ? now : new Date(now);
+export async function inspectBackupZip({ zipPath, databaseUrl }) {
+  let entries;
+  try {
+    entries = await readZipIndex(zipPath);
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : '';
+    throw new BackupValidationError(
+      /[áčďéěíňóřšťúůýž]/i.test(raw) ? raw : 'Nahraný soubor není platný ZIP archiv.',
+      { code: 'INVALID_ZIP' },
+    );
+  }
+
+  const entryMap = new Map(entries.map((entry) => [entry.name, entry]));
+  const manifestEntry = entryMap.get('manifest.json');
+  const dumpEntry = entryMap.get('database.dump');
+  if (!manifestEntry || !dumpEntry) {
+    throw new BackupValidationError('Archiv neobsahuje požadovaný manifest zálohy nebo databázový dump.', {
+      code: 'MISSING_REQUIRED_ENTRIES',
+    });
+  }
+
+  let manifest;
+  try {
+    const rawManifest = await readZipEntryBuffer(zipPath, manifestEntry);
+    manifest = JSON.parse(rawManifest.toString('utf8'));
+  } catch {
+    throw new BackupValidationError('Manifest zálohy v archivu je poškozený nebo nečitelný.', {
+      code: 'INVALID_MANIFEST',
+    });
+  }
+
+  const format = manifest?.format;
+  if (format !== FULL_ZIP_FORMAT && format !== LEGACY_ZIP_FORMAT) {
+    throw new BackupValidationError('Archiv nemá podporovaný formát zálohy této aplikace.', {
+      code: 'UNSUPPORTED_FORMAT',
+    });
+  }
+
+  const isV2 = format === FULL_ZIP_FORMAT;
+  if (isV2) {
+    if (
+      manifest.formatVersion !== 2 ||
+      !manifest.database ||
+      manifest.database.path !== 'database.dump' ||
+      !Number.isSafeInteger(manifest.database.bytes) ||
+      typeof manifest.database.sha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/i.test(manifest.database.sha256) ||
+      !Array.isArray(manifest.attachments)
+    ) {
+      throw new BackupValidationError('Manifest zálohy je neúplný nebo má neplatnou strukturu.', {
+        code: 'INVALID_MANIFEST',
+      });
+    }
+
+    const missingFiles = [];
+    for (const item of manifest.attachments) {
+      if (
+        !item ||
+        typeof item.storagePath !== 'string' ||
+        !isValidManagedStoragePath(item.storagePath) ||
+        item.archivePath !== `attachments/${item.storagePath}` ||
+        !Number.isSafeInteger(item.bytes) ||
+        typeof item.sha256 !== 'string' ||
+        !/^[0-9a-f]{64}$/i.test(item.sha256)
+      ) {
+        throw new BackupValidationError('Manifest zálohy obsahuje neplatný záznam spravované přílohy.', {
+          code: 'INVALID_MANIFEST',
+        });
+      }
+      if (!entryMap.has(item.archivePath)) {
+        missingFiles.push(item.fileName ? `${item.fileName} (${item.archivePath})` : item.archivePath);
+      }
+    }
+    if (missingFiles.length > 0) {
+      const preview = missingFiles.slice(0, 5).join(', ');
+      const suffix = missingFiles.length > 5 ? ` a dalších ${missingFiles.length - 5}` : '';
+      throw new BackupValidationError(`V archivu chybí deklarované přílohy (${missingFiles.length}): ${preview}${suffix}.`, {
+        code: 'MISSING_ARCHIVE_ATTACHMENTS',
+        missingFiles,
+      });
+    }
+  } else {
+    if (!Number.isSafeInteger(manifest.bytes) || typeof manifest.sha256 !== 'string' || !manifest.counts) {
+      throw new BackupValidationError('Manifest staršího ZIP archivu je neúplný.', {
+        code: 'INVALID_MANIFEST',
+      });
+    }
+  }
+
+  const archiveMigrationCount = isV2
+    ? (Number.isSafeInteger(manifest.schemaVersion?.migrationCount)
+      ? manifest.schemaVersion.migrationCount
+      : Number.isSafeInteger(manifest.counts?.migrations)
+        ? manifest.counts.migrations
+        : null)
+    : (Number.isSafeInteger(manifest.counts?.migrations) ? manifest.counts.migrations : null);
+
+  if (archiveMigrationCount === null || archiveMigrationCount <= 0) {
+    throw new BackupValidationError('V manifestu chybí informace o verzi databázového schématu.', {
+      code: 'INCOMPATIBLE_SCHEMA',
+    });
+  }
+
+  if (databaseUrl) {
+    const currentSchema = await queryCurrentSchemaVersion(databaseUrl);
+    if (archiveMigrationCount > currentSchema.migrationCount) {
+      throw new BackupValidationError(
+        `Archiv pochází z novější verze databázového schématu (${archiveMigrationCount} migrací), než podporuje tato verze aplikace (${currentSchema.migrationCount} migrací).`,
+        { code: 'INCOMPATIBLE_SCHEMA' },
+      );
+    }
+  }
+
+  let verified;
+  try {
+    verified = await verifyZipIntegrity(zipPath);
+  } catch (error) {
+    const raw = error instanceof Error ? error.message : '';
+    if (/[áčďéěíňóřšťúůýž]/i.test(raw)) {
+      throw new BackupValidationError(raw, { code: 'CHECKSUM_MISMATCH' });
+    }
+    if (/checksum or size differs/i.test(raw)) {
+      throw new BackupValidationError('Kontrolní součet SHA-256 nebo velikost souborů v archivu nesouhlasí s manifestem.', {
+        code: 'CHECKSUM_MISMATCH',
+      });
+    }
+    if (/Missing attachment/i.test(raw)) {
+      throw new BackupValidationError('V archivu chybí některý z deklarovaných souborů příloh.', {
+        code: 'MISSING_ARCHIVE_ATTACHMENTS',
+      });
+    }
+    if (/conflicting checksums/i.test(raw)) {
+      throw new BackupValidationError('Manifest archivu obsahuje rozporné kontrolní součty příloh.', {
+        code: 'INVALID_MANIFEST',
+      });
+    }
+    throw new BackupValidationError('Archiv nelze ověřit: neplatný nebo nekompatibilní obsah ZIP souboru.', {
+      code: 'INVALID_BACKUP',
+    });
+  }
+
+  return {
+    format,
+    formatVersion: isV2 ? 2 : 1,
+    createdAt: typeof manifest.createdAt === 'string' && Number.isFinite(Date.parse(manifest.createdAt)) ? manifest.createdAt : null,
+    appVersion: typeof manifest.appVersion === 'string' ? manifest.appVersion : null,
+    schemaVersion: isV2
+      ? {
+          migrationCount: archiveMigrationCount,
+          latestMigration: typeof manifest.schemaVersion?.latestMigration === 'string' ? manifest.schemaVersion.latestMigration : null,
+        }
+      : { migrationCount: archiveMigrationCount, latestMigration: null },
+    compatible: true,
+    zipBytes: verified.zipBytes,
+    zipSha256: verified.zipSha256,
+    verifiedAt: verified.verifiedAt,
+    databaseBytes: isV2 ? manifest.database.bytes : manifest.bytes,
+    databaseSha256: isV2 ? manifest.database.sha256 : manifest.sha256,
+    managedAttachments: isV2 ? manifest.attachments.length : 0,
+    embeddedAttachments: isV2 ? (manifest.embeddedAttachments?.count ?? 0) : null,
+    externalUrls: isV2 ? (manifest.externalUrls?.count ?? 0) : 0,
+    counts: manifest.counts ?? null,
+  };
+}
+
+async function stageAndBuildFullZip({
+  databaseUrl,
+  attachmentsDir = process.env.ATTACHMENTS_DIR || '/var/lib/rental/attachments',
+  createdAtDate,
+  slotKey = null,
+  onAttachmentsStaged,
+  destinationZipPath,
+}) {
   const createdAtIso = createdAtDate.toISOString();
-  const slotKey = currentScheduleSlot(createdAtDate.getTime()).slotKey;
-  const stamp = createdAtIso.replace(/[:.]/g, '-');
-  const filename = `rental-${stamp}-${randomBytes(4).toString('hex')}.backup`;
-  const destination = path.join(directory, filename);
-
   const staging = await mkdtemp(path.join(tmpdir(), 'rental-bk-stage-'));
   await chmod(staging, 0o700);
   const stagingFilesDir = path.join(staging, 'attachments');
   const stagingDumpPath = path.join(staging, 'database.dump');
-  const stagingZipPath = path.join(staging, 'bundle.zip');
 
   const lockConn = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   const source = postgres(databaseUrl, { max: 1, onnotice: () => {} });
@@ -528,8 +698,122 @@ export async function createBackup({
       ...sortedStaged.map((item) => ({ name: item.archivePath, sourcePath: item.stagedPath, mtime: createdAtDate })),
     ];
 
-    await createZipArchive(zipEntries, stagingZipPath);
-    const verifiedZip = await verifyZipIntegrity(stagingZipPath);
+    await createZipArchive(zipEntries, destinationZipPath);
+    const verifiedZip = await verifyZipIntegrity(destinationZipPath);
+
+    return {
+      createdAtIso,
+      manifest,
+      verifiedZip,
+      counts,
+      schemaVersion: extra.schemaVersion,
+      attachmentEntries,
+      embeddedCount,
+      externalUrls,
+    };
+  } catch (error) {
+    dump?.child.kill();
+    throw error;
+  } finally {
+    if (lockHeld) {
+      await lockConn`SELECT pg_advisory_unlock_shared(${ATTACHMENTS_BACKUP_LOCK_KEY})`.catch(() => {});
+    }
+    await source.end().catch(() => {});
+    await lockConn.end().catch(() => {});
+    await rm(staging, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export async function createManualZipBackup({
+  databaseUrl,
+  directory,
+  attachmentsDir = process.env.ATTACHMENTS_DIR || '/var/lib/rental/attachments',
+  now = new Date(),
+  onAttachmentsStaged,
+}) {
+  if (!databaseUrl || !path.isAbsolute(directory)) {
+    throw new Error('DATABASE_URL and an absolute BACKUP_DIR are required.');
+  }
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await chmod(directory, 0o700);
+
+  const createdAtDate = now instanceof Date ? now : new Date(now);
+  const stamp = createdAtDate.toISOString().replace(/[:.]/g, '-');
+  const filename = `rental-manual-${stamp}-${randomBytes(4).toString('hex')}.zip`;
+  const destination = path.join(directory, filename);
+  const partial = `${destination}.${process.pid}.${Date.now()}.tmp.zip`;
+
+  try {
+    const built = await stageAndBuildFullZip({
+      databaseUrl,
+      attachmentsDir,
+      createdAtDate,
+      slotKey: null,
+      onAttachmentsStaged,
+      destinationZipPath: partial,
+    });
+    await chmod(partial, 0o600);
+    await rename(partial, destination);
+    return {
+      file: destination,
+      filename,
+      createdAt: built.createdAtIso,
+      bytes: built.verifiedZip.zipBytes,
+      sha256: built.verifiedZip.zipSha256,
+      verifiedAt: built.verifiedZip.verifiedAt,
+      manifest: built.manifest,
+      counts: built.counts,
+      schemaVersion: built.schemaVersion,
+      managedAttachments: built.attachmentEntries.length,
+      embeddedAttachments: built.embeddedCount,
+      externalUrls: built.externalUrls.length,
+    };
+  } catch (error) {
+    await rm(partial, { force: true }).catch(() => {});
+    await rm(destination, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+export async function createBackup({
+  databaseUrl,
+  directory,
+  key,
+  attachmentsDir = process.env.ATTACHMENTS_DIR || '/var/lib/rental/attachments',
+  now = new Date(),
+  retain = RETAIN_ENCRYPTED_BACKUPS,
+  retainDays = false,
+  prune = false,
+  onAttachmentsStaged,
+}) {
+  keyOf(key);
+  if (!databaseUrl || !path.isAbsolute(directory)) {
+    throw new Error('DATABASE_URL and an absolute BACKUP_DIR are required.');
+  }
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await chmod(directory, 0o700);
+
+  const createdAtDate = now instanceof Date ? now : new Date(now);
+  const createdAtIso = createdAtDate.toISOString();
+  const slotKey = currentScheduleSlot(createdAtDate.getTime()).slotKey;
+  const stamp = createdAtIso.replace(/[:.]/g, '-');
+  const filename = `rental-${stamp}-${randomBytes(4).toString('hex')}.backup`;
+  const destination = path.join(directory, filename);
+
+  const staging = await mkdtemp(path.join(tmpdir(), 'rental-bk-enc-'));
+  await chmod(staging, 0o700);
+  const stagingZipPath = path.join(staging, 'bundle.zip');
+
+  try {
+    const built = await stageAndBuildFullZip({
+      databaseUrl,
+      attachmentsDir,
+      createdAtDate,
+      slotKey,
+      onAttachmentsStaged,
+      destinationZipPath: stagingZipPath,
+    });
+
     await encryptFile(stagingZipPath, destination, key, MAGIC_V2);
 
     const metadata = {
@@ -538,15 +822,15 @@ export async function createBackup({
       createdAt: createdAtIso,
       slotKey,
       appVersion: APP_VERSION,
-      schemaVersion: extra.schemaVersion,
+      schemaVersion: built.schemaVersion,
       bytes: (await stat(destination)).size,
       sha256: await checksum(destination),
-      zipBytes: verifiedZip.zipBytes,
-      zipSha256: verifiedZip.zipSha256,
-      counts,
-      managedAttachments: attachmentEntries.length,
-      embeddedAttachments: embeddedCount,
-      externalUrls: externalUrls.length,
+      zipBytes: built.verifiedZip.zipBytes,
+      zipSha256: built.verifiedZip.zipSha256,
+      counts: built.counts,
+      managedAttachments: built.attachmentEntries.length,
+      embeddedAttachments: built.embeddedCount,
+      externalUrls: built.externalUrls.length,
     };
     await writeFile(`${destination}.json`, JSON.stringify(metadata, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
 
@@ -560,18 +844,12 @@ export async function createBackup({
       }
     }
 
-    return { file: destination, ...metadata, manifest };
+    return { file: destination, ...metadata, manifest: built.manifest };
   } catch (error) {
-    dump?.child.kill();
     await rm(destination, { force: true }).catch(() => {});
     await rm(`${destination}.json`, { force: true }).catch(() => {});
     throw error;
   } finally {
-    if (lockHeld) {
-      await lockConn`SELECT pg_advisory_unlock_shared(${ATTACHMENTS_BACKUP_LOCK_KEY})`.catch(() => {});
-    }
-    await source.end().catch(() => {});
-    await lockConn.end().catch(() => {});
     await rm(staging, { recursive: true, force: true }).catch(() => {});
   }
 }
@@ -804,7 +1082,7 @@ export async function restoreBackup({ databaseUrl, file, database, key, expected
       await rm(resolvedAttachmentsDir, { recursive: true, force: true }).catch(() => {});
     }
     const msg = error instanceof Error ? error.message : '';
-    const safeMsg = /already exists|format|checksum|size differs|attachments target|refusing to overwrite|Missing attachment|CRC|symlink|symbolick/i.test(msg)
+    const safeMsg = /already exists|format|checksum|size differs|totals differ|document record mismatch|attachment verification failed|attachments target|refusing to overwrite|Missing attachment|CRC|symlink|symbolick|vyskytuje|nesouhlas/i.test(msg)
       ? msg
       : 'Restore verification failed; no existing database was modified.';
     throw new Error(safeMsg);

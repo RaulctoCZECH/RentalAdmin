@@ -6,6 +6,8 @@ export const BACKUP_WEEKDAY = 1; // Monday
 export const BACKUP_HOUR = 4;
 export const BACKUP_MINUTE = 0;
 export const RETAIN_WEEKLY_ZIPS = 5;
+export const RETAIN_MANUAL_ZIPS = 5;
+export const RETAIN_UPLOADED_ZIPS = 3;
 export const RETAIN_ENCRYPTED_BACKUPS = 14;
 export const STALE_BACKUP_HOURS = 192;
 
@@ -88,11 +90,22 @@ export function nextScheduledBackupAt(now = Date.now()) {
 }
 
 export function isValidBackupZipName(value) {
-  return typeof value === 'string' && /^rental-[0-9TZA-Fa-f-]+\.zip$/.test(value);
+  return typeof value === 'string' && /^rental-(?:(?:manual|uploaded)-)?[0-9TZA-Fa-f-]+\.zip$/.test(value);
 }
 
 export function isValidEncryptedBackupName(value) {
   return typeof value === 'string' && /^rental-[0-9TZA-Fa-f-]+\.backup$/.test(value);
+}
+
+export function inferBackupKind(filename, explicitKind) {
+  if (explicitKind === 'automatic' || explicitKind === 'manual' || explicitKind === 'uploaded') {
+    return explicitKind;
+  }
+  if (typeof filename === 'string') {
+    if (filename.startsWith('rental-manual-')) return 'manual';
+    if (filename.startsWith('rental-uploaded-')) return 'uploaded';
+  }
+  return 'automatic';
 }
 
 export function staleBackupStages(state, now = Date.now()) {
@@ -103,7 +116,7 @@ export function staleBackupStages(state, now = Date.now()) {
 }
 
 export function weeklyBackupDue(state, now = Date.now()) {
-  if (!state || !isValidBackupZipName(state.filename)) return true;
+  if (!state || !isValidBackupZipName(state.filename) || inferBackupKind(state.filename) !== 'automatic') return true;
   const createdMs = Date.parse(state.createdAt);
   if (!Number.isFinite(createdMs) || createdMs > now) return true;
   const slot = currentScheduleSlot(now);
@@ -113,28 +126,182 @@ export function weeklyBackupDue(state, now = Date.now()) {
   return createdMs < Date.parse(slot.scheduledAt);
 }
 
-export function computeNextRetentionHistory(existingHistory, newEntry, maxWeeks = RETAIN_WEEKLY_ZIPS) {
-  const current = Array.isArray(existingHistory) ? existingHistory.filter((item) => item && isValidBackupZipName(item.filename)) : [];
-  const sameSlotReplaced = current.filter((item) => item.slotKey === newEntry.slotKey && item.filename !== newEntry.filename);
-  const distinct = current.filter((item) => item.slotKey !== newEntry.slotKey && item.filename !== newEntry.filename);
-  const sorted = [newEntry, ...distinct].sort((a, b) => {
-    const slotCmp = String(b.slotKey ?? '').localeCompare(String(a.slotKey ?? ''));
-    if (slotCmp !== 0) return slotCmp;
-    return String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''));
-  });
-  const limit = Math.max(1, maxWeeks);
-  const kept = sorted.slice(0, limit);
-  const evicted = [...sameSlotReplaced, ...sorted.slice(limit)];
-  return { kept, evicted };
-}
-
 function validIsoDate(value) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
+function safeNonNegativeInt(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function normalizeSchemaVersion(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!Number.isSafeInteger(raw.migrationCount) || raw.migrationCount < 0) return null;
+  return {
+    migrationCount: raw.migrationCount,
+    latestMigration: typeof raw.latestMigration === 'string' ? raw.latestMigration.slice(0, 120) : null,
+  };
+}
+
+function normalizeSummaryCounts(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const customers = safeNonNegativeInt(raw.customers);
+  const payments = safeNonNegativeInt(raw.payments);
+  const schedules = safeNonNegativeInt(raw.schedules);
+  const documents = safeNonNegativeInt(raw.documents);
+  const migrations = safeNonNegativeInt(raw.migrations);
+  if (customers === null && payments === null && schedules === null && documents === null && migrations === null) {
+    return null;
+  }
+  return {
+    ...(customers !== null ? { customers } : {}),
+    ...(payments !== null ? { payments } : {}),
+    ...(schedules !== null ? { schedules } : {}),
+    ...(documents !== null ? { documents } : {}),
+    ...(migrations !== null ? { migrations } : {}),
+  };
+}
+
+export function normalizeHistoryEntry(entry) {
+  if (!entry || !isValidBackupZipName(entry.filename) || !validIsoDate(entry.createdAt) || !Number.isSafeInteger(entry.size) || entry.size <= 0) {
+    return null;
+  }
+  const kind = inferBackupKind(entry.filename, entry.kind);
+  const uploadedAt = kind === 'uploaded' ? validIsoDate(entry.uploadedAt) ?? validIsoDate(entry.recordedAt) ?? entry.createdAt : validIsoDate(entry.uploadedAt);
+  const recordedAt = validIsoDate(entry.recordedAt) ?? uploadedAt ?? entry.createdAt;
+  const slotKey = kind === 'automatic'
+    ? (typeof entry.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.slotKey)
+      ? entry.slotKey
+      : currentScheduleSlot(Date.parse(entry.createdAt)).slotKey)
+    : null;
+  const originalFilename = typeof entry.originalFilename === 'string' && entry.originalFilename.trim()
+    ? entry.originalFilename.trim().slice(0, 180)
+    : null;
+
+  return {
+    filename: entry.filename,
+    kind,
+    ...(isValidEncryptedBackupName(entry.backupFile) ? { backupFile: entry.backupFile } : {}),
+    ...(originalFilename ? { originalFilename } : {}),
+    slotKey,
+    createdAt: entry.createdAt,
+    recordedAt,
+    ...(uploadedAt ? { uploadedAt } : {}),
+    size: entry.size,
+    sha256: typeof entry.sha256 === 'string' ? entry.sha256 : null,
+    format: entry.format === 'rental-full-zip-v2' || entry.format === 'rental-pg-zip-v1' ? entry.format : null,
+    appVersion: typeof entry.appVersion === 'string' ? entry.appVersion.slice(0, 40) : null,
+    schemaVersion: normalizeSchemaVersion(entry.schemaVersion),
+    integrityVerifiedAt: validIsoDate(entry.integrityVerifiedAt),
+    restoreVerifiedAt: validIsoDate(entry.restoreVerifiedAt),
+    managedAttachments: safeNonNegativeInt(entry.managedAttachments),
+    embeddedAttachments: safeNonNegativeInt(entry.embeddedAttachments),
+    externalUrls: safeNonNegativeInt(entry.externalUrls),
+    counts: normalizeSummaryCounts(entry.counts),
+  };
+}
+
+function compareRecordedDesc(a, b) {
+  const recCmp = String(b.recordedAt ?? b.createdAt ?? '').localeCompare(String(a.recordedAt ?? a.createdAt ?? ''));
+  if (recCmp !== 0) return recCmp;
+  return String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''));
+}
+
+function resolveRetentionLimits(limitsOrMaxWeeks) {
+  if (typeof limitsOrMaxWeeks === 'number') {
+    return {
+      automatic: Math.max(1, limitsOrMaxWeeks),
+      manual: RETAIN_MANUAL_ZIPS,
+      uploaded: RETAIN_UPLOADED_ZIPS,
+    };
+  }
+  const src = limitsOrMaxWeeks && typeof limitsOrMaxWeeks === 'object' ? limitsOrMaxWeeks : {};
+  return {
+    automatic: Math.max(1, Number.isSafeInteger(src.automatic) ? src.automatic : RETAIN_WEEKLY_ZIPS),
+    manual: Math.max(1, Number.isSafeInteger(src.manual) ? src.manual : RETAIN_MANUAL_ZIPS),
+    uploaded: Math.max(1, Number.isSafeInteger(src.uploaded) ? src.uploaded : RETAIN_UPLOADED_ZIPS),
+  };
+}
+
+/**
+ * Compute updated retention history partitioned cleanly by kind (`automatic` / `manual` / `uploaded`).
+ * None of the three pools can ever evict entries from another pool.
+ */
+export function computeNextRetentionHistory(existingHistory, newEntry, limitsOrMaxWeeks = RETAIN_WEEKLY_ZIPS) {
+  const limits = resolveRetentionLimits(limitsOrMaxWeeks);
+  const normalizedNew = normalizeHistoryEntry(newEntry) ?? {
+    ...newEntry,
+    kind: inferBackupKind(newEntry?.filename, newEntry?.kind),
+    recordedAt: newEntry?.recordedAt ?? newEntry?.uploadedAt ?? newEntry?.createdAt,
+  };
+  const newKind = normalizedNew.kind;
+
+  const current = Array.isArray(existingHistory)
+    ? existingHistory.map(normalizeHistoryEntry).filter(Boolean)
+    : [];
+
+  const samePool = current.filter((item) => item.kind === newKind);
+  const otherPools = current.filter((item) => item.kind !== newKind);
+
+  let keptSamePool = [];
+  let evicted = [];
+
+  if (newKind === 'automatic') {
+    const sameSlotReplaced = samePool.filter(
+      (item) => item.slotKey === normalizedNew.slotKey && item.filename !== normalizedNew.filename,
+    );
+    const distinct = samePool.filter(
+      (item) => item.slotKey !== normalizedNew.slotKey && item.filename !== normalizedNew.filename,
+    );
+    const sortedAuto = [normalizedNew, ...distinct].sort((a, b) => {
+      const slotCmp = String(b.slotKey ?? '').localeCompare(String(a.slotKey ?? ''));
+      if (slotCmp !== 0) return slotCmp;
+      return String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''));
+    });
+    const limit = limits.automatic;
+    keptSamePool = sortedAuto.slice(0, limit);
+    evicted = [...sameSlotReplaced, ...sortedAuto.slice(limit)];
+  } else {
+    const distinct = samePool.filter((item) => item.filename !== normalizedNew.filename);
+    const sorted = [normalizedNew, ...distinct].sort(compareRecordedDesc);
+    const limit = newKind === 'manual' ? limits.manual : limits.uploaded;
+    keptSamePool = sorted.slice(0, limit);
+    evicted = sorted.slice(limit);
+  }
+
+  const kept = [...keptSamePool, ...otherPools].sort(compareRecordedDesc);
+  return { kept, evicted };
+}
+
+function normalizeAttempt(rawAttempt, fallbackCreatedAt, fallbackFailure, nowMs) {
+  if (rawAttempt && typeof rawAttempt === 'object' && validIsoDate(rawAttempt.at) && ['success', 'failed'].includes(rawAttempt.status)) {
+    return {
+      at: rawAttempt.at,
+      status: rawAttempt.status,
+      stage: typeof rawAttempt.stage === 'string' ? rawAttempt.stage : null,
+      message: typeof rawAttempt.message === 'string' ? rawAttempt.message : null,
+      missingAttachments: Array.isArray(rawAttempt.missingAttachments)
+        ? rawAttempt.missingAttachments.filter((item) => typeof item === 'string')
+        : [],
+    };
+  }
+  if (fallbackCreatedAt || fallbackFailure) {
+    return {
+      at: fallbackFailure ? (fallbackCreatedAt ?? new Date(nowMs).toISOString()) : fallbackCreatedAt,
+      status: fallbackFailure ? 'failed' : 'success',
+      stage: fallbackFailure,
+      message: null,
+      missingAttachments: [],
+    };
+  }
+  return null;
+}
+
 export function normalizeBackupState(raw, now = Date.now()) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const filename = isValidBackupZipName(src.filename) ? src.filename : null;
+  const filename = isValidBackupZipName(src.filename) && inferBackupKind(src.filename) === 'automatic'
+    ? src.filename
+    : null;
   const createdAt = validIsoDate(src.createdAt);
   const verifiedAt = validIsoDate(src.verifiedAt);
   const verifiedBackupAt = validIsoDate(src.verifiedBackupAt);
@@ -147,72 +314,48 @@ export function normalizeBackupState(raw, now = Date.now()) {
   const verifiedBackupFilename = isValidBackupZipName(src.verifiedBackupFilename)
     ? src.verifiedBackupFilename
     : (!hasExplicitRestoreField && verifiedBackupAt && verifiedBackupAt === createdAt ? filename : null);
+  const verifiedBackupKind = verifiedBackupFilename
+    ? inferBackupKind(verifiedBackupFilename, src.verifiedBackupKind)
+    : null;
 
   const rawHistory = Array.isArray(src.history) ? src.history : [];
-  const normalizedHistory = rawHistory
-    .filter((entry) => entry && isValidBackupZipName(entry.filename) && validIsoDate(entry.createdAt) && Number.isSafeInteger(entry.size) && entry.size > 0)
-    .slice(0, RETAIN_WEEKLY_ZIPS)
-    .map((entry) => ({
-      filename: entry.filename,
-      ...(isValidEncryptedBackupName(entry.backupFile) ? { backupFile: entry.backupFile } : {}),
-      slotKey: typeof entry.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.slotKey)
-        ? entry.slotKey
-        : currentScheduleSlot(Date.parse(entry.createdAt)).slotKey,
-      createdAt: entry.createdAt,
-      size: entry.size,
-      sha256: typeof entry.sha256 === 'string' ? entry.sha256 : null,
-      integrityVerifiedAt: validIsoDate(entry.integrityVerifiedAt),
-      restoreVerifiedAt: validIsoDate(entry.restoreVerifiedAt),
-      managedAttachments: Number.isSafeInteger(entry.managedAttachments) ? entry.managedAttachments : null,
-      embeddedAttachments: Number.isSafeInteger(entry.embeddedAttachments) ? entry.embeddedAttachments : null,
-      externalUrls: Number.isSafeInteger(entry.externalUrls) ? entry.externalUrls : null,
-    }));
+  const parsedHistory = rawHistory.map(normalizeHistoryEntry).filter(Boolean);
 
-  if (normalizedHistory.length === 0 && filename && createdAt && Number.isSafeInteger(src.size) && src.size > 0) {
-    normalizedHistory.push({
+  const autoPool = parsedHistory.filter((item) => item.kind === 'automatic').slice(0, RETAIN_WEEKLY_ZIPS);
+  const manualPool = parsedHistory.filter((item) => item.kind === 'manual').sort(compareRecordedDesc).slice(0, RETAIN_MANUAL_ZIPS);
+  const uploadedPool = parsedHistory.filter((item) => item.kind === 'uploaded').sort(compareRecordedDesc).slice(0, RETAIN_UPLOADED_ZIPS);
+  const normalizedHistory = [...autoPool, ...manualPool, ...uploadedPool].sort(compareRecordedDesc);
+
+  if (autoPool.length === 0 && filename && createdAt && Number.isSafeInteger(src.size) && src.size > 0) {
+    normalizedHistory.push(normalizeHistoryEntry({
       filename,
+      kind: 'automatic',
       slotKey: typeof src.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.slotKey)
         ? src.slotKey
         : currentScheduleSlot(Date.parse(createdAt)).slotKey,
       createdAt,
+      recordedAt: createdAt,
       size: src.size,
       sha256: typeof src.sha256 === 'string' ? src.sha256 : null,
       integrityVerifiedAt: integrityVerifiedAt ?? (verifiedBackupAt === createdAt ? verifiedAt : null),
       restoreVerifiedAt,
-      managedAttachments: Number.isSafeInteger(src.managedAttachments) ? src.managedAttachments : null,
-      embeddedAttachments: Number.isSafeInteger(src.embeddedAttachments) ? src.embeddedAttachments : null,
-      externalUrls: Number.isSafeInteger(src.externalUrls) ? src.externalUrls : null,
-    });
+      managedAttachments: src.managedAttachments,
+      embeddedAttachments: src.embeddedAttachments,
+      externalUrls: src.externalUrls,
+    }));
+    normalizedHistory.sort(compareRecordedDesc);
   }
 
   const verifiedBackupRetained = Boolean(
     verifiedBackupFilename && normalizedHistory.some((item) => item.filename === verifiedBackupFilename),
   );
 
-  const failure = ['create', 'attachments', 'zip', 'integrity', 'restore', 'remote', 'cleanup'].includes(src.failure)
-    ? src.failure
+  const validFailureStages = ['create', 'attachments', 'zip', 'integrity', 'restore', 'remote', 'cleanup'];
+  const failure = validFailureStages.includes(src.failure) ? src.failure : null;
+  const lastAttempt = normalizeAttempt(src.lastAttempt, validIsoDate(src.updatedAt) ?? createdAt, failure, now);
+  const lastManualAttempt = src.lastManualAttempt && typeof src.lastManualAttempt === 'object'
+    ? normalizeAttempt(src.lastManualAttempt, null, null, now)
     : null;
-
-  const rawAttempt = src.lastAttempt && typeof src.lastAttempt === 'object' ? src.lastAttempt : null;
-  const lastAttempt = rawAttempt && validIsoDate(rawAttempt.at) && ['success', 'failed'].includes(rawAttempt.status)
-    ? {
-        at: rawAttempt.at,
-        status: rawAttempt.status,
-        stage: typeof rawAttempt.stage === 'string' ? rawAttempt.stage : null,
-        message: typeof rawAttempt.message === 'string' ? rawAttempt.message : null,
-        missingAttachments: Array.isArray(rawAttempt.missingAttachments)
-          ? rawAttempt.missingAttachments.filter((item) => typeof item === 'string')
-          : [],
-      }
-    : (createdAt || failure)
-      ? {
-          at: failure ? (validIsoDate(src.updatedAt) ?? createdAt ?? new Date(now).toISOString()) : createdAt,
-          status: failure ? 'failed' : 'success',
-          stage: failure,
-          message: null,
-          missingAttachments: [],
-        }
-      : null;
 
   return {
     createdAt,
@@ -224,6 +367,7 @@ export function normalizeBackupState(raw, now = Date.now()) {
     verifiedAt,
     verifiedBackupAt,
     verifiedBackupFilename,
+    verifiedBackupKind,
     verifiedBackupRetained,
     integrityVerifiedAt,
     restoreVerifiedAt,
@@ -234,10 +378,16 @@ export function normalizeBackupState(raw, now = Date.now()) {
     filename,
     failure,
     lastAttempt,
-    externalAttachments: Number.isSafeInteger(src.externalAttachments) ? src.externalAttachments : null,
-    managedAttachments: Number.isSafeInteger(src.managedAttachments) ? src.managedAttachments : null,
-    embeddedAttachments: Number.isSafeInteger(src.embeddedAttachments) ? src.embeddedAttachments : null,
-    externalUrls: Number.isSafeInteger(src.externalUrls) ? src.externalUrls : null,
+    lastManualAttempt,
+    externalAttachments: safeNonNegativeInt(src.externalAttachments),
+    managedAttachments: safeNonNegativeInt(src.managedAttachments),
+    embeddedAttachments: safeNonNegativeInt(src.embeddedAttachments),
+    externalUrls: safeNonNegativeInt(src.externalUrls),
+    retention: {
+      automatic: RETAIN_WEEKLY_ZIPS,
+      manual: RETAIN_MANUAL_ZIPS,
+      uploaded: RETAIN_UPLOADED_ZIPS,
+    },
     history: normalizedHistory,
   };
 }

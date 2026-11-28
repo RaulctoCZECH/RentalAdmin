@@ -1,14 +1,27 @@
-import { open, readFile, stat } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '../db/index.js';
+import { db, rootDb } from '../db/index.js';
 import { appSettings } from '../db/schema.js';
 import { logAccess } from '../services/access.service.js';
-import { isValidBackupZipName, nextScheduledBackupAt, RETAIN_WEEKLY_ZIPS } from '../shared/backupSchedule.js';
+import {
+  normalizeBackupStateOp,
+  registerUploadedBackupOp,
+  runManualBackupOp,
+  verifyBackupRestoreOp,
+} from '../services/backupRuntime.service.js';
+import { isValidBackupZipName } from '../shared/backupSchedule.js';
 
 const text = (max: number) => z.string().trim().max(max);
+
+const MAX_BACKUP_UPLOAD_BYTES = Math.max(
+  1024 * 1024,
+  Number(process.env.BACKUP_UPLOAD_MAX_BYTES) || 256 * 1024 * 1024,
+);
 
 /** Nastavení smí měnit jen vyjmenovaná pole; neznámá pole se zamítnou. */
 const settingsSchema = z.object({
@@ -26,6 +39,10 @@ const settingsSchema = z.object({
   autoPairByName: z.boolean(),
   allowPartialPayments: z.boolean(),
 }).partial().strict();
+
+const verifyRestoreSchema = z.object({
+  filename: z.string().trim().refine((val) => isValidBackupZipName(val), 'Neplatný název souboru zálohy.'),
+}).strict();
 
 function present(row: typeof appSettings.$inferSelect | undefined) {
   if (!row) return {};
@@ -46,140 +63,85 @@ function present(row: typeof appSettings.$inferSelect | undefined) {
   };
 }
 
-interface RawBackupState {
-  createdAt?: unknown;
-  slotKey?: unknown;
-  verifiedAt?: unknown;
-  verifiedBackupAt?: unknown;
-  verifiedBackupFilename?: unknown;
-  integrityVerifiedAt?: unknown;
-  restoreVerifiedAt?: unknown;
-  remoteVerifiedAt?: unknown;
-  size?: unknown;
-  sha256?: unknown;
-  filename?: unknown;
-  failure?: unknown;
-  lastAttempt?: unknown;
-  externalAttachments?: unknown;
-  managedAttachments?: unknown;
-  embeddedAttachments?: unknown;
-  externalUrls?: unknown;
-  history?: unknown;
+class UploadPayloadError extends Error {
+  constructor(message: string, readonly statusCode: number) {
+    super(message);
+  }
 }
 
-const VALID_STAGES = new Set(['create', 'attachments', 'zip', 'integrity', 'restore', 'remote', 'cleanup']);
-
-function validIsoDate(value: unknown): string | null {
-  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+function sanitizeOriginalFilename(rawHeader: string | string[] | undefined): string | null {
+  const raw = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  let decoded = raw.trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // Keep raw if not URL-encoded.
+  }
+  const clean = path.basename(decoded).replace(/[\r\n\0/\\]+/g, '_').trim();
+  return clean ? clean.slice(0, 180) : null;
 }
 
-function validCount(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
-function formatBackupStatus(state: RawBackupState | null) {
-  const src = state ?? {};
-  const createdAt = validIsoDate(src.createdAt);
-  const verifiedAt = validIsoDate(src.verifiedAt);
-  const verifiedBackupAt = validIsoDate(src.verifiedBackupAt);
-  const integrityVerifiedAt = validIsoDate(src.integrityVerifiedAt);
-  const hasExplicitRestore = Object.hasOwn(src, 'restoreVerifiedAt');
-  const restoreVerifiedAt = hasExplicitRestore
-    ? validIsoDate(src.restoreVerifiedAt)
-    : (verifiedAt && verifiedBackupAt === createdAt ? verifiedAt : null);
-  const remoteVerifiedAt = validIsoDate(src.remoteVerifiedAt);
-  const filename = isValidBackupZipName(src.filename) ? src.filename : null;
-  const verifiedBackupFilename = isValidBackupZipName(src.verifiedBackupFilename)
-    ? src.verifiedBackupFilename
-    : (!hasExplicitRestore && verifiedBackupAt && verifiedBackupAt === createdAt ? filename : null);
-  const size = typeof src.size === 'number' && Number.isSafeInteger(src.size) && src.size > 0 ? src.size : null;
-  const failure = typeof src.failure === 'string' && VALID_STAGES.has(src.failure) ? src.failure : null;
-
-  const rawHistory = Array.isArray(src.history) ? src.history : [];
-  const history = rawHistory
-    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-    .filter((item) => isValidBackupZipName(item.filename) && validIsoDate(item.createdAt) && typeof item.size === 'number' && Number.isSafeInteger(item.size) && item.size > 0)
-    .slice(0, RETAIN_WEEKLY_ZIPS)
-    .map((item) => ({
-      filename: item.filename as string,
-      slotKey: typeof item.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.slotKey) ? item.slotKey : null,
-      createdAt: item.createdAt as string,
-      size: item.size as number,
-      sha256: typeof item.sha256 === 'string' ? item.sha256 : null,
-      integrityVerifiedAt: validIsoDate(item.integrityVerifiedAt),
-      restoreVerifiedAt: validIsoDate(item.restoreVerifiedAt),
-      managedAttachments: validCount(item.managedAttachments),
-      embeddedAttachments: validCount(item.embeddedAttachments),
-      externalUrls: validCount(item.externalUrls),
-    }));
-
-  if (history.length === 0 && filename && createdAt && size) {
-    history.push({
-      filename,
-      slotKey: typeof src.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.slotKey) ? src.slotKey : null,
-      createdAt,
-      size,
-      sha256: typeof src.sha256 === 'string' ? src.sha256 : null,
-      integrityVerifiedAt: integrityVerifiedAt ?? (verifiedBackupAt === createdAt ? verifiedAt : null),
-      restoreVerifiedAt,
-      managedAttachments: validCount(src.managedAttachments),
-      embeddedAttachments: validCount(src.embeddedAttachments),
-      externalUrls: validCount(src.externalUrls),
-    });
+async function writeUploadStreamToTempFile(payload: unknown, tempPath: string, maxBytes: number): Promise<number> {
+  if (Buffer.isBuffer(payload)) {
+    if (payload.length === 0) {
+      throw new UploadPayloadError('Vyberte prosím neprázdný ZIP archiv zálohy.', 400);
+    }
+    if (payload.length > maxBytes) {
+      throw new UploadPayloadError('Nahraný archiv překračuje maximální povolenou velikost.', 413);
+    }
+    await writeFile(tempPath, payload, { mode: 0o600, flag: 'wx' });
+    return payload.length;
   }
 
-  const verifiedBackupRetained = Boolean(
-    verifiedBackupFilename && history.some((item) => item.filename === verifiedBackupFilename),
-  );
+  if (!payload || typeof (payload as AsyncIterable<unknown>)[Symbol.asyncIterator] !== 'function') {
+    throw new UploadPayloadError('Vyberte prosím platný ZIP archiv zálohy.', 400);
+  }
 
-  const rawAttempt = src.lastAttempt && typeof src.lastAttempt === 'object' ? (src.lastAttempt as Record<string, unknown>) : null;
-  const lastAttempt = rawAttempt && validIsoDate(rawAttempt.at) && (rawAttempt.status === 'success' || rawAttempt.status === 'failed')
-    ? {
-        at: rawAttempt.at as string,
-        status: rawAttempt.status as 'success' | 'failed',
-        stage: typeof rawAttempt.stage === 'string' && VALID_STAGES.has(rawAttempt.stage) ? rawAttempt.stage : null,
-        message: typeof rawAttempt.message === 'string' ? rawAttempt.message : null,
-        missingAttachments: Array.isArray(rawAttempt.missingAttachments)
-          ? rawAttempt.missingAttachments.filter((entry): entry is string => typeof entry === 'string')
-          : [],
+  const out = createWriteStream(tempPath, { mode: 0o600, flags: 'wx' });
+  let totalBytes = 0;
+  try {
+    for await (const chunk of payload as AsyncIterable<Uint8Array | string>) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > maxBytes) {
+        throw new UploadPayloadError('Nahraný archiv překračuje maximální povolenou velikost.', 413);
       }
-    : (createdAt || failure)
-      ? {
-          at: (createdAt ?? new Date().toISOString()),
-          status: (failure ? 'failed' : 'success') as 'success' | 'failed',
-          stage: failure,
-          message: null,
-          missingAttachments: [],
-        }
-      : null;
+      if (!out.write(buf)) {
+        await new Promise<void>((resolve, reject) => {
+          out.once('drain', resolve);
+          out.once('error', reject);
+        });
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      out.once('error', reject);
+      out.end(resolve);
+    });
+  } catch (error) {
+    out.destroy();
+    await rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 
-  return {
-    createdAt,
-    slotKey: typeof src.slotKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.slotKey) ? src.slotKey : null,
-    verifiedAt,
-    verifiedBackupAt,
-    verifiedBackupFilename,
-    verifiedBackupRetained,
-    integrityVerifiedAt,
-    restoreVerifiedAt,
-    remoteVerifiedAt,
-    nextScheduledAt: nextScheduledBackupAt(),
-    size,
-    sha256: typeof src.sha256 === 'string' ? src.sha256 : null,
-    filename,
-    failure,
-    lastAttempt,
-    externalAttachments: validCount(src.externalAttachments),
-    managedAttachments: validCount(src.managedAttachments),
-    embeddedAttachments: validCount(src.embeddedAttachments),
-    externalUrls: validCount(src.externalUrls),
-    history,
-  };
+  if (totalBytes === 0) {
+    await rm(tempPath, { force: true }).catch(() => {});
+    throw new UploadPayloadError('Vyberte prosím neprázdný ZIP archiv zálohy.', 400);
+  }
+  return totalBytes;
 }
 
 export default async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
   const getDirectory = () => process.env.BACKUP_DIR || '/var/lib/rental/backups';
-  const readState = async (): Promise<RawBackupState> => JSON.parse(await readFile(path.join(getDirectory(), 'backup-status.json'), 'utf8'));
+  const getAttachmentsDir = () => process.env.ATTACHMENTS_DIR || '/var/lib/rental/attachments';
+  const readState = async (): Promise<unknown> => JSON.parse(await readFile(path.join(getDirectory(), 'backup-status.json'), 'utf8'));
+
+  fastify.addContentTypeParser(
+    ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
+    (_request, payload, done) => {
+      done(null, payload);
+    },
+  );
 
   fastify.get('/backup-status', async (request, reply) => {
     if (request.access?.roleId !== 'admin' && !request.access?.permissions.includes('backup.read')) {
@@ -187,11 +149,11 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     }
     reply.header('Cache-Control', 'no-store');
     try {
-      const state = await readState();
-      return formatBackupStatus(state);
+      const raw = await readState();
+      return await normalizeBackupStateOp(raw);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return formatBackupStatus(null);
+        return normalizeBackupStateOp(null);
       }
       return reply.code(503).send({ error: 'Stav záloh se nepodařilo načíst.' });
     }
@@ -203,7 +165,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     }
     try {
       const directory = getDirectory();
-      const status = formatBackupStatus(await readState());
+      const status = await normalizeBackupStateOp(await readState());
       const requested = request.query.filename;
       let targetFilename: string | null = null;
 
@@ -217,7 +179,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
         }
         targetFilename = requested;
       } else {
-        targetFilename = status.filename;
+        targetFilename = status.filename ?? status.history[0]?.filename ?? null;
       }
 
       if (!targetFilename) {
@@ -235,13 +197,29 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
         return reply.code(404).send({ error: 'Soubor není dostupný.' });
       }
 
+      const matchedEntry = status.history.find((item) => item.filename === targetFilename);
       const file = await open(targetPath, 'r');
       let size: number;
       try {
         const info = await file.stat();
         if (!info.isFile()) throw new Error('Backup is not a file.');
         size = info.size;
-        await logAccess(db, request.user.userId, 'BACKUP_DOWNLOAD', null, { filename: targetFilename });
+        await logAccess(
+          db,
+          request.user.userId,
+          'BACKUP_DOWNLOAD',
+          null,
+          {
+            filename: targetFilename,
+            kind: matchedEntry?.kind ?? 'automatic',
+            originalFilename: matchedEntry?.originalFilename ?? null,
+          },
+          {
+            actorRole: request.access.roleId,
+            actorName: request.access.actorName,
+            actorRoleName: request.access.roleName,
+          },
+        );
       } catch (error) {
         await file.close();
         throw error;
@@ -256,6 +234,226 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
         return reply.code(404).send({ error: 'Soubor není dostupný.' });
       }
       return reply.code(503).send({ error: 'Zálohu se nepodařilo načíst.' });
+    }
+  });
+
+  fastify.post('/backup-create', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Ruční zálohu může vytvořit pouze Správce.' });
+    }
+
+    const actorMeta = {
+      actorRole: request.access.roleId,
+      actorName: request.access.actorName,
+      actorRoleName: request.access.roleName,
+    };
+
+    try {
+      const outcome = await runManualBackupOp({
+        databaseUrl: process.env.DATABASE_URL,
+        directory: getDirectory(),
+        attachmentsDir: getAttachmentsDir(),
+      });
+
+      if (outcome.busy) {
+        return reply.code(409).send({ error: outcome.error || 'Právě probíhá jiná operace se zálohou. Zkuste to za chvíli.' });
+      }
+
+      if (!outcome.ok || !outcome.backup) {
+        const reason = outcome.error || 'Ruční zálohu se nepodařilo vytvořit.';
+        await logAccess(
+          rootDb,
+          request.user.userId,
+          'BACKUP_CREATE',
+          null,
+          { outcome: 'failed', kind: 'manual', reason },
+          actorMeta,
+        ).catch(() => {});
+        return reply.code(422).send({
+          error: /[áčďéěíňóřšťúůýž]/i.test(reason) ? reason : `Ruční zálohu se nepodařilo vytvořit: ${reason}`,
+        });
+      }
+
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_CREATE',
+        null,
+        {
+          outcome: 'success',
+          kind: 'manual',
+          filename: outcome.backup.filename,
+          size: outcome.backup.size,
+          managedAttachments: outcome.backup.managedAttachments,
+          embeddedAttachments: outcome.backup.embeddedAttachments,
+          externalUrls: outcome.backup.externalUrls,
+        },
+        actorMeta,
+      );
+
+      return reply.code(201).send({
+        backup: outcome.backup,
+        status: outcome.state,
+      });
+    } catch (error) {
+      request.log.error({ err: error }, 'Manual backup route failed');
+      return reply.code(500).send({ error: 'Ruční zálohu se nepodařilo vytvořit.' });
+    }
+  });
+
+  fastify.post('/backup-upload', { bodyLimit: MAX_BACKUP_UPLOAD_BYTES }, async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Nahrát zálohu může pouze Správce.' });
+    }
+
+    const directory = getDirectory();
+    const tmpDir = path.join(directory, '.uploads-tmp');
+    await mkdir(tmpDir, { recursive: true, mode: 0o700 });
+    const tempZipPath = path.join(tmpDir, `upload-${process.pid}-${Date.now()}-${randomBytes(4).toString('hex')}.tmp.zip`);
+    const originalFilename = sanitizeOriginalFilename(request.headers['x-backup-filename']);
+
+    const actorMeta = {
+      actorRole: request.access.roleId,
+      actorName: request.access.actorName,
+      actorRoleName: request.access.roleName,
+    };
+
+    try {
+      await writeUploadStreamToTempFile(request.body, tempZipPath, MAX_BACKUP_UPLOAD_BYTES);
+
+      const outcome = await registerUploadedBackupOp({
+        databaseUrl: process.env.DATABASE_URL,
+        directory,
+        tempZipPath,
+        originalFilename,
+      });
+
+      if (outcome.busy) {
+        return reply.code(409).send({ error: outcome.error || 'Právě probíhá jiná operace se zálohou. Zkuste to za chvíli.' });
+      }
+      if (!outcome.ok || !outcome.backup) {
+        return reply.code(400).send({ error: outcome.error || 'Nahraný archiv zálohy se nepodařilo zpracovat.' });
+      }
+
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_UPLOAD',
+        null,
+        {
+          filename: outcome.backup.filename,
+          originalFilename: outcome.backup.originalFilename ?? originalFilename,
+          kind: 'uploaded',
+          createdAt: outcome.backup.createdAt,
+          size: outcome.backup.size,
+          format: outcome.backup.format,
+          managedAttachments: outcome.backup.managedAttachments,
+          embeddedAttachments: outcome.backup.embeddedAttachments,
+          externalUrls: outcome.backup.externalUrls,
+        },
+        actorMeta,
+      );
+
+      return reply.code(201).send({
+        backup: outcome.backup,
+        inspection: outcome.inspection,
+        status: outcome.state,
+      });
+    } catch (error) {
+      if (error instanceof UploadPayloadError) {
+        return reply.code(error.statusCode).send({ error: error.message });
+      }
+      if (error && typeof error === 'object' && (error as { name?: string }).name === 'BackupValidationError') {
+        return reply.code(400).send({ error: (error as Error).message });
+      }
+      if (error && typeof error === 'object' && (error as { statusCode?: number }).statusCode === 413) {
+        return reply.code(413).send({ error: 'Nahraný archiv překračuje maximální povolenou velikost.' });
+      }
+      request.log.error({ err: error }, 'Backup upload failed');
+      return reply.code(400).send({ error: 'Nahraný archiv se nepodařilo ověřit.' });
+    } finally {
+      await rm(tempZipPath, { force: true }).catch(() => {});
+    }
+  });
+
+  fastify.post('/backup-verify-restore', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Ověřit obnovu zálohy může pouze Správce.' });
+    }
+
+    const parsed = verifyRestoreSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Vyberte platnou zálohu k ověření.' });
+    }
+
+    const actorMeta = {
+      actorRole: request.access.roleId,
+      actorName: request.access.actorName,
+      actorRoleName: request.access.roleName,
+    };
+
+    try {
+      const outcome = await verifyBackupRestoreOp({
+        databaseUrl: process.env.DATABASE_URL,
+        verifyDatabaseUrl: process.env.BACKUP_VERIFY_DATABASE_URL || process.env.DATABASE_URL,
+        directory: getDirectory(),
+        filename: parsed.data.filename,
+      });
+
+      if (outcome.busy) {
+        return reply.code(409).send({ error: outcome.error || 'Právě probíhá jiná operace se zálohou. Zkuste to za chvíli.' });
+      }
+      if (outcome.notFound) {
+        return reply.code(404).send({ error: outcome.error || 'Vybraná záloha již není v historii dostupná.' });
+      }
+
+      if (!outcome.ok || !outcome.backup) {
+        const reason = outcome.error || 'Zkušební obnova zálohy selhala.';
+        await logAccess(
+          rootDb,
+          request.user.userId,
+          'BACKUP_RESTORE_VERIFY',
+          null,
+          {
+            filename: parsed.data.filename,
+            outcome: 'failed',
+            reason,
+          },
+          actorMeta,
+        ).catch(() => {});
+        return reply.code(422).send({
+          error: /[áčďéěíňóřšťúůýž]/i.test(reason) ? reason : `Zkušební obnova zálohy selhala: ${reason}`,
+        });
+      }
+
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_RESTORE_VERIFY',
+        null,
+        {
+          filename: outcome.backup.filename,
+          originalFilename: outcome.backup.originalFilename ?? null,
+          kind: outcome.backup.kind,
+          outcome: 'success',
+          customers: outcome.restored?.customers ?? outcome.backup.counts?.customers ?? null,
+          payments: outcome.restored?.payments ?? outcome.backup.counts?.payments ?? null,
+          schedules: outcome.restored?.schedules ?? outcome.backup.counts?.schedules ?? null,
+          documents: outcome.restored?.documents ?? outcome.backup.counts?.documents ?? null,
+          restoredAttachmentsCount: outcome.restored?.restoredAttachmentsCount ?? outcome.backup.managedAttachments ?? 0,
+        },
+        actorMeta,
+      );
+
+      return reply.code(200).send({
+        verified: true,
+        backup: outcome.backup,
+        restored: outcome.restored,
+        status: outcome.state,
+      });
+    } catch (error) {
+      request.log.error({ err: error }, 'Backup verify-restore route failed');
+      return reply.code(500).send({ error: 'Zkušební obnovu zálohy se nepodařilo dokončit.' });
     }
   });
 

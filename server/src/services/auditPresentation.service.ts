@@ -553,12 +553,96 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
 
   switch (row.operation) {
     case 'BACKUP_DOWNLOAD': {
+      const kindLabel = after.kind === 'manual' ? 'Ruční' : after.kind === 'uploaded' ? 'Nahraná' : 'Automatická';
       title = 'Stažení zálohy';
+      subtitle = str(after.originalFilename) || str(after.filename) || null;
+      subjectParts = subtitle ? [{ label: subtitle }] : [];
+      badgeLabel = 'Záloha';
+      detailLabel = 'Detail zálohy';
+      detailKind = 'info';
+      if (str(after.filename)) details.push({ label: 'Archiv', value: str(after.filename) });
+      details.push({ label: 'Typ kopie', value: kindLabel });
+      summary = `${actorName} zahájil stažení zálohy.`;
+      targetLabel = subtitle;
+      break;
+    }
+    case 'BACKUP_CREATE': {
+      const outcome = str(after.outcome) || 'success';
+      const succeeded = outcome === 'success';
+      title = succeeded ? 'Ruční vytvoření zálohy' : 'Neúspěšné ruční vytvoření zálohy';
       subtitle = str(after.filename) || null;
       subjectParts = subtitle ? [{ label: subtitle }] : [];
       badgeLabel = 'Záloha';
-      summary = `${actorName} zahájil stažení zálohy.`;
-      targetLabel = subtitle;
+      badgeTone = succeeded ? 'success' : 'danger';
+      detailLabel = 'Detail zálohy';
+      detailKind = 'info';
+      details.push({ label: 'Typ kopie', value: 'Ruční' });
+      if (subtitle) details.push({ label: 'Archiv', value: subtitle });
+      if (after.managedAttachments != null || after.embeddedAttachments != null) {
+        details.push({
+          label: 'Přílohy v archivu',
+          value: `Mimo databázi: ${Number(after.managedAttachments ?? 0)} · Uvnitř databáze: ${Number(after.embeddedAttachments ?? 0)}`,
+        });
+      }
+      if (str(after.reason)) {
+        reason = str(after.reason);
+        details.push({ label: 'Důvod', value: reason });
+      }
+      summary = succeeded
+        ? `${actorName} ručně vytvořil úplnou zálohu aplikace.`
+        : `${actorName} spustil ruční zálohu, která skončila chybou.`;
+      targetLabel = subtitle ?? 'Ruční záloha';
+      break;
+    }
+    case 'BACKUP_UPLOAD': {
+      const displayName = str(after.originalFilename) || str(after.filename);
+      title = 'Nahrání archivu zálohy';
+      subtitle = displayName || null;
+      subjectParts = subtitle ? [{ label: subtitle }] : [];
+      badgeLabel = 'Záloha';
+      detailLabel = 'Detail zálohy';
+      detailKind = 'info';
+      details.push({ label: 'Typ kopie', value: 'Nahraná' });
+      if (str(after.filename)) details.push({ label: 'Uloženo jako', value: str(after.filename) });
+      if (str(after.originalFilename)) details.push({ label: 'Původní soubor', value: str(after.originalFilename) });
+      if (after.managedAttachments != null || after.embeddedAttachments != null) {
+        details.push({
+          label: 'Kontrolovaný obsah',
+          value: `Mimo databázi: ${Number(after.managedAttachments ?? 0)} · Uvnitř databáze: ${Number(after.embeddedAttachments ?? 0)}`,
+        });
+      }
+      summary = `${actorName} nahrál a zkontroloval archiv zálohy pro zkušební obnovu.`;
+      targetLabel = displayName || null;
+      break;
+    }
+    case 'BACKUP_RESTORE_VERIFY': {
+      const outcome = str(after.outcome) || 'success';
+      const succeeded = outcome === 'success';
+      const kindLabel = after.kind === 'manual' ? 'Ruční' : after.kind === 'uploaded' ? 'Nahraná' : 'Automatická';
+      const displayName = str(after.originalFilename) || str(after.filename);
+      title = succeeded ? 'Ověření obnovy zálohy' : 'Neúspěšné ověření obnovy zálohy';
+      subtitle = displayName || null;
+      subjectParts = subtitle ? [{ label: subtitle }] : [];
+      badgeLabel = 'Záloha';
+      badgeTone = succeeded ? 'success' : 'danger';
+      detailLabel = 'Detail ověření obnovy';
+      detailKind = 'info';
+      details.push({ label: 'Typ kopie', value: kindLabel });
+      if (str(after.filename)) details.push({ label: 'Archiv', value: str(after.filename) });
+      if (succeeded && after.documents != null) {
+        details.push({
+          label: 'Ověřeno v izolaci',
+          value: `Zákazníci: ${Number(after.customers ?? 0)} · Dokumenty: ${Number(after.documents ?? 0)} · Obnovené přílohy: ${Number(after.restoredAttachmentsCount ?? 0)}`,
+        });
+      }
+      if (str(after.reason)) {
+        reason = str(after.reason);
+        details.push({ label: 'Důvod', value: reason });
+      }
+      summary = succeeded
+        ? `${actorName} úspěšně ověřil obnovu zálohy v izolované databázi a úložišti příloh.`
+        : `${actorName} spustil zkušební obnovu zálohy, která selhala.`;
+      targetLabel = displayName || null;
       break;
     }
     case 'ACCOUNT_CREATE': {
@@ -835,7 +919,12 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
     }
   }
 
-  const category: AuditCategory = row.operation === 'BACKUP_DOWNLOAD' ? 'organization' : row.operation === 'UNPAIR' || row.operation === 'GPC_COMMIT' ? 'payments' : 'accounts';
+  const category: AuditCategory =
+    row.operation.startsWith('BACKUP_')
+      ? 'organization'
+      : row.operation === 'UNPAIR' || row.operation === 'GPC_COMMIT'
+        ? 'payments'
+        : 'accounts';
   return finalizeAuditEvent({
     id: eventNumber,
     eventNumber,

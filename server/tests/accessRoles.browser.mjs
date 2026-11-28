@@ -85,13 +85,16 @@ try {
   const downloadLabel = 'Stáhnout dlužníky do Excelu';
   const download = page.getByRole('button', { name: downloadLabel, exact: true });
   const backup = await api('GET', '/settings/backup-status', undefined, 200);
-  await page.getByText('Poslední ověřená obnova', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Zálohy', exact: true }).waitFor();
   if (backup.data?.filename) {
-    if (backup.data.verifiedAt && backup.data.verifiedBackupAt === backup.data.createdAt) {
-      await page.getByText('Z této kopie', { exact: true }).waitFor();
+    const historyRegion = page.getByLabel('Historie záloh');
+    if (backup.data.restoreVerifiedAt) {
+      await historyRegion.getByText('Obnova ověřena', { exact: true }).first().waitFor();
     }
+    await page.getByText('Podrobnosti').click();
+    await page.getByText('Poslední ověřená obnova', { exact: true }).waitFor();
     const pending = page.waitForEvent('download');
-    await page.getByRole('link', { name: 'Stáhnout zálohu' }).click();
+    await historyRegion.getByRole('link', { name: /^Stáhnout/ }).first().click();
     const file = await pending;
     assert.equal(file.suggestedFilename(), backup.data.filename);
     const zip = readFileSync(await file.path());
@@ -340,6 +343,8 @@ try {
   assert.equal(operatorXlsx.sheet2.get('E2'), mixedEquipmentCode);
   await call(operatorRole.c, 'GET', '/settings/backup-status', undefined, 403);
   await call(operatorRole.c, 'GET', '/settings/backup-download', undefined, 403);
+  await call(operatorRole.c, 'POST', '/settings/backup-create', undefined, 403);
+  await call(operatorRole.c, 'POST', '/settings/backup-verify-restore', { filename: 'rental-2026-11-28T00-00-00-000Z-00000000.zip' }, 403);
   console.log('PASS delegated export access (including device details without devices.read) and administrator-only backup status');
 
   await page.goto(base + '/settings?tab=access');

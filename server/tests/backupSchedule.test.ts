@@ -8,7 +8,13 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { unzipSync } from '../../node_modules/fflate/esm/index.mjs';
 import { classifyDocumentUrl as classifyTs, isValidManagedStoragePath as validTs } from '../src/shared/documentStorage.js';
-import { currentScheduleSlot as slotTs, nextScheduledBackupAt as nextTs, pragueLocalToUtc as toUtcTs } from '../src/shared/backupSchedule.js';
+import {
+  currentScheduleSlot as slotTs,
+  inferBackupKind as kindTs,
+  isValidBackupZipName as validZipTs,
+  nextScheduledBackupAt as nextTs,
+  pragueLocalToUtc as toUtcTs,
+} from '../src/shared/backupSchedule.js';
 
 const exec = promisify(execFile);
 
@@ -103,6 +109,77 @@ test('retention history keeps 5 distinct weeks and replaces repeated runs within
   assert.equal(repeat.kept[0].filename, 'rental-2026-11-23T09-15-00-000Z-99999999.zip');
   assert.equal(repeat.evicted.length, 1);
   assert.equal(repeat.evicted[0].filename, 'rental-2026-11-23T03-00-00-000Z-00000005.zip');
+});
+
+test('independent retention pools for automatic (5), manual (5), and uploaded (3) never evict across types', async () => {
+  const { computeNextRetentionHistory, inferBackupKind, isValidBackupZipName, weeklyBackupDue } = await import('../ops/backup-status.mjs');
+
+  const names = [
+    ['rental-2026-11-23T03-00-00-000Z-a1a2b3c4.zip', 'automatic', true],
+    ['rental-manual-2026-11-23T10-00-00-000Z-deadbeef.zip', 'manual', true],
+    ['rental-uploaded-2026-11-23T11-00-00-000Z-cafebabe.zip', 'uploaded', true],
+    ['../evil.zip', 'automatic', false],
+  ] as const;
+  for (const [name, expectedKind, expectedValid] of names) {
+    assert.equal(isValidBackupZipName(name), expectedValid);
+    assert.equal(validZipTs(name), expectedValid);
+    if (expectedValid) {
+      assert.equal(inferBackupKind(name), expectedKind);
+      assert.equal(kindTs(name), expectedKind);
+    }
+  }
+
+  let history: Array<Record<string, unknown>> = [];
+  for (const slot of ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23']) {
+    const res = computeNextRetentionHistory(history, {
+      filename: `rental-${slot}T03-00-00-000Z-aa000001.zip`,
+      kind: 'automatic',
+      slotKey: slot,
+      createdAt: `${slot}T03:00:00.000Z`,
+      size: 1000,
+    });
+    history = res.kept;
+  }
+
+  // Add 6 manual backups -> retains 5 manual AND preserves all 5 automatic
+  for (let i = 1; i <= 6; i += 1) {
+    const ts = `2026-11-24T10-0${i}-00-000Z`;
+    const iso = `2026-11-24T10:0${i}:00.000Z`;
+    const res = computeNextRetentionHistory(history, {
+      filename: `rental-manual-${ts}-bb00000${i}.zip`,
+      kind: 'manual',
+      createdAt: iso,
+      recordedAt: iso,
+      size: 2000 + i,
+    });
+    history = res.kept;
+    assert.equal(res.evicted.length, i <= 5 ? 0 : 1);
+  }
+  assert.equal(history.filter((h) => h.kind === 'automatic').length, 5);
+  assert.equal(history.filter((h) => h.kind === 'manual').length, 5);
+
+  // Add 4 uploaded backups -> retains 3 uploaded AND preserves all 5 auto + 5 manual
+  for (let i = 1; i <= 4; i += 1) {
+    const ts = `2026-11-25T11-0${i}-00-000Z`;
+    const iso = `2026-11-25T11:0${i}:00.000Z`;
+    const res = computeNextRetentionHistory(history, {
+      filename: `rental-uploaded-${ts}-cc00000${i}.zip`,
+      kind: 'uploaded',
+      originalFilename: `orig-${i}.zip`,
+      createdAt: '2026-11-20T03:00:00.000Z',
+      recordedAt: iso,
+      uploadedAt: iso,
+      size: 3000 + i,
+    });
+    history = res.kept;
+    assert.equal(res.evicted.length, i <= 3 ? 0 : 1);
+  }
+  assert.equal(history.filter((h) => h.kind === 'automatic').length, 5);
+  assert.equal(history.filter((h) => h.kind === 'manual').length, 5);
+  assert.equal(history.filter((h) => h.kind === 'uploaded').length, 3);
+
+  // Manual backup filename cannot satisfy automatic weekly slot due check
+  assert.equal(weeklyBackupDue({ filename: 'rental-manual-2026-11-23T10-00-00-000Z-deadbeef.zip', createdAt: '2026-11-23T10:00:00.000Z' }, Date.parse('2026-11-24T10:00:00.000Z')), true);
 });
 
 test('document URL classification parity and symlink/traversal rejection', async () => {

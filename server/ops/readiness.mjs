@@ -28,11 +28,15 @@ export async function backupIsRecent(directory, now = Date.now()) {
     if (state.failure || staleBackupStages(state, now).length) return false;
     if (!isValidBackupZipName(state.filename) || !state.createdAt) return false;
     // Integrity verification alone does not satisfy restore verification.
-    if (!state.restoreVerifiedAt || state.verifiedBackupAt !== state.createdAt) return false;
+    if (!state.restoreVerifiedAt) return false;
     const file = path.join(directory, state.filename);
     const zip = await stat(file);
     if (!zip.isFile() || zip.size <= 0 || zip.size !== state.size) return false;
-    for (const item of state.history) {
+    const autoHistory = state.history.filter((item) => item.kind === 'automatic');
+    const latestAuto = autoHistory.find((item) => item.filename === state.filename);
+    if (latestAuto && !latestAuto.restoreVerifiedAt) return false;
+    if (!latestAuto && state.verifiedBackupAt !== state.createdAt) return false;
+    for (const item of autoHistory) {
       const entryStat = await stat(path.join(directory, item.filename));
       if (!entryStat.isFile() || entryStat.size !== item.size) return false;
     }

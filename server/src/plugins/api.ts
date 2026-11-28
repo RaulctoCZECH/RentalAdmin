@@ -12,9 +12,15 @@ class RejectedResponse {
 const messages: Record<number, string> = {
   400: 'Zkontrolujte zadané údaje.', 401: 'Přihlaste se prosím znovu.',
   403: 'K této operaci nemáte oprávnění.', 404: 'Požadovaný záznam nebyl nalezen.',
-  409: 'Záznam se mezitím změnil nebo je již zpracován.', 500: 'Operaci se nepodařilo dokončit. Zkuste to prosím znovu.',
-  429: 'Příliš mnoho pokusů. Zkuste to později.',
+  409: 'Záznam se mezitím změnil nebo je již zpracován.', 413: 'Nahraný soubor je příliš veliký.',
+  422: 'Požadavek se nepodařilo zpracovat.', 429: 'Příliš mnoho pokusů. Zkuste to později.',
+  500: 'Operaci se nepodařilo dokončit. Zkuste to prosím znovu.',
 };
+const nonTransactionalBackupRoutes = new Set([
+  '/api/settings/backup-create',
+  '/api/settings/backup-upload',
+  '/api/settings/backup-verify-restore',
+]);
 export function registerApi(app: FastifyInstance) {
   app.addHook('preSerialization', async (request, reply, payload) => {
     if (!request.url.startsWith('/api/')) return payload;
@@ -38,6 +44,17 @@ export function registerApi(app: FastifyInstance) {
       const key = request.headers['idempotency-key'];
       if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(key)) {
         return reply.code(400).send({ code: 'IDEMPOTENCY_KEY_REQUIRED', error: 'Chybí platný klíč požadavku. Obnovte stránku a zkuste to znovu.' });
+      }
+      if (nonTransactionalBackupRoutes.has(options.url)) {
+        const access = await getSessionAccess(request.user.userId, request.user.sid, rootDb);
+        if (!access) {
+          return reply.code(401).send({ error: 'Přístup účtu se změnil. Přihlaste se znovu.' });
+        }
+        if (access.roleId !== 'admin' || !allowsRequest(request, access)) {
+          return reply.code(403).send({ error: 'K této operaci nemáte oprávnění.' });
+        }
+        request.access = access;
+        return handler.call(this, request, reply);
       }
       const moneyFields = new Set(['amount', 'monthlyPrice', 'salePrice', 'buyoutPrice', 'directAmount', 'scheduledAmount', 'paidAmount', 'remainingAmount']);
       const dateFields = new Set(['date', 'startDate', 'endDate', 'returnedAt', 'dueDate', 'periodStartDate', 'periodEndDate', 'paymentDate']);

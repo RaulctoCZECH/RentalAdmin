@@ -3,7 +3,11 @@ export const BACKUP_WEEKDAY = 1; // Monday
 export const BACKUP_HOUR = 4;
 export const BACKUP_MINUTE = 0;
 export const RETAIN_WEEKLY_ZIPS = 5;
+export const RETAIN_MANUAL_ZIPS = 5;
+export const RETAIN_UPLOADED_ZIPS = 3;
 export const STALE_BACKUP_HOURS = 192;
+
+export type BackupKind = 'automatic' | 'manual' | 'uploaded';
 
 const WEEKDAY_MAP: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
@@ -78,5 +82,16 @@ export function nextScheduledBackupAt(now = Date.now()): string {
 }
 
 export function isValidBackupZipName(value: unknown): value is string {
-  return typeof value === 'string' && /^rental-[0-9TZA-Fa-f-]+\.zip$/.test(value);
+  return typeof value === 'string' && /^rental-(?:(?:manual|uploaded)-)?[0-9TZA-Fa-f-]+\.zip$/.test(value);
+}
+
+export function inferBackupKind(filename: unknown, explicitKind?: unknown): BackupKind {
+  if (explicitKind === 'automatic' || explicitKind === 'manual' || explicitKind === 'uploaded') {
+    return explicitKind;
+  }
+  if (typeof filename === 'string') {
+    if (filename.startsWith('rental-manual-')) return 'manual';
+    if (filename.startsWith('rental-uploaded-')) return 'uploaded';
+  }
+  return 'automatic';
 }
