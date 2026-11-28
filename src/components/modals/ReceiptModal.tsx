@@ -211,7 +211,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 </div>
               </div>
 
-              {receiptData.historicalDetailsUnverified && <p className="p-3 border border-warning-border bg-warning-soft text-warning">U tohoto staršího dokladu nebyly uchovány původní údaje vystavitele a plátce. Náhled používá dnešní evidenci; pro původní znění použijte archivovaný doklad.</p>}
+              {receiptData.historicalDetailsUnverified && <p className="p-3 border border-warning-border bg-warning-soft text-warning">Některé původní údaje tohoto dokladu nebyly uloženy. Původní znění ověřte v archivovaném dokladu.</p>}
               {/* Parties Grid (Příjemce vs Plátce) */}
               <div className="grid grid-cols-2 gap-6 border-b border-rule pb-5 break-inside-avoid">
                 {/* Příjemce */}

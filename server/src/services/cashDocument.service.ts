@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { appSettings, customers } from '../db/schema.js';
+import { appSettings, bankTransactions, customers, equipment, paymentAllocations, paymentSchedules, rentals } from '../db/schema.js';
 import { PaymentError } from './payment.service.js';
 
 type Tx = Pick<typeof db, 'execute' | 'select'>;
@@ -33,10 +33,38 @@ export async function reserveCashDocument(tx: Tx, kind: 'PPD' | 'VPD', date: str
   const [payer] = customerId ? await tx.select().from(customers).where(eq(customers.id, customerId)) : [];
   const actorRows = await tx.execute(sql`SELECT u.full_name FROM users u WHERE u.id::text = current_setting('app.actor', true)`);
   const cashierName = actorRows[0]?.full_name ? String(actorRows[0].full_name) : 'Správce';
-  return { receiptNumber: number, cashierName, receiptSnapshot: { cashierName, payerName: payer?.name, payerIc: payer?.ico,
+  return { receiptNumber: number, cashierName, receiptSnapshot: { cashierName, payerName: payer && ([payer.firstName, payer.lastName].filter(Boolean).join(' ') || payer.name), payerIc: payer?.ico,
     payerAddress: payer ? [payer.street, payer.city, payer.zip].filter(Boolean).join(', ') || payer.address : undefined,
     providerDetails: company ? {
     companyName: company.companyName, ico: company.ico, dic: company.dic, address: company.address,
     contactEmail: company.contactEmail, contactPhone: company.contactPhone, bankAccount: company.bankAccount, bankCode: company.bankCode,
   } : {} } };
+}
+
+
+// Freeze printed line items in the same transaction that issues the PPD.
+export async function snapshotCashItems(tx: Tx & Pick<typeof db, 'update'>, paymentId: string) {
+  const rows = await tx.select({
+    scheduleId: paymentSchedules.id,
+    period: paymentSchedules.period,
+    deviceName: equipment.name,
+    deviceCode: equipment.internalCode,
+    vs: paymentSchedules.variableSymbol,
+    amount: paymentAllocations.amount,
+  }).from(paymentAllocations)
+    .innerJoin(paymentSchedules, eq(paymentAllocations.paymentScheduleId, paymentSchedules.id))
+    .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id))
+    .leftJoin(equipment, eq(equipment.id, sql`coalesce(${paymentSchedules.saleEquipmentId}, ${rentals.equipmentId})`))
+    .where(eq(paymentAllocations.bankTransactionId, paymentId))
+    .orderBy(paymentSchedules.period, paymentSchedules.id);
+  const items = rows.map(row => ({
+    ...row,
+    deviceName: row.deviceName ?? '—',
+    deviceCode: row.deviceCode ?? undefined,
+    vs: row.vs ?? '',
+    amount: Number(row.amount),
+  }));
+  await tx.update(bankTransactions).set({
+    receiptSnapshot: sql`${bankTransactions.receiptSnapshot} || ${JSON.stringify({ items })}::jsonb`,
+  }).where(eq(bankTransactions.id, paymentId));
 }

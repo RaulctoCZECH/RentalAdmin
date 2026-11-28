@@ -4,7 +4,7 @@ import type { RentalAttachment } from '../../server/src/shared/contracts';
 import type { ApiDocument } from '../api/client';
 import { formatCurrency as currencyText, formatDate, formatPeriod, formatFileSize } from '../utils/formatters';
 import React, { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { useAuth, useCan } from './AuthContext';
 import {
   Customer,
@@ -218,6 +218,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // URL-based navigation (React Router)
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
 
   // Derive currentView from the URL pathname so App state always mirrors the address bar.
   const currentView = useMemo((): NavigationView => {
@@ -413,13 +414,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
+  const transactionsRef = useRef(transactions);
+  transactionsRef.current = transactions;
   const prevPathnameRef = useRef(location.pathname);
+  const handledNavKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (prevPathnameRef.current !== location.pathname) {
       prevPathnameRef.current = location.pathname;
       closeGlobalOverlays();
     }
-  }, [location.pathname, closeGlobalOverlays]);
+    if (navigationType === 'POP' || handledNavKeyRef.current === location.key) return;
+    const navState = location.state as {
+      openScheduleId?: string;
+      openTransactionId?: string;
+      openPairingTransactionId?: string;
+    } | null;
+    if (!navState) return;
+    if (navState.openScheduleId) {
+      handledNavKeyRef.current = location.key;
+      _setSelectedScheduleId(navState.openScheduleId);
+    } else if (navState.openTransactionId) {
+      handledNavKeyRef.current = location.key;
+      _setSelectedTransactionId(navState.openTransactionId);
+    } else if (navState.openPairingTransactionId) {
+      handledNavKeyRef.current = location.key;
+      const tx = transactionsRef.current.find(t => t.id === navState.openPairingTransactionId);
+      if (tx) _setPairingTransaction(tx);
+      else _setSelectedTransactionId(navState.openPairingTransactionId);
+    }
+  }, [location.pathname, location.key, location.state, navigationType, closeGlobalOverlays]);
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);

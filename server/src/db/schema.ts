@@ -288,8 +288,8 @@ export const paymentSchedules = pgTable(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     rentalId: uuid('rental_id')
-      .notNull()
       .references(() => rentals.id, { onDelete: 'restrict' }),
+    saleEquipmentId: uuid('sale_equipment_id').references(() => equipment.id, { onDelete: 'restrict' }),
     customerId: text('customer_id')
       .notNull()
       .references(() => customers.id, { onDelete: 'restrict' }),
@@ -321,6 +321,11 @@ export const paymentSchedules = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
+    sourceCheck: check('ck_schedule_source', sql`(
+      (${t.rentalId} IS NOT NULL AND ${t.saleEquipmentId} IS NULL)
+      OR (${t.rentalId} IS NULL AND ${t.saleEquipmentId} IS NOT NULL AND ${t.period} = 'ODKUP')
+    )`),
+    uniqueSaleEquipment: uniqueIndex('uq_schedule_sale_equipment').on(t.saleEquipmentId).where(sql`${t.saleEquipmentId} IS NOT NULL`),
     uniqRentalPeriod: unique('uq_payment_schedule_rental_period').on(
       t.rentalId,
       t.periodMonth,

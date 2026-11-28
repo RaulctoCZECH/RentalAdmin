@@ -3,7 +3,7 @@ import { adjustSchedule, getScheduleAdjustments } from '../services/scheduleAdju
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
 import { todayInPrague } from '../utils/dates.js';
 import { reconcileSettlementAllocations } from '../services/settlementAllocation.service.js';
-import { reserveCashDocument } from '../services/cashDocument.service.js';
+import { reserveCashDocument, snapshotCashItems } from '../services/cashDocument.service.js';
 import { pairPaymentSchema, moneySchema, dateOnlySchema, scheduleAdjustmentSchema } from '../shared/contracts.js';
 import { cents, decimal, multiplyMoney, maxCents, minCents } from '../shared/money.js';
 import { pairPayment, PaymentError } from '../services/payment.service.js';
@@ -205,6 +205,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     const document = await reserveCashDocument(db, 'PPD', data.paymentDate, data.receiptNumber, customerId);
     await db.insert(bankTransactions).values({ id, date: data.paymentDate, amount: decimal(total), counterAccount: 'POKLADNA', counterAccountName: 'Hotovost', vs: '', paymentType: 'cash', ...document, message: data.note });
     await pairPayment(id, pairing);
+    await snapshotCashItems(db, id);
     const [payment] = await db.select().from(bankTransactions).where(eq(bankTransactions.id, id));
     return reply.code(201).send(payment);
   });
@@ -327,9 +328,10 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           receiptNumber: paymentAllocations.receiptNumber,
           note: paymentAllocations.note,
           createdAt: paymentAllocations.createdAt,
-          deviceId: rentals.equipmentId,
+          deviceId: sql<string | null>`coalesce(${paymentSchedules.saleEquipmentId}, ${rentals.equipmentId})`,
         })
         .from(paymentAllocations)
+        .leftJoin(paymentSchedules, eq(paymentAllocations.paymentScheduleId, paymentSchedules.id))
         .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id));
 
       // Older builds deleted cash allocations on cancellation. Recover the audit
@@ -630,7 +632,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           unpaid: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} != 'paid' AND ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.dueDate} >= ${today} THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
         })
         .from(paymentSchedules)
-        .where(and(eq(paymentSchedules.customerId, customerId), ne(paymentSchedules.status, 'cancelled'), sql`(${paymentSchedules.period} <= ${today.slice(0, 7)} OR ${paymentSchedules.dueDate} < ${today})`));
+        .where(and(eq(paymentSchedules.customerId, customerId), ne(paymentSchedules.status, 'cancelled'), sql`(${paymentSchedules.period} <= ${today.slice(0, 7)} OR ${paymentSchedules.dueDate} < ${today} OR (${paymentSchedules.period} = 'ODKUP' AND ${paymentSchedules.dueDate} <= ${today}))`));
 
         const overdue = Number(result[0]?.overdue || 0);
         const unpaid = Number(result[0]?.unpaid || 0);
@@ -744,7 +746,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           cancelledAt: paymentSchedules.cancelledAt,
           createdAt: paymentSchedules.createdAt,
           updatedAt: paymentSchedules.updatedAt,
-          deviceId: rentals.equipmentId,
+          deviceId: sql<string | null>`coalesce(${paymentSchedules.saleEquipmentId}, ${rentals.equipmentId})`,
         })
         .from(paymentSchedules)
         .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id));
@@ -942,9 +944,10 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           receiptNumber: paymentAllocations.receiptNumber,
           note: paymentAllocations.note,
           createdAt: paymentAllocations.createdAt,
-          deviceId: rentals.equipmentId,
+          deviceId: sql<string | null>`coalesce(${paymentSchedules.saleEquipmentId}, ${rentals.equipmentId})`,
         })
         .from(paymentAllocations)
+        .leftJoin(paymentSchedules, eq(paymentAllocations.paymentScheduleId, paymentSchedules.id))
         .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id))
         .innerJoin(bankTransactions, eq(paymentAllocations.bankTransactionId, bankTransactions.id))
         .where(ne(bankTransactions.status, 'cancelled'));

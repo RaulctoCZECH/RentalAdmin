@@ -239,6 +239,13 @@
       "when": 1800000000006,
       "tag": "0033_settings_accounts_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1800000000007,
+      "tag": "0034_standalone_equipment_sales",
+      "breakpoints": true
     }
   ]
 }

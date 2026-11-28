@@ -364,7 +364,7 @@ export interface ReceiptData {
   items: Array<{
     scheduleId: string;
     period: string;
-    customerName: string;
+    customerName?: string;
     deviceName: string;
     deviceCode?: string;
     vs: string;
@@ -410,6 +410,7 @@ export interface BankTransaction {
     payerAddress?: string;
     payerIc?: string;
     providerDetails?: ReceiptProviderDetails;
+    items?: ReceiptData['items'];
   };
 }
 

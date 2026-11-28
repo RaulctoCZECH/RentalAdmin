@@ -349,7 +349,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       }
 
       // 2. Safe Name
-      const name = String(raw.name ?? '').trim() || `${String(raw.firstName ?? '').trim()} ${String(raw.lastName ?? '').trim()}`.trim();
+      const name = [String(raw.firstName ?? '').trim(), String(raw.lastName ?? '').trim()].filter(Boolean).join(' ') || String(raw.name ?? '').trim();
+      if (name.length > 200) return reply.code(400).send({ error: 'Jméno zákazníka může mít nejvýše 200 znaků.' });
 
       // 3. Safe unique IČO (varchar(20).notNull().unique())
       let safeIco =
@@ -529,9 +530,22 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         }
 
         const updates: Partial<typeof customers.$inferInsert> = {};
-        if (raw.name !== undefined) updates.name = String(raw.name).trim();
-        if (raw.firstName !== undefined) updates.firstName = raw.firstName ? String(raw.firstName).trim() : null;
-        if (raw.lastName !== undefined) updates.lastName = raw.lastName ? String(raw.lastName).trim() : null;
+        if (raw.name !== undefined || raw.firstName !== undefined || raw.lastName !== undefined) {
+          const [current] = await db.select().from(customers).where(eq(customers.id, id)).for('update');
+          if (!current) return reply.code(404).send({ error: 'Zákazník nebyl nalezen.' });
+          const firstName = raw.firstName === undefined ? current.firstName : String(raw.firstName ?? '').trim() || null;
+          const lastName = raw.lastName === undefined ? current.lastName : String(raw.lastName ?? '').trim() || null;
+          const structured = [firstName, lastName].filter(Boolean).join(' ');
+          const supplied = raw.name === undefined ? undefined : String(raw.name).trim();
+          if (structured && supplied !== undefined && supplied !== structured) {
+            return reply.code(400).send({ error: 'Jméno osoby upravte pomocí polí Jméno a Příjmení. Celé jméno musí odpovídat jejich spojení.' });
+          }
+          const name = structured || supplied || current.name;
+          if (!name || name.length > 200) return reply.code(400).send({ error: 'Jméno zákazníka musí mít 1 až 200 znaků.' });
+          updates.name = name;
+          updates.firstName = firstName;
+          updates.lastName = lastName;
+        }
         if (raw.dic !== undefined) {
           updates.dic =
             raw.dic && String(raw.dic).trim() !== ''

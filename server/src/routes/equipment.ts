@@ -1,5 +1,5 @@
 import { createRental } from '../services/rentalCreate.service.js';
-import { reserveCashDocument } from '../services/cashDocument.service.js';
+import { reserveCashDocument, snapshotCashItems } from '../services/cashDocument.service.js';
 import { updateRental } from '../services/rentalUpdate.service.js';
 import { PaymentError } from '../services/payment.service.js';
 import { randomUUID } from 'node:crypto';
@@ -361,12 +361,8 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           return null;
         }
 
-        if (eqRows[0].isArchived) {
-          throw new Error('Cannot sell an archived equipment');
-        }
-        if (eqRows[0].status === 'sold') {
-          throw new Error('Equipment is already sold');
-        }
+        if (eqRows[0].status === 'sold') throw new PaymentError('Zařízení již bylo prodáno.', 409);
+        if (eqRows[0].isArchived) throw new PaymentError('Archivované zařízení nelze prodat.', 409);
 
         // Ověření zákazníka (pokud zadán)
         if (soldToCustomerId !== null) {
@@ -425,20 +421,17 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
           .returning();
 
         if (soldToCustomerId && cents(salePrice) > 0n) {
-          if (!targetRentalId) {
-            throw new Error('Nelze vytvořit předpis za odkup, chybí návaznost na pronájem.');
-          }
-          
           const isCash = raw.paymentMethod === 'cash';
 
           // Fetch the rental to get its variable symbol
-          const rentalRecord = await tx.select().from(rentals).where(eq(rentals.id, targetRentalId)).limit(1);
-          if (!rentalRecord[0] || rentalRecord[0].equipmentId !== id || rentalRecord[0].customerId !== soldToCustomerId) throw new PaymentError('Odkup musí patřit pronájmu stejného zařízení a zákazníka.');
+          const [rental] = targetRentalId ? await tx.select().from(rentals).where(eq(rentals.id, targetRentalId)).limit(1) : [];
+          if (targetRentalId && (!rental || rental.equipmentId !== id || rental.customerId !== soldToCustomerId)) throw new PaymentError('Odkup musí patřit pronájmu stejného zařízení a zákazníka.');
           const [payer] = await tx.select({ variableSymbol: customers.variableSymbol }).from(customers).where(eq(customers.id, soldToCustomerId)).limit(1);
-          const vs = payerVariableSymbol(payer?.variableSymbol, rentalRecord[0].variableSymbol);
+          const vs = payerVariableSymbol(payer?.variableSymbol, rental?.variableSymbol);
           
           const scheduleResult = await tx.insert(paymentSchedules).values({
             rentalId: targetRentalId,
+            saleEquipmentId: targetRentalId ? null : id,
             customerId: soldToCustomerId,
             period: 'ODKUP',
             periodMonth: 99,
@@ -451,7 +444,8 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
             paidAmount: isCash ? salePrice : '0',
             remainingAmount: isCash ? '0' : salePrice,
             status: isCash ? 'paid' : 'unpaid',
-            note: 'Odkup zařízení',
+            lastPaymentDate: isCash ? soldAt.toISOString().slice(0, 10) : null,
+            note: rental ? 'Odkup zařízení' : 'Přímý prodej zařízení',
           }).returning();
           
           const newScheduleId = scheduleResult[0].id;
@@ -471,6 +465,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
               vs: vs || '',
               message: `Odkup zařízení`,
               status: 'paired',
+              customerId: soldToCustomerId,
               paymentType: 'cash',
               ...document,
             });
@@ -487,6 +482,7 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
               receiptNumber,
               note: `PPD ${receiptNumber} při odkupu zařízení`,
             });
+            await snapshotCashItems(tx, txId);
           }
         }
 
