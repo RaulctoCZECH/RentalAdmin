@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
@@ -34,6 +35,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const can = useCan();
   const { updateDevice, customers, addToast } = useApp();
 
   // Basic device fields
@@ -376,7 +378,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       required
                       min={0}
                       step="1"
-                      name="monthlyPrice" aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
+                      name="monthlyPrice" disabled={!can('rentals.finance')} aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
                       onChange={handleMonthlyRentChange}
 
                       className="w-full pl-3 pr-8 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink tabular-nums text-xs font-semibold"
@@ -456,7 +458,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <input
                     id="edit-device-location"
                     type="text"
-                    name="installationAddress"
+                    name="installationAddress" disabled={!can('rentals.edit')}
                     autoComplete="street-address"
                     placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
                     value={location}

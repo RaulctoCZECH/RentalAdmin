@@ -50,10 +50,10 @@ test('real PostgreSQL API: concurrency, replay, rollback, exact credit and histo
     assert.equal(failed.statusCode,404,failed.body);
     const remaining=await db.execute(sql`SELECT id FROM bank_transactions WHERE receipt_number=${failedReceipt}`);
     assert.equal(remaining.length,0,'failed cash allocation must roll back the payment too');
-    const refunds=await Promise.all([call('POST',`/api/customers/${customerId}/credit/refund`,{amount:'20.00',paymentMethod:'cash'}),call('POST',`/api/customers/${customerId}/credit/refund`,{amount:'20.00',paymentMethod:'cash'})]);
+    const refunds=await Promise.all([call('POST',`/api/customers/${customerId}/credit/refund`,{amount:'20.00',note:'Syntetický důvod vratky',paymentMethod:'cash'}),call('POST',`/api/customers/${customerId}/credit/refund`,{amount:'20.00',note:'Syntetický důvod vratky',paymentMethod:'cash'})]);
     assert.equal(refunds.filter(r=>r.statusCode===200).length,1,refunds.map(r=>r.body).join('\n'));
     assert.equal((await call('DELETE',`/api/finance/transactions/${paymentId}`)).statusCode,405);
-    assert.equal((await call('POST',`/api/finance/payments/${paymentId}/cancel`)).statusCode,409,'spent credit must not be silently clamped');
+    assert.equal((await call('POST',`/api/finance/payments/${paymentId}/cancel`,{note:'Syntetický důvod opravy'})).statusCode,409,'spent credit must not be silently clamped');
     await assert.rejects(db.execute(sql`DELETE FROM bank_transactions WHERE id=${paymentId}`),'FK must preserve allocations');
     const returned=await call('PATCH',`/api/rentals/${rental.rental.id}/return`,{returnedAt:'2026-09-20',settlementMode:'none'});
     assert.equal(returned.statusCode,200,returned.body);

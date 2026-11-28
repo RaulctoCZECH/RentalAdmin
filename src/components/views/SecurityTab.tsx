@@ -129,7 +129,7 @@ export const SecurityTab: React.FC = () => {
   return (
     <div id="account-security" className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
       <div className="space-y-4 min-w-0">
-      {/* Karta 1: Profil pokladníka */}
+      {/* Karta 1: Můj profil */}
       <form
         noValidate
         className="panel form-panel space-y-4"
@@ -157,11 +157,11 @@ export const SecurityTab: React.FC = () => {
       >
         <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
           <UserCheck className="w-4 h-4 text-primary-ink" aria-hidden="true" />
-          <span>Profil pokladníka</span>
+          <span>Můj profil</span>
         </h3>
         <div className="space-y-1.5">
           <label htmlFor="profile-name" className="block text-sm font-medium text-ink-secondary">
-            Jméno pokladníka na nových dokladech
+            Jméno na nových dokladech
           </label>
           <input
             id="profile-name"

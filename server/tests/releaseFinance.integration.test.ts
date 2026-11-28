@@ -53,28 +53,28 @@ test('release finance: settlement allocations, reversible cash, credit provenanc
     // Replaying termination with another key must not credit a second time.
     assert.equal((await call('PATCH', `/api/rentals/${rental.id}/return`, { returnedAt: today, settlementMode: 'none' })).statusCode, 200);
     assert.equal(cents((await call('GET', `/api/customers/${customer.id}`)).json().data.creditBalance), 63800n);
-    const refund = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '638', paymentMethod: 'cash', receiptNumber: `RF-${tag}` });
+    const refund = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '638', note:'Syntetický důvod vratky',paymentMethod: 'cash', receiptNumber: `RF-${tag}` });
     assert.equal(refund.statusCode, 200, refund.body);
-    assert.equal((await call('POST', `/api/finance/payments/${payments[0]}/cancel`, {})).statusCode, 409, 'spent credit must block cancellation atomically');
+    assert.equal((await call('POST', `/api/finance/payments/${payments[0]}/cancel`, {note:'Syntetický důvod opravy'})).statusCode, 409, 'spent credit must block cancellation atomically');
     await invariant();
     // Credit a new independent deposit, then the old receipts may be reversed without clamping money.
     const deposit = await call('POST', '/api/finance/cash-payments', { customerId: customer.id, items: [], directAmount: '638', paymentDate: today });
     assert.equal(deposit.statusCode, 201, deposit.body);
     for (const payment of payments) {
-      assert.equal((await call('POST', `/api/finance/payments/${payment}/cancel`, {})).statusCode, 200);
+      assert.equal((await call('POST', `/api/finance/payments/${payment}/cancel`, {note:'Syntetický důvod opravy'})).statusCode, 200);
       await invariant();
     }
     state = (await call('GET', `/api/customers/${customer.id}`)).json().data;
     assert.equal(cents(state.creditBalance), 0n);
-    assert.equal((await call('POST', `/api/finance/payments/${payments[0]}/cancel`, {})).statusCode, 200, 'repeated cancellation changes nothing');
-    const duplicate = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '1', paymentMethod: 'cash', receiptNumber: `RF-${tag}` });
+    assert.equal((await call('POST', `/api/finance/payments/${payments[0]}/cancel`, {note:'Syntetický důvod opravy'})).statusCode, 200, 'repeated cancellation changes nothing');
+    const duplicate = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '1', note:'Syntetický důvod vratky',paymentMethod: 'cash', receiptNumber: `RF-${tag}` });
     assert.equal(duplicate.statusCode, 409);
     // Automatic cash numbering also applies to refunds; rejected writes roll back the counter.
     await call('POST', '/api/finance/cash-payments', { customerId: customer.id, items: [], directAmount: '10', paymentDate: today });
-    const out = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '1', paymentMethod: 'cash' });
+    const out = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '1', note:'Syntetický důvod vratky',paymentMethod: 'cash' });
     assert.equal(out.statusCode, 200, out.body);
     assert.match(out.json().data.ledgerEntry.receiptNumber, /^VPD-\d{4}-\d{6}$/);
-    const duplicateOut = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '1', paymentMethod: 'cash', receiptNumber: out.json().data.ledgerEntry.receiptNumber });
+    const duplicateOut = await call('POST', `/api/customers/${customer.id}/credit/refund`, { amount: '1', note:'Syntetický důvod vratky',paymentMethod: 'cash', receiptNumber: out.json().data.ledgerEntry.receiptNumber });
     assert.equal(duplicateOut.statusCode, 409);
     const afterDuplicate = (await call('GET', `/api/customers/${customer.id}`)).json().data;
     assert.equal(cents(afterDuplicate.creditBalance), 900n, 'duplicate refund must not debit balance');
@@ -94,7 +94,7 @@ test('release finance: settlement allocations, reversible cash, credit provenanc
     assert.equal(cents((await call('GET', `/api/customers/${creditCustomer.id}`)).json().data.creditBalance), 10000n);
     assert.equal((await call('PUT', `/api/finance/schedules/${creditSchedule.id}`, { status: 'cancelled' })).statusCode, 200);
     assert.equal(cents((await call('GET', `/api/customers/${creditCustomer.id}`)).json().data.creditBalance), 10000n);
-    assert.equal((await call('POST', `/api/finance/payments/${creditDeposit.json().data.id}/cancel`, {})).statusCode, 200);
+    assert.equal((await call('POST', `/api/finance/payments/${creditDeposit.json().data.id}/cancel`, {note:'Syntetický důvod opravy'})).statusCode, 200);
     assert.equal(cents((await call('GET', `/api/customers/${creditCustomer.id}`)).json().data.creditBalance), 0n);
     // A legacy settlement has an anonymous credit and gross allocations from the old build.
     // Cancellation must attribute that existing credit, rather than create it again.
@@ -107,7 +107,7 @@ test('release finance: settlement allocations, reversible cash, credit provenanc
     await db.execute(sql`UPDATE payment_schedules SET scheduled_amount=70, paid_amount=70, remaining_amount=0, status='paid' WHERE id=${legacySchedule}`);
     await db.execute(sql`UPDATE customers SET credit_balance=30 WHERE id=${legacyCustomer.id}`);
     await db.execute(sql`INSERT INTO customer_credit_ledger(customer_id,schedule_id,amount,entry_type) VALUES (${legacyCustomer.id},${legacySchedule},30,'overpayment')`);
-    const cancelledLegacy = await call('POST', `/api/finance/payments/${legacyPayment.json().data.id}/cancel`, {});
+    const cancelledLegacy = await call('POST', `/api/finance/payments/${legacyPayment.json().data.id}/cancel`, {note:'Syntetický důvod opravy'});
     assert.equal(cancelledLegacy.statusCode, 200, cancelledLegacy.body);
     assert.equal(cents((await call('GET', `/api/customers/${legacyCustomer.id}`)).json().data.creditBalance), 0n);
     const [legacyState] = await db.execute(sql`SELECT paid_amount, remaining_amount FROM payment_schedules WHERE id=${legacySchedule}`);

@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { PaymentCancellationNote } from '../common/PaymentCancellationNote';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './list-workspace.css';
@@ -61,6 +62,7 @@ import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '..
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 export const CustomersView: React.FC = () => {
+  const can = useCan();
   // URL-based state: customer ID from route param, tab from search param
   const { customerId: urlCustomerId } = useParams<{ customerId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -863,14 +865,14 @@ export const CustomersView: React.FC = () => {
                 Doklady a předpisy zůstávají zachovány. Zákazníka lze obnovit.
               </p>
             </div>
-            <button
+            {can('customers.archive') && <button
               type="button"
               onClick={() => restoreCustomer(selectedCustomer)}
               className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-warning-border hover:bg-warning-soft text-warning rounded-lg text-xs font-semibold transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Obnovit zákazníka
-            </button>
+            </button>}
           </div>
         )}
 
@@ -895,16 +897,16 @@ export const CustomersView: React.FC = () => {
             </div>
             {!selectedCustomer.isArchived && (
               <div className="customer-secondary-actions">
-                <button type="button" onClick={() => { setCashModalInitialScheduleId(null); setIsCashModalOpen(true); }} className="customer-primary-action px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5"><Banknote className="w-4 h-4" />Přijmout hotovost</button>
-                <button type="button" onClick={() => { setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Upravit údaje</button>
-                <button type="button" onClick={() => setIsAssignModalOpen(true)} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Přiřadit zařízení</button>
-                <button type="button" onClick={() => archiveCustomer(selectedCustomer)} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-danger rounded-control font-semibold text-xs">Archivovat</button>
+                {can('payments.cash') && <button type="button" onClick={() => { setCashModalInitialScheduleId(null); setIsCashModalOpen(true); }} className="customer-primary-action px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5"><Banknote className="w-4 h-4" />Přijmout hotovost</button>}
+                {can('customers.edit') && <button type="button" onClick={() => { setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Upravit údaje</button>}
+                {can('rentals.create') && <button type="button" onClick={() => setIsAssignModalOpen(true)} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs">Přiřadit zařízení</button>}
+                {can('customers.archive') && <button type="button" onClick={() => archiveCustomer(selectedCustomer)} className="customer-inline-action px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-danger rounded-control font-semibold text-xs">Archivovat</button>}
                 <details className="customer-more-menu">
                   <summary>Další</summary>
                   <div>
-                    <button type="button" className="customer-menu-only" onClick={(event) => { closeCustomerMenu(event); setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }}>Upravit údaje</button>
-                    <button type="button" className="customer-menu-only" onClick={(event) => { closeCustomerMenu(event); setIsAssignModalOpen(true); }}>Přiřadit zařízení</button>
-                    <button type="button" className="customer-archive-action" onClick={(event) => { closeCustomerMenu(event); archiveCustomer(selectedCustomer); }}>Archivovat</button>
+                    {can('customers.edit') && <button type="button" className="customer-menu-only" onClick={(event) => { closeCustomerMenu(event); setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }}>Upravit údaje</button>}
+                    {can('rentals.create') && <button type="button" className="customer-menu-only" onClick={(event) => { closeCustomerMenu(event); setIsAssignModalOpen(true); }}>Přiřadit zařízení</button>}
+                    {can('customers.archive') && <button type="button" className="customer-archive-action" onClick={(event) => { closeCustomerMenu(event); archiveCustomer(selectedCustomer); }}>Archivovat</button>}
                   </div>
                 </details>
               </div>
@@ -1032,12 +1034,12 @@ export const CustomersView: React.FC = () => {
                         <HardDrive className="w-6 h-6 text-ink-secondary mx-auto mb-1.5" />
                         Tento zákazník nemá aktuálně přiřazené žádné aktivní zařízení.
                         <div className="mt-2">
-                          <button
+                          {can('rentals.create') && <button
                             onClick={() => setIsAssignModalOpen(true)}
                             className="px-2.5 py-1 bg-primary hover:bg-primary-hover text-on-solid rounded-sm font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" /> Přiřadit zařízení ze skladu
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>
@@ -1072,7 +1074,7 @@ export const CustomersView: React.FC = () => {
                             )}
                           </td>
                           <td className="py-1.5 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <button
+                            {can('rentals.return') && <button
                               type="button"
                               onClick={() => setTerminatingDevice(d)}
                               className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-warning-soft hover:bg-warning-soft border border-warning-border text-warning rounded-sm text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
@@ -1080,7 +1082,7 @@ export const CustomersView: React.FC = () => {
                             >
                               <Archive className="w-3 h-3 text-warning" />
                               <span>Ukončit pronájem</span>
-                            </button>
+                            </button>}
                           </td>
                         </tr>
                       );
@@ -1407,11 +1409,11 @@ export const CustomersView: React.FC = () => {
                         <td className="py-1.5 px-1.5 text-center whitespace-nowrap">
                           {tx?.status === 'cancelled' ? (
                             <span title="Stornováno" className="ui-status-pill border-rule bg-surface-subtle text-muted"><span>Stornováno</span></span>
-                          ) : (
+                          ) : can(isCash ? 'payments.cancel' : 'payments.reallocate') ? (
                             <button type="button" onClick={event => { event.stopPropagation(); setCancellationNote(''); setStornoAlloc(alloc); }} className="customer-quiet-action" title={isCash ? 'Účetně stornovat PPD' : 'Odpárovat bankovní transakci'}>
                               {isCash ? 'Stornovat' : 'Odpárovat'}
                             </button>
-                          )}
+                          ) : null}
                         </td>
                       </tr>
                     );
@@ -1432,7 +1434,7 @@ export const CustomersView: React.FC = () => {
             >
               {!selectedCustomer.isArchived && Number(selectedCustomer.creditBalance) > 0 && (
                 <div className="customer-ledger-filters-end">
-                  <button
+                  {can('payments.refund') && <button
                     type="button"
                     aria-expanded={isRefundFormOpen}
                     onClick={() => {
@@ -1450,14 +1452,14 @@ export const CustomersView: React.FC = () => {
                   >
                     <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{isRefundFormOpen ? 'Zrušit vratku' : 'Vrátit přeplatek'}</span>
-                  </button>
+                  </button>}
                 </div>
               )}
             </CustomerLedgerHeader>
-            {isRefundFormOpen && !selectedCustomer.isArchived && Number(selectedCustomer.creditBalance) > 0 && (() => {
+            {can('payments.refund') && isRefundFormOpen && !selectedCustomer.isArchived && Number(selectedCustomer.creditBalance) > 0 && (() => {
               const maxRefund = Number(selectedCustomer.creditBalance) || 0;
               const parsedRefund = parseFloat(refundAmount);
-              const isRefundInvalid = Number.isNaN(parsedRefund) || !Number.isInteger(parsedRefund) || parsedRefund <= 0 || parsedRefund > maxRefund;
+              const isRefundInvalid = !refundNote.trim() || Number.isNaN(parsedRefund) || !Number.isInteger(parsedRefund) || parsedRefund <= 0 || parsedRefund > maxRefund;
               return (
                 <form
                   onSubmit={async (e) => {
@@ -1469,7 +1471,7 @@ export const CustomersView: React.FC = () => {
                       const success = await refundCredit(selectedCustomer.id, {
                         amount: parsedRefund,
                         paymentMethod: 'cash',
-                        note: refundNote.trim() || 'Vratka přeplatku',
+                        note: refundNote.trim(),
                       });
                       if (success) {
                         setIsRefundFormOpen(false);
@@ -1868,7 +1870,7 @@ export const CustomersView: React.FC = () => {
         )}
 
         {/* Storno / Delete Payment Confirmation Modal */}
-        {stornoAlloc && createPortal(
+        {stornoAlloc && can(isCashStorno ? 'payments.cancel' : 'payments.reallocate') && createPortal(
           <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div ref={stornoDialogRef} role="dialog" aria-label="Potvrzení zrušení úhrady" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule max-w-md w-full p-4 space-y-3 duration-150">
               <div className="flex items-start gap-2.5">
@@ -1892,7 +1894,7 @@ export const CustomersView: React.FC = () => {
                 </div>
               </div>
 
-              {isCashStorno && <PaymentCancellationNote value={cancellationNote} onChange={setCancellationNote} disabled={isCancellingPayment} />}
+              <PaymentCancellationNote value={cancellationNote} onChange={setCancellationNote} disabled={isCancellingPayment} unpair={!isCashStorno} />
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-rule">
                 <button
                   type="button"
@@ -1904,14 +1906,14 @@ export const CustomersView: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={isCancellingPayment}
+                  disabled={isCancellingPayment || !cancellationNote.trim()}
                   onClick={async () => {
                     setIsCancellingPayment(true);
                     try {
                       const transactionId = stornoAlloc.bankTransactionId;
                       const success = isCashStorno
                         ? await cancelCashPayment(transactionId, cancellationNote)
-                        : await unpairBankPayment(transactionId);
+                        : await unpairBankPayment(transactionId, cancellationNote);
                       if (success) setStornoAlloc(null);
                     } finally {
                       setIsCancellingPayment(false);
@@ -1947,7 +1949,7 @@ export const CustomersView: React.FC = () => {
       {/* Title Bar */}
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Zákazníci</h2>
-        <button
+        {can('customers.create') && <button
           id="btn-add-customer"
           onClick={() => {
             setCustomerToEdit(null);
@@ -1957,7 +1959,7 @@ export const CustomersView: React.FC = () => {
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Přidat zákazníka</span>
-        </button>
+        </button>}
       </div>
 
       <section className="panel overflow-hidden" aria-label="Rychlé finanční filtry">

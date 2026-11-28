@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -42,6 +43,7 @@ function readGpcFile(file: File): Promise<string> {
 }
 
 export const BankImportView: React.FC = () => {
+  const mayCommit = useCan()('gpc.commit');
   const { formatCurrency, refreshFinanceData, setCurrentView } = useApp();
   const inputRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLButtonElement>(null);
@@ -124,7 +126,7 @@ export const BankImportView: React.FC = () => {
   };
 
   const commitStatement = async () => {
-    if (transactions.length === 0 || isCommitting || importOutcome || transactions.every(row=>row.isDuplicate)) return;
+    if (!mayCommit || transactions.length === 0 || isCommitting || importOutcome || transactions.every(row=>row.isDuplicate)) return;
     setIsCommitting(true);
     setError(null);
     try {
@@ -280,7 +282,7 @@ export const BankImportView: React.FC = () => {
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Vybrat jiný soubor
                 </button>
-                <button
+                {mayCommit && <button
                   type="button"
                   onClick={() => void commitStatement()}
                   disabled={isCommitting || Boolean(importOutcome) || transactions.every(row=>row.isDuplicate)}
@@ -288,7 +290,7 @@ export const BankImportView: React.FC = () => {
                 >
                   {isCommitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                   {isCommitting ? 'Zaúčtovávám výpis…' : `Zaúčtovat výpis (${formatPaymentCount(transactions.length)})`}
-                </button>
+                </button>}
               </div>
             </div>
             {error && (

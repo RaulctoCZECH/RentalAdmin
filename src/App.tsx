@@ -1,3 +1,4 @@
+import type { Permission } from '../server/src/shared/access';
 import { ThemeProvider } from './context/ThemeContext';
 import { LoadingState, ErrorState } from './components/ui/AsyncState';
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
@@ -6,8 +7,8 @@ import { Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-r
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { LoginView } from './components/views/LoginView';
+import { AuthProvider, useAuth, useCan } from './context/AuthContext';
+import { InvitationView, LoginView } from './components/views/LoginView';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { TopProgressBar } from './components/ui/TopProgressBar';
 import { ViewErrorBoundary } from './components/common/AppErrorBoundary';
@@ -24,6 +25,14 @@ const ManualPairingModal = lazy(() => import('./components/modals/ManualPairingM
 const ScheduleDetailModal = lazy(() => import('./components/modals/ScheduleDetailModal').then((module) => ({ default: module.ScheduleDetailModal })));
 const GlobalReceiptModal = lazy(() => import('./components/modals/GlobalReceiptModal').then((module) => ({ default: module.GlobalReceiptModal })));
 const TransactionDetailModal = lazy(() => import('./components/modals/TransactionDetailModal').then((module) => ({ default: module.TransactionDetailModal })));
+
+function RequirePermission({ permission, children }: {permission: Permission; children: React.ReactNode}) {
+  const can = useCan();
+  return can(permission) ? children : <div className="workspace-page"><section className="panel p-6 space-y-2">
+    <h2 className="page-title">K této části nemáte oprávnění</h2>
+    <Link className="record-action" to="/settings">Přejít do Nastavení</Link>
+  </section></div>;
+}
 
 const ViewFallback = LoadingState;
 
@@ -65,6 +74,7 @@ const ToastContainer: React.FC = () => {
 };
 
 const MainLayout: React.FC = () => {
+  const can = useCan();
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -100,16 +110,16 @@ const MainLayout: React.FC = () => {
               <Suspense fallback={<ViewFallback />}>
                 <div key={location.pathname} className="route-stage">
                   <Routes>
-                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                    <Route path="/dashboard" element={<DashboardView />} />
-                    <Route path="/dashboard/schedules" element={<MonthlySchedulesView />} />
-                    <Route path="/devices" element={<DevicesView />} />
-                    <Route path="/devices/:deviceId" element={<DevicesView />} />
+                    <Route path="/" element={<Navigate to={can('overview') ? "/dashboard" : can('payments.read') ? "/payments" : "/settings"} replace />} />
+                    <Route path="/dashboard" element={<RequirePermission permission="overview"><DashboardView /></RequirePermission>} />
+                    <Route path="/dashboard/schedules" element={<RequirePermission permission="schedules.read"><MonthlySchedulesView /></RequirePermission>} />
+                    <Route path="/devices" element={<RequirePermission permission="devices.read"><DevicesView /></RequirePermission>} />
+                    <Route path="/devices/:deviceId" element={<RequirePermission permission="devices.read"><DevicesView /></RequirePermission>} />
                     {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
-                    <Route path="/customers" element={<CustomersView />} />
-                    <Route path="/customers/:customerId" element={<CustomersView />} />
-                    <Route path="/payments" element={<PaymentsView />} />
-                    <Route path="/import" element={<BankImportView />} />
+                    <Route path="/customers" element={<RequirePermission permission="customers.read"><CustomersView /></RequirePermission>} />
+                    <Route path="/customers/:customerId" element={<RequirePermission permission="customers.read"><CustomersView /></RequirePermission>} />
+                    <Route path="/payments" element={<RequirePermission permission="payments.read"><PaymentsView /></RequirePermission>} />
+                    <Route path="/import" element={<RequirePermission permission="gpc.preview"><BankImportView /></RequirePermission>} />
                     <Route path="/settings" element={<SettingsView />} />
                     {/* Preserve the unknown URL and offer an explicit way back. */}
                     <Route path="*" element={
@@ -147,13 +157,14 @@ const ReauthenticationOverlay: React.FC = () => {
   const { logout } = useAuth();
   useFocusTrap(ref, true);
   return <div ref={ref} data-reauth-dialog role="dialog" aria-modal="true" aria-label="Obnovení přihlášení" className="fixed inset-0 z-[200] overflow-y-auto bg-surface-subtle">
-    <p role="alert" className="p-3 text-center bg-warning-soft text-warning">Relace vypršela. Přihlaste se znovu; rozepsaný formulář zůstává zachovaný. Před potvrzením zkontrolujte aktuální částky.</p>
+    <p role="alert" className="p-3 text-center bg-warning-soft text-warning">Relace vypršela nebo se změnil přístup k účtu. Přihlaste se znovu a před potvrzením zkontrolujte aktuální údaje.</p>
     <LoginView />
     <button type="button" className="block mx-auto p-3 text-danger underline" onClick={()=>void logout().catch(()=>{})}>Odhlásit a zahodit rozepsanou práci</button>
   </div>;
 };
 
 const AuthWrapper: React.FC = () => {
+  const [invitation] = useState(() => new URLSearchParams(location.hash.slice(1)).get('pozvanka'));
   const { user, loading, reauthenticationRequired } = useAuth();
 
   if (loading) {
@@ -165,11 +176,11 @@ const AuthWrapper: React.FC = () => {
   }
 
   if (!user) {
-    return <LoginView />;
+    return invitation ? <InvitationView token={invitation} /> : <LoginView />;
   }
 
   return (
-    <AppProvider key={user.id}>
+    <AppProvider key={user.id + (user.roleId ?? user.role) + (user.permissions ?? []).join(',')}>
       <div inert={reauthenticationRequired}><MainLayout /></div>
       {reauthenticationRequired && <ReauthenticationOverlay />}
     </AppProvider>

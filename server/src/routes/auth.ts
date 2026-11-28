@@ -1,3 +1,5 @@
+import { getAccess, logAccess } from '../services/access.service.js';
+import { invitationHash } from './access.js';
 import { randomBytes } from 'node:crypto';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
@@ -11,7 +13,7 @@ import { allowAuthAttempt, consumeChallenge, createSession, openSecret, recovery
 
 const credentials = z.object({ email: z.string().trim().min(1).max(255), password: z.string().min(1).max(512) });
 const passwordSchema = z.string().min(12, 'Heslo musí mít alespoň 12 znaků.').max(512);
-const present = (user: typeof users.$inferSelect) => ({ id: user.id, email: user.email, fullName: user.fullName, role: user.role, twoFactorEnabled: user.twoFactorEnabled });
+const present = async (user: typeof users.$inferSelect) => ({ id: user.id, email: user.email, fullName: user.fullName, role: user.role, twoFactorEnabled: user.twoFactorEnabled, ...await getAccess(user.id) });
 
 export default async function authRoutes(app: FastifyInstance): Promise<void> {
   const dummyHash = await hash(randomBytes(32).toString('hex'));
@@ -40,7 +42,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       return created;
     });
     if (!user) return reply.code(403).send({ error: 'Registrace je uzavřena. Správce již existuje.' });
-    return reply.code(201).send({ status: 'success', user: present(user) });
+    return reply.code(201).send({ status: 'success', user: await present(user) });
   });
 
   app.post('/login', async (request, reply) => {
@@ -51,20 +53,39 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
     const correct = await verifyPassword(user?.passwordHash || dummyHash, parsed.data.password);
     if (!user || !correct) return reply.code(401).send({ error: 'Nesprávné přihlašovací údaje.' });
-    if (user.role !== 'admin') return reply.code(403).send({ error: 'Tato verze aplikace je přístupná pouze správcům.' });
+    if (!await getAccess(user.id)) return reply.code(403).send({ error: 'Tento účet nemá aktivní přístup.' });
     await db.execute(sql`DELETE FROM auth_rate_limits WHERE window_start < now() - interval '1 day'`);
     await db.execute(sql`DELETE FROM auth_sessions WHERE expires_at < now() - interval '7 days'`);
     const issued = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
       const [current] = await tx.select().from(users).where(eq(users.id, user.id)).for('update');
       // A password/2FA change may have completed while Argon2 was checking the password.
-      if (!current || current.passwordHash !== user.passwordHash || current.role !== 'admin') return null;
+      if (!current || current.passwordHash !== user.passwordHash || !await getAccess(current.id, tx)) return null;
       return { user: current, token: await createSession(app, current.id, current.twoFactorEnabled ? '2fa_pending' : 'session', tx) };
     });
     if (!issued) return reply.code(401).send({ error: 'Přihlašovací údaje se změnily. Přihlaste se znovu.' });
     if (issued.user.twoFactorEnabled) return { status: '2fa_required', tempToken: issued.token };
     setSessionCookie(reply, issued.token);
-    return { status: 'success', user: present(issued.user) };
+    return { status: 'success', user: await present(issued.user) };
+  });
+
+  app.post('/accept-invitation', async (request, reply) => {
+    const parsed = z.object({ token:z.string().regex(/^[A-Za-z0-9_-]{43}$/),password:passwordSchema }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({error:'Zkontrolujte pozvánku a zadejte heslo o nejméně 12 znacích.'});
+    const passwordHash = await hash(parsed.data.password);
+    const userId = await db.transaction(async tx => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+      const [invitation] = await tx.execute(sql`DELETE FROM access_invitations
+        WHERE token_hash=${invitationHash(parsed.data.token)} AND expires_at>now() RETURNING user_id`);
+      if (!invitation) return null;
+      const id = String(invitation.user_id);
+      await tx.execute(sql`UPDATE users SET password_hash=${passwordHash},disabled_at=NULL,
+        credentials_verified_at=now(),updated_at=now() WHERE id=${id} AND disabled_at IS NOT NULL`);
+      await logAccess(tx,id,'ACCEPT',null,{id});
+      return id;
+    });
+    if (!userId) return reply.code(400).send({error:'Pozvánka vypršela nebo již byla použita.'});
+    return {accepted:true};
   });
 
   app.post('/2fa/verify', async (request, reply) => {
@@ -94,7 +115,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     });
     if (!token) return reply.code(401).send({ error: 'Tento kód nebo ověření již bylo použito.' });
     setSessionCookie(reply, token);
-    return { status: 'success', user: present(user) };
+    return { status: 'success', user: await present(user) };
   });
 
   app.post('/2fa/setup', async (request, reply) => {
@@ -103,12 +124,15 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success || !user || !await verifyPassword(user.passwordHash, parsed.data.password)) return reply.code(400).send({ error: 'Potvrďte nastavení současným heslem.' });
     if (user.twoFactorEnabled) return reply.code(409).send({ error: 'Dvoufázové ověření je již aktivní.' });
     const secret = generateSecret();
-    await db.transaction(async tx => {
+    const saved = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+      if (!await validSession(request.user.sid,request.user.userId,'session',tx)) return null;
       await tx.execute(sql`DELETE FROM auth_sessions WHERE user_id = ${user.id} AND kind = '2fa_setup'`);
       await tx.execute(sql`INSERT INTO auth_sessions(id, user_id, kind, secret, expires_at)
         VALUES (${recoveryHash(user.id + ':setup')}, ${user.id}, '2fa_setup', ${sealSecret(secret)}, now() + interval '10 minutes')`);
+      return true;
     });
+    if (!saved) return reply.code(401).send({error:'Přihlaste se znovu.'});
     return { secret, qrCode: await qrcode.toDataURL(generateURI({ label: user.email, issuer: 'Evidence pronájmů', secret })) };
   });
 
@@ -117,8 +141,9 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success) return reply.code(400).send({ error: 'Zadejte šestimístný kód.' });
     const result = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+      if (!await validSession(request.user.sid,request.user.userId,'session',tx)) return null;
       const rows = await tx.execute(sql`SELECT secret FROM auth_sessions WHERE user_id = ${request.user.userId}
-        AND kind = '2fa_setup' AND expires_at > now() FOR UPDATE`);
+        AND kind = '2fa_setup' AND revoked_at IS NULL AND expires_at > now() FOR UPDATE`);
       if (!rows.length) return null;
       const encrypted = String(rows[0].secret);
       if (!(await verifyOTP({ token: parsed.data.code, secret: openSecret(encrypted) })).valid) return null;
@@ -151,6 +176,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     }
     const result = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+      if (!await validSession(request.user.sid,request.user.userId,'session',tx)) return null;
       const [current] = await tx.select().from(users).where(eq(users.id, user.id)).for('update');
       if (!current || current.passwordHash !== user.passwordHash || !current.twoFactorEnabled || !current.twoFactorSecret) return null;
       if (isRecovery) {
@@ -170,7 +196,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     });
     if (!result) return reply.code(409).send({ error: 'Ověření se nepodařilo dokončit. Zkuste to znovu.' });
     setSessionCookie(reply, result.token);
-    return { status: 'success', user: present(result.user) };
+    return { status: 'success', user: await present(result.user) };
   });
 
   app.post('/password', async (request, reply) => {
@@ -180,6 +206,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!user || !await verifyPassword(user.passwordHash, parsed.data.currentPassword)) return reply.code(400).send({ error: 'Současné heslo není správné.' });
     const token = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+      if (!await validSession(request.user.sid,request.user.userId,'session',tx)) return null;
       const [current] = await tx.select().from(users).where(eq(users.id, user.id)).for('update');
       if (!current || current.passwordHash !== user.passwordHash) return null;
       await tx.update(users).set({ passwordHash: await hash(parsed.data.newPassword), credentialsVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, user.id));
@@ -194,14 +221,14 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get('/me', async (request, reply) => {
     const [user] = await db.select().from(users).where(eq(users.id, request.user.userId));
     if (!user) return reply.code(401).send({ error: 'Přihlaste se znovu.' });
-    return { user: present(user) };
+    return { user: await present(user) };
   });
 
   app.post('/profile', async (request, reply) => {
     const parsed = z.object({ fullName: z.string().trim().min(2).max(100) }).safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Zadejte jméno pro vystavování dokladů (2–100 znaků).' });
     const [user] = await db.update(users).set({ fullName: parsed.data.fullName, updatedAt: new Date() }).where(eq(users.id, request.user.userId)).returning();
-    return { user: present(user) };
+    return { user: await present(user) };
   });
 
   app.post('/logout', async (request, reply) => {

@@ -281,6 +281,9 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             .returning({ creditBalance: customers.creditBalance });
           if (!updated.length) throw new Error('INSUFFICIENT_CREDIT');
 
+          if (typeof request.body?.note !== 'string' || !request.body.note.trim() || request.body.note.length > 1000) {
+            throw new PaymentError('Vyplňte důvod vratky (nejvýše 1000 znaků).',400);
+          }
           const noteText = ['Vráceno hotově', request.body?.note].filter(Boolean).join('; ');
           const document = await reserveCashDocument(tx, 'VPD', todayInPrague(), request.body?.receiptNumber, request.params.id);
 
@@ -509,6 +512,11 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         }
         const inputError = customerInputError(raw, 'update');
         if (inputError) return reply.status(400).send({ error: inputError });
+        if (request.access?.roleId !== 'admin' &&
+          (raw.bankAccount !== undefined || raw.bankAccounts !== undefined || raw.associatedAccounts !== undefined ||
+            raw.variableSymbol !== undefined || raw.vs !== undefined)) {
+          return reply.code(403).send({error:'Údaje pro párování může měnit jen Správce.'});
+        }
         const changedVs = String(raw.variableSymbol || raw.vs || '').trim();
         let previousVariableSymbol = '';
         if (changedVs !== '') {

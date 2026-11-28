@@ -257,6 +257,9 @@ function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  put: <T = unknown>(endpoint: string, data: unknown) => fetchApi<T>(endpoint, { method:'PUT', body:JSON.stringify(data) }),
+  patch: <T = unknown>(endpoint: string, data: unknown) => fetchApi<T>(endpoint, { method:'PATCH', body:JSON.stringify(data) }),
+  delete: <T = unknown>(endpoint: string) => fetchApi<T>(endpoint, { method:'DELETE' }),
   get: <T = unknown>(endpoint: string, options?: RequestInit) =>
     fetchApi<T>(endpoint, { ...options, method: 'GET' }),
   post: <T = unknown, TBody = unknown>(endpoint: string, data?: TBody, options?: RequestInit) =>
@@ -411,7 +414,7 @@ export const apiClient = {
     getById: (id: string) => fetchApi<EquipmentDto>(`/equipment/${id}`).then(parseEquipment),
     create: (data: { name: string; type: string; description?: string; monthlyPrice?: NumericValue; initialRental?: CreateRentalInput }) =>
       fetchApi<EquipmentDto>('/equipment', { method: 'POST', body: JSON.stringify(createEquipmentSchema.parse(data)) }).then(result => ({ ...parseEquipment(result), initialRental: result.initialRental ? { documents: result.initialRental.documents, rental: parseRental(result.initialRental.rental), schedules: result.initialRental.schedules.map(parseSchedule) } : undefined })),
-    update: (id: string, data: Partial<Device> & { rental?: { attachments?: RentalAttachment[]; id: string; monthlyPrice: number; billingDayInMonth: number; installationAddress?: string; variableSymbol?: string; startDate: string; endDate: string | null } }) =>
+    update: (id: string, data: Partial<Device> & { rental?: { attachments?: RentalAttachment[]; id: string; monthlyPrice?: number; billingDayInMonth?: number; installationAddress?: string; variableSymbol?: string; startDate?: string; endDate?: string | null } }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseEquipment),
     sell: (id: string, data: { salePrice: NumericValue; soldToCustomerId?: string; soldAt?: string; paymentMethod?: 'cash' | 'bank'; rentalId?: string }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}/sell`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseEquipment),
@@ -433,7 +436,7 @@ export const apiClient = {
     getById: (id: string) => fetchApi<CustomerDto>(`/customers/${id}`).then(parseCustomer),
     create: (data: Omit<Customer, 'id' | 'createdAt'>) =>
       fetchApi<CustomerDto>('/customers', { method: 'POST', body: JSON.stringify(data) }).then(parseCustomer),
-    update: (id: string, data: Customer) =>
+    update: (id: string, data: Partial<Customer>) =>
       fetchApi<CustomerDto>(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseCustomer),
     archive: (id: string) => fetchApi<ApiResult>(`/customers/${id}/archive`, { method: 'PATCH' }),
     restore: (id: string) => fetchApi<ApiResult>(`/customers/${id}/restore`, { method: 'PATCH' }),
@@ -513,8 +516,8 @@ export const apiClient = {
       fetchApi<PaymentScheduleDto>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
     pairPayment: (id: string, payload: PairPaymentPayload) =>
       fetchApi<{ success: true }>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(pairPaymentSchema.parse(payload)) }),
-    unpairBankPayment: (id: string) =>
-      fetchApi<BankTransactionDto>(`/finance/payments/${id}/unpair`, { method: 'POST' }).then(parseTransaction),
+    unpairBankPayment: (id: string, note: string) =>
+      fetchApi<BankTransactionDto>(`/finance/payments/${id}/unpair`, { method: 'POST', body: JSON.stringify({ note }) }).then(parseTransaction),
     cancelCashPayment: (id: string, note?: string) =>
       fetchApi<BankTransactionDto>(`/finance/payments/${id}/cancel`, {
         method: 'POST',
@@ -592,6 +595,9 @@ export interface AuthApiUser {
   email: string;
   fullName?: string;
   role: UserRole;
+  roleId?: string;
+  roleName?: string;
+  permissions?: readonly import('../../server/src/shared/access').Permission[];
   twoFactorEnabled: boolean;
 }
 

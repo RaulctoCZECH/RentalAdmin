@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { isPayableSchedule, isBeyondBillingHorizon } from '../../utils/financeUtils';
 import { FloatingDropdown } from '../common/FloatingDropdown';
@@ -49,6 +50,7 @@ export const ManualPairingModal: React.FC = () => {
   const [submitError, setSubmitError] = useState(false);
 
   // "Pamatovat si tento bankovní účet" state
+  const mayRememberAccount = useCan()('customers.matching');
   const [rememberAccount, setRememberAccount] = useState<boolean>(false);
   const [rememberPayerName, setRememberPayerName] = useState<string>('');
   const [rememberRelationship, setRememberRelationship] = useState<string>('Přidružený plátce');
@@ -113,7 +115,7 @@ export const ManualPairingModal: React.FC = () => {
     if (hasCreditHistory) return;
     // Only auto-apply when customer came from topCandidate (pre-selected) and allocations are empty
     if (!topCandidate || !selectedCustomerId || fifoAutoApplied.current) return;
-    if (availableSchedules.length === 0) return;
+    if (mayRememberAccount && availableSchedules.length === 0) return;
 
     fifoAutoApplied.current = true;
     let remain = availableToAssign;
@@ -150,7 +152,7 @@ export const ManualPairingModal: React.FC = () => {
     return a > 0 && a < s.remainingAmount - EPS;
   });
   // Kredit smí vzniknout jen z přeplatku nad plně uhrazené předpisy.
-  const isCreditWithPartial = hasPartialSchedule && unallocatedRemainder > EPS;
+  const isCreditWithPartial = mayRememberAccount && hasPartialSchedule && unallocatedRemainder > EPS;
   const isOverAllocated = unallocatedRemainder < -EPS;
   const isAllocationInvalid = hasCreditHistory || isTxCancelled || availableToAssign <= EPS || hasStaleScheduleBalance || isCreditWithPartial || isOverAllocated || Boolean(crownError) || Object.keys(amountErrors).length > 0;
 
@@ -240,7 +242,7 @@ export const ManualPairingModal: React.FC = () => {
 
 
     const shouldRemember =
-      rememberAccount &&
+      mayRememberAccount && rememberAccount &&
       selectedCustomerId &&
       pairingTransaction.counterAccount &&
       pairingTransaction.counterAccount !== 'POKLADNA';
@@ -569,7 +571,7 @@ export const ManualPairingModal: React.FC = () => {
                         : (
                           <div className="bg-primary-soft border border-primary text-primary-ink rounded-lg p-3 flex flex-col gap-1 items-center text-center">
                             <span className="font-semibold text-sm">Zákazník nemá žádné otevřené závazky.</span>
-                            <span>Dostupný zůstatek {formatCurrency(availableToAssign)} bude připsán na kredit zákazníka.</span>
+                            <span>{mayRememberAccount ? 'Dostupný zůstatek '+formatCurrency(availableToAssign)+' bude připsán na kredit zákazníka.' : 'K přiřazení je potřeba otevřený předpis.'}</span>
                           </div>
                         )}
                     </div>
@@ -645,7 +647,7 @@ export const ManualPairingModal: React.FC = () => {
               </div>
 
               {/* Remember Associated Bank Account Checkbox */}
-              {selectedCustomerObj && pairingTransaction.counterAccount && pairingTransaction.counterAccount !== 'POKLADNA' && (
+              {mayRememberAccount && selectedCustomerObj && pairingTransaction.counterAccount && pairingTransaction.counterAccount !== 'POKLADNA' && (
                 <div className="flex flex-col gap-1.5">
                   <label className="flex items-center gap-2 cursor-pointer select-none">
                     <input
@@ -705,7 +707,7 @@ export const ManualPairingModal: React.FC = () => {
                   ) : hasPartialSchedule ? (
                     <div><span>Zbývá rozdělit</span><strong className="text-success">{formatCurrency(Math.max(0, rawZ))}</strong><span className="text-warning">Nedoplatek na předpisu</span></div>
                   ) : (
-                    <div><span>{rawZ > EPS ? 'Přeplatek do kreditu' : 'Zbývá rozdělit'}</span><strong className={rawZ > EPS ? 'text-primary-ink' : 'text-success'}>{formatCurrency(Math.max(0, rawZ))}</strong></div>
+                    <div><span>{mayRememberAccount && rawZ > EPS ? 'Přeplatek do kreditu' : 'Zbývá rozdělit'}</span><strong className={rawZ > EPS ? 'text-primary-ink' : 'text-success'}>{formatCurrency(Math.max(0, rawZ))}</strong></div>
                   )}
                   {crownError && (
                     <span className="basis-full font-sans font-medium text-xs text-warning">{crownError}</span>
@@ -729,14 +731,14 @@ export const ManualPairingModal: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={!selectedCustomerId || isSubmitting || isAllocationInvalid || (availableSchedules.length > 0 && totalAllocated === 0)}
+                disabled={!selectedCustomerId || isSubmitting || isAllocationInvalid || ((!mayRememberAccount || availableSchedules.length > 0) && totalAllocated === 0)}
                 className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover active:bg-primary-hover rounded-control transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isSubmitting ? 'Páruji…' : (() => {
                   if (hasCreditHistory) return 'Nejdřív odpárovat platbu';
                   if (!selectedCustomerId) return 'Spárovat platbu';
                   if (availableSchedules.length > 0 && totalAllocated === 0) return 'Spárovat platbu';
-                  if (availableSchedules.length === 0) return `Připsat ${formatCurrency(availableToAssign)} na kredit`;
+                  if (mayRememberAccount && availableSchedules.length === 0) return `Připsat ${formatCurrency(availableToAssign)} na kredit`;
 
                   if (crownError) return 'Upravte částku';
                   if (isAllocationInvalid) return 'Upravte rozdělení platby';

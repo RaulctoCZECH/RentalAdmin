@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -19,6 +20,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   onClose,
   onRegenerate,
 }) => {
+  const mayPrint = useCan()('payments.print');
   const { settings, currentUser,
     formatCurrency, formatDate, formatPeriod } = useApp();
 
@@ -40,6 +42,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   }
 
     const handleSavePdf = (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (!mayPrint) return;
       const printButton = event.currentTarget;
       const printableElement = document.getElementById('printable-receipt-card');
       if (!printableElement) return;
@@ -384,7 +387,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <span>Přegenerovat doklad</span>
               </button>
             )}
-            <button
+            {mayPrint && <button
               onClick={handleSavePdf}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-on-solid rounded text-xs font-semibold transition-colors shadow-sm cursor-pointer ${
                 isBankTransfer
@@ -394,7 +397,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             >
               <Printer className="w-4 h-4" />
               <span>Uložit PDF</span>
-            </button>
+            </button>}
           </div>
         </div>
       </div>

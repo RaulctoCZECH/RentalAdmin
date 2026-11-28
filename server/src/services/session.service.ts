@@ -28,11 +28,11 @@ export async function createSession(app: FastifyInstance, userId: string, kind: 
     (${hash(sid)}, ${userId}, ${kind}, now() + ${seconds} * interval '1 second')`);
   return app.jwt.sign({ userId, type: kind, sid }, { expiresIn: seconds });
 }
-export async function validSession(sid: string | undefined, userId: string, kind: 'session' | '2fa_pending') {
+export async function validSession(sid: string | undefined, userId: string, kind: 'session' | '2fa_pending', executor: Pick<typeof db, 'execute'> = db) {
   if (!sid) return false;
-  const rows = await db.execute(sql`SELECT 1 FROM auth_sessions s JOIN users u ON u.id = s.user_id
+  const rows = await executor.execute(sql`SELECT 1 FROM auth_sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ${hash(sid)} AND s.user_id::text = ${userId} AND s.kind = ${kind}
-    AND s.revoked_at IS NULL AND s.expires_at > now() AND u.role = 'admin'`);
+    AND s.revoked_at IS NULL AND s.expires_at > now() AND u.disabled_at IS NULL AND (u.role = 'admin' OR u.access_role_id = 'user' OR EXISTS (SELECT 1 FROM access_roles r WHERE r.id::text = u.access_role_id AND r.retired_at IS NULL))`);
   return rows.length === 1;
 }
 export async function revokeSession(sid?: string) {

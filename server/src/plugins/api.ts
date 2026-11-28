@@ -1,3 +1,4 @@
+import { allowsRequest, getSessionAccess } from '../services/access.service.js';
 import { dateOnlySchema, moneySchema, sourceMoneySchema } from '../shared/contracts.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { createHash } from 'node:crypto';
@@ -70,7 +71,18 @@ export function registerApi(app: FastifyInstance) {
           // One shared write lock also protects legacy multi-table handlers. Reads
           // remain concurrent. Replace with ordered entity locks as load grows.
           await tx.execute(sql`SELECT pg_advisory_xact_lock(73190421)`);
+          const access = await getSessionAccess(request.user.userId, request.user.sid, tx);
+          if (!access) {
+            reply.code(401);
+            throw new RejectedResponse({ error: 'Přístup účtu se změnil. Přihlaste se znovu.' });
+          }
+          if (!allowsRequest(request, access)) {
+            reply.code(403);
+            throw new RejectedResponse({ error: 'K této operaci nemáte oprávnění.' });
+          }
+          request.access = access;
           await tx.execute(sql`SELECT set_config('app.actor', ${request.user.userId}, true)`);
+          await tx.execute(sql`SELECT set_config('app.access_role', ${access.roleId}, true)`);
           const rows = await tx.execute(sql`SELECT fingerprint, status_code, response FROM api_idempotency WHERE scope = ${scope}`);
           if (rows.length) {
             if (rows[0].fingerprint !== fingerprint) {
@@ -83,6 +95,7 @@ export function registerApi(app: FastifyInstance) {
           }
           const response = await transactionContext.run(tx, async () => handler.call(this, request, bufferedReply));
           if (reply.statusCode >= 400) throw new RejectedResponse(response);
+          if (request.routeOptions.url === '/api/access/invitations') return response;
           const serialized = JSON.stringify(response ?? null);
           await tx.execute(sql`INSERT INTO api_idempotency (scope, fingerprint, status_code, response) VALUES (${scope}, ${fingerprint}, ${reply.statusCode}, ${serialized}::jsonb)`);
           return response;

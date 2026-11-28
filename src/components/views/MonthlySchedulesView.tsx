@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
@@ -25,6 +26,7 @@ function shiftYearMonth(ym: string, delta: number): string {
 type MonthlyStatusFilter = 'all' | 'unpaid' | 'overdue' | 'paid';
 
 export default function MonthlySchedulesView() {
+  const mayGenerate = useCan()('schedules.generate');
   const { schedules, customers, devices, currentBillingPeriod, formatCurrency, formatDate, formatPeriod,
     setSelectedScheduleId, refreshFinanceData, addToast } = useApp();
   const confirm = useConfirmation();
@@ -169,9 +171,9 @@ export default function MonthlySchedulesView() {
               <ChevronRight size={15} aria-hidden="true" />
             </button>
           </div>
-          <button className="page-action" type="button" disabled={preparing} aria-busy={preparing} onClick={prepareMonth}>
+          {mayGenerate && <button className="page-action" type="button" disabled={preparing} aria-busy={preparing} onClick={prepareMonth}>
             {preparing ? 'Připravuji…' : 'Vytvořit chybějící předpisy'}
-          </button>
+          </button>}
         </div>
       </div>
       <dl className="monthly-totals panel" aria-label="Souhrn platných předpisů v období">

@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './overview-workspace.css';
 import './dashboard-workspace.css';
@@ -41,6 +42,7 @@ const getMonthNameLower = (period: string) => {
 };
 
 export const DashboardView: React.FC = () => {
+  const can = useCan();
   const [cashCustomerId, setCashCustomerId] = useState<string | null>(null);
   const [isCashOpen, setIsCashOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -243,11 +245,11 @@ export const DashboardView: React.FC = () => {
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Přehled plateb</h2>
         <div className="record-actions">
-          <button type="button" className="page-action" onClick={() => openCash()}>
+          {can('payments.cash') && <button type="button" className="page-action" onClick={() => openCash()}>
             <Banknote className="w-4 h-4" aria-hidden="true" />
             <span>Přijmout hotovost</span>
-          </button>
-          <Link to="/dashboard/schedules" className="record-action">Předpisy za měsíc</Link>
+          </button>}
+          {can('schedules.read') && <Link to="/dashboard/schedules" className="record-action">Předpisy za měsíc</Link>}
         </div>
       </div>
 
@@ -487,7 +489,7 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td className="dashboard-row-action text-center align-middle">
-                        {row.totalDebtAmount > 0 && !isArchived && (
+                        {can('payments.cash') && row.totalDebtAmount > 0 && !isArchived && (
                           <button
                             type="button"
                             className="record-action"
@@ -572,12 +574,12 @@ export const DashboardView: React.FC = () => {
                   return (
                     <tr
                       key={tx.id}
-                      onClick={() => setPairingTransaction(tx)}
-                      tabIndex={0}
+                      onClick={can('payments.pair') ? () => setPairingTransaction(tx) : undefined}
+                      tabIndex={can('payments.pair') ? 0 : undefined}
                       onKeyDown={(event) => {
                         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                           event.preventDefault();
-                          setPairingTransaction(tx);
+                          if (can('payments.pair')) setPairingTransaction(tx);
                         }
                       }}
                       className="hover:bg-surface-subtle cursor-pointer transition-colors"
@@ -622,7 +624,7 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td className="text-center align-middle">
-                        <button
+                        {can('payments.pair') && <button
                           type="button"
                           onClick={(event) => {
                             event.stopPropagation();
@@ -632,7 +634,7 @@ export const DashboardView: React.FC = () => {
                         >
                           <LinkIcon className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}</span>
-                        </button>
+                        </button>}
                       </td>
                     </tr>
                   );

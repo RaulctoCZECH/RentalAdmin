@@ -225,6 +225,13 @@
       "when": 1800000000004,
       "tag": "0031_schedule_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1800000000005,
+      "tag": "0032_access_roles",
+      "breakpoints": true
     }
   ]
 }

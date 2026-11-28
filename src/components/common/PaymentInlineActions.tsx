@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { useState } from 'react';
 import { Unlink } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -13,9 +14,9 @@ export function PaymentInlineActions({ transaction, onDone }: { transaction: Ban
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const canManage = transaction.status !== 'cancelled';
-  const hasReceipt = Boolean(paymentConfirmationNumber(transaction));
   const cash = transaction.paymentType === 'cash';
+  const canManage = useCan()(cash ? 'payments.cancel' : 'payments.reallocate') && transaction.status !== 'cancelled';
+  const hasReceipt = Boolean(paymentConfirmationNumber(transaction));
   if (!canManage && !hasReceipt) return null;
   return (
     <div className="space-y-2.5 border-t border-rule pt-2.5">
@@ -38,7 +39,7 @@ export function PaymentInlineActions({ transaction, onDone }: { transaction: Ban
             </strong>{' '}
             Zruší se všechny její úhrady i nevyužitý kredit.
           </p>
-          {cash && <PaymentCancellationNote value={note} onChange={setNote} disabled={saving} />}
+          <PaymentCancellationNote value={note} onChange={setNote} disabled={saving} unpair={!cash} />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               type="button"
@@ -53,11 +54,12 @@ export function PaymentInlineActions({ transaction, onDone }: { transaction: Ban
               type="button"
               variant="danger"
               size="sm"
+              disabled={!note.trim()}
               isLoading={saving}
               loadingText={cash ? 'Stornuji…' : 'Odpárovávám…'}
               onClick={async () => {
                 setSaving(true);
-                try { if (await (cash ? cancelCashPayment(transaction.id, note) : unpairBankPayment(transaction.id))) onDone(); }
+                try { if (await (cash ? cancelCashPayment(transaction.id, note) : unpairBankPayment(transaction.id, note))) onDone(); }
                 finally { setSaving(false); }
               }}
             >

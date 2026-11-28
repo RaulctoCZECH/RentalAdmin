@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { isCurrentDebtSchedule, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import React from 'react';
@@ -17,6 +18,12 @@ import { useApp } from '../../context/AppContext';
 import { czechCount } from '../../utils/formatters';
 
 export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ isOpen = false, onClose = () => {} }) => {
+  const can = useCan();
+  const enabledPaths = new Set([
+    can('overview') && '/dashboard', can('devices.read') && '/devices',
+    can('customers.read') && '/customers', can('payments.read') && '/payments',
+    can('gpc.preview') && '/import',
+  ]);
   const sidebarRef = useRef<HTMLElement>(null);
   useFocusTrap(sidebarRef, isOpen);
   useOnEscape(onClose, isOpen);
@@ -85,7 +92,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
 
       {/* Nav Menu */}
       <nav className="sidebar-nav flex-1 overflow-y-auto">
-        {navItems.map((item) => {
+        {navItems.filter(item => enabledPaths.has(item.path)).map((item) => {
           const Icon = item.icon;
           const active = isActive(item.path);
           return (

@@ -67,7 +67,7 @@ test('single-period concessions preserve receipts, balances, history and termina
     // Cancel a real payment only on this isolated fixture: the conceded portion never becomes debt again.
     const receiptId = receipt.transaction?.id ?? receipt.id ?? receipt.bankTransaction?.id;
     assert.ok(receiptId, 'cash receipt returns its transaction');
-    await data('POST', `/api/finance/payments/${receiptId}/cancel`);
+    await data('POST', `/api/finance/payments/${receiptId}/cancel`,{note:'Syntetický důvod opravy'});
     assert.deepEqual(numbers(await row(paid.schedule.id)), [300, 0, 300]);
     // Fully conceded, unpaid charge is zero, never a fabricated payment or credit.
     await data('POST', `/api/finance/schedules/${untouched.schedule.id}/adjustments`, adjustment('1500', '1500', 'writeoff'));

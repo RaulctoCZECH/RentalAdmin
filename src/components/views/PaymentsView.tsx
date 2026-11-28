@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import { useSearchParams } from 'react-router-dom';
 import './list-workspace.css';
@@ -29,7 +30,7 @@ function paymentCustomer(tx: BankTransaction, customers: Customer[]) {
 
 function paymentIdentity(tx: BankTransaction, customers: Customer[]) {
   const customer = paymentCustomer(tx, customers);
-  if (tx.paymentType === 'cash') return tx.receiptSnapshot?.payerName || customer?.name || 'Hotovostní úhrada';
+  if (tx.paymentType === 'cash') return tx.receiptSnapshot?.payerName || customer?.name || tx.payerDisplayName || 'Hotovostní úhrada';
   return tx.counterAccountName || tx.counterAccount || 'Bez protiúčtu';
 }
 
@@ -51,6 +52,8 @@ function getInitialTab(): PaymentsTab {
 }
 
 export const PaymentsView: React.FC = () => {
+  const can = useCan();
+  const mayPair = (tx: BankTransaction) => can('payments.pair') && canPairPayment(tx);
   const {
     isLoading,
     transactions,
@@ -68,7 +71,8 @@ export const PaymentsView: React.FC = () => {
 
   const openTransactionDrawer = (tx: BankTransaction) => {
     if (!hasPaymentDetail(tx)) {
-      if (canPairPayment(tx)) setPairingTransaction(tx);
+      if (mayPair(tx)) setPairingTransaction(tx);
+      else setSelectedTransactionId(tx.id);
       return;
     }
     const targetScheduleId = unifiedScheduleForPayment(tx, schedules);
@@ -279,13 +283,13 @@ export const PaymentsView: React.FC = () => {
       {/* Header bar with Quick Action */}
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Platby</h2>
-        <button type="button"
+        {can('payments.cash') && <button type="button"
           onClick={() => setIsCashModalOpen(true)}
           className="page-action"
         >
           <Banknote className="w-4 h-4" />
           <span>Přijmout hotovost</span>
-        </button>
+        </button>}
       </div>
 
       <section className="panel overflow-hidden" aria-label="Rychlé filtry transakcí">
@@ -356,10 +360,10 @@ export const PaymentsView: React.FC = () => {
                     </div>
                     <div className="payment-actions flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                       <StatusBadge type="transaction" status={tx.status} />
-                      {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
+                      {mayPair(tx) && tx.status === 'requires_confirmation' && (
                         <Button type="button" variant="primary" size="sm" onClick={() => setPairingTransaction(tx)}>Zkontrolovat a spárovat</Button>
                       )}
-                      {canPairPayment(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
+                      {mayPair(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
                         <Button type="button" variant="secondary" size="sm" onClick={() => setPairingTransaction(tx)}>{tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}</Button>
                       )}
                     </div>
@@ -581,14 +585,14 @@ export const PaymentsView: React.FC = () => {
                       <td className="py-1 pl-2.5 pr-3.5 align-middle text-center whitespace-nowrap">
                         <div className="payment-actions">
                           <StatusBadge type="transaction" status={tx.status} />
-                          {(canPairPayment(tx) && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated')) && (
+                          {(mayPair(tx) && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated')) && (
                             <div className="payment-actions-row">
-                              {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
+                              {mayPair(tx) && tx.status === 'requires_confirmation' && (
                                 <Button type="button" variant="primary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
                                   Zkontrolovat a spárovat
                                 </Button>
                               )}
-                              {canPairPayment(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
+                              {mayPair(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
                                 <Button type="button" variant="secondary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
                                   {tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}
                                 </Button>
