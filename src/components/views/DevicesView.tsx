@@ -6,6 +6,7 @@ import './device-list-workspace.css';
 import { CustomerLedgerHeader } from '../common/CustomerLedgerHeader';
 import { allocationPaymentDate, hasPaymentDetail, hideInternalIds, paymentDocumentLabel, schedulePaymentMethod, storedPaymentDocumentNumber, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
 import { matchesSearch } from '../../utils/search';
+import { buildDevicesWorkbook, deviceExportScopeSlug } from '../../utils/devicesXlsx';
 import { readLedgerPageSize, writeLedgerPageSize, readPageSize, writePageSize } from '../../utils/pageSize';
 import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
@@ -72,8 +73,11 @@ export const DevicesView: React.FC = () => {
     formatCurrency,
     formatDate,
     formatPeriod,
-    restoreDevice
+    restoreDevice,
+    addToast,
   } = useApp();
+  const canExportDevices = can('devices.read');
+  const [exportingDevices, setExportingDevices] = useState(false);
 
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -1011,6 +1015,33 @@ export const DevicesView: React.FC = () => {
     if (filterCustomer === '__UNASSIGNED__' && next !== 'stock') setFilterCustomer('');
     if (filterCustomer && next === 'stock') setFilterCustomer('');
   };
+  const devicesExportLabel = 'Stáhnout zařízení do Excelu';
+  const devicesExportDisabled = isLoading || exportingDevices || sortedDevices.length === 0;
+
+  async function downloadDevices() {
+    if (!canExportDevices || devicesExportDisabled) return;
+    setExportingDevices(true);
+    try {
+      const date = todayInPrague();
+      const workbook = buildDevicesWorkbook({
+        devices: sortedDevices,
+        customers,
+        reportDate: date,
+        stockTab,
+        filterCustomer,
+        filterType,
+        searchTerm,
+        canReadCustomers: can('customers.read'),
+        canReadRentals: can('rentals.read'),
+      });
+      const { default: writeXlsxFile } = await import('write-excel-file/browser');
+      await writeXlsxFile(workbook.sheets, workbook.options).toFile(`zarizeni_${deviceExportScopeSlug(stockTab)}_${date}.xlsx`);
+    } catch {
+      addToast('Excel se nepodařilo vytvořit. Opakujte stažení.', 'error');
+    } finally {
+      setExportingDevices(false);
+    }
+  }
 
   return (
     <div className="workspace-page workspace-main-list devices-list-workspace overview-workspace">
@@ -1038,6 +1069,17 @@ export const DevicesView: React.FC = () => {
               else if (next && stockTab === 'stock') setStockTab('rented');
             }}><option value="">Všichni zákazníci</option><option value="__UNASSIGNED__">Skladem (bez zákazníka)</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</FilterSelect>
             <FilterSelect id="filter-device-type" aria-label="Filtrovat podle typu zařízení" value={filterType} onChange={event => setFilterType(event.target.value)}><option value="">Všechny kategorie</option>{[...new Set([...deviceTypes, ...devices.map(device => device.type)])].filter(Boolean).sort((a,b) => a.localeCompare(b, 'cs')).map(type => <option key={type} value={type}>{type}</option>)}</FilterSelect>
+            {canExportDevices && (
+              <button
+                type="button"
+                className="page-action workspace-export-action"
+                aria-busy={exportingDevices}
+                disabled={devicesExportDisabled}
+                onClick={() => void downloadDevices()}
+              >
+                {devicesExportLabel}
+              </button>
+            )}
         </WorkspaceTableToolbar>
         <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto devices-list-scroll">
