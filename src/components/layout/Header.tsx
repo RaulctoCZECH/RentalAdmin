@@ -2,6 +2,7 @@ import { czechCount, formatCurrency } from '../../utils/formatters';
 import React, { useState, useRef, useEffect } from 'react';
 import { normalizeSearch } from '../../utils/search';
 import { statusPresentation } from '../../utils/statusPresentation';
+import { RecordBackLink } from '../common/RecordBackLink';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   Search,
@@ -151,12 +152,9 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
         </h1>
         {(isSchedulesSubpage || customerMatch || deviceMatch) && (
           <nav aria-label="Drobečková navigace" className="hidden lg:flex items-center gap-1.5 text-xs min-w-0">
-            <Link
-              to={isSchedulesSubpage ? '/dashboard' : customerMatch ? '/customers' : '/devices'}
-              className="text-muted hover:text-ink font-medium transition-colors shrink-0"
-            >
-              {isSchedulesSubpage ? 'Přehled' : customerMatch ? 'Zákazníci' : 'Zařízení'}
-            </Link>
+            {isSchedulesSubpage
+              ? <Link to="/dashboard" className="text-muted hover:text-ink font-medium transition-colors shrink-0">Přehled</Link>
+              : <RecordBackLink list={customerMatch ? '/customers' : '/devices'} desktop />}
             <ChevronRight className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
             <span className="font-semibold text-ink truncate">
               {isSchedulesSubpage ? 'Předpisy za měsíc' : customerMatch ? (activeCustomerName || 'Detail zákazníka') : (activeDeviceName || 'Detail zařízení')}
