@@ -2,7 +2,12 @@ import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import { useSearchParams } from 'react-router-dom';
 import './list-workspace.css';
-import { matchesSearch } from '../../utils/search';
+import { pragueDateFromTimestamp, todayInPrague } from '../../../server/src/shared/dates';
+import {
+  buildPaymentsExportModel,
+  buildPaymentsWorkbook,
+  filterTransactionsForView,
+} from '../../utils/paymentsXlsx';
 import { StatusBadge } from '../common/StatusBadge';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
@@ -11,7 +16,6 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { SortableHeader } from '../common/SortableHeader';
-import { sortRows } from '../../hooks/useTableSort';
 import { TablePagination } from '../common/TablePagination';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Button } from '../ui/Button';
@@ -34,15 +38,11 @@ function paymentIdentity(tx: BankTransaction, customers: Customer[]) {
   return tx.counterAccountName || tx.counterAccount || 'Bez protiúčtu';
 }
 
-function paymentSortKey(tx: BankTransaction, customers: Customer[]) {
-  const customer = paymentCustomer(tx, customers);
-  if (tx.paymentType === 'cash') return tx.receiptSnapshot?.payerName || customer?.name || '';
-  return tx.counterAccountName || tx.counterAccount || '';
-}
-
 function canPairPayment(tx: BankTransaction) {
   return (tx.creditAmount ?? 0) <= 0 && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated');
 }
+
+const paymentsExportLabel = 'Stáhnout platby a doklady do Excelu';
 
 function getInitialTab(): PaymentsTab {
   const storedTab = sessionStorage.getItem('paymentsTab');
@@ -57,6 +57,7 @@ export const PaymentsView: React.FC = () => {
   const {
     isLoading,
     transactions,
+    refunds,
     customers,
     devices,
     schedules,
@@ -67,7 +68,10 @@ export const PaymentsView: React.FC = () => {
     setSelectedTransactionId,
     setSelectedScheduleId,
     setPairingTransaction,
+    addToast,
   } = useApp();
+  const canExportPayments = can('payments.read');
+  const [exportingPayments, setExportingPayments] = useState(false);
 
   const openTransactionDrawer = (tx: BankTransaction) => {
     if (!hasPaymentDetail(tx)) {
@@ -115,10 +119,19 @@ export const PaymentsView: React.FC = () => {
   const selectedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : 'all';
   const paymentMonths = useMemo(() => {
     const months = new Set(transactions.map(payment => payment.date.slice(0, 7)));
+    for (const payment of transactions) {
+      if (payment.status === 'cancelled' && payment.cancelledAt) {
+        const cancelMonth = pragueDateFromTimestamp(payment.cancelledAt).slice(0, 7);
+        if (cancelMonth) months.add(cancelMonth);
+      }
+    }
+    for (const refund of refunds) {
+      if (refund.date) months.add(refund.date.slice(0, 7));
+    }
     months.add(currentBillingPeriod);
     if (selectedMonth !== 'all') months.add(selectedMonth);
-    return [...months].sort().reverse();
-  }, [transactions, currentBillingPeriod, selectedMonth]);
+    return [...months].filter((month) => /^\d{4}-(0[1-9]|1[0-2])$/.test(month)).sort().reverse();
+  }, [transactions, refunds, currentBillingPeriod, selectedMonth]);
   const setSearchTerm = (value: string) => updateFilters({ q: value });
   const setActiveTab = (value: PaymentsTab) => updateFilters({ tab: value === 'all' ? '' : value });
   const setFilterMethod = (value: string) => updateFilters({ method: value === 'all' ? '' : value });
@@ -157,57 +170,6 @@ export const PaymentsView: React.FC = () => {
     };
   }, [periodTransactions, transactions]);
 
-  const filteredTransactions = useMemo(() => {
-    // Otevřené úkoly se vždy zobrazují napříč všemi obdobími. U ostatních
-    // záložek respektujeme lokální přepínač období této obrazovky.
-    const sourceTransactions = activeTab === 'pending' ? transactions : periodTransactions;
-    return sourceTransactions.filter((t) => {
-      // Payment method filter
-      if (filterMethod === 'bank' && t.paymentType === 'cash') return false;
-      if (filterMethod === 'cash' && t.paymentType !== 'cash') return false;
-
-      // Status tab filter
-      if (activeTab === 'pending' && t.status !== 'requires_confirmation' && t.status !== 'unassigned' && t.status !== 'partially_allocated') return false;
-      if (activeTab === 'paired' && t.status !== 'paired') return false;
-      if (activeTab === 'partial' && t.status !== 'partially_allocated') return false;
-      if (activeTab === 'cancelled' && t.status !== 'cancelled') return false;
-
-      // Search term (counterAccount, counterAccountName, vs, message, receiptNumber, customers, devices, schedules)
-      if (searchTerm) {
-        const directCustomer = customers.find(c => c.id === t.customerId);
-        const allocCustomers = (t.allocations || []).map(a => customers.find(c => c.id === a.customerId)?.name);
-        const allocDevices = (t.allocations || []).flatMap(a => {
-          const dev = devices.find(d => d.id === a.deviceId);
-          return [dev?.name, dev?.code];
-        });
-        const allocSchedules = (t.allocations || []).flatMap(a => {
-          const sch = schedules.find(s => s.id === a.paymentScheduleId);
-          return [sch?.period, sch?.vs];
-        });
-        if (!matchesSearch(
-          searchTerm,
-          t.counterAccount,
-          t.counterAccountName,
-          t.vs,
-          t.clientNote,
-          t.message,
-          t.systemNote,
-          t.cancellationNote,
-          t.pairingReason,
-          t.receiptNumber,
-          t.receiptSnapshot?.payerName,
-          directCustomer?.name,
-          ...allocCustomers,
-          ...allocDevices,
-          ...allocSchedules,
-          t.amount,
-        )) return false;
-      }
-
-      return true;
-    }).sort((a, b) => b.date.localeCompare(a.date));
-  }, [transactions, periodTransactions, filterMethod, activeTab, searchTerm, customers, devices, schedules]);
-
   const sortKey = searchParams.get('sort');
   const paymentSort = useMemo(() => ({ key: (sortKey === 'amount' || sortKey === 'payer' ? sortKey : 'date') as 'date' | 'amount' | 'payer', direction: searchParams.get('dir') === 'asc' ? 'asc' as const : 'desc' as const }), [sortKey, searchParams]);
   const togglePaymentSort = (key: 'date' | 'amount' | 'payer') => {
@@ -215,11 +177,71 @@ export const PaymentsView: React.FC = () => {
     updateFilters({ sort: next.key, dir: next.direction });
   };
 
-  const sortedTransactions = useMemo(() => sortRows(filteredTransactions, paymentSort, {
-    date: (t) => t.date,
-    amount: (t) => t.amount,
-    payer: (t) => paymentSortKey(t, customers),
-  }), [filteredTransactions, paymentSort, customers]);
+  const { filteredTransactions, sortedTransactions } = useMemo(
+    () => filterTransactionsForView({
+      transactions,
+      customers,
+      devices,
+      schedules,
+      selectedMonth,
+      activeTab,
+      filterMethod,
+      searchTerm,
+      paymentSort,
+    }),
+    [transactions, customers, devices, schedules, selectedMonth, activeTab, filterMethod, searchTerm, paymentSort],
+  );
+
+  const exportReportDate = todayInPrague();
+  const paymentsExportPreview = useMemo(
+    () => buildPaymentsExportModel({
+      transactions,
+      refunds,
+      customers,
+      devices,
+      schedules,
+      reportDate: exportReportDate,
+      selectedMonth,
+      activeTab,
+      filterMethod,
+      searchTerm,
+      paymentSort,
+      formatPeriod,
+    }),
+    [transactions, refunds, customers, devices, schedules, exportReportDate, selectedMonth, activeTab, filterMethod, searchTerm, paymentSort, formatPeriod],
+  );
+  const exportDisabled = isLoading || exportingPayments || (paymentsExportPreview.movementRows.length === 0 && paymentsExportPreview.documentRows.length === 0);
+
+  async function downloadPayments() {
+    if (!canExportPayments || exportDisabled) return;
+    setExportingPayments(true);
+    try {
+      const date = todayInPrague();
+      const workbook = buildPaymentsWorkbook({
+        transactions,
+        refunds,
+        customers,
+        devices,
+        schedules,
+        reportDate: date,
+        selectedMonth,
+        activeTab,
+        filterMethod,
+        searchTerm,
+        paymentSort,
+        formatPeriod,
+      });
+      const filename = activeTab !== 'pending' && selectedMonth !== 'all'
+        ? `platby_a_doklady_${selectedMonth}_${date}.xlsx`
+        : `platby_a_doklady_${date}.xlsx`;
+      const { default: writeXlsxFile } = await import('write-excel-file/browser');
+      await writeXlsxFile(workbook.sheets, workbook.options).toFile(filename);
+    } catch {
+      addToast('Excel se nepodařilo vytvořit. Opakujte stažení.', 'error');
+    } finally {
+      setExportingPayments(false);
+    }
+  }
 
   const totalPages = Math.max(1, Math.ceil(sortedTransactions.length / pageSize));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -325,6 +347,17 @@ export const PaymentsView: React.FC = () => {
             <option value="all">Všechna období</option>
             {paymentMonths.map(month => <option key={month} value={month}>{formatPeriod(month)}</option>)}
           </FilterSelect>
+          {canExportPayments && (
+            <button
+              type="button"
+              className="page-action workspace-export-action"
+              aria-busy={exportingPayments}
+              disabled={exportDisabled}
+              onClick={() => void downloadPayments()}
+            >
+              {paymentsExportLabel}
+            </button>
+          )}
         </WorkspaceTableToolbar>
           <div className="list-mobile-sort" role="group" aria-label="Řazení plateb"><span>Řadit:</span>{([['date','Datum'],['amount','Částka'],['payer','Plátce']] as const).map(([id,label]) => <button type="button" key={id} aria-pressed={paymentSort?.key === id} onClick={() => togglePaymentSort(id)}>{label}{paymentSort?.key === id && <span aria-label={paymentSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{paymentSort.direction === 'asc' ? '↑' : '↓'}</span>}</button>)}</div>
 
