@@ -1,5 +1,23 @@
 # Aktuální stav projektu
 
+**28. 11. 2026 – Export dlužníků v Přehledu zákazníků na DEV.** Karty Po splatnosti a V termínu filtrují stávající seznam i stejný export XLSX. Staré odkazy na Dlužníky vedou do přehledu s odpovídající kartou. Na DEV je také sjednocené zobrazení Záloh. Ověřeno na syntetických datech při 1440 a 390 px, nasazení potvrzeno přes veřejné HTTPS.
+
+**28. 11. 2026 – Dlužníci a jediný ZIP na DEV.** Živý frontend, API i týdenní služba používají checkout `/home/coder/rental-dev-debtors`. První stažitelná kopie prošla izolovanou obnovou, readiness je `passed:true` a veřejné API zdravé. Vzdálené odesílání na DEV je vypnuté.
+
+**28. 11. 2026 – ověřeno v odděleném kandidátovi.** Dlužníci mají filtry a Excel v Zákaznících. Správce stahuje jediný ověřený ZIP s auditem. Týdenní šifrovaná kopie a alert prošly s izolovaným WebDAV a HTTPS endpointem. 74/74 testů. Cílová infrastruktura ani nasazení nejsou ověřeny.
+
+**28. 11. 2026 – týdenní zálohy ke stažení.** Na DEV je aktivní pondělní záloha ve 03:00 pražského času. První archiv byl obnoven do nové ověřovací DB a readiness DEV vrací `passed:true`. Správce stahuje šifrovaný archiv a kontrolní soubor z Nastavení. Vzdálený přenos a externí upozornění jsou odloženy.
+
+**28. 11. 2026 – kandidát nasazen na DEV.** Aplikační commit `35bf846` obsluhuje `pay.raulcto.dev` z `/home/coder/rental-dev-candidate`. Před změnou ověřena obnova čerstvé zálohy a start předchozího API nad kopií. Migrace 0034 je na DEV potvrzena hashem, účetní nesoulady 0 a veřejný HTTPS health 200. Produkční NO-GO trvá kvůli cílové infrastruktuře a provozní akceptaci.
+
+**27. 11. 2026 – kandidát pro další build.** V odděleném worktree jsou tři opravy auditu, stav ověřených záloh a XLSX dlužníků. Lokální Docker smoke, 73/73 testů a izolovaná síťová obnova prošly. Produkční verdikt zůstává NO-GO do ověření cílových dat, infrastruktury záloh, upozornění a návratu. [Protokol](RELEASE_CANDIDATE_2026-11-27.md).
+
+**27. 11. 2026 – kandidát tří oprav v odděleném worktree.** Prodej ze skladu má vlastní finanční předpis, PPD zachycuje původní položky dokladu a identita zákazníka se validuje při změně jména. Migrace 0034 prošla na obnovené listopadové kopii DEV. Přehled zbývajících podmínek produkce a návrh záloh, importu i exportu jsou v [návrhu ke schválení](NAVRH_PRED_SPUSTENIM_2026-11-27.md).
+
+**27. 11. 2026 – předprodukční audit, NO-GO.** Souvislý nájem ve třech rolích, čisté inkaso i alokace 4 390 Kč, testy 70/70 a obnova listopadové kopie DEV prošly. Přímý prodej nového kusu vrací 500, položka starého PPD mění název po přejmenování zařízení a API může uložit jméno odlišné od karty zákazníka. Cílový obraz, data, externí obnova, alert a rollback zůstávají k ověření. [Report a důkazy](../audit/pre-production-2026-11-27/AUDIT.md).
+
+**27. 11. 2026 – účty, role `Uživatel` a Důležité změny na DEV:** Na `pay.raulcto.dev` je nasazeno přepracování **Nastavení → Účty a role** a **Důležité změny** (patch `settings-v2.patch`, migrace `0033_settings_accounts_audit`). Přidání účtu i obnova přístupu používají jednorázové 24h počáteční heslo bez pozvánek (deaktivované a historické `cashier` účty vyžadují samostatnou aktivaci), změny rolí účtů se ukládají dávkově s potvrzením u role `Správce`, vestavěná role `Uživatel` je upravitelná s obnovením výchozích práv a `Důležité změny` zobrazují čitelné české události bez UUID a názvů tabulek. Před nasazením provedena šifrovaná záloha DEV DB; ověřeny migrace `0033`, `/api/health`, `/api/auth/accept-invitation` (`410`), `npm run lint`, serverové `tsc --noEmit` i načtení `/login` v Chromium (`0` JS page errors). Dřívější přímé zápisové testy běžely v izolované kopii na syntetických `audit_` DB.
+
 **27. 11. 2026 – účty a vlastní role na DEV:** Na `pay.raulcto.dev` je správci dostupné **Nastavení → Účty a role**. Migrace `0032_access_roles` je aplikovaná a veřejné API vrací zdravý stav. V Chromium na veřejné DEV adrese ověřeno přihlášení existujícího správce a otevření editoru role. Zápisové scénáře byly ověřeny jen dříve v izolaci.
 
 **19. 11. 2026 – období předpisu a datum platby:** Přehled, Zákazníci a Zařízení zobrazují aktuální pohledávky. „Předpisy za měsíc“ na `/dashboard/schedules` mají vlastní volbu měsíce, dosavadní úhrady a potvrzení přípravy období. Platby mají místní filtr data přijetí. Fronty k přiřazení zahrnují všechna období.
