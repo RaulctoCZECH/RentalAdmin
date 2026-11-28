@@ -44,6 +44,7 @@ export const accessGroups = [
     ['accounts.manage', 'Spravovat a přiřazovat účty', false, false],
     ['roles.manage', 'Vytvářet, upravovat a mazat vlastní role', false, false],
     ['audit.read', 'Číst přehled důležitých změn', false, false],
+    ['backup.read', 'Zobrazit stav záloh', false, false],
   ]],
 ] as const;
 

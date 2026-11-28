@@ -1,6 +1,7 @@
 /** Read-only release gate. Reports aggregate counts, never account or customer records. */
 import 'dotenv/config';
-import { readFile } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
+import { readBackupState, staleBackupStages } from './backup-status.mjs';
 import path from 'node:path';
 import postgres from 'postgres';
 export async function financialIntegrity(query) {
@@ -19,7 +20,18 @@ export async function financialIntegrity(query) {
   return counts;
 }
 export async function backupIsRecent(directory) {
-  try { const value = JSON.parse(await readFile(path.join(directory, 'last-verified.json'), 'utf8')); return Date.now() - Date.parse(value.verifiedAt) < 36*60*60*1000 && Date.parse(value.verifiedAt) <= Date.now(); } catch { return false; }
+  try {
+    const state = await readBackupState(directory);
+    if (state.failure || staleBackupStages(state).length ||
+        typeof state.filename !== 'string' || !/^rental-[0-9TZA-Fa-f-]+\.(?:backup|zip)$/.test(state.filename)) return false;
+    const file = path.join(directory, state.filename);
+    if (state.filename.endsWith('.zip')) {
+      const zip = await stat(file);
+      return zip.isFile() && zip.size > 0 && zip.size === state.size && state.verifiedBackupAt === state.createdAt;
+    }
+    const [archive, manifest] = await Promise.all([stat(file), stat(file + '.json')]);
+    return archive.isFile() && archive.size > 0 && manifest.isFile() && manifest.size > 0;
+  } catch { return false; }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
   const query = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
