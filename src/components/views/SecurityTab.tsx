@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
 import type { TwoFactorSetupResponse } from '../../api/client';
 import { getErrorMessage } from '../../utils/errors';
+import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { useSettingsDraftGuard } from './useSettingsDraftGuard';
 
@@ -187,7 +188,7 @@ export const SecurityTab: React.FC = () => {
       <div className="panel form-panel space-y-4">
         <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
           <KeyRound className="w-4 h-4 text-primary-ink" aria-hidden="true" />
-          <span>Zabezpečení účtu a změna hesla</span>
+          <span>Změna hesla</span>
         </h3>
 
         <form
@@ -280,10 +281,20 @@ export const SecurityTab: React.FC = () => {
 
       {/* Karta 3: Dvoufázové ověření (2FA) */}
       <div className="panel form-panel space-y-4">
-        <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
-          <Shield className="w-4 h-4 text-primary-ink" aria-hidden="true" />
-          <span>Dvoufázové ověření (2FA)</span>
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+            <Shield className="w-4 h-4 text-primary-ink" aria-hidden="true" />
+            <span>Dvoufázové ověření (2FA)</span>
+          </h3>
+          {user?.twoFactorEnabled ? (
+            <Badge variant="success" className="access-inline-badge">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Aktivní</span>
+            </Badge>
+          ) : (
+            <Badge variant="neutral">Neaktivní</Badge>
+          )}
+        </div>
 
         {recoveryCodes.length > 0 && (
           <div className="p-4 border border-warning-border bg-warning-soft rounded-control text-sm">
@@ -305,15 +316,9 @@ export const SecurityTab: React.FC = () => {
 
         {user?.twoFactorEnabled ? (
           <div className="space-y-4">
-            <div className="bg-success-soft border border-success-border rounded-control p-4 flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />
-              <div>
-                <h4 className="text-sm font-semibold text-success">Dvoufázové ověření (2FA) je aktivní</h4>
-                <p className="text-sm text-success mt-1">
-                  Při přihlášení použijte kód z ověřovací aplikace nebo jeden z obnovovacích kódů.
-                </p>
-              </div>
-            </div>
+            <p className="text-sm text-ink-secondary">
+              Při přihlášení použijte kód z ověřovací aplikace nebo jeden z obnovovacích kódů.
+            </p>
 
             {!showDisableTwoFactor ? (
               <div className="flex justify-end">
@@ -397,12 +402,9 @@ export const SecurityTab: React.FC = () => {
         ) : (
           <div className="space-y-4">
             <div className="bg-surface-subtle border border-rule rounded-control p-4 space-y-3">
-              <div>
-                <h4 className="text-sm font-semibold text-ink">Dvoufázové ověření (2FA) není aktivní</h4>
-                <p className="text-sm text-ink-secondary mt-1">
-                  Vyžaduje ověřovací aplikaci (TOTP).
-                </p>
-              </div>
+              <p className="text-sm text-ink-secondary">
+                Pro zabezpečení přihlášení použijte ověřovací aplikaci (TOTP), například Google Authenticator nebo 1Password.
+              </p>
 
               {!qrCode ? (
                 <form onSubmit={startSetup} className="space-y-3">
