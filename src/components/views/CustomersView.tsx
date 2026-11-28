@@ -9,6 +9,7 @@ import { isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUt
 import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   HardDrive,
@@ -57,7 +58,7 @@ import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/fin
 import { SortableHeader, SortDirection } from '../common/SortableHeader';
 import { useTableSort, sortRows } from '../../hooks/useTableSort';
 import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '../../utils/historyFilters';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 export const CustomersView: React.FC = () => {
   // URL-based state: customer ID from route param, tab from search param
@@ -300,6 +301,7 @@ export const CustomersView: React.FC = () => {
   const isCashStorno = stornoTransaction?.paymentType === 'cash' || stornoAlloc?.paymentType === 'cash';
   useOnClickOutside(stornoDialogRef, () => setStornoAlloc(null), Boolean(stornoAlloc) && !isCancellingPayment);
   useOnEscape(() => setStornoAlloc(null), Boolean(stornoAlloc) && !isCancellingPayment);
+  useFocusTrap(stornoDialogRef, Boolean(stornoAlloc) && !isCancellingPayment);
   const [terminatingDevice, setTerminatingDevice] = useState<Device | null>(null);
   const [isDocumentsModalOpen, setIsDocumentsModalOpen] = useState(false);
   const [customerDocs, setCustomerDocs] = useState<ApiDocument[]>([]);
@@ -874,7 +876,7 @@ export const CustomersView: React.FC = () => {
 
         <Link
           to="/customers"
-          className="self-start inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-ink"
+          className="lg:hidden self-start inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-ink"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Zpět na seznam zákazníků</span>
@@ -890,10 +892,6 @@ export const CustomersView: React.FC = () => {
                 <StatusBadge type="customer" status={selectedCustomer.status ?? 'active'} />
                 <span className="text-sm font-semibold text-primary-ink tabular-nums whitespace-nowrap">{customerVs ? `VS ${customerVs}` : 'VS není vyplněný'}</span>
               </div>
-              <p className="text-sm text-ink-secondary">
-                <span className={`tabular-nums font-semibold ${overdueDebt > 0 ? 'text-danger' : 'text-ink'}`}>{formatCurrency(overdueDebt)}</span>
-                <span> po splatnosti</span>
-              </p>
             </div>
             {!selectedCustomer.isArchived && (
               <div className="customer-secondary-actions">
@@ -961,7 +959,7 @@ export const CustomersView: React.FC = () => {
               <span className="min-w-0 flex-1 space-y-1">
                 <span className="text-muted block text-xs font-medium">Celkem k úhradě</span>
                 <span className="text-xl font-semibold tabular-nums text-ink block">{formatCurrency(totalDebt)}</span>
-                {totalDebt > 0 && (
+                {totalDebt > 0 && inTermDebt > 0 && (
                   <span className="text-xs text-muted tabular-nums block">V termínu {formatCurrency(inTermDebt)}</span>
                 )}
               </span>
@@ -995,20 +993,20 @@ export const CustomersView: React.FC = () => {
               <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
             </button>
           </div>
-          <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">
-            Předepsáno za {formatPeriod(currentBillingPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong>
-          </div>
+          {currentPeriodScheduled > 0 && (
+            <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums">
+              Předepsáno za {formatPeriod(currentBillingPeriod)}: <strong className="text-ink">{formatCurrency(currentPeriodScheduled)}</strong>
+            </div>
+          )}
         </div>
 
         {/* Pronájmy sdílejí pracovní prostor s finanční historií. */}
         {financeTab === 'rentals' && (
         <div id="customer-panel-rentals" role="tabpanel" aria-labelledby="customer-tab-rentals" className="panel customer-ledger-panel overflow-hidden">
-          <CustomerLedgerHeader title="Pronájmy" summary={deviceTab === 'active'
-            ? <>Měsíčně celkem: <strong>{formatCurrency(totalMonthlyRent)}</strong></>
-            : <>Ukončeno: <strong>{terminatedCustomerRentals.length} ks</strong></>}>
+          <CustomerLedgerHeader title="Pronájmy">
             <div className="customer-ledger-segments" role="group" aria-label="Stav pronájmů">
-              <button type="button" aria-pressed={deviceTab === 'active'} onClick={() => setDeviceTab('active')}>Aktivní pronájmy <span>{activeCustomerDevices.length}</span></button>
-              <button type="button" aria-pressed={deviceTab === 'terminated'} onClick={() => setDeviceTab('terminated')}>Ukončené pronájmy <span>{terminatedCustomerRentals.length}</span></button>
+              <button type="button" aria-pressed={deviceTab === 'active'} onClick={() => setDeviceTab('active')}>Aktivní <span>{activeCustomerDevices.length}</span></button>
+              <button type="button" aria-pressed={deviceTab === 'terminated'} onClick={() => setDeviceTab('terminated')}>Ukončené <span>{terminatedCustomerRentals.length}</span></button>
             </div>
           </CustomerLedgerHeader>
 
@@ -1184,7 +1182,7 @@ export const CustomersView: React.FC = () => {
                                 <span className="tabular-nums font-bold">{d.handoverProtocol.docNumber}</span>
                               </div>
                             ) : (
-                              <span className="text-ink-secondary text-xs">Bez předpisu</span>
+                              <span className="text-muted text-xs">—</span>
                             )}
                           </td>
                         </tr>
@@ -1802,9 +1800,17 @@ export const CustomersView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="mt-3 pt-2.5 border-t border-rule text-xs text-muted">
-                Úprava v detailu údajů zákazníka.
-              </div>
+              {!selectedCustomer.isArchived && (
+                <div className="mt-3 pt-2.5 border-t border-rule">
+                  <button
+                    type="button"
+                    onClick={() => { setCustomerToEdit(selectedCustomer); setIsEditModalOpen(true); }}
+                    className="text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
+                  >
+                    Upravit účty
+                  </button>
+                </div>
+              )}
             </details>
           </div>
         </div>
@@ -1862,26 +1868,25 @@ export const CustomersView: React.FC = () => {
         )}
 
         {/* Storno / Delete Payment Confirmation Modal */}
-        {stornoAlloc && (
+        {stornoAlloc && createPortal(
           <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div ref={stornoDialogRef} role="dialog" aria-label="Potvrzení zrušení úhrady" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule max-w-md w-full p-4 space-y-3 duration-150">
-              <div className="flex items-start gap-2">
-                <div className="p-2.5 rounded-full bg-danger-soft text-danger shrink-0">
+              <div className="flex items-start gap-2.5">
+                <div className="p-2 rounded-full bg-danger-soft text-danger shrink-0">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-ink">
-                    {isCashStorno ? 'Stornovat PPD (Hotovost)?' : 'Odpárovat bankovní platbu?'}
+                    {isCashStorno ? 'Stornovat PPD?' : 'Odpárovat bankovní platbu?'}
                   </h3>
                   <p className="text-xs text-muted mt-1 leading-relaxed">
-                    {isCashStorno ? 'Storno reverzuje hotovostní doklad' : 'Odpárování vrátí bankovní transakci do globálního poolu'} ve výši{' '}
+                    {isCashStorno ? 'Storno zruší hotovostní doklad' : 'Platba se vrátí mezi nespárované'} ve výši{' '}
                     <strong className="text-ink tabular-nums">{formatCurrency(stornoTransaction?.amount ?? stornoAlloc.originalAmount ?? stornoAlloc.amount)}</strong>{' '}
-                    (doklad: <span className="tabular-nums font-bold text-ink-secondary">{paymentDocumentLabel(stornoAlloc.receiptNumber, 'Hotovostní platba')}</span>)
-                    a zruší všechny jeho úhrady i související nevyužitý kredit. Změní se všechny níže uvedené položky; použitý nebo vrácený kredit může operaci zablokovat.
+                    ({paymentDocumentLabel(stornoAlloc.receiptNumber, 'Hotovostní platba')}) a zruší její úhrady i nevyužitý kredit:
                   </p>
-                  <ul className="mt-2 text-xs space-y-1">
+                  <ul className="mt-2 text-xs text-ink-secondary space-y-0.5">
                     {(stornoTransaction?.allocations ?? [stornoAlloc]).map(item => <li key={item.id}>
-                      {devices.find(device => device.id === item.deviceId)?.name || 'Předpis'}; {schedules.find(schedule => schedule.id === item.paymentScheduleId)?.period || '—'}: {formatCurrency(item.originalAmount ?? item.amount)}
+                      {devices.find(device => device.id === item.deviceId)?.name || 'Předpis'} · {schedules.find(schedule => schedule.id === item.paymentScheduleId)?.period || '—'}: {formatCurrency(item.originalAmount ?? item.amount)}
                     </li>)}
                   </ul>
                 </div>
@@ -1919,7 +1924,8 @@ export const CustomersView: React.FC = () => {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
 
         {/* Customer Documents Modal */}
@@ -1957,14 +1963,14 @@ export const CustomersView: React.FC = () => {
       <section className="panel overflow-hidden" aria-label="Rychlé finanční filtry">
         <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat zákazníky podle pohledávek">
           {([
-            ['all', 'Zákazníci mimo archiv', customers.length, 'v aktivní evidenci', 'text-ink'],
+            ['all', 'Zákazníci mimo archiv', customers.length, '', 'text-ink'],
             ['overdue', 'Po splatnosti', overdueCount, `${formatCurrency(overdueReceivablesAmount)} k úhradě`, overdueCount > 0 ? 'text-danger' : 'text-ink'],
             ['unpaid', 'V termínu', inTermCount, `${formatCurrency(inTermReceivablesAmount)} k úhradě`, 'text-ink'],
-            ['paid', 'Bez dluhu', paidCount, 'bez pohledávky', paidCount > 0 ? 'text-success' : 'text-ink'],
+            ['paid', 'Bez dluhu', paidCount, '', paidCount > 0 ? 'text-success' : 'text-ink'],
             ['debt', 'Pohledávky celkem', formatCurrency(totalReceivablesAmount), czechCount(debtCount, 'zákazník', 'zákazníci', 'zákazníků'), 'text-ink'],
           ] as const).map(([id, label, value, description, tone]) => (
             <button key={id} type="button" aria-pressed={filterStatus !== 'archived' && customerTab === id} onClick={() => { setCustomerTab(id); if (filterStatus === 'archived') setFilterStatus(''); }} className="kpi-tile">
-              <span className="kpi-label">{label}</span><strong className={`kpi-value ${tone}`}>{value}</strong><span className="kpi-sub">{description}</span>
+              <span className="kpi-label">{label}</span><strong className={`kpi-value ${tone}`}>{value}</strong>{description && <span className="kpi-sub">{description}</span>}
             </button>
           ))}
         </div>
@@ -2067,7 +2073,6 @@ export const CustomersView: React.FC = () => {
                       key={c.id}
                       onClick={() => navigate(`/customers/${c.id}`)}
                       className="group cursor-pointer hover:bg-surface-subtle/80 transition-colors"
-                      title="Kliknutím otevřete kartu klienta"
                     >
                       {/* 1. Zákazník: [Příjmení Jméno] + VS přímo pod ním */}
                       <td className="py-1.5 px-4 align-middle">

@@ -5,7 +5,7 @@ import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Link, useSearchParams } from 'react-router-dom';
 import { matchesSearch } from '../../utils/search';
 import { isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
-import { czechCount, czechCountGenitive, formatPhone } from '../../utils/formatters';
+import { czechCount, formatPhone } from '../../utils/formatters';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Banknote,
@@ -259,28 +259,28 @@ export const DashboardView: React.FC = () => {
               id: 'all' as const,
               label: `Předepsáno · ${formatPeriod(currentBillingPeriod)}`,
               value: formatCurrency(periodPrescription.scheduledAmount),
-              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}${aggregatedCustomers.length > periodPrescription.customerCount ? ` (v přehledu ${aggregatedCustomers.length})` : ''}`,
+              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} · ${czechCount(periodPrescription.customerCount, 'zákazník', 'zákazníci', 'zákazníků')}`,
               tone: 'text-ink',
             },
             {
               id: 'overdue' as const,
               label: 'Po splatnosti',
               value: formatCurrency(filteredDebt.overdueAmount),
-              sub: `${czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků')} s dluhem po splatnosti`,
+              sub: czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků'),
               tone: filteredDebt.overdueAmount > 0 ? 'text-danger' : 'text-ink',
             },
             {
               id: 'unpaid' as const,
               label: 'V termínu',
               value: formatCurrency(filteredDebt.inTermAmount),
-              sub: `${czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků')} s částkou v termínu`,
+              sub: czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků'),
               tone: 'text-ink',
             },
             {
               id: 'paid' as const,
               label: 'Bez dluhu',
               value: String(customerCounts.paid),
-              sub: 'uhrazeno v tomto přehledu',
+              sub: 'uhrazeno',
               tone: customerCounts.paid > 0 ? 'text-success' : 'text-ink',
             },
           ]).map((tile) => (
@@ -524,27 +524,14 @@ export const DashboardView: React.FC = () => {
       <section
         id="unassigned-transactions-panel"
         tabIndex={-1}
-        aria-label="Platby k vyřešení a schválení párování"
+        aria-label="Platby k přiřazení"
         className="panel dashboard-table-panel dashboard-queue-panel overflow-hidden"
       >
         <header className="section-toolbar">
           <div className="section-toolbar-row">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <div className="section-toolbar-title">
-                <h3>Platby k vyřešení a schválení párování</h3>
-                <span className="section-count-pill">{unassignedTransactions.length}</span>
-              </div>
-              <p className="text-xs text-muted">
-                Napříč všemi obdobími
-              </p>
-            </div>
-            <div className="dashboard-queue-summary-pill">
-              <span>Součet v seznamu</span>
-              {isLoading ? (
-                <Skeleton className="h-4 w-20" />
-              ) : (
-                <strong>{formatCurrency(unassignedListedAmount)}</strong>
-              )}
+            <div className="section-toolbar-title">
+              <h3>Platby k přiřazení</h3>
+              <span className="section-count-pill">{unassignedTransactions.length}</span>
             </div>
           </div>
         </header>

@@ -1,5 +1,7 @@
 # Aktuální stav projektu
 
+**27. 11. 2026 – účty a vlastní role na DEV:** Na `pay.raulcto.dev` je správci dostupné **Nastavení → Účty a role**. Migrace `0032_access_roles` je aplikovaná a veřejné API vrací zdravý stav. V Chromium na veřejné DEV adrese ověřeno přihlášení existujícího správce a otevření editoru role. Zápisové scénáře byly ověřeny jen dříve v izolaci.
+
 **19. 11. 2026 – období předpisu a datum platby:** Přehled, Zákazníci a Zařízení zobrazují aktuální pohledávky. „Předpisy za měsíc“ na `/dashboard/schedules` mají vlastní volbu měsíce, dosavadní úhrady a potvrzení přípravy období. Platby mají místní filtr data přijetí. Fronty k přiřazení zahrnují všechna období.
 
 **19. 11. 2026 – audit UI/UX napříč aplikací:** opraveny mobilní nabídky a finance detailů, přístupnost přihlášení, dokumenty, zamknutí platebních formulářů během odesílání, náhledy dokladů, nastavení, import a zotavení po výpadku modulu. Lint, build a diff prošly. Sestavený frontend prošel 40/40 kontrolami rout a široká syntetická sada 96 unikátními kontrolami po cíleném opakování dvou případů. Vizuální průchod v T3 Preview a Chromium. Otevřené zůstávají některé role, kombinace stavů a ověření skutečných zápisů. [Checklist a výsledky](UI_UX_CHECKLIST_2026-11-19.md).

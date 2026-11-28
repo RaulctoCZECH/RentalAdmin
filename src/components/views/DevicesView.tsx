@@ -70,8 +70,7 @@ export const DevicesView: React.FC = () => {
     formatCurrency,
     formatDate,
     formatPeriod,
-    restoreDevice,
-    addToast
+    restoreDevice
   } = useApp();
 
   // Modals state
@@ -412,7 +411,7 @@ export const DevicesView: React.FC = () => {
             </button>
           </div>
         )}
-        <button type="button" onClick={() => setSelectedDeviceId(null)} className="record-back-link">
+        <button type="button" onClick={() => setSelectedDeviceId(null)} className="record-back-link lg:hidden">
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Zpět na seznam zařízení
         </button>
@@ -430,13 +429,7 @@ export const DevicesView: React.FC = () => {
                 </div>
                 <p className="text-sm text-ink-secondary">
                   <span>{selectedDevice.type}</span>
-                  {overdueDebtOnDevice > 0 ? (
-                    <>
-                      {' · '}
-                      <span className="tabular-nums font-semibold text-danger">{formatCurrency(overdueDebtOnDevice)}</span>
-                      <span> po splatnosti</span>
-                    </>
-                  ) : isInRental && selectedDeviceCustomer ? (
+                  {isInRental && selectedDeviceCustomer ? (
                     <>
                       {' · '}
                       <span>Nájemce: <strong className="font-semibold text-ink">{selectedDeviceCustomer.name}</strong></span>
@@ -549,7 +542,9 @@ export const DevicesView: React.FC = () => {
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="text-muted block text-xs font-medium">Celkem k úhradě</span>
                   <span className="text-xl font-semibold tabular-nums text-ink block">{formatCurrency(totalDebtOnDevice)}</span>
-                  <span className="text-xs text-muted tabular-nums block">V termínu {formatCurrency(inTermDebtOnDevice)}</span>
+                  {totalDebtOnDevice > 0 && inTermDebtOnDevice > 0 && (
+                    <span className="text-xs text-muted tabular-nums block">V termínu {formatCurrency(inTermDebtOnDevice)}</span>
+                  )}
                 </span>
                 <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
               </button>
@@ -570,10 +565,12 @@ export const DevicesView: React.FC = () => {
                 <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
               </button>
             </div>
-            <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums flex flex-wrap items-center justify-between gap-2">
-              <span>Předepsáno za {formatPeriod(currentBillingPeriod)}: <strong className="text-ink">{monthSchedules.length ? formatCurrency(monthSchedules.reduce((sum, schedule) => sum + schedule.scheduledAmount, 0)) : 'Bez předpisu'}</strong></span>
-              {currentSchedule && <StatusBadge type="schedule" appearance="text" status={getScheduleEffectiveStatus(currentSchedule)} dueDate={currentSchedule.dueDate} period={currentSchedule.period} isPrepaid={currentSchedule.isPrepaid} scheduledAmount={currentSchedule.scheduledAmount} />}
-            </div>
+            {monthSchedules.length > 0 && (
+              <div className="border-t border-rule px-4 py-2 text-xs text-muted tabular-nums flex flex-wrap items-center justify-between gap-2">
+                <span>Předepsáno za {formatPeriod(currentBillingPeriod)}: <strong className="text-ink">{formatCurrency(monthSchedules.reduce((sum, schedule) => sum + schedule.scheduledAmount, 0))}</strong></span>
+                {currentSchedule && <StatusBadge type="schedule" appearance="text" status={getScheduleEffectiveStatus(currentSchedule)} dueDate={currentSchedule.dueDate} period={currentSchedule.period} isPrepaid={currentSchedule.isPrepaid} scheduledAmount={currentSchedule.scheduledAmount} />}
+              </div>
+            )}
           </section>
 
         {financeTab === 'schedules' && (
@@ -667,7 +664,7 @@ export const DevicesView: React.FC = () => {
 
         {financeTab === 'rentals' && (
           <div id="device-panel-rentals" role="tabpanel" aria-labelledby="device-tab-rentals" className="panel customer-ledger-panel overflow-hidden">
-            <CustomerLedgerHeader title="Historie nájmů" summary="Od nejnovějšího pronájmu" />
+            <CustomerLedgerHeader title="Historie nájmů" />
             {historyError ? <ErrorState message="Historii nájmů se nepodařilo načíst. Finance a údaje zařízení zůstávají dostupné." onRetry={() => setHistoryAttempt(value => value + 1)} /> : <div className="overflow-x-auto">
               <table className="data-table table-fixed w-full text-left text-xs">
                 <colgroup>
@@ -678,7 +675,7 @@ export const DevicesView: React.FC = () => {
                   <col style={{ width: '22%' }} />
                 </colgroup>
                 <thead className="bg-surface-raised border-b border-rule text-ink-secondary">
-                  <tr><th className="py-2 px-2">Období</th><th className="py-2 px-2">Nájemce</th><th className="py-2 px-2 text-center">Sjednaný nájem</th><th className="py-2 px-2 text-center">Dokumenty (Smlouvy, Protokoly)</th><th className="py-2 px-1.5 text-center">Stav</th></tr>
+                  <tr><th className="py-2 px-2">Období</th><th className="py-2 px-2">Nájemce</th><th className="py-2 px-2 text-center">Sjednaný nájem</th><th className="py-2 px-2 text-center">Dokumenty</th><th className="py-2 px-1.5 text-center">Stav</th></tr>
                 </thead>
                 <tbody className="divide-y divide-rule">
                   {isRentalHistoryLoading ? (
@@ -892,7 +889,7 @@ export const DevicesView: React.FC = () => {
               )}
 
               {/* Box 4: Collapsible Technical Facts */}
-              <details className="customer-sidebar-section p-4 min-w-0">
+              <details open className="customer-sidebar-section p-4 min-w-0">
                 <summary className="flex items-center justify-between gap-2 cursor-pointer">
                   <div className="text-xs font-semibold text-ink flex items-center gap-1.5">
                     <ChevronRight className="customer-section-chevron w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
@@ -902,19 +899,8 @@ export const DevicesView: React.FC = () => {
                 <dl className="record-facts">
                   <div><dt>Kategorie</dt><dd>{selectedDevice.type}</dd></div>
                   <div><dt>Kód zařízení</dt><dd>{selectedDevice.code || selectedDevice.internalCode || '—'}</dd></div>
-                  <div><dt>Sériové číslo</dt><dd>{selectedDevice.serialNumber || 'Neuvedeno'}</dd></div>
-                  <div><dt>Interní ID</dt><dd>{selectedDevice.id}</dd></div>
+                  <div><dt>Sériové číslo</dt><dd>{selectedDevice.serialNumber || '—'}</dd></div>
                 </dl>
-                <button
-                  type="button"
-                  className="record-text-action"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(selectedDevice.id);
-                    addToast('Interní ID bylo zkopírováno do schránky.', 'info');
-                  }}
-                >
-                  Kopírovat interní ID
-                </button>
               </details>
             </div>
           </div>
@@ -1012,11 +998,11 @@ export const DevicesView: React.FC = () => {
 
   // List scope remains independent from the selected accounting period.
   const listTabs = [
-    { id: 'all', label: 'Všechna aktivní', count: devices.filter(device => !isArchivedStatus(device)).length, detail: 'pronájmy a sklad' },
-    { id: 'rented', label: 'V pronájmu', count: rentedCount, detail: 's přiřazeným zákazníkem' },
-    { id: 'stock', label: 'Skladem', count: stockCount, detail: 'volné k pronájmu' },
-    { id: 'sold', label: 'Prodáno', count: soldCount, detail: 'odkoupená zařízení' },
-    { id: 'archived', label: 'Archiv', count: archivedCount, detail: 'vyřazená zařízení' },
+    { id: 'all', label: 'Všechna aktivní', count: devices.filter(device => !isArchivedStatus(device)).length },
+    { id: 'rented', label: 'V pronájmu', count: rentedCount },
+    { id: 'stock', label: 'Skladem', count: stockCount },
+    { id: 'sold', label: 'Prodáno', count: soldCount },
+    { id: 'archived', label: 'Archiv', count: archivedCount },
   ] as const;
   const changeDeviceScope = (next: typeof stockTab) => {
     setStockTab(next);
@@ -1033,7 +1019,7 @@ export const DevicesView: React.FC = () => {
       <section className="panel devices-scope-summary" aria-label="Souhrn zařízení">
         <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat zařízení podle stavu">
           {listTabs.map(item => <button type="button" key={item.id} className="kpi-tile" aria-pressed={stockTab === item.id} onClick={() => changeDeviceScope(item.id)}>
-            <span className="kpi-label">{item.label}</span><strong className="kpi-value text-ink">{item.count}</strong><span className="kpi-sub">{item.detail}</span>
+            <span className="kpi-label">{item.label}</span><strong className="kpi-value text-ink">{item.count}</strong>
           </button>)}
         </div>
       </section>

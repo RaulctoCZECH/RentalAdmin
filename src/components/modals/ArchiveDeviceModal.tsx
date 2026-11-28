@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { X, Archive, AlertTriangle } from 'lucide-react';
 import { Device } from '../../types';
 import { useApp } from '../../context/AppContext';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface ArchiveDeviceModalProps {
   device: Device;
@@ -28,6 +28,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -59,7 +60,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
                 Archivovat zařízení
               </h3>
               <p className="text-xs text-muted tabular-nums">
-                {device.code || device.id}
+                {device.code || device.internalCode || device.type}
               </p>
             </div>
           </div>

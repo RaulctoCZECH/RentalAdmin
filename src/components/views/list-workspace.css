@@ -58,7 +58,7 @@ button.list-record-link,
   }
 }
 .payment-list-columns col:nth-child(1) { width: 6.25rem; }
-.payment-list-columns col:nth-child(2) { width: 11rem; }
+.payment-list-columns col:nth-child(2) { width: 6.75rem; }
 .payment-list-columns col:nth-child(3) { width: 6.25rem; }
 .payment-list-columns col:nth-child(5) { width: 5.5rem; }
 .payment-list-columns col:nth-child(8) { width: 15.5rem; }

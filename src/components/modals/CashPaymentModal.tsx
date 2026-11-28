@@ -14,19 +14,19 @@ import {
   Banknote,
   CheckCircle2,
   AlertCircle,
-  User,
   Search
 } from 'lucide-react';
 import { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { isBeyondBillingHorizon, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 
 interface CashPaymentModalProps {
   initialScheduleId?: string | null;
   initialCustomerId?: string | null;
   isOpen: boolean;
+  cancelLabel?: string;
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -35,6 +35,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   initialScheduleId,
   initialCustomerId,
   isOpen,
+  cancelLabel = 'Zrušit',
   onClose,
   onSuccess,
 }) => {
@@ -110,6 +111,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   useOnClickOutside(modalRef, requestClose, isOpen, [comboboxMenuRef]);
   useOnEscape(() => setIsComboboxOpen(false), isComboboxOpen);
   useOnEscape(requestClose, isOpen && !isComboboxOpen);
+  useFocusTrap(modalRef, isOpen);
 
   // Initialize selection once per open/customer/schedule target so background data refreshes preserve user edits
   const initializedKeyRef = useRef<string | null>(null);
@@ -347,7 +349,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   };
 
   return createPortal(
-    <div className="workspace-drawer-overlay z-[60]">
+    <div className="workspace-drawer-overlay">
         <div
           ref={modalRef}
           role="dialog"
@@ -365,11 +367,9 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 <h3 id="cash-modal-title" className="text-base font-semibold text-ink tracking-tight">
                   Příjem hotovosti
                 </h3>
-                {lockedCustomer && (
-                  <p className="text-xs text-muted mt-0.5 truncate">
-                    {lockedCustomer.name}
-                  </p>
-                )}
+                <p className="text-xs text-muted mt-0.5 truncate">
+                  {lockedCustomer ? `${lockedCustomer.name} · ` : ''}Pokladník: {currentUser?.fullName || 'Neznámý'}
+                </p>
               </div>
             </div>
             <button
@@ -459,7 +459,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                           {fieldErrors['cash-direct-credit-amount'] && <p id="cash-direct-credit-amount-error" className="mt-1 text-xs font-medium text-danger">{fieldErrors['cash-direct-credit-amount']}</p>}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label htmlFor="cash-direct-credit-date" className="block text-xs font-semibold text-ink-secondary mb-1.5">
                               Datum platby
@@ -472,35 +472,18 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             />
                           </div>
                           <div>
-                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
-                              <label htmlFor="cash-direct-credit-ppd" className="text-xs font-semibold text-ink-secondary">
-                                Číslo dokladu (PPD)
-                              </label>
-
-                            </div>
+                            <label htmlFor="cash-direct-credit-note" className="block text-xs font-semibold text-ink-secondary mb-1.5">
+                              Poznámka
+                            </label>
                             <input
-                              id="cash-direct-credit-ppd"
+                              id="cash-direct-credit-note"
                               type="text"
-                              required
-                              aria-label="Číslo pokladního dokladu (PPD)"
-                              value="Přidělí se po uložení" readOnly
-                              className="w-full px-3 py-2 bg-surface-subtle border border-rule rounded-md text-sm text-muted tabular-nums"
+                              value={note}
+                              onChange={(e) => setNote(e.target.value)}
+                              placeholder="Např. kauce, záloha"
+                              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-xs focus:border-primary focus:outline-hidden"
                             />
                           </div>
-                        </div>
-
-                        <div>
-                          <label htmlFor="cash-direct-credit-note" className="block text-xs font-semibold text-ink-secondary mb-1.5">
-                            Účel platby / Poznámka
-                          </label>
-                          <input
-                            id="cash-direct-credit-note"
-                            type="text"
-                            value={note}
-                            onChange={(e) => setNote(e.target.value)}
-                            placeholder="Např. Kauce, Předplatné na další období..."
-                            className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                          />
                         </div>
                       </div>
                     </div>
@@ -629,12 +612,8 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
               /* GENERAL MODE (Opened without customer lock) */
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor="cash-schedule-search" className="text-ink font-semibold flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <span>Předpisy k úhradě</span>
-                    <span className="text-danger">*</span>
-                    <span className="text-xs text-muted font-normal">
-                      (Zobrazují se výhradně předpisy s nedoplatkem)
-                    </span>
+                  <label htmlFor="cash-schedule-search" className="text-ink font-semibold">
+                    Předpisy k úhradě <span className="text-danger">*</span>
                   </label>
                   {selectedScheduleIds.length > 0 && (
                     <button
@@ -685,13 +664,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     <FloatingDropdown anchorRef={comboboxRef} menuRef={comboboxMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover divide-y divide-rule">
                       <div id="cash-schedule-suggestions" role="group" aria-label="Nalezené předpisy k úhradě">
                       <div className="px-3 py-1.5 bg-surface-subtle text-xs font-semibold text-muted flex items-center justify-between">
-                        <span>Nalezené neuhrazené předpisy ({filteredSuggestions.length})</span>
+                        <span>Neuhrazené předpisy ({filteredSuggestions.length})</span>
                         <button
                           type="button"
                           onClick={() => setIsComboboxOpen(false)}
-                          className="text-ink-secondary hover:text-ink font-sans normal-case text-xs cursor-pointer"
+                          aria-label="Zavřít nabídku předpisů"
+                          className="p-1 text-muted hover:text-ink rounded cursor-pointer"
                         >
-                          Zavřít našeptávač ✕
+                          <X className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </div>
 
@@ -845,73 +825,32 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
             {/* FORM FIELDS - ONLY SHOWN IF NOT FULLY SETTLED */}
             {!isCustomerFullySettled && !isDirectCredit && (
-              <>
-                {/* 2. READ-ONLY CASHIER & DATE */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label htmlFor="cash-payment-date" className="block text-ink-secondary font-semibold mb-1">
-                      Datum přijetí
-                    </label>
-                    <CzechDateInput
-                      id="cash-payment-date"
-                      required
-                      value={paymentDate}
-                      onChange={setPaymentDate}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="cash-cashier-name" className="block text-ink-secondary font-semibold mb-1">
-                      Přijal
-                    </label>
-                    <div className="relative">
-                      <User className="w-3.5 h-3.5 text-muted absolute left-2.5 top-2.5" />
-                      <input
-                        id="cash-cashier-name"
-                        type="text"
-                        readOnly
-                        disabled
-                        value={currentUser?.fullName || 'Neznámý'}
-                        className="w-full pl-8 pr-3 py-2 bg-surface-subtle border border-rule rounded-md text-ink-secondary text-xs font-medium cursor-not-allowed select-none"
-                      />
-                    </div>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label htmlFor="cash-payment-date" className="block text-ink-secondary font-semibold mb-1">
+                    Datum přijetí
+                  </label>
+                  <CzechDateInput
+                    id="cash-payment-date"
+                    required
+                    value={paymentDate}
+                    onChange={setPaymentDate}
+                  />
                 </div>
-
-                {/* 3. RECEIPT NUMBER (PPD) & PURPOSE */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 items-end gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1">
-                      <label htmlFor="cash-ppd-number" className="text-ink-secondary font-semibold">
-                        Číslo pokladního dokladu (PPD) <span className="text-danger">*</span>
-                      </label>
-
-                    </div>
-                    <input
-                      id="cash-ppd-number"
-                      type="text"
-                      required
-                      aria-label="Číslo pokladního dokladu (PPD)"
-                      value="Přidělí se po uložení" readOnly
-                      className="w-full px-3 py-2 bg-surface-subtle border border-rule rounded-md text-muted tabular-nums text-xs font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="cash-payment-note" className="block text-ink-secondary font-semibold mb-1">
-                      Účel platby / Poznámka (nepovinné)
-                    </label>
-                    <input
-                      id="cash-payment-note"
-                      type="text"
-                      placeholder="např. Úhrada nájmu v hotovosti na provozovně"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink text-xs"
-                    />
-                  </div>
+                <div>
+                  <label htmlFor="cash-payment-note" className="block text-ink-secondary font-semibold mb-1">
+                    Poznámka
+                  </label>
+                  <input
+                    id="cash-payment-note"
+                    type="text"
+                    placeholder="např. Úhrada v hotovosti"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink text-xs"
+                  />
                 </div>
-
-              </>
+              </div>
             )}
             </fieldset>
 
@@ -961,7 +900,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                   disabled={isSubmitting}
                   className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isCustomerFullySettled && !isDirectCredit ? 'Zavřít' : 'Zrušit'}
+                  {isCustomerFullySettled && !isDirectCredit ? 'Zavřít' : cancelLabel}
                 </button>
                 {(isDirectCredit || isCustomerFullySettled) ? (
                   <button

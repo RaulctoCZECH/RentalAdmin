@@ -14,6 +14,7 @@ import {
   getScheduleEffectiveStatus,
 } from '../../utils/financeUtils';
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   CalendarDays,
@@ -50,16 +51,20 @@ export const ScheduleDetailModal: React.FC = () => {
 
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [isWriteOffModalOpen, setIsWriteOffModalOpen] = useState(false);
+  const [returnFocusTarget, setReturnFocusTarget] = useState<'cash' | 'adjustment' | null>(null);
   const [isConfirmingCredit, setIsConfirmingCredit] = useState(false);
   const [isApplyingCredit, setIsApplyingCredit] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
   const cashTriggerRef = useRef<HTMLButtonElement>(null);
   const adjustmentTriggerRef = useRef<HTMLButtonElement>(null);
+  const pageOpenerRef = useRef<HTMLElement | null>(null);
   const closeCashModal = () => {
+    setReturnFocusTarget('cash');
     setIsCashModalOpen(false);
     requestAnimationFrame(() => requestAnimationFrame(() => cashTriggerRef.current?.focus({ preventScroll: true })));
   };
   const closeAdjustment = () => {
+    setReturnFocusTarget('adjustment');
     setIsWriteOffModalOpen(false);
     requestAnimationFrame(() => requestAnimationFrame(() => adjustmentTriggerRef.current?.focus({ preventScroll: true })));
   };
@@ -67,6 +72,18 @@ export const ScheduleDetailModal: React.FC = () => {
   useEffect(() => {
     setIsConfirmingCredit(false);
     setIsApplyingCredit(false);
+    setIsCashModalOpen(false);
+    setIsWriteOffModalOpen(false);
+    setReturnFocusTarget(null);
+    if (selectedScheduleId) {
+      if (document.activeElement instanceof HTMLElement && !modalRef.current?.contains(document.activeElement)) {
+        pageOpenerRef.current = document.activeElement;
+      }
+    } else if (pageOpenerRef.current && document.body.contains(pageOpenerRef.current)) {
+      const opener = pageOpenerRef.current;
+      pageOpenerRef.current = null;
+      requestAnimationFrame(() => opener.focus({ preventScroll: true }));
+    }
   }, [selectedScheduleId]);
 
   const schedule = schedules.find((s) => s.id === selectedScheduleId);
@@ -75,9 +92,10 @@ export const ScheduleDetailModal: React.FC = () => {
   const linkedAllocations = schedule ? validScheduleAllocations(schedule, allocations, transactions) : [];
 
   const hasNestedModal = isCashModalOpen || isWriteOffModalOpen;
-  useOnClickOutside(modalRef, () => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
-  useOnEscape(() => setSelectedScheduleId(null), Boolean(selectedScheduleId) && !hasNestedModal);
-  useFocusTrap(modalRef, Boolean(selectedScheduleId));
+  const showDetailLayer = Boolean(selectedScheduleId && schedule && !hasNestedModal);
+  useOnClickOutside(modalRef, () => setSelectedScheduleId(null), showDetailLayer);
+  useOnEscape(() => setSelectedScheduleId(null), showDetailLayer);
+  useFocusTrap(modalRef, showDetailLayer);
 
   if (!selectedScheduleId || !schedule) return null;
 
@@ -95,13 +113,26 @@ export const ScheduleDetailModal: React.FC = () => {
   );
   const creditToApply = canApplyCredit ? Math.min(availableCredit, schedule.remainingAmount) : 0;
 
-  return (
-    <>
+  // Render a single drawer layer at a time to prevent double backdrops and overlapping drawers.
+  if (isCashModalOpen) {
+    return (
+      <CashPaymentModal
+        initialScheduleId={schedule.id}
+        isOpen
+        cancelLabel="Zpět"
+        onClose={closeCashModal}
+      />
+    );
+  }
+
+  if (isWriteOffModalOpen) {
+    return <ScheduleAdjustmentDrawer schedule={schedule} onClose={closeAdjustment} />;
+  }
+
+  return createPortal(
       <div className="workspace-drawer-overlay">
         <div
           ref={modalRef}
-          inert={hasNestedModal}
-          aria-hidden={hasNestedModal || undefined}
           role="dialog"
           aria-label="Detail předpisu"
           aria-modal="true"
@@ -433,6 +464,7 @@ export const ScheduleDetailModal: React.FC = () => {
                     <button
                       type="button"
                       ref={cashTriggerRef}
+                      data-initial-focus={returnFocusTarget === 'cash' ? 'true' : undefined}
                       onClick={() => setIsCashModalOpen(true)}
                       className="px-3.5 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded-control flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
@@ -444,6 +476,7 @@ export const ScheduleDetailModal: React.FC = () => {
                     <button
                       type="button"
                       ref={adjustmentTriggerRef}
+                      data-initial-focus={returnFocusTarget === 'adjustment' ? 'true' : undefined}
                       onClick={() => setIsWriteOffModalOpen(true)}
                       className="px-3.5 py-1.5 text-xs font-semibold text-danger bg-surface border border-danger-border rounded-control hover:bg-danger-soft transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
@@ -455,17 +488,7 @@ export const ScheduleDetailModal: React.FC = () => {
               )}
             </div>
           </div>
-        </div>
-
-      {isCashModalOpen && (
-        <CashPaymentModal
-          initialScheduleId={schedule.id}
-          isOpen={isCashModalOpen}
-          onClose={closeCashModal}
-        />
-      )}
-
-      {isWriteOffModalOpen && <ScheduleAdjustmentDrawer schedule={schedule} onClose={closeAdjustment} />}
-    </>
+        </div>,
+    document.body,
   );
 };

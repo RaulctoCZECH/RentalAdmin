@@ -11,7 +11,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { czechCount, wholeCrownsError } from '../../utils/formatters';
 import { matchesSearch } from '../../utils/search';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 export const ManualPairingModal: React.FC = () => {
   const {
@@ -132,6 +132,7 @@ export const ManualPairingModal: React.FC = () => {
   useOnClickOutside(modalRef, requestClose, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(requestClose, isOpen && !isCustomerDropdownOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!pairingTransaction) return null;
 
@@ -309,7 +310,6 @@ export const ManualPairingModal: React.FC = () => {
           <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
         {/* Transakční lišta */}
         <section className="bank-source-panel" aria-label="Příchozí bankovní transakce">
-          <h4 className="font-semibold text-ink mb-3">Příchozí bankovní transakce</h4>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
             <div className="contents">
               <div>
@@ -317,17 +317,21 @@ export const ManualPairingModal: React.FC = () => {
                 <div className="text-ink font-medium text-sm tabular-nums">{formatDate(pairingTransaction.date)}</div>
               </div>
               <div>
-                <div className="text-muted text-xs font-bold mb-0.5">Původní částka</div>
+                <div className="text-muted text-xs font-bold mb-0.5">{existingAllocated > 0 ? 'Původní částka' : 'Částka'}</div>
                 <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(pairingTransaction.amount)}</div>
               </div>
-              <div>
-                <div className="text-muted text-xs font-bold mb-0.5">Již přiřazeno</div>
-                <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(existingAllocated)}</div>
-              </div>
-              <div>
-                <div className="text-muted text-xs font-bold mb-0.5">Dostupné</div>
-                <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(availableToAssign)}</div>
-              </div>
+              {existingAllocated > 0 && (
+                <>
+                  <div>
+                    <div className="text-muted text-xs font-bold mb-0.5">Již přiřazeno</div>
+                    <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(existingAllocated)}</div>
+                  </div>
+                  <div>
+                    <div className="text-muted text-xs font-bold mb-0.5">Dostupné</div>
+                    <div className="font-bold text-ink text-base tabular-nums">{formatCurrency(availableToAssign)}</div>
+                  </div>
+                </>
+              )}
               <div className="col-span-full sm:col-span-2 min-w-0 break-words">
                 <div className="text-muted text-xs font-bold mb-0.5">Protiúčet</div>
                 <div className="text-ink font-medium text-sm">
@@ -336,7 +340,7 @@ export const ManualPairingModal: React.FC = () => {
               </div>
             </div>
 
-            <div className="col-span-full flex gap-2 tabular-nums"><span className="text-muted">Variabilní symbol</span><strong className="text-ink">{pairingTransaction.vs || 'Neuveden'}</strong></div>
+            <div className="col-span-full flex gap-2 tabular-nums"><span className="text-muted">Variabilní symbol</span><strong className="text-ink">{pairingTransaction.vs || '—'}</strong></div>
             <div className="col-span-full min-w-0">
               <div className="text-muted text-xs font-bold mb-0.5">Zpráva pro příjemce</div>
               {pairingTransaction.message ? (
@@ -378,7 +382,7 @@ export const ManualPairingModal: React.FC = () => {
                 const contact = c.phone || c.email || '';
 
                 return (
-                  <div className={`pb-3 border-b flex flex-wrap items-center justify-between gap-2 ${isSmartMatch ? 'border-rule' : 'border-rule'}`}>
+                  <div className="pb-3 border-b border-rule flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 min-w-0">
 
                       <div className="flex flex-col min-w-0">
@@ -544,7 +548,7 @@ export const ManualPairingModal: React.FC = () => {
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div className="block text-xs font-bold text-ink-secondary ">
-                    Neuhrazené předpisy ({availableSchedules.length} {availableSchedules.length === 1 ? 'otevřený' : (availableSchedules.length > 1 && availableSchedules.length < 5) ? 'otevřené' : 'otevřených'})
+                    Neuhrazené předpisy ({availableSchedules.length})
                   </div>
                   {selectedCustomerId && (availableSchedules.length > 1 || hasStaleScheduleBalance) && availableSchedules.length > 0 && (
                     <button
@@ -629,7 +633,7 @@ export const ManualPairingModal: React.FC = () => {
                                 {amountErrors[sch.id] && <span id={`pairing-amount-error-${sch.id}`} className="block text-left text-danger font-medium">{amountErrors[sch.id]}</span>}
                                 </>
                               ) : (
-                                <span className="text-muted text-xs tabular-nums">Neuvedeno</span>
+                                <span className="text-muted text-xs tabular-nums">—</span>
                               )}
                             </div>
                           </div>
@@ -650,7 +654,7 @@ export const ManualPairingModal: React.FC = () => {
                       onChange={(e) => setRememberAccount(e.target.checked)}
                       className="w-4 h-4 text-primary-ink rounded border-rule-strong focus:ring-primary cursor-pointer"
                     />
-                    <span className="text-ink-secondary text-sm">
+                    <span className="text-ink-secondary text-xs">
                       Trvale přiřadit bankovní účet <strong className="tabular-nums">{pairingTransaction.counterAccount}</strong> k zákazníkovi <strong>{selectedCustomerObj.name}</strong>
                     </span>
                   </label>

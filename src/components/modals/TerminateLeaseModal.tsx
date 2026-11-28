@@ -6,7 +6,7 @@ import { Device, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { apiClient } from '../../api/client';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { dateOnlySchema, moneySchema } from '../../../server/src/shared/contracts';
@@ -83,6 +83,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -239,7 +240,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-semibold text-ink tracking-tight">
-                {isBuyout ? 'Ukončení pronájmu & Odkup zařízení' : 'Ukončení pronájmu & přesun na sklad'}
+                {isBuyout ? 'Ukončení pronájmu a odkup zařízení' : 'Ukončení pronájmu a vrácení na sklad'}
               </h3>
               <p className="text-xs text-muted mt-0.5 truncate">
                 Zařízení: <strong className="text-ink font-medium">{device.name}</strong>
@@ -300,16 +301,13 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               <div className="px-3.5 py-2.5 border rounded-lg bg-warning-soft/50 border-warning-border flex items-start gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                 <div className="flex-1 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-semibold text-ink">Neuhrazené předpisy: </span>
-                    <span className="text-ink-secondary">
-                      {unpaidSchedules.length}{' '}
-                      {unpaidSchedules.length === 1
-                        ? 'neuhrazený předpis'
-                        : unpaidSchedules.length < 5
-                        ? 'neuhrazené předpisy'
-                        : 'neuhrazených předpisů'}
-                    </span>
+                  <div className="font-medium text-ink">
+                    {unpaidSchedules.length}{' '}
+                    {unpaidSchedules.length === 1
+                      ? 'neuhrazený předpis'
+                      : unpaidSchedules.length < 5
+                      ? 'neuhrazené předpisy'
+                      : 'neuhrazených předpisů'}
                   </div>
                   <span className="font-semibold text-warning tabular-nums">
                     Zbývá uhradit {formatCurrency(unpaidTotal)}
@@ -486,7 +484,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             {/* Section F — Notes and documents */}
             <div className="space-y-1.5">
               <label htmlFor="terminate-note" className="block text-ink-secondary font-semibold">
-                {isBuyout ? 'Poznámka k odkupu (nepovinné)' : 'Důvod vrácení / Poznámka (nepovinné)'}
+                {isBuyout ? 'Poznámka k odkupu' : 'Důvod vrácení / poznámka'}
               </label>
               <textarea
                 id="terminate-note"
@@ -494,7 +492,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                 placeholder={isBuyout ? "např. Zákazník se rozhodl zařízení odkoupit po skončení nájmu." : "např. Řádné ukončení smlouvy, zařízení v pořádku převzato do centrálního skladu."}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs"
+                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs resize-none"
               />
             </div>
 
@@ -539,10 +537,12 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
             </div>
 
             {/* Rounding & credit note */}
-            <div className="px-3.5 py-2.5 rounded-lg border border-rule bg-surface-subtle text-xs flex flex-wrap items-center justify-between gap-2 text-muted">
-              <span>Závěrečné nájemné se zaokrouhluje na celé Kč.{agreedReduction > 0n && ` Zohledňuje slevu / odpis ${formatCurrency(Number(agreedReduction) / 100)} za tento měsíc.`}</span>
-              {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
-            </div>
+            {(agreedReduction > 0n || (creditAmount > 0 && !returnDateError)) && (
+              <div className="px-3.5 py-2.5 rounded-lg border border-rule bg-surface-subtle text-xs flex flex-wrap items-center justify-between gap-2 text-muted">
+                {agreedReduction > 0n && <span>Zohledňuje slevu / odpis {formatCurrency(Number(agreedReduction) / 100)} za tento měsíc.</span>}
+                {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
+              </div>
+            )}
 
           </div>
 
@@ -550,7 +550,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
           {submitError && <p role="alert" className="px-5 py-2 text-xs text-danger bg-danger-soft border-t border-danger-border">{submitError}</p>}
           <div className="bg-surface shrink-0">
             <div aria-live="polite" aria-atomic="true" className="payment-balance-strip payment-balance-inline tabular-nums">
-              <div><span>Doplatek nájmu</span><strong className={settlementAmount > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(settlementAmount)}</strong></div>
+              {isBuyout && <div><span>Doplatek nájmu</span><strong className={settlementAmount > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(settlementAmount)}</strong></div>}
               {isBuyout && <div><span>Odkup</span><strong className="text-ink">{formatCurrency(buyoutAmt)}</strong></div>}
               <div><span>Nové vyúčtování</span><strong className={totalDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalDue)}</strong></div>
               {unpaidTotal > 0 && <div><span>Starší dluh</span><strong className="text-warning">{formatCurrency(unpaidTotal)}</strong></div>}

@@ -5,7 +5,7 @@ import { matchesSearch } from '../../utils/search';
 import { StatusBadge } from '../common/StatusBadge';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  Plus,
+  Banknote,
   ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -283,7 +283,7 @@ export const PaymentsView: React.FC = () => {
           onClick={() => setIsCashModalOpen(true)}
           className="page-action"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Banknote className="w-4 h-4" />
           <span>Přijmout hotovost</span>
         </button>
       </div>
@@ -291,11 +291,11 @@ export const PaymentsView: React.FC = () => {
       <section className="panel overflow-hidden" aria-label="Rychlé filtry transakcí">
         <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat platby podle stavu">
           {([
-            ['all', selectedMonth === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, `Bez storen ${formatCurrency(counts.allAmount)}`, 'text-ink'],
-            ['pending', 'K přiřazení', counts.pending, `Všechna období; ${formatCurrency(counts.pendingAmount)}`, counts.pending > 0 ? 'text-warning' : 'text-ink'],
-            ['paired', 'Spárováno', counts.paired, `Původní objem ${formatCurrency(counts.pairedAmount)}`, 'text-success'],
-            ['partial', 'Částečně přiřazeno', counts.partial, `Původní objem ${formatCurrency(counts.partialAmount)}`, counts.partial > 0 ? 'text-warning' : 'text-ink'],
-            ['cancelled', 'Stornované platby', counts.cancelled, `Objem storen ${formatCurrency(counts.cancelledAmount)}`, counts.cancelled > 0 ? 'text-danger' : 'text-ink'],
+            ['all', selectedMonth === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, formatCurrency(counts.allAmount), 'text-ink'],
+            ['pending', 'K přiřazení', counts.pending, formatCurrency(counts.pendingAmount), counts.pending > 0 ? 'text-warning' : 'text-ink'],
+            ['paired', 'Spárováno', counts.paired, formatCurrency(counts.pairedAmount), 'text-success'],
+            ['partial', 'Částečně', counts.partial, formatCurrency(counts.partialAmount), counts.partial > 0 ? 'text-warning' : 'text-ink'],
+            ['cancelled', 'Stornováno', counts.cancelled, formatCurrency(counts.cancelledAmount), counts.cancelled > 0 ? 'text-danger' : 'text-ink'],
           ] as const).map(([id, label, value, description, tone]) => (
             <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)} className="kpi-tile">
               <span className="kpi-label">{label}</span><strong className={`kpi-value ${tone}`}>{value}</strong><span className="kpi-sub">{description}</span>
@@ -313,7 +313,7 @@ export const PaymentsView: React.FC = () => {
         >
           <WorkspaceTableSearch id="filter-payments-search" label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={setSearchTerm} />
           <FilterSelect aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={event => setFilterMethod(event.target.value)}>
-            <option value="all">Všechny způsoby úhrady</option>
+            <option value="all">Všechny způsoby</option>
             <option value="bank">Bankovní převod</option>
             <option value="cash">Hotovost</option>
           </FilterSelect>
@@ -365,7 +365,7 @@ export const PaymentsView: React.FC = () => {
                     </div>
                     <div className="payment-meta space-y-1 text-ink-secondary break-words">
                       {tx.paymentType !== 'cash' && tx.counterAccount && <div>Účet: {tx.counterAccount}</div>}
-                      <div>VS: {tx.vs || 'Neuveden'}</div>
+                      <div>VS: {tx.vs || '—'}</div>
                       <div>
                         {displayNote.length > 45 && displayNote !== '—' ? (
                           <>
@@ -454,12 +454,12 @@ export const PaymentsView: React.FC = () => {
                       {/* Typ úhrady */}
                       <td className="py-1.5 px-2.5 align-middle text-center text-xs whitespace-nowrap">
                         {isCash ? (
-                          <span title="Hotovost" className="ui-status-pill border-rule bg-surface-raised text-ink-secondary font-medium">
-                            <span>Hotovost</span>
+                          <span title="Hotovost" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-ink-secondary font-medium">
+                            Hotovost
                           </span>
                         ) : (
-                          <span title="Bankovní převod" className="ui-status-pill border-rule bg-surface-raised text-ink-secondary font-medium">
-                            <span>Převod</span>
+                          <span title="Bankovní převod" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-ink-secondary font-medium">
+                            Převod
                           </span>
                         )}
                       </td>
@@ -480,7 +480,7 @@ export const PaymentsView: React.FC = () => {
                       </td>
                       {/* VS */}
                       <td className="py-1.5 px-2.5 align-middle tabular-nums font-medium text-primary-ink text-xs whitespace-nowrap">
-                        {tx.vs || <span className="text-muted font-normal font-sans">Neuveden</span>}
+                        {tx.vs || <span className="text-muted font-normal font-sans">—</span>}
                       </td>
                       {/* Zpráva — kliknutím rozbalit celý text bez duplikace */}
                       {(() => {

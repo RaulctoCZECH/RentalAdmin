@@ -3,10 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Building, 
-  Database,
   CheckCircle2,
-  AlertTriangle,
-  Info
 } from 'lucide-react';
 import { Shield } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -153,10 +150,13 @@ function GeneralSettings() {
         
         {/* KARTA 1: ÚDAJE SPOLEČNOSTI & DOKLADY O PLATBÁCH */}
         <div className="panel form-panel space-y-4">
-          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
-            <Building className="w-4 h-4 text-primary-ink" />
-            <span>Údaje společnosti a doklady o platbách</span>
-          </h3>
+          <div className="border-b border-rule pb-3 space-y-0.5">
+            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+              <Building className="w-4 h-4 text-primary-ink" />
+              <span>Údaje společnosti a doklady o platbách</span>
+            </h3>
+            <p className="text-xs text-muted">Výchozí údaje pro nově vystavené doklady.</p>
+          </div>
           
           <div className="form-grid">
             <div className="md:col-span-2">
@@ -205,13 +205,6 @@ function GeneralSettings() {
               <label htmlFor="settings-company-bank-code" className="block text-sm font-medium text-ink-secondary mb-1.5">Kód banky</label>
               <input id="settings-company-bank-code" aria-label="Kód banky" type="text" value={bankCode} onChange={e => setBankCode(e.target.value)} className="w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm tabular-nums" />
             </div>
-
-            <div className="md:col-span-2 pt-2">
-              <div className="flex items-start gap-2 text-sm text-muted bg-surface-subtle p-3 rounded-lg border border-rule">
-                <Info className="w-5 h-5 text-primary-ink shrink-0 mt-0.5" />
-                <p>Výchozí vzor pro nově vystavené doklady.</p>
-              </div>
-            </div>
           </div>
           {saveError && <p role="alert" className="p-3 rounded border border-danger-border bg-danger-soft text-sm text-danger">{saveError}</p>}
           <div className="pt-4 border-t border-rule flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
@@ -230,21 +223,6 @@ function GeneralSettings() {
         </div>
 
       </form>
-
-      {/* KARTA 3: SPRÁVA DAT & ZÁLOHOVÁNÍ */}
-      <div className="panel form-panel space-y-3">
-        <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
-          <Database className="w-4 h-4 text-primary-ink" />
-          <span>Správa dat a zálohování</span>
-        </h3>
-        <div className="flex items-start gap-2.5 p-3 bg-warning-soft rounded-lg border border-warning-border text-warning">
-          <AlertTriangle className="w-5 h-5 shrink-0 text-warning mt-0.5" />
-          <p className="text-sm leading-relaxed">
-            Další uživatelské účty, export a obnova dat se spravují mimo aplikaci.
-            Zálohování a ověřenou obnovu databáze je potřeba zajistit se správcem serveru.
-          </p>
-        </div>
-      </div>
     </div>
   );
 }

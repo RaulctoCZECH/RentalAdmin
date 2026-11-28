@@ -20,7 +20,7 @@ import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface AccountEntry {
   id: string;
@@ -134,6 +134,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, hasUnsavedChanges);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -459,7 +460,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="např. Sandál"
+                  placeholder="např. Novák"
                   id="customerLastName"
                   aria-invalid={!!errorMsg && errorField === "customerLastName"}
                   aria-describedby={errorMsg && errorField === "customerLastName" ? "customer-form-error" : undefined}
@@ -491,7 +492,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
               <div>
                 <label htmlFor="customerEmail" className="block text-ink-secondary font-semibold mb-1">
-                  E-mail <span className="text-muted font-normal text-xs">(nepovinné)</span>
+                  E-mail
                 </label>
                 <input
                   type="email"
@@ -555,13 +556,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
             </div>
             <p className="text-xs text-muted -mt-2">
-              Tento symbol používají všechny pronájmy zákazníka. Nové předpisy ho přebírají. Už vystavené předpisy a doklady si nechávají symbol, se kterým byly vydány.
+              Společný pro nové předpisy a doklady zákazníka; vystavené doklady zůstávají beze změny.
             </p>
 
             {/* Řádek 4: Adresa */}
             <div>
               <label htmlFor="customerAddress" className="block text-ink-secondary font-semibold mb-1">
-                Adresa (bydliště / instalace) <span className="text-muted font-normal text-xs">(nepovinné)</span>
+                Adresa (bydliště / instalace)
               </label>
               <input
                 type="text"
@@ -580,7 +581,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
               <CreditCard className="w-3.5 h-3.5 text-ink-secondary" />
-              <span>Bankovní účty pro automatické párování <span className="text-muted font-normal text-xs">(volitelné)</span></span>
+              <span>Bankovní účty pro automatické párování</span>
             </div>
 
             {/* Zadávací řádek pro přidání účtu */}
@@ -770,7 +771,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
               <FileText className="w-3.5 h-3.5 text-ink-secondary" />
-              <span>Interní poznámka <span className="text-muted font-normal text-xs">(volitelné)</span></span>
+              <span>Interní poznámka</span>
             </div>
             <label className="sr-only" htmlFor="customerNote">Interní poznámka</label>
             <textarea

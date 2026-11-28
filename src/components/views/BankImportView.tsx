@@ -13,6 +13,7 @@ import { useApp } from '../../context/AppContext';
 import { useFocusTrap, useOnEscape } from '../../hooks/useDismiss';
 import type { GpcCommitResult, GpcPreviewTransaction, GpcStatementPreview } from '../../types';
 import { czechCount, formatDate } from '../../utils/formatters';
+import './bank-import.css';
 
 type PreviewFilter = 'all' | 'matched' | 'unmatched';
 
@@ -178,7 +179,7 @@ export const BankImportView: React.FC = () => {
         <h2 className="page-title">Import bankovního výpisu</h2>
       </div>
 
-      <ol aria-label="Postup importu" className="grid gap-3 border-b border-rule pb-5 text-sm sm:grid-cols-3">
+      <ol aria-label="Postup importu" className="grid gap-3 border-b border-rule pb-4 text-sm sm:grid-cols-3">
         <li aria-current={transactions.length === 0 ? 'step' : undefined} className={`flex items-center gap-3 ${transactions.length === 0 ? 'font-semibold text-primary-ink' : 'text-muted'}`}>
           <Upload className="h-4 w-4 shrink-0" aria-hidden="true" /> Výběr souboru
         </li>
@@ -215,13 +216,13 @@ export const BankImportView: React.FC = () => {
             onDragOver={event => event.preventDefault()}
             onDragLeave={() => setIsDragging(false)}
             onDrop={onDrop}
-            className={`cursor-pointer rounded-panel border border-dashed import-dropzone text-center transition-colors disabled:cursor-wait ${
+            className={`w-full min-h-[15.5rem] flex flex-col items-center justify-center cursor-pointer rounded-panel border border-dashed import-dropzone text-center disabled:cursor-wait ${
               isDragging
                 ? 'border-primary bg-primary-soft'
                 : 'border-rule-strong bg-surface enabled:hover:border-primary enabled:hover:bg-surface-subtle'
             }`}
           >
-            <span className="pointer-events-none mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-control bg-primary-soft text-primary-ink" aria-hidden="true">
+            <span className="pointer-events-none mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-control bg-primary-soft text-primary-ink" aria-hidden="true">
               {isParsing ? <LoaderCircle className="h-7 w-7 animate-spin" /> : <Upload className="h-7 w-7" />}
             </span>
             <span className="pointer-events-none block whitespace-normal font-semibold text-ink">
@@ -308,17 +309,14 @@ export const BankImportView: React.FC = () => {
                   K dořešení <span>{summary.unmatched}</span>
                 </button>
               </div>
-              <span className="hidden text-xs text-muted lg:inline">
-                V náhledu se platby neupravují ani ručně nepárují.
-              </span>
             </div>
           </section>
 
           <div role="region" aria-label="Náhled plateb ve výpisu" tabIndex={0} className="panel max-h-[65vh] overflow-auto overscroll-contain">
-            <table className="data-table min-w-[70rem] w-full border-collapse text-sm">
-              <thead className="sticky top-0 z-10 bg-surface-subtle text-left text-xs font-semibold text-muted shadow-card">
-                <tr>
-                  <th className="whitespace-nowrap px-3 py-2 max-sm:w-24! max-sm:min-w-24!">Datum</th>
+            <table role="table" className="data-table bank-import-table min-w-[70rem] w-full border-collapse text-sm">
+              <thead role="rowgroup" className="sticky top-0 z-10 bg-surface-subtle text-left text-xs font-semibold text-muted shadow-card">
+                <tr role="row">
+                  <th className="whitespace-nowrap px-3 py-2">Datum</th>
                   <th className="px-3 py-2">Protiúčet &amp; majitel</th>
                   <th className="px-3 py-2">VS</th>
                   <th className="px-3 py-2">Zpráva pro příjemce</th>
@@ -327,17 +325,17 @@ export const BankImportView: React.FC = () => {
                   <th className="px-3 py-2 text-center">Stav</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-rule">
+              <tbody role="rowgroup" className="divide-y divide-rule">
                 {filteredTransactions.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-3 py-10 text-center text-sm text-muted">
+                  <tr role="row">
+                    <td role="cell" colSpan={7} className="px-3 py-10 text-center text-sm text-muted">
                       V tomto filtru nejsou žádné platby.
                     </td>
                   </tr>
                 ) : filteredTransactions.map((transaction, index) => (
-                  <tr key={`${transaction.date}-${transaction.vs}-${transaction.amount}-${index}`} className="hover:bg-surface-subtle/70">
-                    <td className="whitespace-nowrap px-3 py-1.5 font-medium text-ink-secondary max-sm:w-24! max-sm:min-w-24!">{formatDate(transaction.date)}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5">
+                  <tr role="row" key={`${transaction.date}-${transaction.vs}-${transaction.amount}-${index}`} className="hover:bg-surface-subtle/70">
+                    <td role="cell" data-label="Datum" className="whitespace-nowrap px-3 py-1.5 font-medium text-ink-secondary">{formatDate(transaction.date)}</td>
+                    <td role="cell" data-label="Protiúčet a majitel" className="whitespace-nowrap px-3 py-1.5">
                       <div className="tabular-nums font-medium text-ink-secondary">{transaction.counterAccount || '—'}</div>
                       {transaction.counterAccountName && (
                         <div className="max-w-[13.75rem] truncate text-xs text-muted leading-tight" title={transaction.counterAccountName}>
@@ -345,20 +343,20 @@ export const BankImportView: React.FC = () => {
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums font-semibold text-ink">{transaction.vs || '—'}</td>
-                    <td className="px-3 py-1.5 text-ink-secondary">
+                    <td role="cell" data-label="VS" className="whitespace-nowrap px-3 py-1.5 tabular-nums font-semibold text-ink">{transaction.vs || '—'}</td>
+                    <td role="cell" data-label="Zpráva pro příjemce" className="px-3 py-1.5 text-ink-secondary">
                       <div className="max-w-[15rem] truncate" title={transaction.message ?? undefined}>
                         {transaction.message || '—'}
                       </div>
                     </td>
-                    <td className="px-3 py-1.5 text-ink-secondary">
+                    <td role="cell" data-label="Zákazník" className="px-3 py-1.5 text-ink-secondary">
                       <div className="max-w-[13.75rem] truncate" title={transaction.customerName ?? undefined}>
                         {transaction.customerName || '—'}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-center tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-center">
-                      <div className="inline-flex items-center justify-center gap-2">
+                    <td role="cell" data-label="Částka" className="whitespace-nowrap px-3 py-1.5 text-center tabular-nums font-bold text-ink">{formatCurrency(transaction.amount)}</td>
+                    <td role="cell" data-label="Stav" className="whitespace-nowrap px-3 py-1.5 text-center">
+                      <div className="bank-import-status inline-flex items-center justify-center gap-2">
                         {transaction.isDuplicate ? (
                           <span title="Již importováno" className="ui-status-pill border-rule bg-surface-subtle text-ink-secondary">
                             <span>Již importováno</span>

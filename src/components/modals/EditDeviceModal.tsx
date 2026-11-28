@@ -19,7 +19,7 @@ import { Device, DeviceType, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface EditDeviceModalProps {
   device: Device;
@@ -126,6 +126,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
   useOnClickOutside(modalRef, () => { if (!saveLock.current) void confirmClose(); }, isOpen);
   useOnEscape(() => { if (!saveLock.current) void confirmClose(); }, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   const handleDueDayChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -431,7 +432,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
                 <div>
                   <label htmlFor="edit-device-end-date" className="block text-ink-secondary font-semibold mb-1">
-                    Plánovaný konec pronájmu <span className="text-muted font-normal">(nepovinné)</span>
+                    Plánovaný konec pronájmu
                   </label>
                   <CzechDateInput
                     id="edit-device-end-date"
@@ -440,15 +441,15 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     placeholder="DD. MM. YYYY"
                   />
                   <p className="text-xs text-muted mt-1">
-                    Nevyplněno = na dobu neurčitou. Tento termín sám neukončí nájem ani nevyúčtuje předplacený měsíc. V den vrácení použijte Ukončit pronájem a zvolte závěrečné účtování.
+                    Nevyplněno = na dobu neurčitou. Pro vrácení použijte Ukončit pronájem.
                   </p>
                 </div>
               </div>
 
-              {/* Místo instalace / umístění zařízení */}
+              {/* Místo instalace */}
               <div>
                 <label htmlFor="edit-device-location" className="block text-ink-secondary font-semibold mb-1">
-                  Místo instalace / umístění zařízení <span className="text-muted font-normal">(nepovinné)</span>
+                  Místo instalace
                 </label>
                 <div className="relative">
                   <MapPin className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

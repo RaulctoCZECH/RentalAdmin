@@ -85,7 +85,7 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true }:
       </FloatingDropdown>}
     </div>
     {showManagement && <>
-    <button type="button" aria-expanded={expanded} aria-controls={`${id}-management`} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-[2.75rem] text-primary-ink font-medium text-left">{expanded ? 'Zavřít správu kategorií' : 'Spravovat kategorie'}</button>
+    <button type="button" aria-expanded={expanded} aria-controls={`${id}-management`} onClick={() => setExpanded(!expanded)} className="mt-1.5 text-xs text-primary-ink font-medium text-left hover:underline">{expanded ? 'Zavřít správu kategorií' : 'Spravovat kategorie'}</button>
     <div id={`${id}-management`} hidden={!expanded} className="mt-1 p-3 border border-rule rounded-md space-y-3">
       <p className="text-ink-secondary">Kategorie se ukládají ihned v tomto prohlížeči, nezávisle na uložení zařízení.</p>
       <div>
