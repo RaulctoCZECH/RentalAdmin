@@ -3,7 +3,7 @@ import { todayInPrague } from '../../server/src/shared/dates';
 import type { RentalAttachment } from '../../server/src/shared/contracts';
 import type { ApiDocument } from '../api/client';
 import { formatCurrency as currencyText, formatDate, formatPeriod, formatFileSize } from '../utils/formatters';
-import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import React, { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import {
@@ -354,12 +354,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [customerScheduleFilter, setCustomerScheduleFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
-  const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(null);
-  const [pairingTransaction, setPairingTransaction] = useState<BankTransaction | null>(null);
+  const [selectedScheduleId, _setSelectedScheduleId] = useState<string | null>(null);
+  const [selectedTransactionId, _setSelectedTransactionId] = useState<string | null>(null);
+  const [pairingTransaction, _setPairingTransaction] = useState<BankTransaction | null>(null);
 
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
-  const [globalReceiptData, setGlobalReceiptData] = useState<ReceiptData | null>(null);
+  const [globalReceiptData, _setGlobalReceiptData] = useState<ReceiptData | null>(null);
+
+  const closeGlobalOverlays = useCallback(() => {
+    _setSelectedScheduleId(null);
+    _setSelectedTransactionId(null);
+    _setPairingTransaction(null);
+    _setGlobalReceiptData(null);
+  }, []);
+
+  // Mutual exclusion: never stack global drawers/receipt overlays on top of one another.
+  const setSelectedScheduleId = useCallback((id: string | null) => {
+    _setSelectedScheduleId(id);
+    if (id) {
+      _setSelectedTransactionId(null);
+      _setPairingTransaction(null);
+      _setGlobalReceiptData(null);
+    }
+  }, []);
+
+  const setSelectedTransactionId = useCallback((id: string | null) => {
+    _setSelectedTransactionId(id);
+    if (id) {
+      _setSelectedScheduleId(null);
+      _setPairingTransaction(null);
+      _setGlobalReceiptData(null);
+    }
+  }, []);
+
+  const setPairingTransaction = useCallback((tx: BankTransaction | null) => {
+    _setPairingTransaction(tx);
+    if (tx) {
+      _setSelectedScheduleId(null);
+      _setSelectedTransactionId(null);
+      _setGlobalReceiptData(null);
+    }
+  }, []);
+
+  const setGlobalReceiptData = useCallback((data: ReceiptData | null) => {
+    _setGlobalReceiptData(data);
+    if (data) {
+      _setSelectedScheduleId(null);
+      _setSelectedTransactionId(null);
+      _setPairingTransaction(null);
+    }
+  }, []);
+
+  const prevPathnameRef = useRef(location.pathname);
+  useEffect(() => {
+    if (prevPathnameRef.current !== location.pathname) {
+      prevPathnameRef.current = location.pathname;
+      closeGlobalOverlays();
+    }
+  }, [location.pathname, closeGlobalOverlays]);
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -1242,13 +1294,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const navigateToDevice = (deviceId: string) => {
     setSelectedCustomerId(null);
-    setSelectedScheduleId(null);
+    closeGlobalOverlays();
     navigate(`/devices/${encodeURIComponent(deviceId)}`);
   };
 
   const navigateToCustomer = (customerId: string, scheduleFilter: 'all' | 'unpaid' | 'paid' = 'all') => {
     setCustomerScheduleFilter(scheduleFilter);
-    setSelectedScheduleId(null);
+    closeGlobalOverlays();
     // Navigate to the customer detail URL – CustomersView will read :customerId from useParams.
     const params = scheduleFilter !== 'all' ? `?tab=schedules&filter=${scheduleFilter}` : '';
     navigate(`/customers/${customerId}${params}`);

@@ -11,7 +11,6 @@ import { createPortal } from 'react-dom';
 import {
   X,
   UserCheck,
-  HardDrive,
   Search,
   Check,
   MapPin,
@@ -23,7 +22,7 @@ import { Device, Customer, HandoverProtocol, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface AssignDeviceModalProps {
   device: Device;
@@ -114,6 +113,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   useOnClickOutside(modalRef, confirmClose, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(confirmClose, isOpen && !isCustomerDropdownOpen);
+  useFocusTrap(modalRef, isOpen);
 
   // Sync / reset form when modal opens or target device changes
   useEffect(() => {
@@ -357,10 +357,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-semibold text-ink tracking-tight">
-                Přiřazení zařízení zákazníkovi (Nový pronájem)
+                Přiřazení zařízení zákazníkovi
               </h3>
               <p className="text-xs text-muted mt-0.5 tabular-nums truncate">
-                {device.name}
+                {device.name} · {device.type}
               </p>
             </div>
           </div>
@@ -378,21 +378,6 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
         <form onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2.5 text-xs text-danger">{message}</p>)}
           <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
-          {/* Device Summary Card */}
-          <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <HardDrive className="w-4 h-4 text-muted shrink-0" />
-              <div className="min-w-0">
-                <span className="font-semibold text-ink text-sm block truncate">{device.name}</span>
-                <div className="text-xs text-muted tabular-nums">
-                  Typ: {device.type}
-                </div>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 bg-surface-raised border border-rule text-ink-secondary rounded-md font-medium text-xs shrink-0">
-              Skladové zařízení
-            </span>
-          </div>
 
           {/* 1. VÝBĚR ZÁKAZNÍKA (Combobox s našeptávačem) */}
           <div>
@@ -558,10 +543,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               )}
             </div>
 
-            {/* 2. řádek: Konec pronájmu (nepovinné) */}
+            {/* 2. řádek: Konec pronájmu */}
             <div>
               <label htmlFor="assign-device-end-date" className="block font-semibold text-ink-secondary mb-1">
-                Konec pronájmu <span className="text-muted font-normal">(nepovinné)</span>
+                Konec pronájmu
               </label>
               <CzechDateInput
                 id="assign-device-end-date"
@@ -579,10 +564,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               )}
             </div>
 
-            {/* 3. řádek: Místo instalace / umístění zařízení (nepovinné) */}
+            {/* 3. řádek: Místo instalace */}
             <div className="col-span-full">
               <label htmlFor="assign-device-location" className="block font-semibold text-ink-secondary mb-1">
-                Místo instalace / umístění zařízení <span className="text-muted font-normal">(nepovinné)</span>
+                Místo instalace
               </label>
               <div className="relative">
                 <MapPin className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

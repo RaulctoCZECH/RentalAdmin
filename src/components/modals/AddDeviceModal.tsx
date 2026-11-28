@@ -23,7 +23,7 @@ import { Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface AddDeviceModalProps {
   isOpen: boolean;
@@ -103,6 +103,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setIsCustomerDropdownOpen(false);
   }, isCustomerDropdownOpen);
   useOnEscape(() => { if (!submitLock.current) void confirmClose(); }, isOpen && !isCustomerDropdownOpen);
+  useFocusTrap(modalRef, isOpen);
 
   // Format phone helper for display
 
@@ -489,11 +490,9 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               </>}
 
               {assignmentMode === 'stock' && (
-                <div className="text-xs text-ink-secondary mt-2 bg-surface-subtle p-2.5 rounded border border-rule flex items-start gap-2">
-                  <Warehouse className="w-4 h-4 text-muted shrink-0 mt-0.5" />
-                  <p className="leading-relaxed">
-                    Variabilní symbol patří zákazníkovi a doplní se až při pronájmu.
-                  </p>
+                <div className="text-xs text-ink-secondary mt-2 bg-surface-subtle px-3 py-2 rounded border border-rule flex items-center gap-2">
+                  <Warehouse className="w-4 h-4 text-muted shrink-0" />
+                  <p>Zařízení bude uloženo do centrálního skladu.</p>
                 </div>
               )}
             </div>
@@ -522,10 +521,9 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     </label>
                   )}
                 </div>
-                <div className="col-span-full rounded-md border border-rule bg-surface-subtle px-3 py-2">
-                  <p className="text-xs font-semibold text-ink">VS zákazníka</p>
-                  <p className="text-sm font-semibold text-ink tabular-nums">{selectedCustomerVs || 'Zákazník zatím nemá variabilní symbol'}</p>
-                  <p className="text-xs text-ink-secondary mt-1">Společný pro všechny pronájmy zákazníka.</p>
+                <div className="col-span-full flex items-center justify-between gap-2 rounded-md border border-rule bg-surface-subtle px-3 py-2">
+                  <span className="text-xs font-medium text-muted">VS zákazníka</span>
+                  <span className="text-xs font-semibold text-ink tabular-nums">{selectedCustomerVs || 'Není vyplněn'}</span>
                 </div>
 
                 {/* Měsíční nájem (Kč) */}
@@ -583,10 +581,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   />
                 </div>
 
-                {/* Konec pronájmu (nepovinné) */}
+                {/* Konec pronájmu */}
                 <div>
                   <label htmlFor="add-device-end-date" className="block font-semibold text-ink-secondary mb-1">
-                    Konec pronájmu <span className="text-ink-secondary font-normal">(nepovinné)</span>
+                    Konec pronájmu
                   </label>
                   <CzechDateInput
                     id="add-device-end-date"
@@ -599,10 +597,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </p>
                 </div>
 
-                {/* 1. Místo instalace / umístění zařízení */}
+                {/* 1. Místo instalace */}
                 <div className="col-span-full">
                   <label htmlFor="add-device-location" className="block font-semibold text-ink-secondary mb-1">
-                    Místo instalace / umístění zařízení <span className="text-ink-secondary font-normal">(nepovinné)</span>
+                    Místo instalace
                   </label>
                   <div className="relative">
                     <MapPin className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

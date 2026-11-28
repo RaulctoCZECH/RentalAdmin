@@ -127,7 +127,8 @@ export const SecurityTab: React.FC = () => {
     'w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm';
 
   return (
-    <div id="account-security" className="space-y-4">
+    <div id="account-security" className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+      <div className="space-y-4 min-w-0">
       {/* Karta 1: Profil pokladníka */}
       <form
         noValidate
@@ -158,7 +159,7 @@ export const SecurityTab: React.FC = () => {
           <UserCheck className="w-4 h-4 text-primary-ink" aria-hidden="true" />
           <span>Profil pokladníka</span>
         </h3>
-        <div className="max-w-md space-y-1.5">
+        <div className="space-y-1.5">
           <label htmlFor="profile-name" className="block text-sm font-medium text-ink-secondary">
             Jméno pokladníka na nových dokladech
           </label>
@@ -223,8 +224,8 @@ export const SecurityTab: React.FC = () => {
             }
           }}
         >
-          <div className="form-grid">
-            <div className="md:col-span-2 max-w-md">
+          <div className="space-y-3">
+            <div>
               <label htmlFor="security-password" className="block text-sm font-medium text-ink-secondary mb-1.5">
                 Současné heslo
               </label>
@@ -274,6 +275,7 @@ export const SecurityTab: React.FC = () => {
             </Button>
           </div>
         </form>
+      </div>
       </div>
 
       {/* Karta 3: Dvoufázové ověření (2FA) */}
@@ -404,7 +406,7 @@ export const SecurityTab: React.FC = () => {
 
               {!qrCode ? (
                 <form onSubmit={startSetup} className="space-y-3">
-                  <div className="max-w-md space-y-1.5">
+                  <div className="space-y-1.5">
                     <label htmlFor="setup-2fa-password" className="block text-sm font-medium text-ink-secondary">Současné heslo pro ověření</label>
                     <input
                       id="setup-2fa-password"

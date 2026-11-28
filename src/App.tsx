@@ -37,7 +37,7 @@ const ToastContainer: React.FC = () => {
       {toasts.map((toast) => (
         <div 
           key={toast.id}
-          className={`flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100%_-_3rem)] translate-x-0 opacity-100 transition-colors duration-300 ease-out ${
+          className={`toast-enter flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100%_-_3rem)] transition-colors duration-300 ease-out ${
             toast.type === 'success' ? 'bg-surface border border-success-border text-ink rounded-xl' :
             toast.type === 'error' ? 'bg-slate-900 border border-rose-400/40 text-slate-50 rounded-lg' :
             'bg-slate-900 border border-blue-400/40 text-slate-50 rounded-lg'
@@ -98,31 +98,33 @@ const MainLayout: React.FC = () => {
               onNavigateDashboard={() => navigate('/dashboard')}
             >
               <Suspense fallback={<ViewFallback />}>
-                <Routes>
-                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/dashboard" element={<DashboardView />} />
-                  <Route path="/dashboard/schedules" element={<MonthlySchedulesView />} />
-                  <Route path="/devices" element={<DevicesView />} />
-                  <Route path="/devices/:deviceId" element={<DevicesView />} />
-                  {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
-                  <Route path="/customers" element={<CustomersView />} />
-                  <Route path="/customers/:customerId" element={<CustomersView />} />
-                  <Route path="/payments" element={<PaymentsView />} />
-                  <Route path="/import" element={<BankImportView />} />
-                  <Route path="/settings" element={<SettingsView />} />
-                  {/* Preserve the unknown URL and offer an explicit way back. */}
-                  <Route path="*" element={
-                    <div className="workspace-page items-center justify-center py-12">
-                      <section className="panel w-full max-w-lg p-6 space-y-3">
-                        <h2 className="text-lg font-semibold text-ink">Stránka nebyla nalezena</h2>
-                        <p className="text-sm text-ink-secondary">Zkontrolujte adresu v prohlížeči nebo se vraťte na hlavní přehled.</p>
-                        <div className="pt-1">
-                          <Link className="page-action inline-flex" to="/dashboard">Otevřít přehled</Link>
-                        </div>
-                      </section>
-                    </div>
-                  } />
-                </Routes>
+                <div key={location.pathname} className="route-stage">
+                  <Routes>
+                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                    <Route path="/dashboard" element={<DashboardView />} />
+                    <Route path="/dashboard/schedules" element={<MonthlySchedulesView />} />
+                    <Route path="/devices" element={<DevicesView />} />
+                    <Route path="/devices/:deviceId" element={<DevicesView />} />
+                    {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
+                    <Route path="/customers" element={<CustomersView />} />
+                    <Route path="/customers/:customerId" element={<CustomersView />} />
+                    <Route path="/payments" element={<PaymentsView />} />
+                    <Route path="/import" element={<BankImportView />} />
+                    <Route path="/settings" element={<SettingsView />} />
+                    {/* Preserve the unknown URL and offer an explicit way back. */}
+                    <Route path="*" element={
+                      <div className="workspace-page items-center justify-center py-12">
+                        <section className="panel w-full max-w-lg p-6 space-y-3">
+                          <h2 className="text-lg font-semibold text-ink">Stránka nebyla nalezena</h2>
+                          <p className="text-sm text-ink-secondary">Zkontrolujte adresu v prohlížeči nebo se vraťte na hlavní přehled.</p>
+                          <div className="pt-1">
+                            <Link className="page-action inline-flex" to="/dashboard">Otevřít přehled</Link>
+                          </div>
+                        </section>
+                      </div>
+                    } />
+                  </Routes>
+                </div>
               </Suspense>
             </ViewErrorBoundary>
           )}

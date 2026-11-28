@@ -32,7 +32,7 @@
 .devices-list-table td:nth-child(3) { width: 20%; }
 .devices-list-table td:nth-child(4) { white-space: nowrap; }
 .devices-row-actions { white-space: nowrap; padding-block: 0.125rem !important; }
-.devices-row-actions-stack { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.125rem; text-align: left; }
+.devices-row-actions-stack { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem; text-align: center; }
 .devices-row-actions-stack > :last-child { line-height: 1.2; }
 .devices-period-status { display: block; margin-top: 0.0625rem; line-height: 1.25; }
 .device-payment-table { min-width: 44rem; }

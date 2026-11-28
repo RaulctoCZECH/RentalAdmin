@@ -1,11 +1,26 @@
 import type { ReactNode } from 'react';
 export function LoadingState() {
-  return <div className="p-6 space-y-4 min-h-64" role="status" aria-label="Načítání dat" aria-busy="true">
-    <div className="h-8 w-56 animate-pulse rounded bg-surface-hover" />
-    <div className="grid grid-cols-3 gap-4">{[0, 1, 2].map(i => <div key={i} className="h-24 animate-pulse rounded-lg bg-surface-hover" />)}</div>
-    {[0, 1, 2, 3].map(i => <div key={i} className="h-12 animate-pulse rounded bg-surface-raised" />)}
-    <span className="sr-only">Načítání dat…</span>
-  </div>;
+  return (
+    <div className="workspace-page loading-state-smooth" role="status" aria-label="Načítání dat" aria-busy="true">
+      <div className="page-heading">
+        <div className="h-7 w-48 animate-pulse rounded-md bg-surface-hover" />
+      </div>
+      <div className="panel overflow-hidden">
+        <div className="kpi-strip kpi-strip--5">
+          {[0, 1, 2, 3, 4].map(i => (
+            <div key={i} className="p-3.5 space-y-2 border-l first:border-l-0 border-rule">
+              <div className="h-3 w-20 animate-pulse rounded bg-surface-hover" />
+              <div className="h-5 w-24 animate-pulse rounded bg-surface-raised" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="panel p-4 space-y-3">
+        {[0, 1, 2, 3, 4].map(i => <div key={i} className="h-10 animate-pulse rounded bg-surface-raised/80" />)}
+      </div>
+      <span className="sr-only">Načítání dat…</span>
+    </div>
+  );
 }
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return <div role="alert" className="m-6 rounded-lg border border-danger/20 bg-destructive/5 p-6 text-center">

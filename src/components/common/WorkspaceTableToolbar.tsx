@@ -12,7 +12,7 @@ export function WorkspaceTableToolbar({ title, count, onReset, children }: {
       <div className="section-toolbar-row">
         <div className="section-toolbar-title">
           <h3>{title}</h3>
-          <span className="section-count-pill">Celkem {count}</span>
+          <span className="section-count-pill">{count}</span>
         </div>
         {onReset && <button type="button" className="workspace-filter-reset" onClick={onReset}>Zrušit filtry</button>}
       </div>

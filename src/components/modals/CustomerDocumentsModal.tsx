@@ -4,7 +4,7 @@ import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle, Link2 } from 'lucide-react';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { apiClient, ApiDocument } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone, AttachedDocument, formatFileSize } from '../common/FileDropzone';
@@ -66,6 +66,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, () => attachedDocs.length > 0);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   const rentalById = useMemo(() => new Map(rentals.map((r) => [r.id, r])), [rentals]);
 
@@ -213,7 +214,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                 {visibleDocuments.length}{visibleDocuments.length !== documents.length ? ` z ${documents.length}` : ''}
               </span>
             </div>
-            <div className="grid gap-3" data-no-dirty>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-no-dirty>
               <label className="space-y-1">
                 <span className="block text-xs font-medium text-ink-secondary">Kategorie</span>
                 <select aria-label="Filtrovat podle kategorie" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={selectClass}>

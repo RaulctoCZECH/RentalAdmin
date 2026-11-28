@@ -2,8 +2,10 @@ import { formatFileSize } from '../../utils/formatters';
 import { ErrorState } from '../ui/AsyncState';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle } from 'lucide-react';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import './modal-workspace.css';
 import { type ApiDocument, apiClient } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone } from '../common/FileDropzone';
@@ -50,6 +52,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   const loadDocuments = async () => {
     setIsLoading(true);
@@ -120,10 +123,16 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div ref={modalRef} role="dialog" aria-label="Smluvní dokumenty a protokoly" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-5xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] my-auto animate-in fade-in zoom-in-95 duration-150">
-        <div className="dialog-heading flex items-center justify-between   border-b border-rule bg-surface-subtle shrink-0">
+  return createPortal(
+    <div className="workspace-drawer-overlay">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-label="Smluvní dokumenty a protokoly"
+        aria-modal="true"
+        className="workspace-drawer documents-drawer"
+      >
+        <div className="dialog-heading flex items-center justify-between border-b border-rule bg-surface shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-md bg-surface border border-rule text-ink-secondary">
               <FileText className="w-4 h-4" />
@@ -145,7 +154,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
           </button>
         </div>
 
-        <div className="dialog-body  flex-1 overflow-y-auto space-y-5 min-h-0 text-xs">
+        <div className="dialog-body flex-1 overflow-y-auto space-y-5 min-h-0 text-xs">
           {/* 1. Existing Documents */}
           <div className="space-y-2.5">
             <h3 className="font-semibold text-ink text-xs flex items-center gap-2">
@@ -246,13 +255,18 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
             />
           </div>
         </div>
-        
-        <div className="dialog-actions   border-t border-rule bg-surface-subtle flex justify-end shrink-0">
-          <button onClick={confirmClose} className="px-4 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-md hover:bg-surface-subtle transition-colors cursor-pointer">
+
+        <div className="dialog-actions border-t border-rule bg-surface flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={confirmClose}
+            className="px-4 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-md hover:bg-surface-subtle transition-colors cursor-pointer"
+          >
             Zavřít
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

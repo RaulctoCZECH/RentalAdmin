@@ -1,9 +1,9 @@
 .monthly-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.monthly-totals > div { min-width: 0; padding: var(--space-sm) var(--space-md); }
+.monthly-totals > div { min-width: 0; min-height: var(--kpi-min-height, 5.125rem); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; justify-content: center; }
 .monthly-totals > div + div { border-inline-start: 1px solid var(--color-rule); }
 .monthly-totals dd { overflow-wrap: anywhere; }
 .monthly-schedules-table { min-width: 52rem; }
-.monthly-schedules-table :is(th, td):is(:nth-child(4), :nth-child(5)) { text-align: right; white-space: nowrap; }
+.monthly-schedules-table :is(th, td):is(:nth-child(4), :nth-child(5)) { text-align: center; white-space: nowrap; }
 .monthly-schedules-table :is(td, th):last-child { text-align: center; }
 @media (max-width: 767px) {
   .monthly-totals > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; padding: var(--space-xs); }

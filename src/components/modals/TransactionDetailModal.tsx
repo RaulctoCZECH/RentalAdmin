@@ -73,7 +73,9 @@ export const TransactionDetailModal: React.FC = () => {
   const transaction = transactions.find((t) => t.id === selectedTransactionId);
   if (!transaction) return null;
 
-  const totalAllocated = transaction.allocations.reduce((sum, a) => sum + a.amount, 0);
+  const totalAllocated = transaction.status === 'cancelled'
+    ? 0
+    : transaction.allocations.reduce((sum, a) => sum + a.amount, 0);
   const creditAmount = transaction.creditAmount ?? 0;
   const hasCreditHistory = creditAmount > 0;
   const arithmeticRemainder = Math.max(0, transaction.amount - totalAllocated - creditAmount);
@@ -85,7 +87,17 @@ export const TransactionDetailModal: React.FC = () => {
   const canUnpair = transaction.status !== 'cancelled' && (transaction.status === 'paired' || transaction.status === 'partially_allocated');
   const displayNote = getPaymentDisplayNote(transaction);
   const cleanedSystemNote = transaction.systemNote ? hideInternalIds(transaction.systemNote) : '';
-  const hasDistinctSystemNote = Boolean(cleanedSystemNote && cleanedSystemNote !== displayNote);
+  const isDuplicateCancelDisplay = transaction.status === 'cancelled'
+    && (
+      (Boolean(transaction.cancellationNote) && displayNote === transaction.cancellationNote)
+      || /^PPD stornováno uživatelem\b/i.test(displayNote)
+    );
+  const isDuplicateCancelSystem = transaction.status === 'cancelled'
+    && /^PPD stornováno uživatelem\b/i.test(cleanedSystemNote);
+  const hasVisibleDisplayNote = displayNote !== '—' && !isDuplicateCancelDisplay;
+  const hasDistinctSystemNote = Boolean(
+    cleanedSystemNote && cleanedSystemNote !== displayNote && !isDuplicateCancelSystem,
+  );
 
   const handleOpenPairing = () => {
     setSelectedTransactionId(null);
@@ -280,10 +292,10 @@ export const TransactionDetailModal: React.FC = () => {
             </div>
           )}
 
-          {(displayNote !== '—' || hasDistinctSystemNote) && (
+          {(hasVisibleDisplayNote || hasDistinctSystemNote) && (
             <section aria-label="Poznámka platby" className="px-3.5 py-3 rounded-[var(--radius-control)] border border-rule bg-surface-subtle/40 space-y-1.5">
               <h4 className="text-xs font-medium text-muted">{isCash ? 'Poznámka' : 'Zpráva z banky / poznámka'}</h4>
-              {displayNote !== '—' && (
+              {hasVisibleDisplayNote && (
                 <p className="text-xs text-ink-secondary whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                   {displayNote}
                 </p>

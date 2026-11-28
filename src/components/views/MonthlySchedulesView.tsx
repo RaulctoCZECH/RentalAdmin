@@ -1,19 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { readPageSize, writePageSize } from '../../utils/pageSize';
 import { czechCount } from '../../utils/formatters';
 import { matchesSearch } from '../../utils/search';
-import { getScheduleAccountingPeriod, getScheduleEffectiveStatus } from '../../utils/financeUtils';
+import { getScheduleAccountingPeriod, getScheduleEffectiveStatus, isPayableSchedule } from '../../utils/financeUtils';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { WorkspaceTableSearch, WorkspaceTableToolbar } from '../common/WorkspaceTableToolbar';
+import { FilterSelect } from '../ui/FilterSelect';
 import { cents, decimal } from '../../../server/src/shared/money';
 import './overview-workspace.css';
 import './monthly-schedules.css';
+
+function shiftYearMonth(ym: string, delta: number): string {
+  const [year, mon] = ym.split('-').map(Number);
+  const d = new Date(Date.UTC(year, mon - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+type MonthlyStatusFilter = 'all' | 'unpaid' | 'overdue' | 'paid';
 
 export default function MonthlySchedulesView() {
   const { schedules, customers, devices, currentBillingPeriod, formatCurrency, formatDate, formatPeriod,
@@ -22,9 +31,31 @@ export default function MonthlySchedulesView() {
   const [params, setParams] = useSearchParams();
   const month = params.get('month') ?? currentBillingPeriod;
   const search = params.get('q') ?? '';
+  const statusFilter = (params.get('status') as MonthlyStatusFilter) || 'all';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [pageSize, setPageSize] = useState(readPageSize);
   const [preparing, setPreparing] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= currentBillingPeriod;
+
+  useEffect(() => {
+    if (validMonth) headingRef.current?.focus();
+  }, [validMonth]);
+
+  const monthOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (let i = 0; i < 24; i += 1) {
+      set.add(shiftYearMonth(currentBillingPeriod, -i));
+    }
+    schedules.forEach((s) => {
+      const p = getScheduleAccountingPeriod(s);
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(p) && p <= currentBillingPeriod) set.add(p);
+    });
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= currentBillingPeriod) {
+      set.add(month);
+    }
+    return [...set].sort((a, b) => b.localeCompare(a));
+  }, [schedules, currentBillingPeriod, month]);
 
   const activeMonth = useRef<string | null>(null);
   useEffect(() => {
@@ -49,8 +80,15 @@ export default function MonthlySchedulesView() {
     }
     return sum;
   }, { scheduled: 0n, paid: 0n, remaining: 0n });
-  const filtered = rows.filter(({ schedule, customer, device }) =>
-    matchesSearch(search, customer, device?.name, device?.code, schedule.invoiceNumber, schedule.vs));
+  const filtered = rows.filter(({ schedule, customer, device }) => {
+    if (!matchesSearch(search, customer, device?.name, device?.code, schedule.invoiceNumber, schedule.vs)) {
+      return false;
+    }
+    if (statusFilter === 'unpaid') return isPayableSchedule(schedule);
+    if (statusFilter === 'overdue') return getScheduleEffectiveStatus(schedule) === 'overdue';
+    if (statusFilter === 'paid') return schedule.status === 'paid';
+    return true;
+  });
   const offset = (Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) * pageSize;
 
   function filter(key: string, value: string) {
@@ -91,34 +129,89 @@ export default function MonthlySchedulesView() {
     }
   }
 
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month > currentBillingPeriod) {
+  if (!validMonth) {
     return <Navigate to="/dashboard/schedules" replace />;
   }
 
   return (
     <div className="workspace-page monthly-schedules">
-      <Link className="record-back-link" to="/dashboard"><ArrowLeft size={14} aria-hidden="true" />Zpět na přehled</Link>
+      <Link className="record-back-link lg:hidden" to="/dashboard"><ArrowLeft size={14} aria-hidden="true" />Zpět na přehled</Link>
       <div className="page-heading">
-        <h2 className="page-title">Předpisy za měsíc</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="page-title">Předpisy za měsíc</h2>
         <div className="record-actions">
-          <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
-            Období
-            <input type="month" aria-label="Období předpisů" className="form-control border border-rule-strong bg-surface px-2 text-ink"
-              value={month} max={currentBillingPeriod} disabled={preparing}
-              onChange={event => { if (event.target.value && event.target.validity.valid) filter('month', event.target.value); }} />
-          </label>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Předchozí měsíc"
+              disabled={preparing}
+              onClick={() => filter('month', shiftYearMonth(month, -1))}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-rule-strong bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-50"
+            >
+              <ChevronLeft size={15} aria-hidden="true" />
+            </button>
+            <FilterSelect
+              aria-label="Období předpisů"
+              disabled={preparing}
+              value={month}
+              onChange={event => filter('month', event.target.value)}
+            >
+              {monthOptions.map(m => (
+                <option key={m} value={m}>{formatPeriod(m)}</option>
+              ))}
+            </FilterSelect>
+            <button
+              type="button"
+              aria-label="Následující měsíc"
+              disabled={preparing || month >= currentBillingPeriod}
+              onClick={() => filter('month', shiftYearMonth(month, 1))}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-rule-strong bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-40"
+            >
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+          </div>
           <button className="page-action" type="button" disabled={preparing} aria-busy={preparing} onClick={prepareMonth}>
             {preparing ? 'Připravuji…' : 'Vytvořit chybějící předpisy'}
           </button>
         </div>
       </div>
       <dl className="monthly-totals panel" aria-label="Souhrn platných předpisů v období">
-        {([['Předepsáno', totals.scheduled], ['Uhrazeno dosud', totals.paid], ['Zbývá k úhradě', totals.remaining]] as const).map(([label, amount]) => (
-          <div key={label}><dt className="text-xs text-muted">{label}</dt><dd className="font-semibold tabular-nums">{formatCurrency(Number(decimal(amount)))}</dd></div>
+        {([
+          ['Předepsáno', totals.scheduled, 'text-ink'],
+          ['Uhrazeno dosud', totals.paid, totals.paid > 0n ? 'text-success' : 'text-ink'],
+          ['Zbývá k úhradě', totals.remaining, totals.remaining > 0n ? 'text-danger' : 'text-ink'],
+        ] as const).map(([label, amount, tone]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className={`text-xl font-semibold tabular-nums mt-0.5 ${tone}`}>{formatCurrency(Number(decimal(amount)))}</dd>
+          </div>
         ))}
       </dl>
       <section className="panel overflow-hidden">
-        <WorkspaceTableToolbar title="Předpisy" count={filtered.length} onReset={search ? () => filter('q', '') : undefined}>
+        <WorkspaceTableToolbar
+          title="Předpisy"
+          count={filtered.length}
+          onReset={search || statusFilter !== 'all' ? () => {
+            setParams(prev => {
+              const next = new URLSearchParams(prev);
+              next.delete('q');
+              next.delete('status');
+              next.delete('page');
+              return next;
+            }, { replace: true, preventScrollReset: true });
+          } : undefined}
+        >
+          <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
+            {([
+              ['all', 'Vše'],
+              ['unpaid', 'K úhradě'],
+              ['overdue', 'Po splatnosti'],
+              ['paid', 'Zaplacené'],
+            ] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={statusFilter === id} onClick={() => filter('status', id === 'all' ? '' : id)}>
+                {label}
+              </button>
+            ))}
+          </div>
           <WorkspaceTableSearch label="Hledat v měsíčních předpisech" placeholder="Zákazník, zařízení, doklad nebo VS…" value={search} onChange={value => filter('q', value)} />
         </WorkspaceTableToolbar>
         <div className="overflow-x-auto">
