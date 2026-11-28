@@ -610,9 +610,88 @@ export interface AuthTwoFactorResponse {
   tempToken: string;
 }
 
-export type AuthLoginResponse = AuthSuccessResponse | AuthTwoFactorResponse;
+export interface AuthPasswordChangeResponse {
+  status: 'password_change_required';
+  tempToken: string;
+}
+
+export type AuthLoginResponse = AuthSuccessResponse | AuthTwoFactorResponse | AuthPasswordChangeResponse;
 
 export interface TwoFactorSetupResponse {
   secret: string;
   qrCode: string;
+}
+
+export type AccessAccountState = 'active' | 'pending_first_login' | 'expired_initial_password' | 'inactive';
+
+export interface AccessRole {
+  id: string;
+  name: string;
+  builtIn?: boolean;
+  editable?: boolean;
+  isCustomized?: boolean;
+  revision?: number;
+  permissions: import('../../server/src/shared/access').Permission[];
+}
+
+export interface AccessAccount {
+  id: string;
+  email: string;
+  fullName: string;
+  roleId: string | null;
+  twoFactorEnabled: boolean;
+  initialPasswordExpiresAt: string | null;
+  isHistoricalCashier: boolean;
+  state: AccessAccountState;
+}
+
+export interface AccessDirectory {
+  roles: AccessRole[];
+  accounts: AccessAccount[];
+}
+
+export interface OneTimePasswordResult {
+  initialPassword: string;
+  expiresAt: string;
+}
+
+export interface CreateAccessAccountResponse extends OneTimePasswordResult {
+  account: AccessAccount;
+}
+
+export interface ActivateAccessAccountResponse extends OneTimePasswordResult {
+  id: string;
+  roleId: string;
+}
+
+export interface ResetAccessPasswordResponse extends OneTimePasswordResult {
+  id: string;
+}
+
+export type AuditCategory = 'accounts' | 'payments' | 'adjustments' | 'organization';
+
+export interface AuditChangeDiff {
+  label: string;
+  before: string | null;
+  after: string | null;
+}
+
+export interface ReadableAuditEvent {
+  id: number;
+  eventNumber: number;
+  category: AuditCategory;
+  categoryLabel: string;
+  createdAt: string;
+  actorName: string;
+  actorRoleName: string | null;
+  summary: string;
+  targetLabel: string | null;
+  reason: string | null;
+  changes: AuditChangeDiff[];
+}
+
+export interface AuditFeedResponse {
+  items: ReadableAuditEvent[];
+  nextCursor: number | null;
+  hasMore: boolean;
 }

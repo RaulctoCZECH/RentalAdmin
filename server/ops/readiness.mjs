@@ -12,8 +12,8 @@ export async function financialIntegrity(query) {
     (SELECT count(*)::int FROM (SELECT receipt_number FROM bank_transactions WHERE receipt_number IS NOT NULL UNION ALL SELECT receipt_number FROM customer_credit_ledger WHERE receipt_number IS NOT NULL) d GROUP BY receipt_number HAVING count(*) > 1 LIMIT 1) AS duplicate_documents,
     (SELECT count(*)::int FROM bank_transactions b WHERE b.status <> 'cancelled' AND (b.amount < coalesce((SELECT sum(a.amount) FROM payment_allocations a WHERE a.bank_transaction_id=b.id),0)+coalesce((SELECT sum(l.amount) FROM customer_credit_ledger l WHERE l.payment_id=b.id AND l.entry_type IN ('bank_payment','overpayment')),0) OR (b.status='paired' AND b.amount <> coalesce((SELECT sum(a.amount) FROM payment_allocations a WHERE a.bank_transaction_id=b.id),0)+coalesce((SELECT sum(l.amount) FROM customer_credit_ledger l WHERE l.payment_id=b.id AND l.entry_type IN ('bank_payment','overpayment')),0)))) AS payment_mismatches,
     (SELECT count(*)::int FROM (SELECT vs FROM (SELECT id AS owner,ltrim(variable_symbol,'0') AS vs FROM customers UNION SELECT customer_id,ltrim(variable_symbol,'0') FROM rentals WHERE status='active') v WHERE vs IS NOT NULL AND vs<>'' GROUP BY vs HAVING count(DISTINCT owner)>1) d) AS ambiguous_symbols,
-    (SELECT count(*)::int FROM users WHERE role = 'admin' AND disabled_at IS NULL AND (credentials_verified_at IS NULL OR length(trim(full_name)) < 2)) AS unqualified_admins,
-    (SELECT count(*)::int FROM users WHERE role = 'admin' AND disabled_at IS NULL) AS administrators,
+    (SELECT count(*)::int FROM users WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false AND (credentials_verified_at IS NULL OR length(trim(full_name)) < 2)) AS unqualified_admins,
+    (SELECT count(*)::int FROM users WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false AND credentials_verified_at IS NOT NULL AND length(trim(full_name)) >= 2) AS administrators,
     (SELECT count(*)::int FROM app_settings WHERE id = 1 AND length(trim(company_name)) > 0 AND length(trim(address)) > 0) AS configured_company`;
   counts.duplicate_documents ||= 0;
   return counts;

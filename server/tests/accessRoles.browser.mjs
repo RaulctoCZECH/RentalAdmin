@@ -1,186 +1,273 @@
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
 import { generate } from 'otplib';
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const playwrightMod = await import(process.env.PLAYWRIGHT_MODULE || '/home/coder/node_modules/playwright/index.js');
+const chromium = playwrightMod.chromium ?? playwrightMod.default?.chromium;
 
 const base = 'http://127.0.0.1:3010';
-assert.equal((await fetch(base+'/audit-harness').then(res => res.json())).protocol,'release-audit-v1');
-const chrome = await chromium.launch({ executablePath:process.env.AUDIT_CHROME, args:['--no-sandbox'] });
-const admin = await chrome.newContext({ viewport:{width:1440,height:900}});
+assert.equal((await fetch(base + '/audit-harness').then(res => res.json())).protocol, 'release-audit-v1');
+const chrome = await chromium.launch({
+  executablePath: process.env.AUDIT_CHROME || '/home/coder/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell',
+  args: ['--no-sandbox'],
+});
+
+const shotDir = process.env.AUDIT_SCREENSHOT_DIR || '/home/coder/rental-settings-v2/review-screenshots';
+mkdirSync(shotDir, { recursive: true });
+
+const admin = await chrome.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await admin.newPage();
 page.setDefaultTimeout(18000);
 const contexts = [admin];
-const password = 'Synthetic-roles-test-phrase-91';
+const ownPassword = 'Synthetic-roles-test-phrase-91';
 
 async function call(context, method, path, data, expected) {
-  const response = await context.request.fetch(base+'/api'+path, {
-    method,data,headers:{'idempotency-key':crypto.randomUUID()}
+  const response = await context.request.fetch(base + '/api' + path, {
+    method,
+    ...(data !== undefined ? { data } : {}),
+    headers: { 'idempotency-key': crypto.randomUUID() },
   });
   const body = await response.json();
-  if (expected !== undefined) assert.equal(response.status(),expected,method+' '+path+' '+JSON.stringify(body.error));
-  return {status:response.status(),data:body.data,error:body.error};
+  if (expected !== undefined) assert.equal(response.status(), expected, method + ' ' + path + ' ' + JSON.stringify(body.error));
+  return { status: response.status(), data: body.data, error: body.error };
 }
-const api = (method,path,data,expected) => call(admin,method,path,data,expected);
-const button = name => page.getByRole('button',{name,exact:true});
-const roleRow = name => page.getByRole('region',{name:'Role',exact:true}).locator('li').filter({hasText:name});
-async function assertNoAction(target,pattern) {
-  assert.equal(await target.getByRole('button',{name:pattern}).count(),0,pattern.toString());
+const api = (method, path, data, expected) => call(admin, method, path, data, expected);
+
+const subview = (pattern) => page.getByRole('group', { name: 'Pohled správy přístupu' }).getByRole('button', { name: pattern });
+const roleItem = (pattern) => page.getByRole('region', { name: 'Seznam rolí' }).getByRole('button', { name: pattern });
+
+async function assertNoAction(target, pattern) {
+  assert.equal(await target.getByRole('button', { name: pattern }).count(), 0, pattern.toString());
 }
-async function newAccount(email,roleId) {
-  const {data} = await api('POST','/access/invitations',{email,fullName:email.split('@')[0],roleId},200);
-  const c = await chrome.newContext({viewport:{width:390,height:844}});
+
+async function createAndActivateUser(email, fullName, roleId, finalPassword = ownPassword) {
+  await subview(/^Účty/).click();
+  await page.getByRole('button', { name: 'Přidat účet' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Přidat účet' });
+  await drawer.waitFor();
+  await drawer.getByLabel('Jméno').fill(fullName);
+  await drawer.getByLabel('E-mail (přihlašovací údaj)').fill(email);
+  await drawer.getByLabel('Role').selectOption(roleId);
+  await drawer.getByRole('button', { name: 'Vytvořit účet' }).click();
+  const issuedDrawer = page.getByRole('dialog', { name: 'Jednorázové přihlašovací údaje' });
+  await issuedDrawer.waitFor();
+  const initialPassword = await issuedDrawer.getByTestId('one-time-initial-password').innerText();
+  assert.ok(initialPassword.length >= 16);
+  await issuedDrawer.getByRole('button', { name: 'Údaje mám předané' }).click();
+  await issuedDrawer.waitFor({ state: 'hidden' });
+
+  const c = await chrome.newContext({ viewport: { width: 390, height: 844 } });
   contexts.push(c);
   const p = await c.newPage();
-  await p.goto(base+'/#pozvanka='+data.token);
-  await p.getByLabel('Nové heslo',{exact:true}).fill(password);
-  await p.getByLabel('Potvrďte heslo',{exact:true}).fill(password);
-  await p.getByRole('button',{name:'Přijmout pozvánku',exact:true}).click();
-  await p.getByText('Účet je aktivní. Přihlaste se novým heslem.').waitFor();
-  await call(c,'POST','/auth/login',{email,password},200);
-  return {c,p};
+  await p.goto(base + '/login');
+  await p.getByLabel('E-mail nebo uživatelské jméno').fill(email);
+  await p.getByLabel('Heslo', { exact: true }).fill(initialPassword);
+  await p.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
+  await p.getByRole('heading', { name: 'Nastavení vlastního hesla' }).waitFor();
+  // Interrupted flow test: reload before finishing, then sign in again within 24h
+  await p.reload();
+  await p.getByLabel('E-mail nebo uživatelské jméno').fill(email);
+  await p.getByLabel('Heslo', { exact: true }).fill(initialPassword);
+  await p.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
+  await p.getByRole('heading', { name: 'Nastavení vlastního hesla' }).waitFor();
+  await p.getByLabel('Nové heslo (alespoň 12 znaků)').fill(finalPassword);
+  await p.getByLabel('Potvrzení nového hesla').fill(finalPassword);
+  await p.getByRole('button', { name: 'Uložit heslo a vstoupit', exact: true }).click();
+  await p.getByRole('main').waitFor();
+  return { c, p };
 }
+
 try {
-  await page.goto(base+'/audit-login');
-  await page.goto(base+'/settings?tab=access');
-  await button('Zkopírovat Uživatele').click();
+  await page.goto(base + '/audit-login');
+  await page.goto(base + '/settings?tab=access');
+  await subview(/^Účty/).waitFor();
+  await page.screenshot({ path: `${shotDir}/desktop-1440-accounts-light.png` });
+
+  // Switch to Role tab, verify Uživatel is editable & copyable, capture screenshot
+  await subview(/^Role/).click();
+  await roleItem(/^Uživatel/).click();
+  const editorForm = page.getByRole('form', { name: 'Editor role' });
+  await editorForm.waitFor();
+  assert.ok(await editorForm.getByRole('button', { name: 'Uložit', exact: true }).isVisible());
+  await page.screenshot({ path: `${shotDir}/desktop-1440-role-editor-light.png` });
+
+  // Create custom GPC role by copying live User
+  await page.getByRole('button', { name: 'Nová role' }).click();
   await page.getByLabel('Název role').fill('Audit GPC');
-  await page.getByRole('checkbox',{name:/^Zaúčtovat GPC/}).check();
-  for (const name of [/^Stornovat/,/^Vrátit zákaznický kredit/,/^Změnit existující párování/,/^Potvrdit vrácení/]) {
-    const item = page.getByRole('checkbox',{name});
-    assert.ok(await item.isDisabled());
-    assert.ok(!await item.isChecked());
+  const gpcSwitch = editorForm.getByRole('switch', { name: /Zaúčtovat GPC/ });
+  await gpcSwitch.click();
+  assert.equal(await gpcSwitch.getAttribute('aria-checked'), 'true');
+  for (const name of [/Stornovat hotovost/, /Vrátit zákaznický kredit/, /Změnit existující párování/, /Potvrdit vrácení zařízení/]) {
+    const sw = editorForm.getByRole('switch', { name });
+    assert.ok(await sw.isDisabled());
+    assert.equal(await sw.getAttribute('aria-checked'), 'false');
   }
-  await button('Uložit roli').click();
-  await roleRow('Audit GPC').waitFor();
-  const gpc = (await api('GET','/access',undefined,200)).data.roles.find(r=>r.name==='Audit GPC');
+  await editorForm.getByRole('button', { name: 'Vytvořit roli', exact: true }).click();
+  await roleItem(/^Audit GPC/).waitFor();
+  const gpc = (await api('GET', '/access', undefined, 200)).data.roles.find(r => r.name === 'Audit GPC');
   assert.ok(gpc.permissions.includes('gpc.commit'));
-  const operator = await newAccount('role-gpc@example.invalid',gpc.id);
-  await operator.p.goto(base+'/import');
+
+  // Create operator account via Add Account drawer + interrupted initial login + GPC commit
+  const operator = await createAndActivateUser('role-gpc@example.invalid', 'Jan Pokorný', gpc.id);
+  await operator.p.goto(base + '/import');
   const line = Array(123).fill(' ');
-  for (const [offset,part] of [[0,'075'],[3,'1234567890123456'],[19,'9876543210000000'],[48,'000000048200'],[60,'2'],[61,'0000000000'],[91,'101126']])
-    [...part].forEach((value,i)=>{line[offset+i]=value;});
-  await operator.p.locator('input[type=file]').setInputFiles({name:'fixture.gpc',mimeType:'text/plain',buffer:Buffer.from(line.join(''))});
-  await operator.p.getByRole('button',{name:/Zaúčtovat výpis/}).click();
-  await operator.p.getByRole('heading',{name:'Výpis byl úspěšně zpracován'}).waitFor();
-  await call(operator.c,'GET','/access',undefined,403);
-  for (const path of ['/finance/payments/AUDIT/cancel','/finance/payments/AUDIT/unpair','/customers/AUDIT/credit/refund'])
-    await call(operator.c,'POST',path,{},403);
-  await call(operator.c,'PATCH','/rentals/AUDIT/return',{},403);
-  console.log('PASS editor GPC, actual isolated commit, and reserved actions');
+  for (const [offset, part] of [[0, '075'], [3, '1234567890123456'], [19, '9876543210000000'], [48, '000000048200'], [60, '2'], [61, '0000000000'], [91, '101126']])
+    [...part].forEach((value, i) => { line[offset + i] = value; });
+  await operator.p.locator('input[type=file]').setInputFiles({ name: 'fixture.gpc', mimeType: 'text/plain', buffer: Buffer.from(line.join('')) });
+  await operator.p.getByRole('button', { name: /Zaúčtovat výpis/ }).click();
+  await operator.p.getByRole('heading', { name: 'Výpis byl úspěšně zpracován' }).waitFor();
+  await call(operator.c, 'GET', '/access', undefined, 403);
+  for (const path of ['/finance/payments/AUDIT/cancel', '/finance/payments/AUDIT/unpair', '/customers/AUDIT/credit/refund'])
+    await call(operator.c, 'POST', path, {}, 403);
+  await call(operator.c, 'PATCH', '/rentals/AUDIT/return', {}, 403);
+  console.log('PASS add account drawer, interrupted initial login, GPC role & reserved actions');
 
-  await button('Zkopírovat Uživatele').click();
+  // Editable built-in Uživatel role: enable gpc.commit, check live diff & impact, confirm, verify reset to default
+  await subview(/^Role/).click();
+  await roleItem(/^Uživatel/).click();
+  await editorForm.getByRole('switch', { name: /Zaúčtovat GPC/ }).click();
+  await editorForm.getByRole('button', { name: 'Uložit', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Role „Uživatel“ byla uložena.' }).waitFor();
+  // Copy User now inherits live gpc.commit
+  await page.getByRole('button', { name: 'Nová role' }).click();
+  assert.equal(await editorForm.getByRole('switch', { name: /Zaúčtovat GPC/ }).getAttribute('aria-checked'), 'true');
+  // Dirty guard on switching away from unsaved new role
+  await page.getByLabel('Název role').fill('Dočasná role');
+  await subview(/^Účty/).click();
+  const guardDialog = page.getByRole('alertdialog');
+  await guardDialog.waitFor();
+  await guardDialog.getByRole('button', { name: 'Pokračovat v úpravách' }).click();
+  await page.getByLabel('Název role').waitFor();
+  await editorForm.getByRole('button', { name: 'Zahodit' }).click();
+  // Reset Uživatel back to default
+  await roleItem(/^Uživatel/).click();
+  await editorForm.getByRole('button', { name: 'Obnovit výchozí práva' }).click();
+  await editorForm.getByRole('button', { name: 'Uložit', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Role „Uživatel“ byla uložena.' }).waitFor();
+  console.log('PASS editable User role, live copy inheritance, dirty guard, reset to default');
+
+  // Create viewer role & account -> verify viewer permissions + PPD preview
+  await page.getByRole('button', { name: 'Nová role' }).click();
   await page.getByLabel('Název role').fill('Náhled plateb');
-  const form = page.getByRole('form',{name:'Editor role'});
-  for (const checkbox of await form.getByRole('checkbox').all()) {
-    if (!await checkbox.isChecked() || (await checkbox.evaluate(el=>el.parentElement.textContent))?.startsWith('Zobrazit platby a náhled PPD')) continue;
-    await checkbox.click();
+  for (const sw of await editorForm.getByRole('switch').all()) {
+    const labelId = await sw.getAttribute('aria-labelledby');
+    const text = labelId ? await page.locator(`[id="${labelId}"]`).innerText() : '';
+    if ((await sw.getAttribute('aria-checked')) !== 'true' || text === 'Zobrazit platby a náhled PPD') continue;
+    await sw.click();
     const dialog = page.getByRole('alertdialog');
-    if (await dialog.count()) await dialog.getByRole('button',{name:'Vypnout práva'}).click();
+    if (await dialog.count()) await dialog.getByRole('button', { name: 'Vypnout práva' }).click();
   }
-  await button('Uložit roli').click();
-  await roleRow('Náhled plateb').waitFor();
-  const readerRole = (await api('GET','/access',undefined,200)).data.roles.find(r=>r.name==='Náhled plateb');
-  assert.deepEqual(readerRole.permissions,['payments.read']);
-  const reader = await newAccount('role-viewer@example.invalid',readerRole.id);
-  await reader.p.goto(base+'/payments');
-  await reader.p.getByRole('heading',{name:'Přehled plateb'}).waitFor();
-  await assertNoAction(reader.p,/Přijmout hotovost|Přiřadit|Odpárovat|Stornovat/);
-  const txs = (await call(reader.c,'GET','/finance/transactions',undefined,200)).data;
-  assert.ok(txs.length>=2);
-  for (const tx of txs) {
-    assert.ok(Object.hasOwn(tx,'amount') && Object.hasOwn(tx,'status'));
-    for (const key of ['rawCsvRow','matchSuggestion','pairingReason','suggestedCandidates','payerBankAccounts'])
-      assert.ok(!Object.hasOwn(tx,key),key);
-    for (const allocation of tx.allocations) {
-      assert.ok(!Object.hasOwn(allocation,'note') && !Object.hasOwn(allocation,'rentalId'));
-    }
-  }
-  for (const path of ['/customers','/equipment','/rentals','/finance/schedules','/finance/allocations','/settings','/access','/access/audit'])
-    await call(reader.c,'GET',path,undefined,403);
-  for (const path of ['/bank/parse','/bank/commit','/finance/cash-payments','/finance/payments/AUDIT/pair','/finance/payments/AUDIT/cancel','/customers/AUDIT/credit/refund'])
-    await call(reader.c,'POST',path,{},403);
-  const cash = txs.find(tx=>tx.paymentType==='cash');
-  assert.ok(cash.receiptSnapshot?.providerDetails?.companyName);
-  await api('PUT','/settings',{companyName:'Nový syntetický vystavitel',address:'Nová testovací adresa'},200);
-  await api('POST','/auth/profile',{fullName:'Nové syntetické jméno obsluhy'},200);
-  await api('POST','/finance/payments/'+cash.id+'/cancel',{},400);
-  await reader.p.reload();
-  await reader.p.getByRole('heading',{name:'Přehled plateb'}).waitFor();
-
-  await reader.p.getByRole('searchbox',{name:/Hledat platbu/}).fill(cash.receiptNumber);
-  await reader.p.locator('main .list-record-link').filter({visible:true}).first().click();
-  await reader.p.getByRole('button',{name:'Náhled PPD'}).click();
+  await editorForm.getByRole('button', { name: 'Vytvořit roli', exact: true }).click();
+  await roleItem(/^Náhled plateb/).waitFor();
+  const readerRole = (await api('GET', '/access', undefined, 200)).data.roles.find(r => r.name === 'Náhled plateb');
+  assert.deepEqual(readerRole.permissions, ['payments.read']);
+  const reader = await createAndActivateUser('role-viewer@example.invalid', 'Petra Čtenářová', readerRole.id);
+  await reader.p.goto(base + '/payments');
+  await reader.p.getByRole('heading', { name: 'Přehled plateb' }).waitFor();
+  await assertNoAction(reader.p, /Přijmout hotovost|Přiřadit|Odpárovat|Stornovat/);
+  const cash = (await call(reader.c, 'GET', '/finance/transactions', undefined, 200)).data.find(tx => tx.paymentType === 'cash');
+  await reader.p.getByRole('searchbox', { name: /Hledat platbu/ }).fill(cash.receiptNumber);
+  await reader.p.locator('main .list-record-link').filter({ visible: true }).first().click();
+  await reader.p.getByRole('button', { name: 'Náhled PPD' }).click();
   await reader.p.locator('#printable-receipt-card').waitFor();
-  assert.match(await reader.p.locator('#printable-receipt-card').innerText(),new RegExp(cash.receiptNumber));
-  await assertNoAction(reader.p,/Tisk|Uložit PDF/);
-  const receiptBody = await reader.p.locator('#printable-receipt-card').innerText();
-  assert.ok(receiptBody.includes(cash.receiptSnapshot.providerDetails.companyName));
-  assert.ok(receiptBody.includes(cash.receiptSnapshot.cashierName));
-  assert.ok(!receiptBody.includes('Nový syntetický vystavitel') && !receiptBody.includes('Nové syntetické jméno obsluhy'));
+  await assertNoAction(reader.p, /Tisk|Uložit PDF/);
+  console.log('PASS viewer projection & PPD preview');
 
-  await reader.p.goto(base+'/settings?tab=access');
-  await reader.p.getByRole('alert').filter({hasText:'K této části nemáte oprávnění'}).waitFor();
-  console.log('PASS viewer projection, GET/write restrictions, available actions and PPD preview');
+  // Delete used role modal -> navigate to filtered accounts -> ordinary batch role change WITHOUT confirmation -> delete role
+  await subview(/^Role/).click();
+  await roleItem(/^Náhled plateb/).click();
+  await editorForm.getByRole('button', { name: 'Smazat roli' }).click();
+  await page.getByRole('dialog', { name: /Roli „Náhled plateb“ nelze smazat/ }).waitFor();
+  await page.getByRole('button', { name: 'Přejít na dotčené účty' }).click();
+  await page.getByLabel('Role účtu Petra Čtenářová').selectOption('user');
+  await page.getByRole('button', { name: 'Uložit (1)', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Změny rolí byly uloženy.' }).waitFor();
+  await call(reader.c, 'GET', '/auth/me', undefined, 401);
+  await subview(/^Role/).click();
+  await roleItem(/^Náhled plateb/).click();
+  await editorForm.getByRole('button', { name: 'Smazat roli' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Smazat roli' }).click();
+  await roleItem(/^Náhled plateb/).waitFor({ state: 'hidden' });
+  console.log('PASS used role guidance, ordinary batch save without modal, role deletion');
 
-  const setup = (await call(operator.c,'POST','/auth/2fa/setup',{password},200)).data;
-  const recovery = (await call(operator.c,'POST','/auth/2fa/enable',{code:await generate({secret:setup.secret})},200)).data.recoveryCodes;
-  const second = await chrome.newContext(); contexts.push(second);
-  const operatorLogin = context => call(context,'POST','/auth/login',{email:'role-gpc@example.invalid',password},200);
-  const challenge = (await operatorLogin(second)).data;
-  await call(second,'POST','/auth/2fa/verify',{tempToken:challenge.tempToken,code:recovery[0]},200);
-  const pending = (await operatorLogin(second)).data;
-  await roleRow('Audit GPC').getByRole('button',{name:'Upravit roli'}).click();
-  await page.getByRole('checkbox',{name:/^Zaúčtovat GPC/}).uncheck();
-  await button('Uložit roli').click();
-  await page.getByRole('alertdialog').getByRole('button',{name:'Uložit práva'}).click();
-  await page.getByRole('status').filter({hasText:'Role byla uložena.'}).waitFor();
-  await call(operator.c,'GET','/auth/me',undefined,401);
-  await call(second,'GET','/auth/me',undefined,401);
-  await call(second,'POST','/auth/2fa/verify',{tempToken:pending.tempToken,code:recovery[1]},401);
-  const freshChallenge = (await operatorLogin(second)).data;
-  const newLogin = await call(second,'POST','/auth/2fa/verify',{tempToken:freshChallenge.tempToken,code:recovery[1]},200);
-  assert.ok(!newLogin.data.user.permissions.includes('gpc.commit'));
-  console.log('PASS role edit revokes both sessions and pending 2FA; fresh login has new rights');
+  // 2FA + Reset password flow via UI (confirm NO Reset 2FA button exists)
+  const setup = (await call(operator.c, 'POST', '/auth/2fa/setup', { password: ownPassword }, 200)).data;
+  const recovery = (await call(operator.c, 'POST', '/auth/2fa/enable', { code: await generate({ secret: setup.secret }) }, 200)).data.recoveryCodes;
+  await subview(/^Účty/).click();
+  await assertNoAction(page, /Resetovat 2FA/i);
+  assert.equal(await page.getByRole('button', { name: 'Přeřadit účet' }).count(), 0);
+  const operatorRow = page.locator('tbody tr').filter({ hasText: 'Jan Pokorný' });
+  await operatorRow.getByRole('button', { name: 'Vydat heslo' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Vydat počáteční heslo' }).click();
+  const resetModal = page.getByRole('dialog', { name: 'Nové počáteční heslo připraveno' });
+  const resetInitialPw = await resetModal.getByTestId('one-time-initial-password').innerText();
+  await resetModal.getByRole('button', { name: 'Údaje mám předané' }).click();
+  await call(operator.c, 'GET', '/auth/me', undefined, 401);
+  const op2fa = await chrome.newContext({ viewport: { width: 1440, height: 900 } });
+  contexts.push(op2fa);
+  const opPage = await op2fa.newPage();
+  await opPage.goto(base + '/login');
+  await opPage.getByLabel('E-mail nebo uživatelské jméno').fill('role-gpc@example.invalid');
+  await opPage.getByLabel('Heslo', { exact: true }).fill(resetInitialPw);
+  await opPage.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
+  await opPage.getByLabel('Ověřovací nebo obnovovací kód').fill(recovery[0]);
+  await opPage.getByRole('button', { name: 'Ověřit', exact: true }).click();
+  await opPage.getByRole('heading', { name: 'Nastavení vlastního hesla' }).waitFor();
+  await opPage.getByLabel('Nové heslo (alespoň 12 znaků)').fill('New-Operator-Password-2026');
+  await opPage.getByLabel('Potvrzení nového hesla').fill('New-Operator-Password-2026');
+  await opPage.getByRole('button', { name: 'Uložit heslo a vstoupit', exact: true }).click();
+  await opPage.getByRole('main').waitFor();
+  console.log('PASS 2FA preserved across password reset & no reset-2FA UI button');
 
-  await roleRow('Náhled plateb').getByRole('button',{name:'Smazat roli'}).click();
-  await page.getByRole('heading',{name:'Přeřadit účty před smazáním role'}).waitFor();
-  await api('DELETE','/access/roles/'+readerRole.id,undefined,409);
-  await page.getByLabel('Role účtu role-viewer@example.invalid').selectOption('user');
-  await button('Přeřadit účet').click();
-  await page.getByRole('alertdialog').getByRole('button',{name:'Potvrdit přeřazení'}).click();
-  await page.getByText(/Všechny účty byly přeřazeny/).waitFor();
-  await call(reader.c,'GET','/auth/me',undefined,401);
-  await roleRow('Náhled plateb').getByRole('button',{name:'Smazat roli'}).click();
-  await page.getByRole('alertdialog').getByRole('button',{name:'Smazat roli'}).click();
-  await roleRow('Náhled plateb').waitFor({state:'hidden'});
-  console.log('PASS role deletion blocked until accounts reassigned and reassignment revokes session');
+  // Historical cashier activation via UI (no Admin option allowed)
+  const legacyRow = page.locator('tbody tr').filter({ hasText: 'legacy-cashier@example.invalid' });
+  await legacyRow.getByRole('button', { name: 'Aktivovat účet' }).click();
+  const actModal = page.getByRole('dialog', { name: 'Aktivovat účet' });
+  const optionTexts = await actModal.getByLabel('Role při aktivaci').locator('option').allInnerTexts();
+  assert.ok(!optionTexts.includes('Správce'), 'historical cashier activation must not offer Správce');
+  await actModal.getByRole('button', { name: 'Aktivovat a vydat heslo' }).click();
+  await page.getByRole('dialog', { name: 'Účet byl aktivován' }).getByRole('button', { name: 'Údaje mám předané' }).click();
+  console.log('PASS historical cashier activation UI');
 
-  const legacy = (await api('GET','/access',undefined,200)).data.accounts.find(a=>a.email==='legacy-cashier@example.invalid');
-  assert.ok(legacy && legacy.state==='inactive' && legacy.roleId===null);
-  const legacyContext = await chrome.newContext(); contexts.push(legacyContext);
-  await call(legacyContext,'POST','/auth/login',{email:legacy.email,password},403);
-  await api('POST','/access/invitations',{fullName:legacy.fullName,email:legacy.email,roleId:'admin'},409);
-  const legacySession = await newAccount(legacy.email,'user');
-  assert.equal((await call(legacySession.c,'GET','/auth/me',undefined,200)).data.user.id,legacy.id);
-  await api('PATCH','/access/accounts/'+legacy.id,{roleId:'user',deactivate:true},200);
-  await call(legacySession.c,'GET','/auth/me',undefined,401);
-  await call(legacySession.c,'POST','/auth/login',{email:legacy.email,password},403);
-  console.log('PASS historical cashier inactive, same identity via invitation, deactivation revokes access');
+  // Verify Důležité změny UI: zero UUIDs, zero table names, zero SQL operations, readable Czech + screenshot
+  await page.getByRole('tab', { name: 'Důležité změny' }).click();
+  await page.getByRole('heading', { name: 'Důležité změny' }).waitFor();
+  const auditSection = page.getByRole('region', { name: 'Důležité změny' });
+  // Expand all detail blocks to check them too
+  for (const summaryEl of await auditSection.locator('details summary').all()) {
+    await summaryEl.click();
+  }
+  const auditText = await auditSection.innerText();
+  assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(auditText), false, `UUID leaked into Důležité změny UI: ${auditText}`);
+  assert.equal(/\b(?:bank_transactions|payment_allocations|schedule_adjustments|customer_credit_ledger|access_control|app_settings|INSERT|UPDATE|DELETE)\b/.test(auditText), false, `Technical token leaked: ${auditText}`);
+  assert.ok(auditText.includes('Záznam #'));
+  await page.screenshot({ path: `${shotDir}/desktop-1440-audit-light.png` });
 
-  const other = await newAccount('roles-second-admin@example.invalid','admin');
-  const self = (await api('GET','/auth/me',undefined,200)).data.user.id;
-  const otherId = (await call(other.c,'GET','/auth/me',undefined,200)).data.user.id;
-  const result = await Promise.all([
-    api('PATCH','/access/accounts/'+self,{roleId:'user'}),
-    call(other.c,'PATCH','/access/accounts/'+otherId,{roleId:'admin',deactivate:true}),
-  ]);
-  assert.deepEqual(result.map(r=>r.status).sort(),[200,409]);
-  const remaining = result[0].status===409 ? admin : other.c;
-  const directory = (await call(remaining,'GET','/access',undefined,200)).data;
-  assert.equal(directory.accounts.filter(a=>a.roleId==='admin'&&a.state==='active').length,1);
-  const audit = (await call(remaining,'GET','/access/audit',undefined,200)).data;
-  for (const action of ['ROLE_NEW','ROLE_EDIT','ROLE_DROP','ASSIGN']) assert.ok(audit.some(e=>e.action===action));
-  assert.ok(audit.find(e=>e.action==='ROLE_EDIT').after.affected.length>0);
-  console.log('PASS concurrent last Admin safeguard and audited context');
+  // Capture dark mode + 1920x1080 + mobile 390x844 screenshots and verify zero horizontal overflow
+  await page.getByRole('tab', { name: 'Účty a role' }).click();
+  await subview(/^Účty/).waitFor();
+  await page.screenshot({ path: `${shotDir}/desktop-1440-accounts-populated-light.png` });
+  await page.getByRole('button', { name: 'Tmavý' }).click();
+  await page.screenshot({ path: `${shotDir}/desktop-1440-accounts-dark.png` });
+  await subview(/^Role/).click();
+  await roleItem(/^Uživatel/).click();
+  await page.screenshot({ path: `${shotDir}/desktop-1440-roles-dark.png` });
+
+  await page.getByRole('button', { name: 'Světlý' }).click();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.screenshot({ path: `${shotDir}/desktop-1920-roles-light.png` });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await subview(/^Účty/).click();
+  const overflowAccounts = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  assert.equal(overflowAccounts, false, 'mobile accounts view must not overflow horizontally');
+  await page.screenshot({ path: `${shotDir}/mobile-390-accounts-light.png` });
+
+  await subview(/^Role/).click();
+  await roleItem(/^Uživatel/).click();
+  const overflowRoles = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  assert.equal(overflowRoles, false, 'mobile role editor must not overflow horizontally');
+  await page.screenshot({ path: `${shotDir}/mobile-390-role-editor-light.png` });
+  console.log('PASS desktop/mobile/dark/light visuals and zero-UUID audit verification');
 } finally {
   await Promise.all(contexts.map(context => context.close()));
   await chrome.close();

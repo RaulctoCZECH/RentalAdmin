@@ -47,7 +47,13 @@ export async function pairPayment(id: string, input: z.infer<typeof pairPaymentS
       const [customer] = await tx.select().from(customers).where(eq(customers.id, input.customerId)).for('update');
       if (!customer || customer.isArchived) throw new PaymentError('Vyberte aktivního zákazníka.');
       await tx.update(customers).set({ creditBalance: decimal(cents(customer.creditBalance) + available), updatedAt: new Date() }).where(eq(customers.id, customer.id));
-      await tx.insert(customerCreditLedger).values({ customerId: customer.id, paymentId: id, amount: decimal(available), entryType: 'overpayment', note: input.note || `Přeplatek z platby ${id}` });
+      await tx.insert(customerCreditLedger).values({
+        customerId: customer.id,
+        paymentId: id,
+        amount: decimal(available),
+        entryType: 'overpayment',
+        note: input.note || (payment.receiptNumber ? `Přeplatek z dokladu ${payment.receiptNumber}` : payment.vs ? `Přeplatek z platby (VS ${payment.vs})` : 'Přeplatek z platby'),
+      });
       available = 0n;
     }
     if (input.rememberAccount && input.customerId && payment.counterAccount) {

@@ -8,7 +8,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { AuthProvider, useAuth, useCan } from './context/AuthContext';
-import { InvitationView, LoginView } from './components/views/LoginView';
+import { LoginView } from './components/views/LoginView';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { TopProgressBar } from './components/ui/TopProgressBar';
 import { ViewErrorBoundary } from './components/common/AppErrorBoundary';
@@ -164,7 +164,6 @@ const ReauthenticationOverlay: React.FC = () => {
 };
 
 const AuthWrapper: React.FC = () => {
-  const [invitation] = useState(() => new URLSearchParams(location.hash.slice(1)).get('pozvanka'));
   const { user, loading, reauthenticationRequired } = useAuth();
 
   if (loading) {
@@ -176,7 +175,7 @@ const AuthWrapper: React.FC = () => {
   }
 
   if (!user) {
-    return invitation ? <InvitationView token={invitation} /> : <LoginView />;
+    return <LoginView />;
   }
 
   return (
