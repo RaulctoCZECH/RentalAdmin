@@ -1,3 +1,4 @@
+import type { Permission } from '../../server/src/shared/access';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { api } from '../api/client';
 import type { AuthMeResponse } from '../api/client';
@@ -8,6 +9,9 @@ export interface AuthUser {
   email: string;
   fullName?: string;
   role: UserRole;
+  roleId?: string;
+  roleName?: string;
+  permissions?: readonly Permission[];
   twoFactorEnabled: boolean;
 }
 
@@ -74,3 +78,20 @@ export const useAuth = () => {
   if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };
+
+export function firstAvailablePath(can: (permission: Permission) => boolean): string {
+  const routes: [Permission, string][] = [
+    ['overview', '/dashboard'],
+    ['devices.read', '/devices'],
+    ['customers.read', '/customers'],
+    ['payments.read', '/payments'],
+    ['gpc.preview', '/import'],
+    ['schedules.read', '/dashboard/schedules'],
+  ];
+  return routes.find(([permission]) => can(permission))?.[1] ?? '/settings';
+}
+
+export function useCan() {
+  const { user } = useAuth();
+  return (permission: Permission) => user?.role === 'admin' || Boolean(user?.permissions?.includes(permission));
+}

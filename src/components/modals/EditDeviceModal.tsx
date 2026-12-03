@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
@@ -19,7 +20,7 @@ import { Device, DeviceType, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface EditDeviceModalProps {
   device: Device;
@@ -34,6 +35,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const can = useCan();
   const { updateDevice, customers, addToast } = useApp();
 
   // Basic device fields
@@ -126,6 +128,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
   useOnClickOutside(modalRef, () => { if (!saveLock.current) void confirmClose(); }, isOpen);
   useOnEscape(() => { if (!saveLock.current) void confirmClose(); }, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   const handleDueDayChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -204,35 +207,44 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState('');
+  const reportFieldError = (field: string, message: string) => {
+    setErrorField(field);
+    setFormError(message);
+  };
+  const errorFor = (field: string) => formError && errorField === field ? formError : undefined;
+  const describedBy = (field: 'name' | 'monthlyPrice' | 'customer' | 'type' | 'startDate' | 'endDate', hint?: string) =>
+    [hint, errorFor(field) && 'device-form-error', (field === 'name' || field === 'monthlyPrice') && validation.errors[field] && `device-${field}-error`].filter(Boolean).join(' ') || undefined;
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saveLock.current) return;
     setFormError(null);
+    setErrorField('');
     if (!hasDeviceChanges()) {
       confirmClose.markClean();
       onClose();
       return;
     }
     if (!name.trim()) {
-      setFormError('Zadejte název zařízení.');
+      reportFieldError('name', 'Zadejte název zařízení.');
       return;
     }
     if (!type.trim()) {
-      setFormError('Vyberte typ zařízení.');
+      reportFieldError('type', 'Vyberte typ zařízení.');
       return;
     }
-    if (isAssigned) {
+    if (isAssigned && can('rentals.finance')) {
       const rentError = wholeCrownsError(String(monthlyRent));
       if (monthlyRent === '' || rentError) {
-        setFormError(rentError || 'Zadejte měsíční nájem v celých korunách.');
+        reportFieldError('monthlyPrice', rentError || 'Zadejte měsíční nájem v celých korunách.');
         return;
       }
       if (!startDate) {
-        setFormError('Zadejte datum začátku pronájmu.');
+        reportFieldError('startDate', 'Zadejte datum začátku pronájmu.');
         return;
       }
       if (endDate && endDate < startDate) {
-        setFormError('Plánovaný konec pronájmu nemůže předcházet jeho začátku.');
+        reportFieldError('endDate', 'Plánovaný konec pronájmu nemůže předcházet jeho začátku.');
         return;
       }
     }
@@ -319,8 +331,8 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
         {/* Form Body */}
         <form noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {formError && <p role="alert" className="px-5 pt-2.5 text-xs text-danger">{formError}</p>}
-          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2.5 text-xs text-danger">{message}</p>)}
+          {formError && <p id="device-form-error" role="alert" className="px-5 pt-2.5 text-xs text-danger">{formError}</p>}
+          {Object.entries(validation.errors).filter(([, message]) => Boolean(message)).map(([field, message]) => <p key={field} id={`device-${field}-error`} role="alert" className="px-5 pt-2.5 text-xs text-danger">{message}</p>)}
           <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {/* Název a typ zařízení */}
@@ -332,7 +344,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               id="edit-device-name"
               data-initial-focus
               type="text"
-              name="name" aria-invalid={!!validation.errors.name || formError === 'Zadejte název zařízení.'} value={name}
+              name="name" aria-invalid={Boolean(validation.errors.name || errorFor('name'))} aria-describedby={describedBy('name')} value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
               className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs font-semibold"
@@ -340,7 +352,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           </div>
 
 
-            <DeviceTypeSelect id="edit-device-type-input" value={type} onChange={value => { setType(value); confirmClose.markDirty(); }} />
+            <DeviceTypeSelect id="edit-device-type-input" ariaInvalid={Boolean(errorFor('type'))} ariaDescribedBy={describedBy('type')} value={type} onChange={value => { setType(value); confirmClose.markDirty(); }} />
             <div className="col-span-full device-evidence">
               <span>Kód zařízení: <strong>{device.code || device.internalCode || 'Neuveden'}</strong></span>
               <span>Sériové číslo: <strong>{device.serialNumber || 'Neuvedeno'}</strong></span>
@@ -375,7 +387,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       required
                       min={0}
                       step="1"
-                      name="monthlyPrice" aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
+                      name="monthlyPrice" disabled={!can('rentals.finance')} aria-invalid={Boolean(validation.errors.monthlyPrice || errorFor('monthlyPrice'))} aria-describedby={describedBy('monthlyPrice')} value={monthlyRent}
                       onChange={handleMonthlyRentChange}
 
                       className="w-full pl-3 pr-8 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink tabular-nums text-xs font-semibold"
@@ -393,6 +405,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <div className="relative flex rounded-md border border-rule-strong bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
                     <input
                       id="edit-device-due-day"
+                      disabled={!can('rentals.finance')}
                       type="number"
                       required
                       min={1}
@@ -423,6 +436,9 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   </label>
                   <CzechDateInput
                     id="edit-device-start-date"
+                    aria-invalid={Boolean(errorFor('startDate'))}
+                    aria-describedby={describedBy('startDate')}
+                    disabled={!can('rentals.finance')}
                     required
                     value={startDate}
                     onChange={setStartDate}
@@ -431,31 +447,34 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
                 <div>
                   <label htmlFor="edit-device-end-date" className="block text-ink-secondary font-semibold mb-1">
-                    Plánovaný konec pronájmu <span className="text-muted font-normal">(nepovinné)</span>
+                    Plánovaný konec pronájmu
                   </label>
                   <CzechDateInput
                     id="edit-device-end-date"
+                    aria-invalid={Boolean(errorFor('endDate'))}
+                    aria-describedby={describedBy('endDate')}
+                    disabled={!can('rentals.finance')}
                     value={endDate}
                     onChange={setEndDate}
                     placeholder="DD. MM. YYYY"
                   />
                   <p className="text-xs text-muted mt-1">
-                    Nevyplněno = na dobu neurčitou. Tento termín sám neukončí nájem ani nevyúčtuje předplacený měsíc. V den vrácení použijte Ukončit pronájem a zvolte závěrečné účtování.
+                    Nevyplněno = na dobu neurčitou. Pro vrácení použijte Ukončit pronájem.
                   </p>
                 </div>
               </div>
 
-              {/* Místo instalace / umístění zařízení */}
+              {/* Místo instalace */}
               <div>
                 <label htmlFor="edit-device-location" className="block text-ink-secondary font-semibold mb-1">
-                  Místo instalace / umístění zařízení <span className="text-muted font-normal">(nepovinné)</span>
+                  Místo instalace
                 </label>
                 <div className="relative">
                   <MapPin className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="edit-device-location"
                     type="text"
-                    name="installationAddress"
+                    name="installationAddress" disabled={!can('rentals.edit')}
                     autoComplete="street-address"
                     placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
                     value={location}

@@ -4,7 +4,7 @@ import { ArrowLeft, Check, Percent, X } from 'lucide-react';
 import type { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { scheduleAdjustmentSchema } from '../../../server/src/shared/contracts';
 import { cents, decimal, maxCents } from '../../../server/src/shared/money';
 import { getErrorMessage } from '../../utils/errors';
@@ -12,7 +12,7 @@ import { formatScheduleLabel } from '../../utils/financeUtils';
 import './modal-workspace.css';
 
 export function ScheduleAdjustmentDrawer({ schedule, onClose }: { schedule: PaymentSchedule; onClose: () => void }) {
-  const { adjustSchedule, customers, devices, formatCurrency, formatPeriod } = useApp();
+  const { adjustSchedule, getCustomerById, devices, formatCurrency, formatPeriod } = useApp();
   const [kind, setKind] = useState<'discount' | 'writeoff'>('discount');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -24,12 +24,13 @@ export function ScheduleAdjustmentDrawer({ schedule, onClose }: { schedule: Paym
   const requestClose = () => { if (!submitting.current) void confirmClose(); };
   useOnClickOutside(drawerRef, requestClose);
   useOnEscape(requestClose);
+  useFocusTrap(drawerRef, true);
   const effectiveAmount = kind === 'writeoff' ? String(schedule.remainingAmount) : amount;
   const input = scheduleAdjustmentSchema.safeParse({ kind, amount: effectiveAmount, reason, expectedRemainingAmount: schedule.remainingAmount });
   const validAmount = /^\d+$/.test(effectiveAmount) && Number(effectiveAmount) > 0 && Number(effectiveAmount) <= schedule.remainingAmount;
   const reduction = validAmount ? cents(effectiveAmount) : 0n;
   const remainingAfter = Number(decimal(maxCents(0n, cents(schedule.remainingAmount) - reduction)));
-  const customer = customers.find(c => c.id === schedule.customerId);
+  const customer = getCustomerById(schedule.customerId);
   const device = devices.find(d => d.id === schedule.deviceId);
 
   const submit = async (event: FormEvent) => {
@@ -54,7 +55,7 @@ export function ScheduleAdjustmentDrawer({ schedule, onClose }: { schedule: Paym
     }
   };
 
-  return createPortal(<div className="workspace-drawer-overlay z-[70]">
+  return createPortal(<div className="workspace-drawer-overlay">
     <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="schedule-adjustment-title" aria-describedby="schedule-adjustment-scope" className="workspace-drawer workspace-drawer--compact" style={{ width: 'min(100%, 34rem)' }}>
       <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
         <div className="flex items-start gap-3 min-w-0">
@@ -65,13 +66,13 @@ export function ScheduleAdjustmentDrawer({ schedule, onClose }: { schedule: Paym
       </div>
       <form onSubmit={submit} className="flex flex-col flex-1 min-h-0" noValidate aria-busy={isSubmitting}>
         <div className="dialog-body flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs">
-          <div className="space-y-1"><p className="font-semibold text-ink">{customer?.name || 'Zákazník'}{device && ` · ${device.name}`}</p><p id="schedule-adjustment-scope" className="text-ink-secondary leading-relaxed">Změna platí pouze pro tento předpis. Měsíční nájemné a ostatní měsíce zůstanou stejné. Již přijaté platby se zachovají.</p></div>
+          <div className="space-y-1"><p className="font-semibold text-ink">{customer?.name || schedule.customerName || 'Zákazník'}{device && ` · ${device.name}`}</p><p id="schedule-adjustment-scope" className="text-ink-secondary leading-relaxed">Úprava sníží pouze tento předpis; ostatní měsíce a přijaté platby zůstávají beze změny.</p></div>
           <fieldset disabled={isSubmitting} className="space-y-3">
             <legend className="font-semibold text-ink mb-2">Co chcete upravit?</legend>
             <label className={`flex gap-2.5 p-3 rounded-lg border cursor-pointer ${kind === 'discount' ? 'border-primary bg-primary-soft/40' : 'border-rule'}`}><input type="radio" name="adjustment-kind" value="discount" checked={kind === 'discount'} onChange={() => { setKind('discount'); setError(null); }} className="mt-0.5 accent-primary" /><span><strong className="block text-ink">Sleva / částečný odpis</strong><span className="block text-muted mt-1">Snížit nedoplatek o dohodnutou částku.</span></span></label>
             <label className={`flex gap-2.5 p-3 rounded-lg border cursor-pointer ${kind === 'writeoff' ? 'border-primary bg-primary-soft/40' : 'border-rule'}`}><input type="radio" name="adjustment-kind" value="writeoff" checked={kind === 'writeoff'} onChange={() => { setKind('writeoff'); setError(null); }} className="mt-0.5 accent-primary" /><span><strong className="block text-ink">Odepsat celý nedoplatek</strong><span className="block text-muted mt-1">Prominout zbývajících {formatCurrency(schedule.remainingAmount)}.</span></span></label>
             <div><label htmlFor="schedule-adjustment-amount" className="block text-ink-secondary font-semibold mb-1.5">{kind === 'discount' ? 'Výše slevy / odpisu (Kč)' : 'Částka k odpisu (Kč)'} <span className="text-danger">*</span></label><input id="schedule-adjustment-amount" name="amount" type="number" min="1" max={schedule.remainingAmount} step="1" inputMode="numeric" value={effectiveAmount} readOnly={kind === 'writeoff'} onChange={event => { setAmount(event.target.value); setError(null); }} aria-describedby="schedule-adjustment-limit" className="w-full px-3 py-2 border border-rule-strong rounded-control bg-surface text-sm text-ink tabular-nums focus:border-primary focus:outline-hidden read-only:bg-surface-subtle" placeholder="Např. 500" /><p id="schedule-adjustment-limit" className="text-muted mt-1.5">Nejvýše {formatCurrency(schedule.remainingAmount)}, v celých korunách.</p></div>
-            <div><label htmlFor="schedule-adjustment-reason" className="block text-ink-secondary font-semibold mb-1.5">Důvod <span className="text-danger">*</span></label><textarea id="schedule-adjustment-reason" name="reason" rows={3} maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setError(null); }} className="w-full px-3 py-2 border border-rule-strong rounded-control bg-surface text-sm text-ink focus:border-primary focus:outline-hidden resize-y" placeholder="Např. Dohodnutá sleva za tento měsíc" /><p className="text-muted mt-1.5">Částka a důvod se uloží do historie předpisu i zákazníka.</p></div>
+            <div><label htmlFor="schedule-adjustment-reason" className="block text-ink-secondary font-semibold mb-1.5">Důvod <span className="text-danger">*</span></label><textarea id="schedule-adjustment-reason" name="reason" rows={3} maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setError(null); }} className="w-full px-3 py-2 border border-rule-strong rounded-control bg-surface text-sm text-ink focus:border-primary focus:outline-hidden resize-none" placeholder="Např. Dohodnutá sleva za tento měsíc" /></div>
           </fieldset>
           <dl className="space-y-2 border-t border-rule pt-4"><div className="flex justify-between gap-3"><dt className="text-muted">Předpis před úpravou</dt><dd className="font-semibold tabular-nums">{formatCurrency(schedule.scheduledAmount)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted">Již zaplaceno</dt><dd className="font-semibold tabular-nums">{formatCurrency(schedule.paidAmount)}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted">Předpis po úpravě</dt><dd className="font-semibold tabular-nums">{validAmount ? formatCurrency(schedule.scheduledAmount - Number(decimal(reduction))) : '—'}</dd></div></dl>
         </div>

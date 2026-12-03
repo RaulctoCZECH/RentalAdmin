@@ -1,3 +1,4 @@
+import { firstAvailablePath, useCan } from '../../context/AuthContext';
 import { isCurrentDebtSchedule, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 import React from 'react';
@@ -17,6 +18,12 @@ import { useApp } from '../../context/AppContext';
 import { czechCount } from '../../utils/formatters';
 
 export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ isOpen = false, onClose = () => {} }) => {
+  const can = useCan();
+  const enabledPaths = new Set([
+    can('overview') && '/dashboard', can('devices.read') && '/devices',
+    can('customers.read') && '/customers', can('payments.read') && '/payments',
+    can('gpc.preview') && '/import',
+  ]);
   const sidebarRef = useRef<HTMLElement>(null);
   useFocusTrap(sidebarRef, isOpen);
   useOnEscape(onClose, isOpen);
@@ -74,7 +81,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
     {isOpen && <button type="button" aria-label="Zavřít hlavní navigaci" onClick={onClose} className="fixed inset-0 bg-overlay/50 z-40 lg:hidden" />}
     <aside ref={sidebarRef} id="app-sidebar" aria-label="Hlavní navigace" role={isOpen ? 'dialog' : undefined} aria-modal={isOpen || undefined} className={`app-sidebar text-ink flex-col border-r select-none shrink-0 h-dvh fixed inset-y-0 left-0 z-50 transition-transform lg:sticky lg:top-0 lg:translate-x-0 ${isOpen ? 'flex translate-x-0' : 'hidden -translate-x-full'} lg:flex`}>
       <div className="sidebar-brand">
-        <Link to="/dashboard" onClick={onClose} aria-label="Správa pronájmů, přehled" className="flex items-center gap-3 min-w-0">
+        <Link to={firstAvailablePath(can)} onClick={onClose} aria-label="Správa pronájmů" className="flex items-center gap-3 min-w-0">
           <div className="brand-mark shrink-0"><Layers className="w-5 h-5" aria-hidden="true" /></div>
           <div className="min-w-0">
             <div className="text-sm font-semibold text-ink leading-tight">Správa pronájmů</div>
@@ -85,7 +92,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
 
       {/* Nav Menu */}
       <nav className="sidebar-nav flex-1 overflow-y-auto">
-        {navItems.map((item) => {
+        {navItems.filter(item => enabledPaths.has(item.path)).map((item) => {
           const Icon = item.icon;
           const active = isActive(item.path);
           return (

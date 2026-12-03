@@ -5,7 +5,7 @@ import { paymentConfirmationNumber } from '../../utils/paymentPresentation';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 
 export function PaymentReceiptButton({ transaction, onOpen }: { transaction: BankTransaction; onOpen: () => void }) {
-  const { setGlobalReceiptData, customers, devices, schedules } = useApp();
+  const { setGlobalReceiptData, getCustomerById, devices, schedules } = useApp();
   const receiptNumber = paymentConfirmationNumber(transaction);
   if (!receiptNumber) return null;
   const isCash = transaction.paymentType === 'cash';
@@ -17,18 +17,20 @@ export function PaymentReceiptButton({ transaction, onOpen }: { transaction: Ban
         : 'text-primary-ink bg-primary-soft/80 hover:bg-primary-soft border-primary/25'
     }`}
     onClick={() => {
-      const customer = customers.find(c => c.id === (transaction.customerId || transaction.allocations[0]?.customerId));
+      const customer = getCustomerById(transaction.customerId || transaction.allocations[0]?.customerId);
+      const note = getPaymentDisplayNote(transaction);
       onOpen();
       setGlobalReceiptData({
         receiptNumber, date: transaction.date, totalAmount: transaction.amount,
         paymentType: isCash ? 'cash' : 'bank', bankTransactionId: transaction.id,
-        cashierName: transaction.receivedByUsername || 'Neznámý uživatel', payerName: customer?.name || transaction.counterAccountName || 'Plátce',
+        cashierName: transaction.receivedByUsername || 'Neznámý uživatel', payerName: customer?.name || transaction.payerDisplayName || transaction.counterAccountName || 'Plátce',
         payerIc: customer?.ic, payerAddress: [customer?.street, customer?.city, customer?.zip].filter(Boolean).join(', '),
-        purpose: getPaymentDisplayNote(transaction),
+        creditAmount: transaction.creditAmount,
+        purpose: note === '—' ? undefined : note,
         items: transaction.allocations.map(a => {
           const schedule = schedules.find(s => s.id === a.paymentScheduleId);
           const device = devices.find(d => d.id === (a.deviceId || schedule?.deviceId));
-          return { scheduleId: a.paymentScheduleId, period: schedule?.period || '', customerName: customer?.name || 'Zákazník', deviceName: device?.name || 'Zařízení', deviceCode: device?.code, vs: schedule?.vs || '', amount: a.originalAmount ?? a.amount };
+          return { scheduleId: a.paymentScheduleId, period: schedule?.period || '', customerName: getCustomerById(a.customerId)?.name || schedule?.customerName || customer?.name || 'Zákazník', deviceName: device?.name || 'Zařízení', deviceCode: device?.code, vs: schedule?.vs || '', amount: a.originalAmount ?? a.amount };
         }),
         providerDetails: transaction.receiptSnapshot?.providerDetails || undefined,
       });

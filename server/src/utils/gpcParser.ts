@@ -29,7 +29,7 @@ const RECORD_075_SHORT_TEXT_END = RECORD_075_SHORT_TEXT_START + RECORD_075_SHORT
 
 function parseAboDate(rawDate: string, lineNumber: number): string {
   if (!/^\d{6}$/.test(rawDate)) {
-    throw new GpcParseError(`Řádek ${lineNumber}: datum na pozicích 92–97 nemá formát DDMMYY.`);
+    throw new GpcParseError(`Nahraný soubor nemá platný formát GPC výpisu (neplatné datum na řádku ${lineNumber}).`);
   }
 
   const day = Number(rawDate.slice(0, 2));
@@ -43,7 +43,7 @@ function parseAboDate(rawDate: string, lineNumber: number): string {
     || candidate.getUTCMonth() !== month - 1
     || candidate.getUTCDate() !== day
   ) {
-    throw new GpcParseError(`Řádek ${lineNumber}: datum „${rawDate}“ není platné.`);
+    throw new GpcParseError(`Nahraný soubor nemá platný formát GPC výpisu (neplatné datum na řádku ${lineNumber}).`);
   }
 
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -83,24 +83,24 @@ export function extractMessageFrom076(line: string): string | null {
 function parse075(rawLine: string, lineNumber: number): GpcTransaction | null {
   if (rawLine.length < 97) {
     throw new GpcParseError(
-      `Řádek ${lineNumber}: záznam 075 je příliš krátký (${rawLine.length} znaků, očekáváno alespoň 97).`,
+      `Nahraný soubor nemá platný formát GPC výpisu (neúplný řádek ${lineNumber}).`,
     );
   }
 
   const movementType = rawLine.slice(60, 61);
   if (movementType === '1') return null;
   if (movementType !== '2') {
-    throw new GpcParseError(`Řádek ${lineNumber}: neznámý typ pohybu „${movementType}“.`);
+    throw new GpcParseError(`Nahraný soubor nemá platný formát GPC výpisu (neplatný typ pohybu na řádku ${lineNumber}).`);
   }
 
   const amountInHellersRaw = rawLine.slice(48, 60);
   if (!/^\d{12}$/.test(amountInHellersRaw)) {
-    throw new GpcParseError(`Řádek ${lineNumber}: částka na pozicích 49–60 není číselná.`);
+    throw new GpcParseError(`Nahraný soubor nemá platný formát GPC výpisu (neplatná částka na řádku ${lineNumber}).`);
   }
 
   const amountInHellers = Number(amountInHellersRaw);
   if (!Number.isSafeInteger(amountInHellers) || amountInHellers <= 0) {
-    throw new GpcParseError(`Řádek ${lineNumber}: příchozí částka musí být vyšší než nula.`);
+    throw new GpcParseError(`Nahraný soubor nemá platný formát GPC výpisu (neplatná příchozí částka na řádku ${lineNumber}).`);
   }
 
   // Přesně 20 znaků: indexy 97–116. Index 117 už patří dalšímu poli.
@@ -123,17 +123,20 @@ function parse075(rawLine: string, lineNumber: number): GpcTransaction | null {
  * Sekvenčně parsuje příchozí transakce (typ pohybu 2) ze záznamů 075 a
  * přiřadí jim bezprostředně navazující doplňkové záznamy 076.
  */
+export const normalizeGpcLines = (content: string): string[] =>
+  content.replace(/^\uFEFF/, '').split(/\r?\n/).map(line => line.replace(/\u001a+$/, ''));
+
 export function parseGpc(content: string): GpcTransaction[] {
-  if (typeof content !== 'string' || content.trim().length === 0) {
-    throw new GpcParseError('Soubor je prázdný.');
+  const lines = typeof content === 'string' ? normalizeGpcLines(content) : [];
+  if (!lines.some(line => line.trim())) {
+    throw new GpcParseError('Nahraný soubor je prázdný.');
   }
 
-  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
   const transactions: GpcTransaction[] = [];
   let transactionRecordCount = 0;
 
   for (let index = 0; index < lines.length; index += 1) {
-    const rawLine075 = lines[index].replace(/\u001a$/, '');
+    const rawLine075 = lines[index];
     if (!rawLine075.startsWith('075')) continue;
 
     transactionRecordCount += 1;
@@ -146,7 +149,7 @@ export function parseGpc(content: string): GpcTransaction[] {
     while (index + 1 < lines.length && lines[index + 1].startsWith('076')) {
       index += 1;
       hasContinuation = true;
-      const rawLine076 = lines[index].replace(/\u001a$/, '');
+      const rawLine076 = lines[index];
       sourceLines.push(rawLine076);
       const messagePart = extractMessageFrom076(rawLine076);
       if (messagePart) fullMessageParts.push(messagePart);
@@ -165,7 +168,9 @@ export function parseGpc(content: string): GpcTransaction[] {
   }
 
   if (transactionRecordCount === 0) {
-    throw new GpcParseError('Soubor neobsahuje žádný záznam typu 075.');
+    throw new GpcParseError(lines.some(line => line.startsWith('074'))
+      ? 'GPC výpis neobsahuje žádné pohyby.'
+      : 'Nahraný soubor nemá platný formát GPC výpisu.');
   }
 
   return transactions;

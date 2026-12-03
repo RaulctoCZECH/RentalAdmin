@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { canonicalBankAccount } from '../../../server/src/shared/accounts';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
@@ -20,7 +21,7 @@ import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface AccountEntry {
   id: string;
@@ -90,6 +91,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [status, setStatus] = useState<CustomerStatus>('active');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const mayEditMatching = useCan()('customers.matching') || isNew;
   const [variableSymbol, setVariableSymbol] = useState('');
   const [address, setAddress] = useState('');
   const [relationshipStartDate, setRelationshipStartDate] = useState('');
@@ -134,6 +136,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, hasUnsavedChanges);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -459,7 +462,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="např. Sandál"
+                  placeholder="např. Novák"
                   id="customerLastName"
                   aria-invalid={!!errorMsg && errorField === "customerLastName"}
                   aria-describedby={errorMsg && errorField === "customerLastName" ? "customer-form-error" : undefined}
@@ -491,7 +494,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
               <div>
                 <label htmlFor="customerEmail" className="block text-ink-secondary font-semibold mb-1">
-                  E-mail <span className="text-muted font-normal text-xs">(nepovinné)</span>
+                  E-mail
                 </label>
                 <input
                   type="email"
@@ -506,8 +509,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
             </div>
 
-            {/* Řádek 3: Stav klienta | Variabilní symbol | Zákazníkem od */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label htmlFor="customerStatus" className="block text-ink-secondary font-semibold mb-1">
                   Stav klienta
@@ -526,20 +528,25 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 </select>
               </div>
 
-              <div>
+              <div className="sm:col-span-2 sm:row-start-2">
                 <label htmlFor="customerVs" className="block text-ink-secondary font-semibold mb-1">
                   Variabilní symbol zákazníka
                 </label>
                 <input
-                  id="customerVs"
+                  id="customerVs" disabled={!mayEditMatching}
                   inputMode="numeric"
                   maxLength={10}
                   value={variableSymbol}
                   onChange={event=>setVariableSymbol(event.target.value)}
-                  aria-invalid={errorField==='customerVs'}
+                  aria-invalid={Boolean(errorMsg && errorField === 'customerVs')}
+                  aria-describedby={errorMsg && errorField === 'customerVs' ? 'customerVs-hint customer-form-error' : 'customerVs-hint'}
                   className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink tabular-nums font-semibold text-xs"
-                  placeholder="Přidělí se při vytvoření"
+                  placeholder={customer ? 'Zadejte variabilní symbol' : 'Nechte prázdné pro automatické přidělení'}
                 />
+                <p id="customerVs-hint" className="mt-1 text-xs text-muted">
+                  {customer ? 'Změna se projeví v nových předpisech a dokladech.'
+                    : 'Společný pro předpisy a doklady zákazníka. Pokud pole necháte prázdné, symbol přidělí systém.'}
+                </p>
               </div>
 
               <div>
@@ -554,14 +561,11 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 />
               </div>
             </div>
-            <p className="text-xs text-muted -mt-2">
-              Tento symbol používají všechny pronájmy zákazníka. Nové předpisy ho přebírají. Už vystavené předpisy a doklady si nechávají symbol, se kterým byly vydány.
-            </p>
 
             {/* Řádek 4: Adresa */}
             <div>
               <label htmlFor="customerAddress" className="block text-ink-secondary font-semibold mb-1">
-                Adresa (bydliště / instalace) <span className="text-muted font-normal text-xs">(nepovinné)</span>
+                Adresa (bydliště / instalace)
               </label>
               <input
                 type="text"
@@ -577,10 +581,10 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           </div>
 
           {/* 2. BANKOVNÍ ÚČTY PRO AUTOMATICKÉ PÁROVÁNÍ */}
-          <div className="space-y-2.5">
+          <fieldset className="space-y-2.5 min-w-0" disabled={!mayEditMatching}>
             <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
               <CreditCard className="w-3.5 h-3.5 text-ink-secondary" />
-              <span>Bankovní účty pro automatické párování <span className="text-muted font-normal text-xs">(volitelné)</span></span>
+              <span>Bankovní účty pro automatické párování</span>
             </div>
 
             {/* Zadávací řádek pro přidání účtu */}
@@ -693,6 +697,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                           }}
                           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
                           aria-invalid={!!errorMsg && errorField === 'editAccountNumber'}
+                          aria-describedby={errorMsg && errorField === 'editAccountNumber' ? 'customer-form-error' : undefined}
                           className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs focus:border-primary focus:outline-hidden"
                         />
                       </div>
@@ -708,6 +713,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                           onChange={(event) => setEditBankCode(event.target.value.replace(/\D/g, '').slice(0, 4))}
                           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
                           aria-invalid={!!errorMsg && errorField === 'editBankCode'}
+                          aria-describedby={errorMsg && errorField === 'editBankCode' ? 'customer-form-error' : undefined}
                           className="w-full px-2 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs text-center focus:border-primary focus:outline-hidden"
                         />
                       </div>
@@ -715,6 +721,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                         <label className="sr-only" htmlFor={`edit-owner-${acc.id}`}>Majitel účtu</label>
                         <input
                           id={`edit-owner-${acc.id}`}
+                          aria-invalid={Boolean(errorMsg && errorField === 'editPayerName')}
+                          aria-describedby={errorMsg && errorField === 'editPayerName' ? 'customer-form-error' : undefined}
                           type="text"
                           value={editPayerName}
                           onChange={(event) => setEditPayerName(event.target.value)}
@@ -764,13 +772,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 ))}
               </div>
             )}
-          </div>
+          </fieldset>
 
           {/* Interní poznámka */}
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
               <FileText className="w-3.5 h-3.5 text-ink-secondary" />
-              <span>Interní poznámka <span className="text-muted font-normal text-xs">(volitelné)</span></span>
+              <span>Interní poznámka</span>
             </div>
             <label className="sr-only" htmlFor="customerNote">Interní poznámka</label>
             <textarea

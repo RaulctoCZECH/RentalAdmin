@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import { useSearchParams } from 'react-router-dom';
 import './list-workspace.css';
@@ -5,7 +6,7 @@ import { matchesSearch } from '../../utils/search';
 import { StatusBadge } from '../common/StatusBadge';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  Plus,
+  Banknote,
   ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -17,7 +18,7 @@ import { Button } from '../ui/Button';
 import { FilterSelect } from '../ui/FilterSelect';
 import { Skeleton } from '../ui/Skeleton';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
-import { hasPaymentDetail, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
+import { canPairPayment, unassignedPaymentAmount, hasPaymentDetail, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
 import { readPageSize, writePageSize } from '../../utils/pageSize';
 import type { BankTransaction, Customer } from '../../types';
 
@@ -29,7 +30,7 @@ function paymentCustomer(tx: BankTransaction, customers: Customer[]) {
 
 function paymentIdentity(tx: BankTransaction, customers: Customer[]) {
   const customer = paymentCustomer(tx, customers);
-  if (tx.paymentType === 'cash') return tx.receiptSnapshot?.payerName || customer?.name || 'Hotovostní úhrada';
+  if (tx.paymentType === 'cash') return tx.receiptSnapshot?.payerName || customer?.name || tx.payerDisplayName || 'Hotovostní úhrada';
   return tx.counterAccountName || tx.counterAccount || 'Bez protiúčtu';
 }
 
@@ -37,10 +38,6 @@ function paymentSortKey(tx: BankTransaction, customers: Customer[]) {
   const customer = paymentCustomer(tx, customers);
   if (tx.paymentType === 'cash') return tx.receiptSnapshot?.payerName || customer?.name || '';
   return tx.counterAccountName || tx.counterAccount || '';
-}
-
-function canPairPayment(tx: BankTransaction) {
-  return (tx.creditAmount ?? 0) <= 0 && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated');
 }
 
 function getInitialTab(): PaymentsTab {
@@ -51,10 +48,12 @@ function getInitialTab(): PaymentsTab {
 }
 
 export const PaymentsView: React.FC = () => {
+  const can = useCan();
+  const mayPair = (tx: BankTransaction) => can('payments.pair') && canPairPayment(tx);
   const {
     isLoading,
     transactions,
-    customers,
+    allCustomers: customers,
     devices,
     schedules,
     currentBillingPeriod,
@@ -68,7 +67,8 @@ export const PaymentsView: React.FC = () => {
 
   const openTransactionDrawer = (tx: BankTransaction) => {
     if (!hasPaymentDetail(tx)) {
-      if (canPairPayment(tx)) setPairingTransaction(tx);
+      if (mayPair(tx)) setPairingTransaction(tx);
+      else setSelectedTransactionId(tx.id);
       return;
     }
     const targetScheduleId = unifiedScheduleForPayment(tx, schedules);
@@ -132,9 +132,7 @@ export const PaymentsView: React.FC = () => {
 
   const counts = useMemo(() => {
     const scopeList = periodTransactions;
-    const pendingList = transactions.filter((transaction) => (
-      transaction.status === 'requires_confirmation' || transaction.status === 'unassigned' || transaction.status === 'partially_allocated'
-    ));
+    const pendingList = transactions.filter(canPairPayment);
     const pairedList = scopeList.filter((transaction) => transaction.status === 'paired');
     const partialList = scopeList.filter((transaction) => transaction.status === 'partially_allocated');
     const cancelledList = scopeList.filter((transaction) => transaction.status === 'cancelled');
@@ -143,7 +141,7 @@ export const PaymentsView: React.FC = () => {
       all: scopeList.length,
       allAmount: scopeList.filter((t) => t.status !== 'cancelled').reduce((s, t) => s + t.amount, 0),
       pending: pendingList.length,
-      pendingAmount: pendingList.reduce((s, t) => s + t.amount, 0),
+      pendingAmount: pendingList.reduce((s, t) => s + unassignedPaymentAmount(t), 0),
       paired: pairedList.length,
       pairedAmount: pairedList.reduce((s, t) => s + t.amount, 0),
       partial: partialList.length,
@@ -163,7 +161,7 @@ export const PaymentsView: React.FC = () => {
       if (filterMethod === 'cash' && t.paymentType !== 'cash') return false;
 
       // Status tab filter
-      if (activeTab === 'pending' && t.status !== 'requires_confirmation' && t.status !== 'unassigned' && t.status !== 'partially_allocated') return false;
+      if (activeTab === 'pending' && !canPairPayment(t)) return false;
       if (activeTab === 'paired' && t.status !== 'paired') return false;
       if (activeTab === 'partial' && t.status !== 'partially_allocated') return false;
       if (activeTab === 'cancelled' && t.status !== 'cancelled') return false;
@@ -279,23 +277,23 @@ export const PaymentsView: React.FC = () => {
       {/* Header bar with Quick Action */}
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Platby</h2>
-        <button type="button"
+        {can('payments.cash') && <button type="button"
           onClick={() => setIsCashModalOpen(true)}
           className="page-action"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Banknote className="w-4 h-4" />
           <span>Přijmout hotovost</span>
-        </button>
+        </button>}
       </div>
 
       <section className="panel overflow-hidden" aria-label="Rychlé filtry transakcí">
         <div className="kpi-strip kpi-strip--5" role="group" aria-label="Filtrovat platby podle stavu">
           {([
-            ['all', selectedMonth === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, `Bez storen ${formatCurrency(counts.allAmount)}`, 'text-ink'],
-            ['pending', 'K přiřazení', counts.pending, `Všechna období; ${formatCurrency(counts.pendingAmount)}`, counts.pending > 0 ? 'text-warning' : 'text-ink'],
-            ['paired', 'Spárováno', counts.paired, `Původní objem ${formatCurrency(counts.pairedAmount)}`, 'text-success'],
-            ['partial', 'Částečně přiřazeno', counts.partial, `Původní objem ${formatCurrency(counts.partialAmount)}`, counts.partial > 0 ? 'text-warning' : 'text-ink'],
-            ['cancelled', 'Stornované platby', counts.cancelled, `Objem storen ${formatCurrency(counts.cancelledAmount)}`, counts.cancelled > 0 ? 'text-danger' : 'text-ink'],
+            ['all', selectedMonth === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, `${formatCurrency(counts.allAmount)}${counts.cancelled > 0 ? ' bez storen' : ''}`, 'text-ink'],
+            ['pending', selectedMonth === 'all' ? 'K přiřazení' : 'K přiřazení · vše', counts.pending, formatCurrency(counts.pendingAmount), counts.pending > 0 ? 'text-warning' : 'text-ink'],
+            ['paired', 'Spárováno', counts.paired, formatCurrency(counts.pairedAmount), 'text-success'],
+            ['partial', 'Částečně', counts.partial, formatCurrency(counts.partialAmount), counts.partial > 0 ? 'text-warning' : 'text-ink'],
+            ['cancelled', 'Stornováno', counts.cancelled, formatCurrency(counts.cancelledAmount), counts.cancelled > 0 ? 'text-danger' : 'text-ink'],
           ] as const).map(([id, label, value, description, tone]) => (
             <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)} className="kpi-tile">
               <span className="kpi-label">{label}</span><strong className={`kpi-value ${tone}`}>{value}</strong><span className="kpi-sub">{description}</span>
@@ -313,7 +311,7 @@ export const PaymentsView: React.FC = () => {
         >
           <WorkspaceTableSearch id="filter-payments-search" label="Hledat platbu podle účtu, plátce, variabilního symbolu nebo dokladu" placeholder="Plátce, účet, VS, zpráva, doklad…" value={searchTerm} onChange={setSearchTerm} />
           <FilterSelect aria-label="Způsob úhrady" data-no-dirty value={filterMethod} onChange={event => setFilterMethod(event.target.value)}>
-            <option value="all">Všechny způsoby úhrady</option>
+            <option value="all">Všechny způsoby</option>
             <option value="bank">Bankovní převod</option>
             <option value="cash">Hotovost</option>
           </FilterSelect>
@@ -356,16 +354,17 @@ export const PaymentsView: React.FC = () => {
                     </div>
                     <div className="payment-actions flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                       <StatusBadge type="transaction" status={tx.status} />
-                      {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
+                      {hasPaymentDetail(tx) && <Button type="button" variant="secondary" size="sm" aria-label={`Detail platby ${formatCurrency(tx.amount)} ze dne ${formatDate(tx.date)}`} onClick={() => openTransactionDrawer(tx)}>Detail</Button>}
+                      {mayPair(tx) && tx.status === 'requires_confirmation' && (
                         <Button type="button" variant="primary" size="sm" onClick={() => setPairingTransaction(tx)}>Zkontrolovat a spárovat</Button>
                       )}
-                      {canPairPayment(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
+                      {mayPair(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
                         <Button type="button" variant="secondary" size="sm" onClick={() => setPairingTransaction(tx)}>{tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}</Button>
                       )}
                     </div>
                     <div className="payment-meta space-y-1 text-ink-secondary break-words">
                       {tx.paymentType !== 'cash' && tx.counterAccount && <div>Účet: {tx.counterAccount}</div>}
-                      <div>VS: {tx.vs || 'Neuveden'}</div>
+                      <div>VS: {tx.vs || '—'}</div>
                       <div>
                         {displayNote.length > 45 && displayNote !== '—' ? (
                           <>
@@ -445,21 +444,27 @@ export const PaymentsView: React.FC = () => {
                     <tr
                       key={tx.id}
                       onClick={() => openTransactionDrawer(tx)}
+                      tabIndex={hasPaymentDetail(tx) || mayPair(tx) ? 0 : undefined}
+                      onKeyDown={event => {
+                        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+                        event.preventDefault();
+                        openTransactionDrawer(tx);
+                      }}
                       className={`group cursor-pointer transition-colors ${tx.status === 'cancelled' ? 'payment-cancelled-row' : 'hover:bg-surface-subtle/80'}`}
                     >
                       {/* Datum */}
                       <td className="py-1.5 pl-3.5 pr-2.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap">
-                        <button type="button" className="list-record-link !text-xs" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{formatDate(tx.date)}</button>
+                        {formatDate(tx.date)}
                       </td>
                       {/* Typ úhrady */}
                       <td className="py-1.5 px-2.5 align-middle text-center text-xs whitespace-nowrap">
                         {isCash ? (
-                          <span title="Hotovost" className="ui-status-pill border-rule bg-surface-raised text-ink-secondary font-medium">
-                            <span>Hotovost</span>
+                          <span title="Hotovost" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-ink-secondary font-medium">
+                            Hotovost
                           </span>
                         ) : (
-                          <span title="Bankovní převod" className="ui-status-pill border-rule bg-surface-raised text-ink-secondary font-medium">
-                            <span>Převod</span>
+                          <span title="Bankovní převod" className="inline-flex items-center px-2 py-0.5 rounded-control border border-rule bg-surface-raised text-ink-secondary font-medium">
+                            Převod
                           </span>
                         )}
                       </td>
@@ -470,7 +475,7 @@ export const PaymentsView: React.FC = () => {
                       {/* Plátce & Doklad */}
                       <td className="py-1.5 px-2.5 align-middle text-xs min-w-0">
                         <div className="tabular-nums font-semibold text-ink text-xs truncate" title={isCash ? undefined : bankPrimary}>
-                          {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : bankPrimary}
+                          {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || tx.payerDisplayName || 'Hotovostní úhrada') : bankPrimary}
                         </div>
                         {!isCash && tx.counterAccount && tx.counterAccountName && (
                           <div className="text-xs text-ink-secondary mt-px truncate leading-tight" title={tx.counterAccountName}>
@@ -480,7 +485,7 @@ export const PaymentsView: React.FC = () => {
                       </td>
                       {/* VS */}
                       <td className="py-1.5 px-2.5 align-middle tabular-nums font-medium text-primary-ink text-xs whitespace-nowrap">
-                        {tx.vs || <span className="text-muted font-normal font-sans">Neuveden</span>}
+                        {tx.vs || <span className="text-muted font-normal font-sans">—</span>}
                       </td>
                       {/* Zpráva — kliknutím rozbalit celý text bez duplikace */}
                       {(() => {
@@ -531,7 +536,7 @@ export const PaymentsView: React.FC = () => {
                             const dev = devices.find((d) => d.id === alloc.deviceId);
                             const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
                             const subText = `${dev?.code || dev?.name || ''}${sch ? ` (${formatPeriod(sch.period)})` : ''}`.trim();
-                            return { customerName: cust?.name || '', subText };
+                            return { customerName: cust?.name || sch?.customerName || tx.payerDisplayName || '', subText };
                           });
                           const uniqueCustomers = [...new Set(allocLines.map((item) => item.customerName).filter(Boolean))];
                           const primaryTitle = uniqueCustomers.length > 1
@@ -581,14 +586,15 @@ export const PaymentsView: React.FC = () => {
                       <td className="py-1 pl-2.5 pr-3.5 align-middle text-center whitespace-nowrap">
                         <div className="payment-actions">
                           <StatusBadge type="transaction" status={tx.status} />
-                          {(canPairPayment(tx) && (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated')) && (
+                          {(hasPaymentDetail(tx) || mayPair(tx)) && (
                             <div className="payment-actions-row">
-                              {canPairPayment(tx) && tx.status === 'requires_confirmation' && (
+                              {hasPaymentDetail(tx) && <Button type="button" variant="secondary" size="sm" aria-label={`Detail platby ${formatCurrency(tx.amount)} ze dne ${formatDate(tx.date)}`} onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>Detail</Button>}
+                              {mayPair(tx) && tx.status === 'requires_confirmation' && (
                                 <Button type="button" variant="primary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
                                   Zkontrolovat a spárovat
                                 </Button>
                               )}
-                              {canPairPayment(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
+                              {mayPair(tx) && (tx.status === 'unassigned' || tx.status === 'partially_allocated') && (
                                 <Button type="button" variant="secondary" size="sm" onClick={(event) => { event.stopPropagation(); setPairingTransaction(tx); }}>
                                   {tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}
                                 </Button>

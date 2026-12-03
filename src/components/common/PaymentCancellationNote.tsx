@@ -1,11 +1,12 @@
-export function PaymentCancellationNote({ value, onChange, disabled }: {
+export function PaymentCancellationNote({ value, onChange, disabled, unpair = false }: {
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
+  unpair?: boolean;
 }) {
   return (
     <label className="block text-xs font-medium text-ink-secondary">
-      Poznámka ke stornu <span className="font-normal text-muted">(nepovinná)</span>
+      {unpair ? 'Důvod odpárování' : 'Důvod storna'} *
       <textarea
         className="form-control mt-1 block w-full min-w-0 resize-none border border-rule-strong bg-surface px-2.5 py-1.5 text-ink focus:border-primary focus:outline-hidden"
         rows={2}

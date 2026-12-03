@@ -82,7 +82,7 @@ await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) =>
     data = { ...item, rental_history: history, current_rental: history[0] || null };
   } else if (path === '/rentals') data = url.searchParams.get('customerId') ? rentals.filter(r => r.customerId === url.searchParams.get('customerId')) : rentals;
   else if (path.match(/^\/rentals\/[^/]+\/schedules$/)) data = schedules.filter(s => s.rentalId === path.split('/')[2]);
-  else if (path === '/documents' || /^\/(customers|rentals)\/[^/]+\/documents$/.test(path)) data = [];
+  else if (path === '/documents' || /^\/documents\/by-(customer|rental)\//.test(path) || /^\/(customers|rentals)\/[^/]+\/documents$/.test(path)) data = [];
   else {
     report.unknownGets.push(path);
     await route.fulfill({ status: 501, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'Missing synthetic fixture: ' + path }) }); return;

@@ -1,6 +1,7 @@
+import { allowsRequest, getSessionAccess } from '../services/access.service.js';
 import { dateOnlySchema, moneySchema, sourceMoneySchema } from '../shared/contracts.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { rootDb } from '../db/index.js';
 import { transactionContext } from '../db/context.js';
@@ -12,6 +13,7 @@ const messages: Record<number, string> = {
   400: 'Zkontrolujte zadané údaje.', 401: 'Přihlaste se prosím znovu.',
   403: 'K této operaci nemáte oprávnění.', 404: 'Požadovaný záznam nebyl nalezen.',
   409: 'Záznam se mezitím změnil nebo je již zpracován.', 500: 'Operaci se nepodařilo dokončit. Zkuste to prosím znovu.',
+  413: 'Nahraný soubor je příliš velký.',
   429: 'Příliš mnoho pokusů. Zkuste to později.',
 };
 export function registerApi(app: FastifyInstance) {
@@ -70,7 +72,22 @@ export function registerApi(app: FastifyInstance) {
           // One shared write lock also protects legacy multi-table handlers. Reads
           // remain concurrent. Replace with ordered entity locks as load grows.
           await tx.execute(sql`SELECT pg_advisory_xact_lock(73190421)`);
+          const access = await getSessionAccess(request.user.userId, request.user.sid, tx);
+          if (!access) {
+            reply.code(401);
+            throw new RejectedResponse({ error: 'Přístup účtu se změnil. Přihlaste se znovu.' });
+          }
+          if (!allowsRequest(request, access)) {
+            reply.code(403);
+            throw new RejectedResponse({ error: 'K této operaci nemáte oprávnění.' });
+          }
+          request.access = access;
+          const txId = randomUUID();
           await tx.execute(sql`SELECT set_config('app.actor', ${request.user.userId}, true)`);
+          await tx.execute(sql`SELECT set_config('app.access_role', ${access.roleId}, true)`);
+          await tx.execute(sql`SELECT set_config('app.actor_name', ${access.actorName}, true)`);
+          await tx.execute(sql`SELECT set_config('app.actor_role_name', ${access.roleName}, true)`);
+          await tx.execute(sql`SELECT set_config('app.tx_id', ${txId}, true)`);
           const rows = await tx.execute(sql`SELECT fingerprint, status_code, response FROM api_idempotency WHERE scope = ${scope}`);
           if (rows.length) {
             if (rows[0].fingerprint !== fingerprint) {
@@ -83,6 +100,12 @@ export function registerApi(app: FastifyInstance) {
           }
           const response = await transactionContext.run(tx, async () => handler.call(this, request, bufferedReply));
           if (reply.statusCode >= 400) throw new RejectedResponse(response);
+          const noPersistRoutes = new Set([
+            '/api/access/accounts',
+            '/api/access/accounts/:id/reset-password',
+            '/api/access/accounts/:id/activate',
+          ]);
+          if (noPersistRoutes.has(request.routeOptions.url ?? '')) return response;
           const serialized = JSON.stringify(response ?? null);
           await tx.execute(sql`INSERT INTO api_idempotency (scope, fingerprint, status_code, response) VALUES (${scope}, ${fingerprint}, ${reply.statusCode}, ${serialized}::jsonb)`);
           return response;

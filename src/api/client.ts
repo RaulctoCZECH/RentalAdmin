@@ -231,13 +231,16 @@ async function performRequest<T>(endpoint: string, options: RequestInit, identit
     headers.set('Idempotency-Key', key);
   }
   const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers, credentials: 'include' });
-  const body: unknown = response.status === 204 ? null : await response.json();
+  const body: unknown = response.status === 204 ? null : await response.json().catch((error: unknown) => {
+    if (response.ok) throw error;
+    return null;
+  });
   if (!response.ok) {
     if (response.status === 401 && !endpoint.startsWith('/auth/')) window.dispatchEvent(new Event('rental:unauthorized'));
     if (response.status < 500) { pendingKeys.delete(identity); try { sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ } }
     const detail = isApiErrorBody(body) ? body.error : null;
     const fieldErrors = isApiErrorBody(body) ? body.fieldErrors : undefined;
-    throw new ApiError(typeof detail === 'string' ? detail : detail?.message ?? `Požadavek se nepodařilo dokončit (${response.status}).`, response.status, fieldErrors);
+    throw new ApiError(typeof detail === 'string' ? detail : detail?.message ?? (response.status === 413 ? 'Nahraný soubor je příliš velký.' : `Požadavek se nepodařilo dokončit (${response.status}).`), response.status, fieldErrors);
   }
   pendingKeys.delete(identity);
   try { if (persistedKey) sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ }
@@ -257,6 +260,9 @@ function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  put: <T = unknown>(endpoint: string, data: unknown) => fetchApi<T>(endpoint, { method:'PUT', body:JSON.stringify(data) }),
+  patch: <T = unknown>(endpoint: string, data: unknown) => fetchApi<T>(endpoint, { method:'PATCH', body:JSON.stringify(data) }),
+  delete: <T = unknown>(endpoint: string) => fetchApi<T>(endpoint, { method:'DELETE' }),
   get: <T = unknown>(endpoint: string, options?: RequestInit) =>
     fetchApi<T>(endpoint, { ...options, method: 'GET' }),
   post: <T = unknown, TBody = unknown>(endpoint: string, data?: TBody, options?: RequestInit) =>
@@ -328,6 +334,7 @@ const parseAllocation = (allocation: PaymentAllocationDto): PaymentAllocation =>
   customerId: allocation.customerId,
   deviceId: allocation.deviceId ?? '',
   amount: toNumber(allocation.amount),
+  cancelledAt: allocation.cancelledAt,
   originalAmount: allocation.originalAmount == null ? undefined : toNumber(allocation.originalAmount),
   allocatedAt: toDateOnly(allocation.allocatedAt),
   paymentType: allocation.paymentType,
@@ -411,7 +418,7 @@ export const apiClient = {
     getById: (id: string) => fetchApi<EquipmentDto>(`/equipment/${id}`).then(parseEquipment),
     create: (data: { name: string; type: string; description?: string; monthlyPrice?: NumericValue; initialRental?: CreateRentalInput }) =>
       fetchApi<EquipmentDto>('/equipment', { method: 'POST', body: JSON.stringify(createEquipmentSchema.parse(data)) }).then(result => ({ ...parseEquipment(result), initialRental: result.initialRental ? { documents: result.initialRental.documents, rental: parseRental(result.initialRental.rental), schedules: result.initialRental.schedules.map(parseSchedule) } : undefined })),
-    update: (id: string, data: Partial<Device> & { rental?: { attachments?: RentalAttachment[]; id: string; monthlyPrice: number; billingDayInMonth: number; installationAddress?: string; variableSymbol?: string; startDate: string; endDate: string | null } }) =>
+    update: (id: string, data: Partial<Device> & { rental?: { attachments?: RentalAttachment[]; id: string; monthlyPrice?: number; billingDayInMonth?: number; installationAddress?: string; variableSymbol?: string; startDate?: string; endDate?: string | null } }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseEquipment),
     sell: (id: string, data: { salePrice: NumericValue; soldToCustomerId?: string; soldAt?: string; paymentMethod?: 'cash' | 'bank'; rentalId?: string }) =>
       fetchApi<EquipmentDto>(`/equipment/${id}/sell`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseEquipment),
@@ -433,7 +440,7 @@ export const apiClient = {
     getById: (id: string) => fetchApi<CustomerDto>(`/customers/${id}`).then(parseCustomer),
     create: (data: Omit<Customer, 'id' | 'createdAt'>) =>
       fetchApi<CustomerDto>('/customers', { method: 'POST', body: JSON.stringify(data) }).then(parseCustomer),
-    update: (id: string, data: Customer) =>
+    update: (id: string, data: Partial<Customer>) =>
       fetchApi<CustomerDto>(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseCustomer),
     archive: (id: string) => fetchApi<ApiResult>(`/customers/${id}/archive`, { method: 'PATCH' }),
     restore: (id: string) => fetchApi<ApiResult>(`/customers/${id}/restore`, { method: 'PATCH' }),
@@ -513,8 +520,8 @@ export const apiClient = {
       fetchApi<PaymentScheduleDto>(`/finance/schedules/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseSchedule),
     pairPayment: (id: string, payload: PairPaymentPayload) =>
       fetchApi<{ success: true }>(`/finance/payments/${id}/pair`, { method: 'POST', body: JSON.stringify(pairPaymentSchema.parse(payload)) }),
-    unpairBankPayment: (id: string) =>
-      fetchApi<BankTransactionDto>(`/finance/payments/${id}/unpair`, { method: 'POST' }).then(parseTransaction),
+    unpairBankPayment: (id: string, note: string) =>
+      fetchApi<BankTransactionDto>(`/finance/payments/${id}/unpair`, { method: 'POST', body: JSON.stringify({ note }) }).then(parseTransaction),
     cancelCashPayment: (id: string, note?: string) =>
       fetchApi<BankTransactionDto>(`/finance/payments/${id}/cancel`, {
         method: 'POST',
@@ -564,8 +571,8 @@ export const apiClient = {
       const query = qs.size ? `?${qs.toString()}` : '';
       return fetchApi<ApiDocument[]>(`/documents${query}`);
     },
-    getByCustomer: (customerId: string) => fetchApi<ApiDocument[]>(`/documents?customerId=${encodeURIComponent(customerId)}`),
-    getByRental: (rentalId: string) => fetchApi<ApiDocument[]>(`/documents?rentalId=${encodeURIComponent(rentalId)}`),
+    getByCustomer: (customerId: string) => fetchApi<ApiDocument[]>(`/documents/by-customer/${encodeURIComponent(customerId)}`),
+    getByRental: (rentalId: string) => fetchApi<ApiDocument[]>(`/documents/by-rental/${encodeURIComponent(rentalId)}`),
     create: (data: {
       customerId: string;
       rentalId?: string | null;
@@ -592,6 +599,9 @@ export interface AuthApiUser {
   email: string;
   fullName?: string;
   role: UserRole;
+  roleId?: string;
+  roleName?: string;
+  permissions?: readonly import('../../server/src/shared/access').Permission[];
   twoFactorEnabled: boolean;
 }
 
@@ -604,9 +614,125 @@ export interface AuthTwoFactorResponse {
   tempToken: string;
 }
 
-export type AuthLoginResponse = AuthSuccessResponse | AuthTwoFactorResponse;
+export interface AuthPasswordChangeResponse {
+  status: 'password_change_required';
+  tempToken: string;
+}
+
+export type AuthLoginResponse = AuthSuccessResponse | AuthTwoFactorResponse | AuthPasswordChangeResponse;
 
 export interface TwoFactorSetupResponse {
   secret: string;
   qrCode: string;
+}
+
+export type AccessAccountState = 'active' | 'pending_first_login' | 'expired_initial_password' | 'inactive';
+
+export interface AccessRole {
+  id: string;
+  name: string;
+  builtIn?: boolean;
+  editable?: boolean;
+  isCustomized?: boolean;
+  revision?: number;
+  permissions: import('../../server/src/shared/access').Permission[];
+}
+
+export interface AccessAccount {
+  id: string;
+  email: string;
+  fullName: string;
+  roleId: string | null;
+  twoFactorEnabled: boolean;
+  initialPasswordExpiresAt: string | null;
+  isHistoricalCashier: boolean;
+  state: AccessAccountState;
+}
+
+export interface AccessDirectory {
+  roles: AccessRole[];
+  accounts: AccessAccount[];
+}
+
+export interface OneTimePasswordResult {
+  initialPassword: string;
+  expiresAt: string;
+}
+
+export interface CreateAccessAccountResponse extends OneTimePasswordResult {
+  account: AccessAccount;
+}
+
+export interface ActivateAccessAccountResponse extends OneTimePasswordResult {
+  id: string;
+  roleId: string;
+}
+
+export interface ResetAccessPasswordResponse extends OneTimePasswordResult {
+  id: string;
+}
+
+export type AuditCategory = 'accounts' | 'payments' | 'adjustments' | 'organization';
+export type AuditDetailKind = 'payment' | 'adjustment' | 'cancellation' | 'diff' | 'info';
+export type AuditBadgeTone = 'success' | 'neutral' | 'warning' | 'danger';
+export type AuditTargetKind = 'payment' | 'schedule' | 'customer' | 'accounts' | 'organization';
+
+export interface AuditChangeDiff {
+  label: string;
+  before: string | null;
+  after: string | null;
+}
+
+export interface AuditDetailItem {
+  label: string;
+  value?: string | null;
+  before?: string | null;
+  after?: string | null;
+}
+
+export interface AuditAdjustmentComparison {
+  originalAmount: string;
+  resultingAmount: string;
+}
+
+export interface AuditSubjectPart {
+  label: string;
+  targetKind?: AuditTargetKind;
+}
+
+export type AuditResolvedTarget =
+  | { kind: 'payment'; transactionId: string; searchQuery: string }
+  | { kind: 'schedule'; scheduleId: string; customerId: string }
+  | { kind: 'customer'; customerId: string; tab?: 'credit' | 'schedules' }
+  | { kind: 'accounts' }
+  | { kind: 'organization' };
+
+export interface ReadableAuditEvent {
+  id: number;
+  eventNumber: number;
+  category: AuditCategory;
+  categoryLabel: string;
+  badgeLabel: string;
+  badgeTone: AuditBadgeTone;
+  createdAt: string;
+  actorName: string;
+  actorRoleName: string | null;
+  title: string;
+  subtitle: string | null;
+  subjectParts: AuditSubjectPart[];
+  detailLabel: string;
+  detailKind: AuditDetailKind;
+  detailSummary: string | null;
+  adjustmentAmounts: AuditAdjustmentComparison | null;
+  details: AuditDetailItem[];
+  summary: string;
+  targetLabel: string | null;
+  reason: string | null;
+  changes: AuditChangeDiff[];
+}
+
+export interface AuditFeedResponse {
+  items: ReadableAuditEvent[];
+  nextCursor: number | null;
+  hasMore: boolean;
 }

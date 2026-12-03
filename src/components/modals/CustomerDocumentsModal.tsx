@@ -1,10 +1,11 @@
+import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { ErrorState } from '../ui/AsyncState';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle, Link2 } from 'lucide-react';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { apiClient, ApiDocument } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone, AttachedDocument, formatFileSize } from '../common/FileDropzone';
@@ -34,6 +35,7 @@ interface CustomerDocumentsModalProps {
   customerName: string;
   rentals: Rental[];
   isOpen: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   onChanged?: () => void;
 }
@@ -43,9 +45,11 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   customerName,
   rentals,
   isOpen,
+  readOnly = false,
   onClose,
   onChanged,
 }) => {
+  const mayWrite = useCan()('organization.manage') && !readOnly;
   const { addToast } = useApp();
   const [documents, setDocuments] = useState<ApiDocument[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -66,6 +70,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, () => attachedDocs.length > 0);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   const rentalById = useMemo(() => new Map(rentals.map((r) => [r.id, r])), [rentals]);
 
@@ -131,7 +136,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
     });
 
   const handleUpload = async () => {
-    if (attachedDocs.length === 0 || isUploading) return;
+    if (!mayWrite || attachedDocs.length === 0 || isUploading) return;
     setIsUploading(true);
     let uploaded = 0;
     const failed: AttachedDocument[] = [];
@@ -213,7 +218,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                 {visibleDocuments.length}{visibleDocuments.length !== documents.length ? ` z ${documents.length}` : ''}
               </span>
             </div>
-            <div className="grid gap-3" data-no-dirty>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-no-dirty>
               <label className="space-y-1">
                 <span className="block text-xs font-medium text-ink-secondary">Kategorie</span>
                 <select aria-label="Filtrovat podle kategorie" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={selectClass}>
@@ -253,7 +258,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                   const rental = doc.rentalId ? rentalById.get(doc.rentalId) : undefined;
                   return (
                     <li key={doc.id} className="flex items-center justify-between py-2.5 px-3.5 hover:bg-surface-subtle/70 transition-colors">
-                      {deletingDocId === doc.id ? (
+                      {mayWrite && deletingDocId === doc.id ? (
                         <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded border border-danger-border">
                           <div className="min-w-0 flex flex-1 basis-48 items-start gap-2 text-danger text-xs font-semibold pl-1">
                             <AlertTriangle className="w-4 h-4 shrink-0 text-danger" aria-hidden="true" />
@@ -301,14 +306,14 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                             >
                               <Download className="w-4 h-4" />
                             </a>
-                            <button
+                            {mayWrite && <button
                               type="button"
                               onClick={() => setDeletingDocId(doc.id)}
                               className="p-1.5 text-muted hover:text-danger hover:bg-danger-soft rounded-md transition-colors cursor-pointer"
                               title="Smazat dokument"
                             >
                               <Trash2 className="w-4 h-4" />
-                            </button>
+                            </button>}
                           </div>
                         </>
                       )}
@@ -319,7 +324,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
             )}
           </div>
 
-          <section className="space-y-3 pt-4 border-t border-rule" aria-label="Nahrát dokument">
+          {mayWrite && <section className="space-y-3 pt-4 border-t border-rule" aria-label="Nahrát dokument">
             <h3 className="font-semibold text-ink text-sm">Nahrát dokument</h3>
             <label htmlFor="document-upload-rental" className="font-medium text-ink-secondary flex items-center gap-1.5">
               <Link2 className="w-3.5 h-3.5 text-muted" aria-hidden="true" /> Vazba na pronájem
@@ -351,14 +356,14 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
               formatHint="PDF, obrázky (max. 10 MB)"
               disabled={isUploading}
             />
-          </section>
+          </section>}
         </div>
 
         <div className="dialog-actions flex items-center justify-between gap-3">
           <button type="button" onClick={confirmClose} className="px-3.5 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-control">
             Zavřít
           </button>
-          <button
+          {mayWrite && <button
             type="button"
             onClick={handleUpload}
             disabled={attachedDocs.length === 0 || isUploading}
@@ -366,7 +371,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
           >
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
             {isUploading ? 'Nahrávám...' : attachedDocs.length > 1 ? `Nahrát dokumenty (${attachedDocs.length})` : 'Nahrát dokument'}
-          </button>
+          </button>}
         </div>
       </div>
     </div>,

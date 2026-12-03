@@ -41,7 +41,7 @@ export async function updateRental(id: string, body: unknown, equipmentId?: stri
     }
     if (input.endDate && input.endDate < existing.startDate) throw new PaymentError('Konec pronájmu nesmí předcházet začátku.', 400);
     const [rental] = await tx.update(rentals).set({ ...input, ...(input.endDate !== undefined ? { endDate: input.endDate || null } : {}), updatedAt: new Date() }).where(eq(rentals.id, id)).returning();
-    if (rental.endDate) await removeUntouchedSchedulesAfter(tx, id, rental.endDate.slice(0,7));
+    if (input.endDate !== undefined && rental.endDate) await removeUntouchedSchedulesAfter(tx, id, rental.endDate.slice(0,7));
     if (input.monthlyPrice !== undefined) await repriceUntouchedSchedules(tx, id, currentBillingPeriod(), multiplyMoney(rental.monthlyPrice, rental.quantity));
     if (attachments) await storeRentalAttachments(rental.customerId, rental.id, attachments);
     return rental;

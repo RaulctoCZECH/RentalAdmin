@@ -57,13 +57,13 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
   return <ConfirmationContext.Provider value={request}>
     {children}
     {options && createPortal(
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) settle(false); }}>
-        <div ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" className="w-full max-w-lg rounded-xl border border-rule bg-surface shadow-popover">
-          <div className="flex items-start gap-3 p-4">
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) settle(false); }}>
+        <div ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" className="w-full max-w-lg rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter flex flex-col overflow-hidden max-h-[calc(var(--viewport-h)-2rem)]">
+          <div className="dialog-body min-h-0 overflow-y-auto flex items-start gap-3">
             <div className="shrink-0 rounded-full bg-warning-soft p-2 text-warning"><AlertTriangle className="h-4 w-4" aria-hidden="true" /></div>
             <div><h2 id="confirmation-title" className="text-sm font-semibold text-ink">{options.title}</h2><p id="confirmation-description" className="mt-1 text-xs leading-relaxed text-ink-secondary">{options.message}</p></div>
           </div>
-          <div className="flex flex-col-reverse gap-2 rounded-b-xl border-t border-rule bg-surface-subtle px-3 py-2 sm:flex-row sm:justify-end">
+          <div className="dialog-actions shrink-0 flex flex-col-reverse gap-2 rounded-b-xl border-t border-rule bg-surface-subtle px-3 py-2 sm:flex-row sm:justify-end">
             <button ref={cancel} type="button" className="rounded-lg border border-rule-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-raised" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>
             <button type="button" className={`rounded-lg px-3 py-1.5 text-xs font-medium text-on-solid ${options.tone === 'primary' ? 'bg-primary hover:bg-primary-hover' : 'bg-destructive hover:bg-destructive-hover'}`} onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</button>
           </div>

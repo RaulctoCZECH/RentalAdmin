@@ -36,8 +36,8 @@ test('independent audit regressions: legacy accounts, stale storno, receipt hist
   const stale=await cash(cancelled.id,'3100',`QA-stale-${randomUUID()}`);assert.equal(stale.statusCode,409,stale.body);assert.match(stale.body,/Stornovaný předpis nelze uhradit/);
   const over=await cash(active.id,'621',`QA-over-${randomUUID()}`);assert.equal(over.statusCode,409,over.body);
   const posted=await cash(active.id,'620',`QA-PPD-${randomUUID()}`);assert.equal(posted.statusCode,201,posted.body);const txId=posted.json().data.id;
-  assert.equal((await call('POST',`/api/finance/payments/${txId}/cancel`,{cancelledBy:'QA'})).statusCode,200);
-  assert.equal((await call('POST',`/api/finance/payments/${txId}/cancel`,{cancelledBy:'QA retry'})).statusCode,200);
+  assert.equal((await call('POST',`/api/finance/payments/${txId}/cancel`,{note:'Syntetický důvod opravy',cancelledBy:'QA'})).statusCode,200);
+  assert.equal((await call('POST',`/api/finance/payments/${txId}/cancel`,{note:'Syntetický důvod opravy',cancelledBy:'QA retry'})).statusCode,200);
   const tx=(await call('GET','/api/finance/transactions')).json().data.find((t:{id:string})=>t.id===txId);assert.equal(tx.status,'cancelled');assert.equal(tx.allocations.length,1);assert.equal(tx.allocations[0].paymentScheduleId,active.id);assert.equal(tx.allocations[0].deviceId,bundle.id);
   assert.ok(!(await call('GET','/api/finance/allocations')).json().data.some((a:{bankTransactionId:string})=>a.bankTransactionId===txId));
   assert.equal((await call('DELETE',`/api/finance/allocations/${tx.allocations[0].id}`)).statusCode,409);
@@ -53,10 +53,10 @@ test('independent audit regressions: legacy accounts, stale storno, receipt hist
   assert.notEqual(suggestion?.matchType,'SAVED_ACCOUNT','deleted legacy account must not be associated for matching');
   for(let repeat=0;repeat<2;repeat++){
     const paired=await call('POST',`/api/finance/payments/${bankId}/pair`,{customerId,allocations:[{scheduleId:active.id,amount:'620'}]});assert.equal(paired.statusCode,200,paired.body);
-    const unpaired=await call('POST',`/api/finance/payments/${bankId}/unpair`,{});assert.equal(unpaired.statusCode,200,unpaired.body);
+    const unpaired=await call('POST',`/api/finance/payments/${bankId}/unpair`,{note:'Syntetický důvod opravy'});assert.equal(unpaired.statusCode,200,unpaired.body);
     assert.equal(Number((await call('GET','/api/finance/schedules')).json().data.find((s:{id:string})=>s.id===active.id).remainingAmount),620);
   }
-  const cancelBank=await call('POST',`/api/finance/payments/${bankId}/cancel`,{});assert.equal(cancelBank.statusCode,409,cancelBank.body);assert.match(cancelBank.json().error.message,/pouze hotovostní platbu/);
+  const cancelBank=await call('POST',`/api/finance/payments/${bankId}/cancel`,{note:'Syntetický důvod opravy'});assert.equal(cancelBank.statusCode,409,cancelBank.body);assert.match(cancelBank.json().error.message,/pouze hotovostní platbu/);
   const summary=(await call('GET',`/api/finance/customer-summary/${customerId}`)).json().data;assert.equal(summary.totalDebt,620);
 
   for(const ext of ['doc','docx']){

@@ -6,7 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { useConfirmation } from './ConfirmDialog';
 
 /** Selection and shared category settings deliberately have separate controls. */
-export function DeviceTypeSelect({ id, value, onChange, showManagement = true }: { id: string; value: string; onChange: (value: string) => void; showManagement?: boolean }) {
+export function DeviceTypeSelect({ id, value, onChange, showManagement = true, ariaInvalid, ariaDescribedBy }: { id: string; value: string; onChange: (value: string) => void; showManagement?: boolean; ariaInvalid?: boolean; ariaDescribedBy?: string }) {
   const { deviceTypes, devices, addDeviceType, removeDeviceType } = useApp();
   const confirm = useConfirmation();
   const [expanded, setExpanded] = useState(false);
@@ -59,7 +59,7 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true }:
   return <div className="min-w-0">
     <label htmlFor={id} className="block font-semibold text-ink-secondary mb-1">Typ zařízení *</label>
     <div ref={anchorRef} className="relative">
-      <input id={id} name="deviceType" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-options`} aria-activedescendant={open && optionCount ? `${id}-option-${active}` : undefined}
+      <input id={id} name="deviceType" aria-invalid={ariaInvalid} aria-describedby={ariaDescribedBy} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-options`} aria-activedescendant={open && optionCount ? `${id}-option-${active}` : undefined}
         required autoComplete="off" value={open ? query : value} placeholder={value || 'Vyberte nebo vytvořte kategorii'}
         onFocus={() => { setOpen(true); setQuery(''); setActive(0); }}
         onClick={() => { if (!open) { setOpen(true); setQuery(''); setActive(0); } }}
@@ -85,7 +85,7 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true }:
       </FloatingDropdown>}
     </div>
     {showManagement && <>
-    <button type="button" aria-expanded={expanded} aria-controls={`${id}-management`} onClick={() => setExpanded(!expanded)} className="mt-1 min-h-[2.75rem] text-primary-ink font-medium text-left">{expanded ? 'Zavřít správu kategorií' : 'Spravovat kategorie'}</button>
+    <button type="button" aria-expanded={expanded} aria-controls={`${id}-management`} onClick={() => setExpanded(!expanded)} className="mt-1.5 text-xs text-primary-ink font-medium text-left hover:underline">{expanded ? 'Zavřít správu kategorií' : 'Spravovat kategorie'}</button>
     <div id={`${id}-management`} hidden={!expanded} className="mt-1 p-3 border border-rule rounded-md space-y-3">
       <p className="text-ink-secondary">Kategorie se ukládají ihned v tomto prohlížeči, nezávisle na uložení zařízení.</p>
       <div>

@@ -28,7 +28,7 @@ export type DocumentType =
   | 'purchase_agreement' // Kupní smlouva / Odkup
   | 'other';             // Ostatní
 
-export type ScheduleStatus = 'paid' | 'partially_paid' | 'unpaid' | 'overdue' | 'prepaid' | 'cancelled';
+export type ScheduleStatus = 'waived' | 'paid' | 'partially_paid' | 'unpaid' | 'overdue' | 'prepaid' | 'cancelled';
 
 export type BankTransactionStatus =
   | 'paired' // 🟢 Zaplaceno / Spárováno
@@ -257,6 +257,8 @@ export interface Rental {
 }
 
 export interface PaymentSchedule {
+  customerName?: string | null;
+  customerIsArchived?: boolean | null;
   adjustments?: { id: string; kind: 'discount' | 'writeoff'; amount: number; occurredAt: string; reason: string }[];
   writeOff?: { amount: number; occurredAt: string; reason: string };
   rentalId?: string;
@@ -353,6 +355,7 @@ export interface ReceiptData {
   receiptNumber: string;
   date: string;
   totalAmount: number;
+  creditAmount?: number;
   cashierName?: string;
   payerName: string;
   payerIc?: string;
@@ -373,6 +376,8 @@ export interface ReceiptData {
 }
 
 export interface BankTransaction {
+  matchWarning?: string | null;
+  payerDisplayName?: string | null;
   receivedByUsername?: string;
   cancelledByUsername?: string;
   cancellationNote?: string | null;

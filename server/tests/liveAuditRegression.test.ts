@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { calculateCustomerDebt, getCurrentBillingPeriod, isPayableSchedule, isActuallyPaidSchedule, isCurrentDebtSchedule } from '../../src/utils/financeUtils.js';
 import { evaluateTransactionPairing, getCustomerAllAccounts, isAccountMatch } from '../../src/utils/pairingEngine.js';
+import { formatPhone } from '../../src/utils/formatters.js';
 import { matchesScheduleMethod } from '../../src/utils/historyFilters.js';
 import { StatusBadge } from '../../src/components/common/StatusBadge.js';
 import { documentValidationError, MAX_DOCUMENT_BYTES } from '../src/shared/documentPolicy.js';
@@ -43,6 +44,8 @@ test('waived and cancelled prescriptions are not presented as actually paid', ()
   assert.equal(isActuallyPaidSchedule({...active,scheduledAmount:0,remainingAmount:0,status:'paid'}),false);
   assert.equal(isActuallyPaidSchedule({...cancelled,remainingAmount:0}),false);
   assert.equal(isActuallyPaidSchedule({...active,paidAmount:620,remainingAmount:0,status:'paid'}),true);
+  assert.equal(isActuallyPaidSchedule({...active,paidAmount:620,remainingAmount:0,status:'prepaid'}),true);
+  assert.equal(isActuallyPaidSchedule({...active,scheduledAmount:0,remainingAmount:0,status:'waived'}),false);
 });
 test('matching has no deleted account when authoritative and legacy representations are cleared', () => {
   const other='123456789/0100';
@@ -91,4 +94,10 @@ test('ambiguous symbols and different bank account prefixes never justify automa
   const schedules=[{...active,vs:'12345'},{...active,id:'other-schedule',customerId:'other',vs:'12345'}];
   const result=evaluateTransactionPairing({...transaction,vs:'12345',counterAccount:''},[customer,second],[],schedules);
   assert.equal(result.candidates.some(candidate=>candidate.suggestedAction==='auto_pair'),false);
+});
+
+test('archived customer placeholder never displays a Czech country code', () => {
+  assert.equal(formatPhone('—'), '');
+  assert.equal(formatPhone(''), '');
+  assert.equal(formatPhone('777 000 111'), '+420 777 000 111');
 });

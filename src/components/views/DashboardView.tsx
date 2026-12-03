@@ -1,11 +1,13 @@
+import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './overview-workspace.css';
 import './dashboard-workspace.css';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
 import { Link, useSearchParams } from 'react-router-dom';
 import { matchesSearch } from '../../utils/search';
-import { isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
-import { czechCount, czechCountGenitive, formatPhone } from '../../utils/formatters';
+import { canPairPayment, unassignedPaymentAmount } from "../../utils/paymentPresentation";
+import { isWaivedSchedule, isActuallyPaidSchedule, isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
+import { czechCount, formatPhone } from '../../utils/formatters';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Banknote,
@@ -41,6 +43,7 @@ const getMonthNameLower = (period: string) => {
 };
 
 export const DashboardView: React.FC = () => {
+  const can = useCan();
   const [cashCustomerId, setCashCustomerId] = useState<string | null>(null);
   const [isCashOpen, setIsCashOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -50,7 +53,7 @@ export const DashboardView: React.FC = () => {
     currentBillingPeriod,
     schedules,
     transactions,
-    customers,
+    allCustomers,
     devices,
     formatCurrency,
     formatDate,
@@ -68,8 +71,8 @@ export const DashboardView: React.FC = () => {
   const setPageSizeUnassigned = (value: number) => setPageSizeUnassignedState(writePageSize(value));
 
   const requestedFilter = searchParams.get('filter');
-  const filterActionStatus = requestedFilter === 'overdue' || requestedFilter === 'unpaid' || requestedFilter === 'paid' ? requestedFilter : 'all';
-  const setFilterActionStatus = (filter: 'all' | 'overdue' | 'unpaid' | 'paid') => {
+  const filterActionStatus = requestedFilter === 'current_period' || requestedFilter === 'overdue' || requestedFilter === 'unpaid' || requestedFilter === 'paid' ? requestedFilter : 'all';
+  const setFilterActionStatus = (filter: 'all' | 'current_period' | 'overdue' | 'unpaid' | 'paid') => {
     setSearchParams(previous => {
       const next = new URLSearchParams(previous);
       if (filter === 'all') next.delete('filter'); else next.set('filter', filter);
@@ -94,12 +97,12 @@ export const DashboardView: React.FC = () => {
     let totalSchedules = 0;
     const customerIds = new Set<string>();
     for (const schedule of schedules) {
-      if (schedule.status === 'cancelled' || getScheduleAccountingPeriod(schedule) !== currentBillingPeriod) continue;
+      if (schedule.status === 'cancelled' || isWaivedSchedule(schedule) || schedule.scheduledAmount <= 0 || getScheduleAccountingPeriod(schedule) !== currentBillingPeriod) continue;
       scheduledAmount += schedule.scheduledAmount;
       totalSchedules += 1;
       customerIds.add(schedule.customerId);
     }
-    return { scheduledAmount, totalSchedules, customerCount: customerIds.size };
+    return { scheduledAmount, totalSchedules, customerIds };
   }, [schedules, currentBillingPeriod]);
 
   const allPeriodSchedules = useMemo(() => {
@@ -116,6 +119,7 @@ export const DashboardView: React.FC = () => {
       customerId: string;
       customerName: string;
       customerPhone: string;
+      customerIsArchived: boolean;
       deviceNames: Set<string>;
       currentSchedules: PaymentSchedule[];
       pastSchedules: PaymentSchedule[];
@@ -125,11 +129,12 @@ export const DashboardView: React.FC = () => {
 
     allPeriodSchedules.forEach((s) => {
       if (!map.has(s.customerId)) {
-        const cust = customers.find((c) => c.id === s.customerId);
+        const cust = allCustomers.find((c) => c.id === s.customerId);
         map.set(s.customerId, {
           customerId: s.customerId,
-          customerName: cust?.name || 'Neznámý zákazník',
-          customerPhone: cust?.phone || '—',
+          customerName: cust?.name || s.customerName || 'Neznámý zákazník',
+          customerPhone: cust?.phone || '',
+          customerIsArchived: cust?.isArchived ?? s.customerIsArchived ?? false,
           deviceNames: new Set<string>(),
           currentSchedules: [] as typeof schedules,
           pastSchedules: [] as typeof schedules,
@@ -151,15 +156,18 @@ export const DashboardView: React.FC = () => {
     const rows = Array.from(map.values()).map((r) => {
       const debtInfo = calculateCustomerDebt(r.customerId, schedules, currentBillingPeriod);
       const currentScheduledAmount = r.currentSchedules.reduce((sum, schedule) => sum + schedule.scheduledAmount, 0);
-      const currentDeviceCount = new Set(r.currentSchedules.map((schedule) => schedule.deviceId)).size;
+      const currentBilledSchedules = r.currentSchedules.filter(schedule => schedule.scheduledAmount > 0);
+      const currentDeviceCount = new Set(currentBilledSchedules.map(schedule => schedule.deviceId)).size;
 
+      const hasPaidSchedule = r.currentSchedules.some(isActuallyPaidSchedule);
       return {
         ...r,
         deviceNames: Array.from(r.deviceNames),
         ...debtInfo,
+        badgeType: debtInfo.totalDebtAmount <= 0 && !hasPaidSchedule ? 'waived' : debtInfo.badgeType,
         currentScheduledAmount,
         currentDeviceCount,
-        currentPrescriptionCount: r.currentSchedules.length,
+        currentPrescriptionCount: currentBilledSchedules.length,
       };
     });
 
@@ -174,19 +182,20 @@ export const DashboardView: React.FC = () => {
       }
       return (a.currentDueDate || '9999').localeCompare(b.currentDueDate || '9999');
     });
-  }, [allPeriodSchedules, customers, devices, schedules, currentBillingPeriod]);
+  }, [allPeriodSchedules, allCustomers, devices, schedules, currentBillingPeriod]);
 
   const displayedCustomers = useMemo(() => {
     return aggregatedCustomers.filter((r) => {
       if (!matchesSearch(search, r.customerName, r.customerPhone, ...r.deviceNames)) return false;
       switch (filterActionStatus) {
         case 'all': return true;
+        case 'current_period': return periodPrescription.customerIds.has(r.customerId);
         case 'paid': return r.overallStatus === 'paid';
         case 'overdue': return r.overdueDebtAmount > 0;
         case 'unpaid': return r.inTermDebtAmount > 0;
       }
     });
-  }, [aggregatedCustomers, filterActionStatus, search]);
+  }, [aggregatedCustomers, filterActionStatus, periodPrescription, search]);
 
   const customerCounts = useMemo(() => {
     let overdue = 0;
@@ -224,12 +233,12 @@ export const DashboardView: React.FC = () => {
 
   const unassignedTransactions = useMemo(() => {
     return transactions
-      .filter((t) => t.status === 'requires_confirmation' || t.status === 'unassigned' || t.status === 'partially_allocated')
+      .filter(canPairPayment)
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [transactions]);
 
   const unassignedListedAmount = useMemo(
-    () => unassignedTransactions.reduce((sum, transaction) => sum + transaction.amount, 0),
+    () => unassignedTransactions.reduce((sum, transaction) => sum + unassignedPaymentAmount(transaction), 0),
     [unassignedTransactions],
   );
 
@@ -243,11 +252,11 @@ export const DashboardView: React.FC = () => {
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Přehled plateb</h2>
         <div className="record-actions">
-          <button type="button" className="page-action" onClick={() => openCash()}>
+          {can('payments.cash') && <button type="button" className="page-action" onClick={() => openCash()}>
             <Banknote className="w-4 h-4" aria-hidden="true" />
             <span>Přijmout hotovost</span>
-          </button>
-          <Link to="/dashboard/schedules" className="record-action">Předpisy za měsíc</Link>
+          </button>}
+          {can('schedules.read') && <Link to="/dashboard/schedules" className="record-action">Předpisy za měsíc</Link>}
         </div>
       </div>
 
@@ -256,39 +265,39 @@ export const DashboardView: React.FC = () => {
         <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat přehled podle stavu">
           {([
             {
-              id: 'all' as const,
+              id: 'current_period' as const,
               label: `Předepsáno · ${formatPeriod(currentBillingPeriod)}`,
               value: formatCurrency(periodPrescription.scheduledAmount),
-              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} u ${czechCountGenitive(periodPrescription.customerCount, 'zákazníka', 'zákazníků')}${aggregatedCustomers.length > periodPrescription.customerCount ? ` (v přehledu ${aggregatedCustomers.length})` : ''}`,
+              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} · ${czechCount(periodPrescription.customerIds.size, 'zákazník', 'zákazníci', 'zákazníků')}`,
               tone: 'text-ink',
             },
             {
               id: 'overdue' as const,
               label: 'Po splatnosti',
               value: formatCurrency(filteredDebt.overdueAmount),
-              sub: `${czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků')} s dluhem po splatnosti`,
+              sub: czechCount(customerCounts.overdue, 'zákazník', 'zákazníci', 'zákazníků'),
               tone: filteredDebt.overdueAmount > 0 ? 'text-danger' : 'text-ink',
             },
             {
               id: 'unpaid' as const,
               label: 'V termínu',
               value: formatCurrency(filteredDebt.inTermAmount),
-              sub: `${czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků')} s částkou v termínu`,
+              sub: czechCount(customerCounts.unpaid, 'zákazník', 'zákazníci', 'zákazníků'),
               tone: 'text-ink',
             },
             {
               id: 'paid' as const,
               label: 'Bez dluhu',
               value: String(customerCounts.paid),
-              sub: 'uhrazeno v tomto přehledu',
-              tone: customerCounts.paid > 0 ? 'text-success' : 'text-ink',
+              sub: `${aggregatedCustomers.filter(row => row.badgeType === 'paid').length} uhrazeno · ${aggregatedCustomers.filter(row => row.badgeType === 'waived').length} odpuštěno`,
+              tone: 'text-ink',
             },
           ]).map((tile) => (
             <button
               key={tile.id}
               type="button"
               aria-pressed={filterActionStatus === tile.id}
-              onClick={() => setFilterActionStatus(tile.id)}
+              onClick={() => setFilterActionStatus(filterActionStatus === tile.id ? 'all' : tile.id)}
               className="kpi-tile"
             >
               <span className="kpi-label">{tile.label}</span>
@@ -329,7 +338,7 @@ export const DashboardView: React.FC = () => {
       {/* Panel 1: Zákazníci s předpisem nebo dluhem */}
       <section className="panel overflow-hidden dashboard-table-panel workspace-main-list-panel" aria-label="Zákazníci s předpisem nebo dluhem">
         <WorkspaceTableToolbar
-          title="Zákazníci"
+          title={filterActionStatus === 'current_period' ? `Zákazníci s předpisem · ${formatPeriod(currentBillingPeriod)}` : 'Zákazníci s předpisem nebo dluhem'}
           count={displayedCustomers.length}
           onReset={filterActionStatus !== 'all' || search ? () => { setFilterActionStatus('all'); setSearch(''); } : undefined}
         >
@@ -337,7 +346,7 @@ export const DashboardView: React.FC = () => {
         </WorkspaceTableToolbar>
 
         <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto table-sticky-end">
           <table className="data-table dashboard-customers-table text-left border-collapse">
             <colgroup className="dashboard-customer-columns"><col /><col /><col /><col /><col /><col /><col /></colgroup>
             <thead className="border-b border-rule">
@@ -370,7 +379,7 @@ export const DashboardView: React.FC = () => {
               ) : (
                 paginatedActionableCustomers.map((row) => {
                   const isOverdue = row.overallStatus === 'overdue';
-                  const isArchived = customers.find(customer => customer.id === row.customerId)?.isArchived;
+                  const isArchived = row.customerIsArchived;
 
                   return (
                     <tr
@@ -397,8 +406,9 @@ export const DashboardView: React.FC = () => {
                         >
                           {row.customerName}
                         </button>
+                        {isArchived && <span className="ml-1 text-xs text-muted">Archivován</span>}
                         <div className="text-xs text-muted tabular-nums truncate mt-px">
-                          {formatPhone(row.customerPhone)}
+                          {row.customerPhone ? formatPhone(row.customerPhone) || '—' : '—'}
                         </div>
                       </td>
 
@@ -475,6 +485,8 @@ export const DashboardView: React.FC = () => {
                                 : 'V termínu'}
                             </span>
                           </span>
+                        ) : row.badgeType === 'waived' ? (
+                          <span className="ui-status-pill bg-surface-subtle text-ink-secondary border-rule">Odpuštěno / Neúčtováno</span>
                         ) : (
                           <span title="Uhrazeno" className="ui-status-pill bg-success-soft text-success border-success-border/60">
                             <span>Uhrazeno</span>
@@ -487,7 +499,7 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td className="dashboard-row-action text-center align-middle">
-                        {row.totalDebtAmount > 0 && !isArchived && (
+                        {can('payments.cash') && row.totalDebtAmount > 0 && !isArchived && (
                           <button
                             type="button"
                             className="record-action"
@@ -524,33 +536,20 @@ export const DashboardView: React.FC = () => {
       <section
         id="unassigned-transactions-panel"
         tabIndex={-1}
-        aria-label="Platby k vyřešení a schválení párování"
+        aria-label="Platby k přiřazení"
         className="panel dashboard-table-panel dashboard-queue-panel overflow-hidden"
       >
         <header className="section-toolbar">
           <div className="section-toolbar-row">
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <div className="section-toolbar-title">
-                <h3>Platby k vyřešení a schválení párování</h3>
-                <span className="section-count-pill">{unassignedTransactions.length}</span>
-              </div>
-              <p className="text-xs text-muted">
-                Napříč všemi obdobími
-              </p>
-            </div>
-            <div className="dashboard-queue-summary-pill">
-              <span>Součet v seznamu</span>
-              {isLoading ? (
-                <Skeleton className="h-4 w-20" />
-              ) : (
-                <strong>{formatCurrency(unassignedListedAmount)}</strong>
-              )}
+            <div className="section-toolbar-title">
+              <h3>Platby k přiřazení</h3>
+              <span className="section-count-pill">{unassignedTransactions.length}</span>
             </div>
           </div>
         </header>
 
         <p className="scroll-hint dashboard-queue-scroll-hint">Tabulku lze posouvat do strany.</p>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto table-sticky-end">
           <table className="data-table dashboard-queue-table text-left border-collapse">
             <colgroup className="dashboard-queue-columns"><col /><col /><col /><col /><col /><col /></colgroup>
             <thead className="border-b border-rule">
@@ -585,12 +584,12 @@ export const DashboardView: React.FC = () => {
                   return (
                     <tr
                       key={tx.id}
-                      onClick={() => setPairingTransaction(tx)}
-                      tabIndex={0}
+                      onClick={can('payments.pair') ? () => setPairingTransaction(tx) : undefined}
+                      tabIndex={can('payments.pair') ? 0 : undefined}
                       onKeyDown={(event) => {
                         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                           event.preventDefault();
-                          setPairingTransaction(tx);
+                          if (can('payments.pair')) setPairingTransaction(tx);
                         }
                       }}
                       className="hover:bg-surface-subtle cursor-pointer transition-colors"
@@ -635,7 +634,7 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td className="text-center align-middle">
-                        <button
+                        {can('payments.pair') && <button
                           type="button"
                           onClick={(event) => {
                             event.stopPropagation();
@@ -645,7 +644,7 @@ export const DashboardView: React.FC = () => {
                         >
                           <LinkIcon className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{tx.status === 'requires_confirmation' ? 'Zkontrolovat a spárovat' : tx.status === 'partially_allocated' ? 'Dořešit párování' : 'Přiřadit'}</span>
-                        </button>
+                        </button>}
                       </td>
                     </tr>
                   );

@@ -2,10 +2,11 @@ import { czechCount, formatCurrency } from '../../utils/formatters';
 import React, { useState, useRef, useEffect } from 'react';
 import { normalizeSearch } from '../../utils/search';
 import { statusPresentation } from '../../utils/statusPresentation';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   Search,
   ChevronDown,
+  ChevronRight,
   Lock, LogOut, X,
   ArrowRight,
   HardDrive,
@@ -14,19 +15,21 @@ import {
   Menu
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { useAuth } from '../../context/AuthContext';
+import { firstAvailablePath, useAuth, useCan } from '../../context/AuthContext';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> = ({ onMenuClick, menuOpen }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const can = useCan();
   const { user, logout } = useAuth();
   const {
     currentView,
     formatPeriod,
     globalSearchQuery,
     setGlobalSearchQuery,
-    customers,
+    allCustomers,
+    getCustomerById,
     devices,
     schedules,
     navigateToDevice,
@@ -53,7 +56,11 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     setActiveSearchIndex(-1);
   }, isProfileMenuOpen || isSearchOpen);
 
+  const isSchedulesSubpage = /^\/dashboard\/schedules\/?$/.test(pathname);
   const getSectionTitle = () => {
+    if (isSchedulesSubpage) {
+      return { title: 'Předpisy za měsíc', subtitle: 'Přehled předpisů za vybrané období' };
+    }
     if (!/^\/(?:(?:devices|customers)(?:\/[^/]+)?|dashboard(?:\/schedules)?|payments|import|settings)?\/?$/.test(pathname)) {
       return { title: 'Stránka nenalezena', subtitle: 'Zvolte sekci v navigaci nebo se vraťte na přehled' };
     }
@@ -76,13 +83,18 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
   };
 
   const { title, subtitle } = getSectionTitle();
+  const customerMatch = pathname.match(/^\/customers\/([^/]+)\/?$/);
+  const deviceMatch = pathname.match(/^\/devices\/([^/]+)\/?$/);
+  const activeCustomerName = customerMatch ? getCustomerById(customerMatch[1])?.name : undefined;
+  const activeDeviceName = deviceMatch ? devices.find(d => d.id === deviceMatch[1])?.name : undefined;
+  const documentPageTitle = activeCustomerName || activeDeviceName || title;
 
   // Search filtered results
   const query = normalizeSearch(globalSearchQuery);
   const searchResults = React.useMemo(() => {
     if (!query || query.length < 2) return null;
 
-    const matchedCustomers = customers
+    const matchedCustomers = allCustomers
       .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email, c.variableSymbol, c.vs].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))));
 
     const matchedDevices = devices
@@ -109,7 +121,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       total,
       truncated: total > shown,
     };
-  }, [query, customers, devices, schedules]);
+  }, [query, allCustomers, devices, schedules]);
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
   const searchOptionIds = searchResults ? [...searchResults.customers.map(c => `global-customer-${c.id}`), ...searchResults.devices.map(d => `global-device-${d.id}`), ...searchResults.schedules.map(s => `global-schedule-${s.id}`)] : [];
   const activeSearchId = isSearchOpen ? searchOptionIds[activeSearchIndex] : undefined;
@@ -125,7 +137,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       document.getElementById(searchOptionIds[activeSearchIndex] ?? searchOptionIds[0])?.click();
     }
   };
-  useEffect(() => { document.title = `${title} | Správa pronájmů`; }, [title]);
+  useEffect(() => { document.title = `${documentPageTitle} | Správa pronájmů`; }, [documentPageTitle]);
 
 
 
@@ -133,14 +145,26 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     <>
     <header className="app-header border-b border-rule relative z-40 select-none">
     <div className="app-header-inner flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between">
-      {/* Title & Subtitle */}
+      {/* Title & Desktop Breadcrumbs */}
       <div className="flex items-center gap-3 min-w-0">
         <button type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden size-11 inline-grid place-items-center shrink-0 rounded border border-rule-strong"><Menu className="w-4 h-4" aria-hidden="true" /></button>
-        <h1 title={subtitle} className="text-base font-semibold text-ink tracking-tight leading-tight truncate">
+        <h1 title={subtitle} className="text-base font-semibold text-ink tracking-tight leading-tight truncate lg:sr-only">
           {title}
         </h1>
-
-
+        {(isSchedulesSubpage || customerMatch || deviceMatch) && (
+          <nav aria-label="Drobečková navigace" className="hidden lg:flex items-center gap-1.5 text-xs min-w-0">
+            <Link
+              to={isSchedulesSubpage ? firstAvailablePath(permission => permission !== 'schedules.read' && can(permission)) : customerMatch ? '/customers' : '/devices'}
+              className="text-muted hover:text-ink font-medium transition-colors shrink-0"
+            >
+              {isSchedulesSubpage ? (can('overview') ? 'Přehled' : 'Zpět') : customerMatch ? 'Zákazníci' : 'Zařízení'}
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+            <span className="font-semibold text-ink truncate">
+              {isSchedulesSubpage ? 'Předpisy za měsíc' : customerMatch ? (activeCustomerName || 'Detail zákazníka') : (activeDeviceName || 'Detail zařízení')}
+            </span>
+          </nav>
+        )}
       </div>
 
       {/* Center / Right controls */}
@@ -195,7 +219,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
           {/* Search Dropdown Overlay */}
           {isSearchOpen && searchResults && (
-            <div className="absolute left-0 right-0 lg:left-auto mt-1 max-w-96 lg:w-96 max-h-[min(26.25rem,50dvh)] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50" id="global-search-results" role="listbox" aria-label="Výsledky hledání">
+            <div className="popover-enter absolute left-0 right-0 lg:left-auto mt-1 max-w-96 lg:w-96 max-h-[min(26.25rem,50dvh)] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50" id="global-search-results" role="listbox" aria-label="Výsledky hledání">
               <div className="px-3 py-1 text-xs font-semibold text-ink-secondary border-b border-rule flex items-center justify-between gap-2">
                 <span>Hledání v celé evidenci</span>
                 <span className="tabular-nums text-ink-secondary">{czechCount(searchResults.total, 'výsledek', 'výsledky', 'výsledků')}</span>
@@ -233,7 +257,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                         >
                           <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
-                              {c.name}
+                              {c.name}{c.isArchived && <span className="ml-1 font-normal text-muted">Archivován</span>}
                             </div>
                             <div className="text-xs text-muted tabular-nums">
                               {[c.email, c.city].filter(Boolean).join(' · ')}
@@ -344,7 +368,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
           </button>
 
           {isProfileMenuOpen && (
-            <div className="absolute right-0 mt-2 w-56 bg-surface border border-rule rounded-md shadow-popover py-1 z-50 animate-in fade-in zoom-in-95 duration-100">
+            <div className="popover-enter absolute right-0 mt-2 w-56 bg-surface border border-rule rounded-md shadow-popover py-1 z-50">
               <div className="px-4 py-3 border-b border-rule">
                 <div className="text-sm font-bold text-ink truncate">{user?.email}</div>
                 <div className="text-xs text-muted mt-0.5">{user?.role === 'admin' ? 'Správce systému' : 'Uživatel'}</div>

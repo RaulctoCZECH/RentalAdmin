@@ -1,3 +1,4 @@
+import { logAccess } from '../services/access.service.js';
 import { adjustSchedule, getScheduleAdjustments } from '../services/scheduleAdjustment.service.js';
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
 import { todayInPrague } from '../utils/dates.js';
@@ -169,11 +170,13 @@ async function detachPaymentAllocations(
   if (!preserveHistory) await tx.delete(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, transactionId));
 }
 
+const operationReason = z.object({ note: z.string().trim().min(1).max(1000) });
+
 export default async function financeRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.post<{ Params: { id: string } }>('/payments/:id/pair', async (request, reply) => {
     const parsed = pairPaymentSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0].message });
-    await pairPayment(request.params.id, parsed.data);
+    await pairPayment(request.params.id, parsed.data, request.access?.roleId !== 'admin');
     return { success: true };
   });
 
@@ -238,10 +241,13 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         if (!payment) return null;
         if (payment.paymentType !== 'bank') throw new Error('Only bank payments can be unpaired');
 
+        const reason = operationReason.safeParse(request.body);
+        if (!reason.success) throw new PaymentError('Vyplňte důvod odpárování.',400);
         await detachPaymentAllocations(tx, id);
+        await logAccess(tx,request.user.userId,'UNPAIR',null,{id,reason:reason.data.note});
         const [updated] = await tx.update(bankTransactions).set({
           status: 'unassigned',
-          pairingReason: 'Odpárováno uživatelem; transakce čeká na nové přiřazení',
+          pairingReason: 'Odpárováno uživatelem: '+reason.data.note,
           pairingPriority: null,
           updatedAt: new Date(),
         }).where(eq(bankTransactions.id, id)).returning();
@@ -279,6 +285,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         if (payment.paymentType !== 'cash') throw new Error('Only cash payments can be cancelled');
         if (payment.status === 'cancelled') return { ...payment, pairingReason: null, clientNote: payment.message, systemNote: null, cancellationNote: readCancellationNote(payment.pairingReason), allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
 
+        if (!note) throw new PaymentError('Vyplňte důvod storna.',400);
         await detachPaymentAllocations(tx, id, true);
         const [updated] = await tx.update(bankTransactions).set({
           status: 'cancelled',
@@ -349,7 +356,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       }
 
       // Fetch active customers and their bank accounts for the matching engine
-      const allCustomers = await db.select().from(customers).where(eq(customers.isArchived, false));
+      const customerRows = await db.select().from(customers);
+      const allCustomers = customerRows.filter(customer => !customer.isArchived);
+      const linkedCustomers = new Map(customerRows.map(customer => [customer.id, customer.name]));
       const allAccounts = await db.select().from(customerBankAccounts);
       const openSchedules = (await db.select().from(paymentSchedules).where(and(ne(paymentSchedules.status, 'paid'), ne(paymentSchedules.status, 'cancelled'), gt(paymentSchedules.remainingAmount, '0')))).filter(schedule => !isPeriodBeyondHorizon(schedule.period));
 
@@ -461,14 +470,24 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           }
         }
         
+        const customerId = tx.customerId ?? txAllocs[0]?.customerId ?? txCredits[0]?.customerId ?? null;
+        const recordedCredit = txCredits.reduce((sum, entry) => sum + cents(entry.amount), 0n);
+        // Cash intake allocates the whole receipt to prescriptions and credit.
+        // Cancellation removes the ledger entry but preserves the original allocations.
+        const originallyAllocated = txAllocs.reduce((sum, allocation) => sum + cents(allocation.originalAmount ?? allocation.amount), 0n);
+        const cancelledCredit = tx.status === 'cancelled' && tx.paymentType === 'cash'
+          ? cents(tx.amount) - originallyAllocated : 0n;
+        const creditAmount = cancelledCredit > recordedCredit ? cancelledCredit : recordedCredit;
         return {
           ...tx,
+          payerDisplayName: customerId ? linkedCustomers.get(customerId) ?? null : null,
+          matchWarning: identity.warning,
           receivedByUsername: receivedBy.get(tx.id) || username(tx.cashierName),
           cancelledByUsername: username(cancelledBy.get(tx.id)?.actor),
           pairingReason: tx.status === 'cancelled' ? null : tx.pairingReason,
           cancellationNote: tx.status === 'cancelled' ? readCancellationNote(cancelledBy.get(tx.id)?.pairing_reason) : null,
-          customerId: tx.customerId ?? txAllocs[0]?.customerId ?? txCredits[0]?.customerId ?? null,
-          creditAmount: Number(decimal(txCredits.reduce((sum, entry) => sum + cents(entry.amount), 0n))),
+          customerId,
+          creditAmount: Number(decimal(creditAmount)),
           clientNote: tx.message,
           systemNote: tx.status === 'cancelled' ? null : tx.pairingReason,
           cancelledAt: tx.status === 'cancelled' ? tx.updatedAt : null,
@@ -477,7 +496,23 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         };
       });
 
-      return txsWithAllocations;
+      if (request.access?.roleId === 'admin') return txsWithAllocations;
+      const canPair = request.access?.permissions.includes('payments.pair');
+      return txsWithAllocations.map(tx => ({
+        id: tx.id, date: tx.date, amount: tx.amount, status: tx.status, paymentType: tx.paymentType,
+        receiptNumber: tx.receiptNumber, receiptSnapshot: tx.receiptSnapshot,
+        receivedByUsername: tx.receivedByUsername, cancelledByUsername: tx.cancelledByUsername,
+        cancelledAt: tx.cancelledAt, cancellationNote: tx.cancellationNote, creditAmount: tx.creditAmount,
+        counterAccount: tx.counterAccount, counterAccountName: tx.counterAccountName, vs: tx.vs, message: tx.message,
+        customerId: tx.customerId, payerDisplayName: tx.payerDisplayName,
+        matchWarning: canPair ? tx.matchWarning : undefined,
+        matchSuggestion: canPair ? tx.matchSuggestion : undefined,
+        allocations: tx.allocations.map(a => ({
+          id:a.id, bankTransactionId:a.bankTransactionId, paymentScheduleId:a.paymentScheduleId,
+          customerId:a.customerId, deviceId:a.deviceId, amount:a.amount, originalAmount:a.originalAmount,
+          allocatedAt:a.allocatedAt, paymentType:a.paymentType, receiptNumber:a.receiptNumber,
+        })),
+      }));
     } catch (error) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
@@ -702,6 +737,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           id: paymentSchedules.id,
           rentalId: paymentSchedules.rentalId,
           customerId: paymentSchedules.customerId,
+          customerName: customers.name,
+          customerIsArchived: customers.isArchived,
           period: paymentSchedules.period,
           periodMonth: paymentSchedules.periodMonth,
           periodYear: paymentSchedules.periodYear,
@@ -724,7 +761,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           deviceId: rentals.equipmentId,
         })
         .from(paymentSchedules)
-        .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id));
+        .leftJoin(rentals, eq(paymentSchedules.rentalId, rentals.id))
+        .leftJoin(customers, eq(paymentSchedules.customerId, customers.id));
       const adjustments = await getScheduleAdjustments();
       // A manual write-off is a schedule cancellation, not an incoming payment.
       // Read its original outstanding amount from the immutable audit record.
@@ -986,6 +1024,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           if (payment?.status === 'cancelled') throw new PaymentError('Historické položky stornovaného dokladu nelze odpárovat.');
           const linkedCredit = await tx.select().from(customerCreditLedger).where(eq(customerCreditLedger.paymentId, targetAlloc.bankTransactionId));
           if (linkedCredit.length) throw new PaymentError('Platba obsahuje kreditní vazby. Použijte odpárování celé platby.');
+          const reason = operationReason.safeParse(request.body);
+          if (!reason.success) throw new PaymentError('Vyplňte důvod změny párování.',400);
+          await logAccess(tx,request.user.userId,'UNPAIR',null,{id:targetAlloc.bankTransactionId,allocationId:targetAlloc.id,reason:reason.data.note});
           // 1. Smazání alokace
           await tx.delete(paymentAllocations).where(eq(paymentAllocations.id, targetAlloc.id));
 

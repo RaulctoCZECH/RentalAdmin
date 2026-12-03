@@ -48,7 +48,7 @@ test('RC repairs: atomic identity checks, source trace, FIFO wallet, cash surplu
     assert.deepEqual((await call('POST',`/api/finance/payments/${id}/pair`,{customerId:b.id,allocations:[]},key)).json(),paired.json());
     tx=(await data('GET','/api/finance/transactions')).find((row:{id:string})=>row.id===id);assert.equal(Number(tx.creditAmount),24);assert.equal(tx.customerId,b.id);assert.equal(tx.status,'paired');
     const before=await data('GET',`/api/customers/${b.id}`);
-    assert.equal((await call('POST',`/api/customers/${b.id}/credit/refund`,{amount:1,paymentMethod:'bank',targetAccount:'12345/0800'})).statusCode,400);
+    assert.equal((await call('POST',`/api/customers/${b.id}/credit/refund`,{amount:1,note:'Syntetický důvod vratky',paymentMethod:'bank',targetAccount:'12345/0800'})).statusCode,400);
     assert.deepEqual(await data('GET',`/api/customers/${b.id}`),before);
     const equip=await data('POST','/api/equipment',{name:'RC1015 FIFO',type:'QA',monthlyPrice:'100'});
     const prevDate=new Date(`${period}-01T00:00:00Z`);prevDate.setUTCMonth(prevDate.getUTCMonth()-1);const previous=prevDate.toISOString().slice(0,10);
@@ -65,7 +65,7 @@ test('RC repairs: atomic identity checks, source trace, FIFO wallet, cash surplu
     const remaining=Number(after[1].remainingAmount);
     const cash=await data('POST','/api/finance/cash-payments',{customerId:b.id,items:[{scheduleId:after[1].id,amount:String(remaining)}],directAmount:String(remaining+70),paymentDate:today});
     assert.equal(Number((await data('GET',`/api/customers/${b.id}`)).creditBalance),70);
-    assert.equal((await call('POST',`/api/finance/payments/${cash.id}/cancel`,{})).statusCode,200);
+    assert.equal((await call('POST',`/api/finance/payments/${cash.id}/cancel`,{note:'Syntetický důvod opravy'})).statusCode,200);
     assert.equal(Number((await data('GET',`/api/customers/${b.id}`)).creditBalance),0);
     const newEquip=await data('POST','/api/equipment',{name:'RC1015 one day',type:'QA',monthlyPrice:'310'});
     const oneDay=await data('POST','/api/rentals',{customerId:a.id,equipmentId:newEquip.id,startDate:today,monthlyPrice:'310',variableSymbol:a.variableSymbol});
@@ -122,10 +122,10 @@ test('RC-01: imported funds are conserved through settlement, cancellation, refu
       }
       const state=await conservation();
       if(mode==='none'||mode==='cancel')assert.equal(cents(String(state.credit)),94600n);
-      const refund=await call('POST',`/api/customers/${customer.id}/credit/refund`,{amount:1,paymentMethod:'cash'});assert.equal(refund.statusCode,200,refund.body);
+      const refund=await call('POST',`/api/customers/${customer.id}/credit/refund`,{amount:1,note:'Syntetický důvod vratky',paymentMethod:'cash'});assert.equal(refund.statusCode,200,refund.body);
       await conservation();
       const before=await call('GET',`/api/customers/${customer.id}`);
-      const unpair=await call('POST',`/api/finance/payments/${imported.json().data.results[0].transactionId}/unpair`,{});
+      const unpair=await call('POST',`/api/finance/payments/${imported.json().data.results[0].transactionId}/unpair`,{note:'Syntetický důvod opravy'});
       assert.equal(unpair.statusCode,409,unpair.body);
       assert.deepEqual((await call('GET',`/api/customers/${customer.id}`)).json(),before.json(),'rejected reversal must not change the wallet');
       await conservation();

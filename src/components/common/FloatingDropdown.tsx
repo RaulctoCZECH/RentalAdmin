@@ -105,7 +105,7 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
       const index = options.indexOf(document.activeElement as HTMLElement);
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
       options[next].focus();
-    }} className={`fixed z-[80] overflow-y-auto overscroll-contain text-xs ${className}`} style={position}>
+    }} className={`popover-enter fixed z-[80] overflow-y-auto overscroll-contain text-xs ${className}`} style={position}>
       {children}
     </div>,
     document.body,

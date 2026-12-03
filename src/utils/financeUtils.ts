@@ -31,8 +31,12 @@ export const formatScheduleLabel = (schedule: PaymentSchedule, formatPeriod: (pe
   return period;
 };
 
+export const isWaivedSchedule = (s: Pick<PaymentSchedule, 'status' | 'scheduledAmount' | 'paidAmount' | 'remainingAmount'>): boolean =>
+  s.status !== 'cancelled' && s.scheduledAmount <= 0 && s.paidAmount <= 0 && s.remainingAmount <= 0;
+
 export const getScheduleEffectiveStatus = (s: Pick<PaymentSchedule, 'period' | 'status' | 'remainingAmount' | 'paidAmount' | 'scheduledAmount' | 'isPrepaid' | 'dueDate'>, today = todayInPrague()): ScheduleStatus => {
   if (s.status === 'cancelled') return 'cancelled';
+  if (isWaivedSchedule(s)) return 'waived';
   if (s.remainingAmount <= 0 || s.paidAmount >= s.scheduledAmount) {
     return s.isPrepaid || s.status === 'prepaid' ? 'prepaid' : 'paid';
   }
@@ -130,5 +134,5 @@ export const calculateCustomerDebt = (
 export const isPayableSchedule = (s: Pick<PaymentSchedule, 'status' | 'remainingAmount' | 'scheduledAmount'>): boolean =>
   s.status !== 'cancelled' && s.status !== 'paid' && s.status !== 'prepaid' && s.scheduledAmount > 0 && s.remainingAmount > 0;
 
-export const isActuallyPaidSchedule = (s: PaymentSchedule): boolean =>
+export const isActuallyPaidSchedule = (s: Pick<PaymentSchedule, 'status' | 'scheduledAmount' | 'paidAmount' | 'remainingAmount'>): boolean =>
   s.status !== 'cancelled' && s.scheduledAmount > 0 && s.paidAmount > 0 && s.remainingAmount <= 0;

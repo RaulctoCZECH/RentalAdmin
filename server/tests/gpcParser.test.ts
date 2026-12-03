@@ -116,3 +116,27 @@ test('bank statement amounts round half up to whole crowns before they reach the
   }
   assert.deepEqual(parseGpc(create075({amountInHellers:'000000000049'})),[]);
 });
+
+test('invalid statements explain the format in Czech without bank instructions or internal fields', () => {
+  const valid = create075();
+  const cases = [
+    ['', 'Nahraný soubor je prázdný.'],
+    ['\uFEFF\u001a', 'Nahraný soubor je prázdný.'],
+    ['datum;částka', 'Nahraný soubor nemá platný formát GPC výpisu.'],
+    ['\uFEFF074 záhlaví\r\n\u001a', 'GPC výpis neobsahuje žádné pohyby.'],
+    ['075 krátký řádek', 'neúplný řádek 1'],
+    [valid.slice(0, 60) + '8' + valid.slice(61), 'neplatný typ pohybu'],
+    [create075({ amountInHellers: 'xxxxxx000000' }), 'neplatná částka'],
+    [create075({ amountInHellers: '000000000000' }), 'neplatná příchozí částka'],
+    [valid.slice(0, 91) + 'xx0926' + valid.slice(97), 'neplatné datum'],
+    [valid.slice(0, 91) + '310926' + valid.slice(97), 'neplatné datum'],
+  ];
+  for (const [source, expected] of cases) {
+    assert.throws(() => parseGpc(source), (error: Error) => {
+      assert.ok(error.message.includes(expected));
+      assert.match(error.message, /[áčďéěíňóřšťúůýž]/i);
+      assert.doesNotMatch(error.message, /075|DDMMYY|export|stáhnout/i);
+      return true;
+    });
+  }
+});

@@ -1,3 +1,4 @@
+import { logAccess } from '../services/access.service.js';
 import { isPeriodBeyondHorizon } from '../utils/billingHorizon.js';
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
 import { cents as toCents, decimal as formatCents, minCents, maxCents, wholeMoney } from '../shared/money.js';
@@ -19,6 +20,7 @@ import {
   GpcParseError,
   normalizeVariableSymbol,
   parseGpc,
+  normalizeGpcLines,
 } from '../utils/gpcParser.js';
 
 const MAX_IMPORT_ITEMS = 1_000;
@@ -54,13 +56,13 @@ const commitPaymentSchema = z.object({
     context.addIssue({
       code: 'custom',
       path: ['customerId'],
-      message: 'Spárovaná platba musí obsahovat customerId.',
+      message: 'U spárované platby vyberte zákazníka.',
     });
   }
 });
 
 const commitBodySchema = z.object({
-  payments: z.array(commitPaymentSchema).min(1).max(MAX_IMPORT_ITEMS),
+  payments: z.array(commitPaymentSchema).min(1, 'Výpis musí obsahovat alespoň jednu platbu k zaúčtování.').max(MAX_IMPORT_ITEMS, 'Najednou lze zaúčtovat nejvýše 1 000 plateb.'),
 }).strict();
 
 type CommitPayment = z.infer<typeof commitPaymentSchema>;
@@ -120,13 +122,16 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
       const symbols=[...matches,...activeCustomers.map(c=>({customerId:c.id,vs:c.vs}))];
       const identities=[...accounts,...activeCustomers.map(c=>({customerId:c.id,account:c.account}))].filter(row=>activeCustomers.some(c=>c.id===row.customerId));
       const importedRows=parsed.length ? await db.select({raw:bankTransactions.rawCsvRow}).from(bankTransactions).where(and(sql`coalesce(${bankTransactions.paymentType},'bank') <> 'cash'`,inArray(bankTransactions.rawCsvRow,parsed.map(p=>p.rawLine)))) : [];
+      const seenRows = new Set(importedRows.map(row => row.raw));
       const preview=parsed.map(payment=>{
+        const isDuplicate = seenRows.has(payment.rawLine);
+        seenRows.add(payment.rawLine);
         const match=resolveBankMatch(payment,symbols,identities);
         const sourceAmountHellers=Number(payment.rawLine.slice(48,60));
-        return {...payment,isDuplicate:importedRows.some(row=>row.raw===payment.rawLine),status:match.customerId?'MATCHED' as const:'UNMATCHED' as const,customerId:match.customerId,customerName:activeCustomers.find(c=>c.id===match.customerId)?.name||null,matchWarning:match.warning,sourceAmountHellers,roundingDeltaHellers:Math.round(payment.amount*100)-sourceAmountHellers};
+        return {...payment,isDuplicate,status:match.customerId?'MATCHED' as const:'UNMATCHED' as const,customerId:match.customerId,customerName:activeCustomers.find(c=>c.id===match.customerId)?.name||null,matchWarning:match.warning,sourceAmountHellers,roundingDeltaHellers:Math.round(payment.amount*100)-sourceAmountHellers};
       });
       if(request.query.summary!=='true')return preview;
-      const records=content.split(/\r?\n/).map((raw,index)=>({raw,line:index+1})).filter(row=>row.raw.startsWith('075'));
+      const records=normalizeGpcLines(content).map((raw,index)=>({raw,line:index+1})).filter(row=>row.raw.startsWith('075'));
       const ignoredRecords=records.filter(row=>row.raw[60]==='1'||(row.raw[60]==='2'&&!parsed.some(p=>p.rawLine.split('\n')[0]===row.raw))).map(row=>({line:row.line,reason:row.raw[60]==='1'?'Odchozí pohyb':'Příjem zaokrouhlený na nulu',sourceAmountHellers:Number(row.raw.slice(48,60)),rawLine:row.raw}));
       const sourceIncomingHellers=records.filter(row=>row.raw[60]==='2').reduce((sum,row)=>sum+Number(row.raw.slice(48,60)),0);
       const roundedIncomingHellers=preview.reduce((sum,row)=>sum+Math.round(row.amount*100),0);
@@ -361,7 +366,7 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
           const newBalanceCents = (balanceByCustomer.get(customerId) ?? 0n) + remainingCents;
           if (newBalanceCents > MAX_LEDGER_BALANCE_CENTS) {
             throw new BankImportConflictError(
-              `Kredit zákazníka ${customerId} by překročil povolený limit.`,
+              `Kredit zákazníka by překročil povolený limit.`,
             );
           }
           balanceByCustomer.set(customerId, newBalanceCents);
@@ -380,13 +385,18 @@ export default async function bankRoutes(fastify: FastifyInstance): Promise<void
             .where(eq(customers.id, customerId));
         }
 
-        return {
+        const summary = {
           committed: results.filter((item) => item.status !== 'DUPLICATE').length,
           matched: results.filter((item) => item.status === 'MATCHED').length,
           unmatched: results.filter((item) => item.status === 'UNMATCHED').length,
           duplicates: results.filter((item) => item.status === 'DUPLICATE').length,
           results,
         };
+        await logAccess(tx, request.user.userId, 'GPC_COMMIT', null, {
+          ...summary,
+          results: summary.results.map(item => ({ id: item.transactionId, status: item.status })),
+        });
+        return summary;
       });
 
       return result;

@@ -6,12 +6,12 @@ import { todayInPrague } from '../../../server/src/shared/dates';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ShoppingBag, HardDrive, CheckCircle2, Search, User, MapPin, Phone, Mail } from 'lucide-react';
+import { X, ShoppingBag, CheckCircle2, Search, User, MapPin, Phone, Mail } from 'lucide-react';
 import { Device, Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { apiClient } from '../../api/client';
 
 interface PurchaseDeviceModalProps {
@@ -58,6 +58,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState('');
+  const alertFor = (field: string) => Boolean(submitError && errorField === field);
   const initialSaleDate = useRef(soldAt);
   const confirmClose = useDirtyForm(modalRef, () => { if (!submitLock.current) onClose(); }, isOpen, () =>
     Boolean(customerId || buyoutPrice || attachedDocs.length || isCreatingNewCustomer
@@ -68,6 +70,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   useOnClickOutside(modalRef, () => { if (!submitLock.current) void confirmClose(); }, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(() => { if (!submitLock.current) void confirmClose(); }, isOpen && !isCustomerDropdownOpen);
+  useFocusTrap(modalRef, isOpen);
 
   // Filtered customers based on search input
   const filteredCustomers = useMemo(() => {
@@ -166,19 +169,28 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
     e.preventDefault();
     if (submitLock.current) return;
     setSubmitError(null);
+    setErrorField('');
 
     if (!isCreatingNewCustomer && !customerId) {
+      setErrorField('customer');
       setSubmitError('Vyberte zákazníka nebo vytvořte nového.');
       return;
     }
 
     const priceError = wholeCrownsError(buyoutPrice);
     if (priceError || Number(buyoutPrice) <= 0) {
+      setErrorField('price');
       setSubmitError(priceError || 'Kupní cena musí být větší než nula.');
       return;
     }
-    if (!soldAt) { setSubmitError('Vyplňte datum prodeje.'); return; }
-    if (isCreatingNewCustomer && !newCustomer.name.trim()) { setSubmitError('Vyplňte jméno kupujícího.'); return; }
+    if (!soldAt) { setErrorField('date'); setSubmitError('Vyplňte datum prodeje.'); return; }
+    if (isCreatingNewCustomer && !newCustomer.name.trim()) { setErrorField('name'); setSubmitError('Vyplňte jméno kupujícího.'); return; }
+
+    if (isCreatingNewCustomer && newCustomer.email.trim() && !/^[^\s@]+@[^\s@]+$/.test(newCustomer.email.trim())) {
+      setErrorField('email');
+      setSubmitError('Zadejte platnou e-mailovou adresu kupujícího.');
+      return;
+    }
 
     submitLock.current = true;
     setIsSubmitting(true);
@@ -263,7 +275,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 Přímý prodej / Odkup zařízení
               </h3>
               <p className="text-xs text-muted tabular-nums">
-                {device.name}
+                {device.name} · {device.type}
               </p>
             </div>
           </div>
@@ -279,24 +291,9 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
         </div>
 
         {/* Form body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="dialog-body flex-1 overflow-y-auto  space-y-5 text-xs min-h-0">
-            {submitError && <p role="alert" className="device-feedback">{submitError}</p>}
-            {/* Device Summary Card */}
-            <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <HardDrive className="w-4 h-4 text-muted shrink-0" />
-                <div className="min-w-0">
-                  <span className="font-semibold text-ink text-sm block truncate">{device.name}</span>
-                  <div className="text-xs text-muted tabular-nums">
-                    Typ: {device.type}
-                  </div>
-                </div>
-              </div>
-              <span className="px-2 py-0.5 bg-surface-raised border border-rule text-ink-secondary rounded-md font-medium text-xs shrink-0">
-                Skladové zařízení
-              </span>
-            </div>
+            {submitError && <p id="purchase-error" role="alert" className="device-feedback">{submitError}</p>}
 
             {/* Zákazník Toggle */}
             <div className="space-y-3">
@@ -331,11 +328,11 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       id="purchase-device-customer"
+                    aria-invalid={alertFor('customer')} aria-describedby={alertFor('customer') ? 'purchase-error' : undefined}
                       data-initial-focus
                       type="text"
                       value={customerSearchInput ?? ''}
                       onChange={(e) => handleCustomerInputChange(e.target.value)}
-                      onFocus={() => setIsCustomerDropdownOpen(true)}
                       onClick={() => setIsCustomerDropdownOpen(true)}
                       role="combobox"
                       aria-expanded={isCustomerDropdownOpen}
@@ -405,6 +402,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                       <input
                         required={isCreatingNewCustomer}
                         id="purchase-new-name"
+                    aria-invalid={alertFor('name')} aria-describedby={alertFor('name') ? 'purchase-error' : undefined}
                         name="buyerName"
                         value={newCustomer.name}
                         onChange={e => setNewCustomer({...newCustomer, name: e.target.value})}
@@ -420,6 +418,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                       <input
                         type="email"
                         id="purchase-new-email"
+                    aria-invalid={alertFor('email')} aria-describedby={alertFor('email') ? 'purchase-error' : undefined}
                         name="buyerEmail"
                         value={newCustomer.email}
                         onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
@@ -471,6 +470,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     <label htmlFor="purchase-price" className="block text-ink-secondary font-semibold mb-1">Kupní cena (Kč) <span className="text-danger">*</span></label>
                   <input
                     id="purchase-price"
+                    aria-invalid={alertFor('price')} aria-describedby={alertFor('price') ? 'purchase-error' : undefined}
                     name="salePrice"
                     type="number"
                     required
@@ -488,6 +488,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   </label>
                   <CzechDateInput
                     id="purchase-sale-date"
+                    aria-invalid={alertFor('date')} aria-describedby={alertFor('date') ? 'purchase-error' : undefined}
                     required
                     value={soldAt}
                     onChange={setSoldAt}

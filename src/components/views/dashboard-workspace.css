@@ -106,14 +106,14 @@
 .dashboard-table-panel { container-type: inline-size; }
 .dashboard-table-panel .dashboard-queue-scroll-hint { display: none; }
 
-.dashboard-customers-table { table-layout: fixed; min-width: 72rem; }
+.dashboard-customers-table { table-layout: fixed; min-width: 62rem; }
 .dashboard-customer-columns col:nth-child(1) { width: 20%; }
 .dashboard-customer-columns col:nth-child(3) { width: 7.5rem; }
 .dashboard-customer-columns col:nth-child(4) { width: 7rem; }
 .dashboard-customer-columns col:nth-child(5) { width: 11.25rem; }
 .dashboard-customer-columns col:nth-child(6) { width: 7.5rem; }
 .dashboard-customer-columns col:nth-child(7) { width: 10rem; }
-.dashboard-queue-table { table-layout: fixed; min-width: 68rem; }
+.dashboard-queue-table { table-layout: fixed; min-width: 62rem; }
 .dashboard-queue-table tbody td:nth-child(4) { padding-block: 0.125rem; }
 .dashboard-queue-columns col:nth-child(1) { width: 6.75rem; }
 .dashboard-queue-columns col:nth-child(2) { width: 6.25rem; }
@@ -121,7 +121,7 @@
 .dashboard-queue-columns col:nth-child(5) { width: 14.5rem; }
 .dashboard-queue-columns col:nth-child(6) { width: 13rem; }
 @media (min-width: 768px) {
-  @container (width < 68rem) {
+  @container (width < 62rem) {
     .dashboard-table-panel .dashboard-queue-scroll-hint { display: block; }
   }
 }

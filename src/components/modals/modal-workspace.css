@@ -1,5 +1,9 @@
 /* Hallmark · shape: app screen · theme: Cobalt × Dusk · states: existing · v2.0.0 */
 /* Critique: one vertical form flow, persistent financial balance and actions. */
+@keyframes drawer-slide-in {
+  from { opacity: 0; transform: translateX(1.25rem); }
+  to { opacity: 1; transform: none; }
+}
 .workspace-drawer-overlay {
   position: fixed;
   inset: 0;
@@ -9,6 +13,7 @@
   justify-content: flex-end;
   background: color-mix(in srgb, var(--color-overlay) 60%, transparent);
   backdrop-filter: blur(4px);
+  animation: overlay-fade-in 170ms ease-out;
 }
 .workspace-drawer,
 [role="dialog"].workspace-drawer {
@@ -23,6 +28,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: drawer-slide-in 220ms var(--ease-out);
 }
 .workspace-drawer.cash-collection,
 [role="dialog"].workspace-drawer.cash-collection,

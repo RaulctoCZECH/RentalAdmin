@@ -21,7 +21,7 @@
 .devices-search-field svg { position: absolute; inset-inline-start: var(--space-sm); color: var(--color-muted); pointer-events: none; }
 .devices-search-field input { padding-inline-start: calc(var(--space-md) + var(--space-lg)); }
 .devices-list-filters > button { flex: 0 0 auto; align-self: center; margin-top: var(--space-md); }
-.devices-list-table { min-width: 64rem; }
+.devices-list-table { min-width: 62rem; }
 @media (min-width: 768px) {
   .devices-list-workspace .devices-list-table tbody tr { height: var(--row-height, 3rem); }
 }
@@ -32,7 +32,7 @@
 .devices-list-table td:nth-child(3) { width: 20%; }
 .devices-list-table td:nth-child(4) { white-space: nowrap; }
 .devices-row-actions { white-space: nowrap; padding-block: 0.125rem !important; }
-.devices-row-actions-stack { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.125rem; text-align: left; }
+.devices-row-actions-stack { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem; text-align: center; }
 .devices-row-actions-stack > :last-child { line-height: 1.2; }
 .devices-period-status { display: block; margin-top: 0.0625rem; line-height: 1.25; }
 .device-payment-table { min-width: 44rem; }

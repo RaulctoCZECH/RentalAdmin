@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { X, Archive, AlertTriangle } from 'lucide-react';
 import { Device } from '../../types';
 import { useApp } from '../../context/AppContext';
-import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 interface ArchiveDeviceModalProps {
   device: Device;
@@ -28,6 +28,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
   useOnClickOutside(modalRef, confirmClose, isOpen);
   useOnEscape(confirmClose, isOpen);
+  useFocusTrap(modalRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -47,7 +48,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="archive-device-title" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="archive-device-title" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md flex flex-col overflow-hidden max-h-[calc(var(--viewport-h)-2rem)] animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="dialog-heading border-b border-rule flex items-center justify-between bg-surface shrink-0">
           <div className="flex items-center gap-2.5">
@@ -59,7 +60,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
                 Archivovat zařízení
               </h3>
               <p className="text-xs text-muted tabular-nums">
-                {device.code || device.id}
+                {device.code || device.internalCode || device.type}
               </p>
             </div>
           </div>
@@ -73,7 +74,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="dialog-body  space-y-4 text-xs">
+        <div className="dialog-body min-h-0 overflow-y-auto space-y-4 text-xs">
           <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg space-y-1">
             <div className="font-semibold text-ink text-sm">{device.name}</div>
             <div className="text-ink-secondary tabular-nums text-xs">

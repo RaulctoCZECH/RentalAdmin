@@ -1,3 +1,4 @@
+import type { Permission } from '../server/src/shared/access';
 import { ThemeProvider } from './context/ThemeContext';
 import { LoadingState, ErrorState } from './components/ui/AsyncState';
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
@@ -6,7 +7,7 @@ import { Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-r
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider, firstAvailablePath, useAuth, useCan } from './context/AuthContext';
 import { LoginView } from './components/views/LoginView';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { TopProgressBar } from './components/ui/TopProgressBar';
@@ -25,6 +26,14 @@ const ScheduleDetailModal = lazy(() => import('./components/modals/ScheduleDetai
 const GlobalReceiptModal = lazy(() => import('./components/modals/GlobalReceiptModal').then((module) => ({ default: module.GlobalReceiptModal })));
 const TransactionDetailModal = lazy(() => import('./components/modals/TransactionDetailModal').then((module) => ({ default: module.TransactionDetailModal })));
 
+function RequirePermission({ permission, children }: {permission: Permission; children: React.ReactNode}) {
+  const can = useCan();
+  return can(permission) ? children : <div className="workspace-page"><section className="panel p-6 space-y-2">
+    <h2 className="page-title">K této části nemáte oprávnění</h2>
+    <Link className="record-action" to={firstAvailablePath(can)}>Přejít do dostupné části</Link>
+  </section></div>;
+}
+
 const ViewFallback = LoadingState;
 
 const ToastContainer: React.FC = () => {
@@ -37,7 +46,7 @@ const ToastContainer: React.FC = () => {
       {toasts.map((toast) => (
         <div 
           key={toast.id}
-          className={`flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100%_-_3rem)] translate-x-0 opacity-100 transition-colors duration-300 ease-out ${
+          className={`toast-enter flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100%_-_3rem)] transition-colors duration-300 ease-out ${
             toast.type === 'success' ? 'bg-surface border border-success-border text-ink rounded-xl' :
             toast.type === 'error' ? 'bg-slate-900 border border-rose-400/40 text-slate-50 rounded-lg' :
             'bg-slate-900 border border-blue-400/40 text-slate-50 rounded-lg'
@@ -65,6 +74,8 @@ const ToastContainer: React.FC = () => {
 };
 
 const MainLayout: React.FC = () => {
+  const can = useCan();
+  const homePath = firstAvailablePath(can);
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -95,34 +106,36 @@ const MainLayout: React.FC = () => {
           {loadError ? <ErrorState message={loadError} onRetry={retryLoad} /> : isLoading ? <LoadingState /> : (
             <ViewErrorBoundary
               resetKey={`${location.pathname}${location.search}`}
-              onNavigateDashboard={() => navigate('/dashboard')}
+              onNavigateDashboard={() => navigate(homePath)}
             >
               <Suspense fallback={<ViewFallback />}>
-                <Routes>
-                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/dashboard" element={<DashboardView />} />
-                  <Route path="/dashboard/schedules" element={<MonthlySchedulesView />} />
-                  <Route path="/devices" element={<DevicesView />} />
-                  <Route path="/devices/:deviceId" element={<DevicesView />} />
-                  {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
-                  <Route path="/customers" element={<CustomersView />} />
-                  <Route path="/customers/:customerId" element={<CustomersView />} />
-                  <Route path="/payments" element={<PaymentsView />} />
-                  <Route path="/import" element={<BankImportView />} />
-                  <Route path="/settings" element={<SettingsView />} />
-                  {/* Preserve the unknown URL and offer an explicit way back. */}
-                  <Route path="*" element={
-                    <div className="workspace-page items-center justify-center py-12">
-                      <section className="panel w-full max-w-lg p-6 space-y-3">
-                        <h2 className="text-lg font-semibold text-ink">Stránka nebyla nalezena</h2>
-                        <p className="text-sm text-ink-secondary">Zkontrolujte adresu v prohlížeči nebo se vraťte na hlavní přehled.</p>
-                        <div className="pt-1">
-                          <Link className="page-action inline-flex" to="/dashboard">Otevřít přehled</Link>
-                        </div>
-                      </section>
-                    </div>
-                  } />
-                </Routes>
+                <div key={location.pathname} className="route-stage">
+                  <Routes>
+                    <Route path="/" element={<Navigate to={homePath} replace />} />
+                    <Route path="/dashboard" element={<RequirePermission permission="overview"><DashboardView /></RequirePermission>} />
+                    <Route path="/dashboard/schedules" element={<RequirePermission permission="schedules.read"><MonthlySchedulesView /></RequirePermission>} />
+                    <Route path="/devices" element={<RequirePermission permission="devices.read"><DevicesView /></RequirePermission>} />
+                    <Route path="/devices/:deviceId" element={<RequirePermission permission="devices.read"><DevicesView /></RequirePermission>} />
+                    {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
+                    <Route path="/customers" element={<RequirePermission permission="customers.read"><CustomersView /></RequirePermission>} />
+                    <Route path="/customers/:customerId" element={<RequirePermission permission="customers.read"><CustomersView /></RequirePermission>} />
+                    <Route path="/payments" element={<RequirePermission permission="payments.read"><PaymentsView /></RequirePermission>} />
+                    <Route path="/import" element={<RequirePermission permission="gpc.preview"><BankImportView /></RequirePermission>} />
+                    <Route path="/settings" element={<SettingsView />} />
+                    {/* Preserve the unknown URL and offer an explicit way back. */}
+                    <Route path="*" element={
+                      <div className="workspace-page items-center justify-center py-12">
+                        <section className="panel w-full max-w-lg p-6 space-y-3">
+                          <h2 className="text-lg font-semibold text-ink">Stránka nebyla nalezena</h2>
+                          <p className="text-sm text-ink-secondary">Zkontrolujte adresu v prohlížeči nebo se vraťte na hlavní přehled.</p>
+                          <div className="pt-1">
+                            <Link className="page-action inline-flex" to={homePath}>Přejít do aplikace</Link>
+                          </div>
+                        </section>
+                      </div>
+                    } />
+                  </Routes>
+                </div>
               </Suspense>
             </ViewErrorBoundary>
           )}
@@ -145,7 +158,7 @@ const ReauthenticationOverlay: React.FC = () => {
   const { logout } = useAuth();
   useFocusTrap(ref, true);
   return <div ref={ref} data-reauth-dialog role="dialog" aria-modal="true" aria-label="Obnovení přihlášení" className="fixed inset-0 z-[200] overflow-y-auto bg-surface-subtle">
-    <p role="alert" className="p-3 text-center bg-warning-soft text-warning">Relace vypršela. Přihlaste se znovu; rozepsaný formulář zůstává zachovaný. Před potvrzením zkontrolujte aktuální částky.</p>
+    <p role="alert" className="p-3 text-center bg-warning-soft text-warning">Relace vypršela nebo se změnil přístup k účtu. Přihlaste se znovu a před potvrzením zkontrolujte aktuální údaje.</p>
     <LoginView />
     <button type="button" className="block mx-auto p-3 text-danger underline" onClick={()=>void logout().catch(()=>{})}>Odhlásit a zahodit rozepsanou práci</button>
   </div>;
@@ -167,7 +180,7 @@ const AuthWrapper: React.FC = () => {
   }
 
   return (
-    <AppProvider key={user.id}>
+    <AppProvider key={user.id + (user.roleId ?? user.role) + (user.permissions ?? []).join(',')}>
       <div inert={reauthenticationRequired}><MainLayout /></div>
       {reauthenticationRequired && <ReauthenticationOverlay />}
     </AppProvider>

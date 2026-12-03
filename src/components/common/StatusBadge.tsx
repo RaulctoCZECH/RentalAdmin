@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleAlert, Clock3, MinusCircle } from 'lucide-react';
 import React from 'react';
+import { todayInPrague } from '../../../server/src/shared/dates';
 import { statusPresentation, statusTextTones, statusTones } from '../../utils/statusPresentation';
 
 interface StatusBadgeProps {
@@ -15,8 +16,8 @@ interface StatusBadgeProps {
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = 'sm', period, dueDate, isPrepaid, scheduledAmount, appearance = 'badge' }) => {
   if (type === 'schedule' && status !== 'cancelled') {
-    const today = new Date().toLocaleDateString('en-CA');
-    if (scheduledAmount === 0) status = 'waived';
+    const today = todayInPrague();
+    if (status === 'waived' || scheduledAmount === 0) status = 'waived';
     else if (!['paid', 'prepaid'].includes(status) && dueDate) {
       if (dueDate.slice(0, 10) < today) status = 'overdue';
       else if (status === 'overdue') status = 'unpaid';

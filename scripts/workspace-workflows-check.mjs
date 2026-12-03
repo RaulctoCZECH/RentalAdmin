@@ -96,7 +96,7 @@ await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) =>
     data = { ...item, rental_history: history, current_rental: history[0] || null };
   } else if (path === '/rentals') data = url.searchParams.get('customerId') ? rentals.filter(r => r.customerId === url.searchParams.get('customerId')) : rentals;
   else if (path.match(/^\/rentals\/[^/]+\/schedules$/)) data = schedules.filter(s => s.rentalId === path.split('/')[2]);
-  else if (path === '/documents' || /^\/(customers|rentals)\/[^/]+\/documents$/.test(path)) data = [];
+  else if (path === '/documents' || /^\/documents\/by-(customer|rental)\//.test(path) || /^\/(customers|rentals)\/[^/]+\/documents$/.test(path)) data = [];
   else {
     report.unknownGets.push(path);
     await route.fulfill({ status: 501, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'Missing synthetic fixture: ' + path }) }); return;
@@ -160,7 +160,7 @@ try {
       assert.match(await moneyText(main.locator('.dashboard-customers-table tr').filter({ hasText: customers[0].name })), /2 200 Kč/);
       await main.getByRole('link', { name: 'Předpisy za měsíc' }).click();
       assert.equal(await monthInput.inputValue(), period);
-      await monthInput.fill(priorPeriod);
+      await monthInput.selectOption(priorPeriod);
       await page.waitForURL('**/schedules?month=' + priorPeriod);
       await main.getByText(previousInvoice.invoiceNumber, { exact: true }).waitFor();
       assert.deepEqual(await main.locator('.monthly-totals dd').allInnerTexts().then(values => values.map(value => value.replace(/\s+/g, ' '))), ['1 200 Kč', '200 Kč', '1 000 Kč']);
@@ -252,7 +252,8 @@ try {
       await go('/dashboard/schedules');
       assert(await main.getByRole('button', { name: customers[0].name }).isVisible());
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await monthInput.fill('2001-01');
+      await go('/dashboard/schedules?month=2001-01');
+      assert.equal(await monthInput.inputValue(), '2001-01');
       await main.getByText('V tomto měsíci nejsou žádné předpisy.').waitFor();
       await go('/dashboard/schedules?month=9999-12');
       assert.equal(await monthInput.inputValue(), period);
@@ -319,6 +320,7 @@ try {
         const drawer = await assertDrawer('Odpis / sleva');
         assert.equal(await drawer.evaluate(el=>Math.round(el.getBoundingClientRect().width)),Math.min(width,544));
         assert.equal(await page.getByRole('dialog').count(),1,'underlying detail must be inert');
+        assert.equal(await page.locator('.workspace-drawer-overlay').count(),1,'single overlay must wrap active drawer');
         assert(await drawer.locator('[type=submit]').isDisabled());
         await drawer.locator('#schedule-adjustment-amount').fill('500');
         await drawer.locator('#schedule-adjustment-reason').fill('Syntetická sleva jen za tento měsíc');
@@ -482,7 +484,7 @@ try {
   });
   await check('Partial payment opens the existing allocation detail from its row',async()=>{
     const partial=main.locator('.payments-desktop-table tbody tr').filter({hasText:'Ukázkový částečný plátce'});
-    assert.equal(await partial.getByRole('button',{name:/Detail platby/}).count(),0);
+    assert.equal(await partial.getByRole('button',{name:/Detail platby/}).count(),1);
     await partial.click();
     const dialog=page.getByRole('dialog');await dialog.waitFor();assert(await dialog.evaluate(el=>el.classList.contains('workspace-drawer')));await close();
   });

@@ -3,9 +3,9 @@ import { todayInPrague } from '../../server/src/shared/dates';
 import type { RentalAttachment } from '../../server/src/shared/contracts';
 import type { ApiDocument } from '../api/client';
 import { formatCurrency as currencyText, formatDate, formatPeriod, formatFileSize } from '../utils/formatters';
-import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from './AuthContext';
+import React, { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
+import { useAuth, useCan } from './AuthContext';
 import {
   Customer,
   CustomerDocument,
@@ -73,6 +73,8 @@ type CreateDeviceInput = Pick<
 export interface AppContextType {
   isLoading: boolean;
   customers: Customer[];
+  allCustomers: Customer[];
+  getCustomerById: (id: string | null | undefined) => Customer | undefined;
   devices: Device[];
   deviceTypes: string[];
   addDeviceType: (newType: string) => void;
@@ -159,10 +161,10 @@ export interface AppContextType {
   manualMarkSchedulePaid: (scheduleId: string, note?: string) => Promise<void>;
   adjustSchedule: (scheduleId: string, input: ScheduleAdjustmentInput) => Promise<void>;
   cancelCashPayment: (transactionId: string, note?: string) => Promise<boolean>;
-  unpairBankPayment: (transactionId: string) => Promise<boolean>;
+  unpairBankPayment: (transactionId: string, note: string) => Promise<boolean>;
   updateSettings: (newSettings: Partial<AppSettings>) => Promise<void>;
 
-  refreshFinanceData: () => Promise<void>;
+  refreshFinanceData: () => Promise<BankTransaction[]>;
   refreshDevices: () => Promise<void>;
   navigateToDevice: (deviceId: string) => void;
   navigateToCustomer: (customerId: string, scheduleFilter?: 'all' | 'unpaid' | 'paid') => void;
@@ -197,11 +199,25 @@ const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [allCustomers, setCustomers] = useState<Customer[]>([]);
+  const customers = useMemo(() => allCustomers.filter(customer => !customer.isArchived), [allCustomers]);
+  const getCustomerById = (id: string | null | undefined) => {
+    if (!id) return undefined;
+    return allCustomers.find(customer => customer.id === id)
+      ?? allCustomers.find(customer => customer.id.toLowerCase() === id.toLowerCase());
+  };
   const [devices, setDevices] = useState<Device[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const { user, reauthenticationRequired } = useAuth();
+  const can = useCan();
+  const loadCustomers = () => can('customers.read') ? apiClient.customers.getAll({ includeArchived: true }) : Promise.resolve([]);
+  const loadEquipment = () => can('devices.read') ? apiClient.equipment.getAll({ includeArchived: true }) : Promise.resolve([]);
+  const loadRentals = () => can('rentals.read') ? apiClient.rentals.getAll() : Promise.resolve([]);
+  const loadSchedules = () => can('schedules.read') ? apiClient.finance.getSchedules() : Promise.resolve([]);
+  const loadTransactions = () => can('payments.read') ? apiClient.finance.getTransactions() : Promise.resolve([]);
+  const loadAllocations = () => can('payments.read') && can('customers.read') && can('schedules.read') ? apiClient.finance.getAllocations() : Promise.resolve([]);
+  const loadSettings = () => can('organization.manage') ? apiClient.settings.get() : Promise.resolve({});
   const wasReauthRequired = React.useRef(false);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
@@ -210,6 +226,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // URL-based navigation (React Router)
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
 
   // Derive currentView from the URL pathname so App state always mirrors the address bar.
   const currentView = useMemo((): NavigationView => {
@@ -354,12 +371,86 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [customerScheduleFilter, setCustomerScheduleFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
-  const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(null);
-  const [pairingTransaction, setPairingTransaction] = useState<BankTransaction | null>(null);
+  const [selectedScheduleId, _setSelectedScheduleId] = useState<string | null>(null);
+  const [selectedTransactionId, _setSelectedTransactionId] = useState<string | null>(null);
+  const [pairingTransaction, _setPairingTransaction] = useState<BankTransaction | null>(null);
 
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
-  const [globalReceiptData, setGlobalReceiptData] = useState<ReceiptData | null>(null);
+  const [globalReceiptData, _setGlobalReceiptData] = useState<ReceiptData | null>(null);
+
+  const closeGlobalOverlays = useCallback(() => {
+    _setSelectedScheduleId(null);
+    _setSelectedTransactionId(null);
+    _setPairingTransaction(null);
+    _setGlobalReceiptData(null);
+  }, []);
+
+  // Mutual exclusion: never stack global drawers/receipt overlays on top of one another.
+  const setSelectedScheduleId = useCallback((id: string | null) => {
+    _setSelectedScheduleId(id);
+    if (id) {
+      _setSelectedTransactionId(null);
+      _setPairingTransaction(null);
+      _setGlobalReceiptData(null);
+    }
+  }, []);
+
+  const setSelectedTransactionId = useCallback((id: string | null) => {
+    _setSelectedTransactionId(id);
+    if (id) {
+      _setSelectedScheduleId(null);
+      _setPairingTransaction(null);
+      _setGlobalReceiptData(null);
+    }
+  }, []);
+
+  const setPairingTransaction = useCallback((tx: BankTransaction | null) => {
+    _setPairingTransaction(tx);
+    if (tx) {
+      _setSelectedScheduleId(null);
+      _setSelectedTransactionId(null);
+      _setGlobalReceiptData(null);
+    }
+  }, []);
+
+  const setGlobalReceiptData = useCallback((data: ReceiptData | null) => {
+    _setGlobalReceiptData(data);
+    if (data) {
+      _setSelectedScheduleId(null);
+      _setSelectedTransactionId(null);
+      _setPairingTransaction(null);
+    }
+  }, []);
+
+  const transactionsRef = useRef(transactions);
+  transactionsRef.current = transactions;
+  const prevPathnameRef = useRef(location.pathname);
+  const handledNavKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevPathnameRef.current !== location.pathname) {
+      prevPathnameRef.current = location.pathname;
+      closeGlobalOverlays();
+    }
+    if (navigationType === 'POP' || handledNavKeyRef.current === location.key) return;
+    const navState = location.state as {
+      openScheduleId?: string;
+      openTransactionId?: string;
+      openPairingTransactionId?: string;
+    } | null;
+    if (!navState) return;
+    if (navState.openScheduleId) {
+      handledNavKeyRef.current = location.key;
+      _setSelectedScheduleId(navState.openScheduleId);
+    } else if (navState.openTransactionId) {
+      handledNavKeyRef.current = location.key;
+      _setSelectedTransactionId(navState.openTransactionId);
+    } else if (navState.openPairingTransactionId) {
+      handledNavKeyRef.current = location.key;
+      const tx = transactionsRef.current.find(t => t.id === navState.openPairingTransactionId);
+      if (tx) _setPairingTransaction(tx);
+      else _setSelectedTransactionId(navState.openPairingTransactionId);
+    }
+  }, [location.pathname, location.key, location.state, navigationType, closeGlobalOverlays]);
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -373,13 +464,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLoadError(null);
       try {
         const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiAllocations, storedSettings] = await Promise.all([
-          apiClient.customers.getAll(),
-          apiClient.equipment.getAll({ includeArchived: true }),
-          apiClient.rentals.getAll(),
-          apiClient.finance.getSchedules(),
-          apiClient.finance.getTransactions(),
-          apiClient.finance.getAllocations(),
-          apiClient.settings.get(),
+          loadCustomers(),
+          loadEquipment(),
+          loadRentals(),
+          loadSchedules(),
+          loadTransactions(),
+          loadAllocations(),
+          loadSettings(),
         ]);
 
         if (cancelled) return;
@@ -527,7 +618,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const removeAssociatedAccount = async (customerId: string, accountId: string) => {
     try {
       await apiClient.customers.deleteAccount(customerId, accountId);
-      const freshCustomers = await apiClient.customers.getAll();
+      const freshCustomers = await loadCustomers();
       setCustomers(freshCustomers);
       addToast('Vazba bankovního účtu byla odstraněna.', 'success');
     } catch (error: unknown) {
@@ -543,7 +634,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         bankCode: accountData.bankCode,
         note: accountData.ownerName,
       });
-      setCustomers(await apiClient.customers.getAll());
+      setCustomers(await loadCustomers());
       addToast('Bankovní účet byl upraven.', 'success');
     } catch (error: unknown) {
       addToast(`Účet se nepodařilo upravit: ${getErrorMessage(error)}`, 'error');
@@ -741,7 +832,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addDeviceType(updatedDevice.type);
       }
 
-      const saved = await apiClient.equipment.update(updatedDevice.id, {
+      const mayEditRentalMoney = can('rentals.finance');
+      const saved = await apiClient.equipment.update(updatedDevice.id, mayEditRentalMoney ? {
         name: updatedDevice.name, type: updatedDevice.type, status: updatedDevice.status,
         monthlyPrice: updatedDevice.monthlyRent,
         ...(updatedDevice.rentalId ? { rental: {
@@ -750,6 +842,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           variableSymbol: updatedDevice.vs, startDate: updatedDevice.startDate,
           endDate: updatedDevice.endDate || null,
         } } : {}),
+      } : {
+        name: updatedDevice.name, type: updatedDevice.type,
+        ...(updatedDevice.rentalId && can('rentals.edit') ? {
+          rental: {id:updatedDevice.rentalId,installationAddress:updatedDevice.location}
+        } : null),
       });
 
       setDevices((prev) => prev.map((d) => (d.id === updatedDevice.id ? updatedDevice : d)));
@@ -789,9 +886,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       
       try {
         const [freshTransactions, freshSchedules, freshAllocations] = await Promise.all([
-          apiClient.finance.getTransactions(),
-          apiClient.finance.getSchedules(),
-          apiClient.finance.getAllocations(),
+          loadTransactions(),
+          loadSchedules(),
+          loadAllocations(),
         ]);
         setTransactions(freshTransactions);
         setSchedules(freshSchedules);
@@ -845,10 +942,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         // Zákazníci se obnovují kvůli kreditu, který ukončení může vytvořit (přeplatek po zkrácení předpisu).
         const [freshTransactions, freshSchedules, freshAllocations, freshCustomers] = await Promise.all([
-          apiClient.finance.getTransactions(),
-          apiClient.finance.getSchedules(),
-          apiClient.finance.getAllocations(),
-          apiClient.customers.getAll(),
+          loadTransactions(),
+          loadSchedules(),
+          loadAllocations(),
+          loadCustomers(),
         ]);
         setTransactions(freshTransactions);
         setSchedules(freshSchedules);
@@ -996,10 +1093,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addToast(`Uloženo ${payment.receiptNumber || 'PPD'}. Doklad otevřete v přehledu Plateb.`, 'success');
 
       const refreshed = await Promise.allSettled([
-        apiClient.finance.getTransactions().then(setTransactions),
-        apiClient.finance.getSchedules().then(setSchedules),
-        apiClient.finance.getAllocations().then(setAllocations),
-        apiClient.customers.getAll().then(setCustomers),
+        loadTransactions().then(setTransactions),
+        loadSchedules().then(setSchedules),
+        loadAllocations().then(setAllocations),
+        loadCustomers().then(setCustomers),
       ]);
       if (refreshed.some(result => result.status === 'rejected')) addToast('Platba je uložená. Část přehledu se nepodařilo obnovit; načtěte data znovu.', 'info');
 
@@ -1028,7 +1125,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateCustomer = async (updatedCustomer: Customer): Promise<void> => {
     try {
-      const saved = await apiClient.customers.update(updatedCustomer.id, updatedCustomer);
+      const { variableSymbol, vs, bankAccount, bankAccounts, associatedAccounts, ...contact } = updatedCustomer;
+      const saved = await apiClient.customers.update(updatedCustomer.id,
+        can('customers.matching') ? updatedCustomer : contact);
       setCustomers((prev) => prev.map((c) => (c.id === updatedCustomer.id
         ? { ...updatedCustomer, bankAccount: saved.bankAccount, bankAccounts: saved.bankAccounts }
         : c)));
@@ -1085,10 +1184,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // Reload data to reflect new credit balance, schedules, allocations, and transactions
       const [apiTransactions, apiSchedules, apiAllocations, apiCustomers] = await Promise.all([
-        apiClient.finance.getTransactions(),
-        apiClient.finance.getSchedules(),
-        apiClient.finance.getAllocations(),
-        apiClient.customers.getAll()
+        loadTransactions(),
+        loadSchedules(),
+        loadAllocations(),
+        loadCustomers()
       ]);
       setTransactions(apiTransactions);
       setSchedules(apiSchedules);
@@ -1126,10 +1225,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const reloadFinanceAfterPaymentChange = async (): Promise<void> => {
     const [apiTransactions, apiSchedules, apiAllocations, apiCustomers] = await Promise.all([
-      apiClient.finance.getTransactions(),
-      apiClient.finance.getSchedules(),
-      apiClient.finance.getAllocations(),
-      apiClient.customers.getAll(),
+      loadTransactions(),
+      loadSchedules(),
+      loadAllocations(),
+      loadCustomers(),
     ]);
     setTransactions(apiTransactions);
     setSchedules(apiSchedules);
@@ -1149,9 +1248,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const unpairBankPayment = async (transactionId: string): Promise<boolean> => {
+  const unpairBankPayment = async (transactionId: string, note: string): Promise<boolean> => {
     try {
-      await apiClient.finance.unpairBankPayment(transactionId);
+      await apiClient.finance.unpairBankPayment(transactionId, note);
       await reloadFinanceAfterPaymentChange();
       addToast('Bankovní platba byla odpárována a vrácena k dořešení.', 'success');
       return true;
@@ -1176,18 +1275,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
 
-  const refreshFinanceData = async (): Promise<void> => {
+  const refreshFinanceData = async (): Promise<BankTransaction[]> => {
     const [freshCustomers, freshSchedules, freshTransactions, freshAllocations] = await Promise.all([
-      apiClient.customers.getAll(),
-      apiClient.finance.getSchedules(),
-      apiClient.finance.getTransactions(),
-      apiClient.finance.getAllocations(),
+      loadCustomers(),
+      loadSchedules(),
+      loadTransactions(),
+      loadAllocations(),
     ]);
 
     setCustomers(freshCustomers);
     setSchedules(freshSchedules);
     setTransactions(freshTransactions);
     setAllocations(freshAllocations);
+    return freshTransactions;
   };
 
   /**
@@ -1196,8 +1296,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    */
   const refreshDevices = async (): Promise<void> => {
     const [freshEquipment, freshRentals] = await Promise.all([
-      apiClient.equipment.getAll({ includeArchived: true }),
-      apiClient.rentals.getAll(),
+      loadEquipment(),
+      loadRentals(),
     ]);
 
     const customersById = new Map(customers.map((customer) => [customer.id, customer]));
@@ -1242,13 +1342,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const navigateToDevice = (deviceId: string) => {
     setSelectedCustomerId(null);
-    setSelectedScheduleId(null);
+    closeGlobalOverlays();
     navigate(`/devices/${encodeURIComponent(deviceId)}`);
   };
 
   const navigateToCustomer = (customerId: string, scheduleFilter: 'all' | 'unpaid' | 'paid' = 'all') => {
     setCustomerScheduleFilter(scheduleFilter);
-    setSelectedScheduleId(null);
+    closeGlobalOverlays();
     // Navigate to the customer detail URL – CustomersView will read :customerId from useParams.
     const params = scheduleFilter !== 'all' ? `?tab=schedules&filter=${scheduleFilter}` : '';
     navigate(`/customers/${customerId}${params}`);
@@ -1266,6 +1366,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       loadError,
       retryLoad,
         customers,
+        allCustomers,
+        getCustomerById,
         devices,
         deviceTypes,
         addDeviceType,

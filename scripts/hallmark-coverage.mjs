@@ -128,13 +128,13 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
   await record('global search navigates and clears query', async () => {
     await go('/dashboard');
     await page.locator('#global-search-input').fill('Alfa');
-    await page.getByRole('button').filter({ hasText: 'Ukázková firma Alfa' }).first().click();
+    await page.getByRole('option').filter({ hasText: 'Ukázková firma Alfa' }).first().click();
     await page.waitForURL('**/customers/hallmark-customer-1');
     assert.equal(await page.locator('#global-search-input').inputValue(), '');
   });
   await record('payments tabs change selected state and rows', async () => {
     await go('/payments');
-    const pending = page.getByRole('button', { name: /K vyřízení/ }).first();
+    const pending = page.getByRole('button', { name: /K přiřazení/ }).first();
     await pending.click(); assert.equal(await pending.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('tbody tr').filter({ hasText: 'Ukázková firma Beta' }).count(), 0);
   });
@@ -170,7 +170,7 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
     await dialog.waitFor({ state: 'hidden' });
   });
   await record('customer detail stays usable when its documents fail and can be retried', async () => {
-    const documents = url => url.pathname === '/api/documents' && url.searchParams.get('customerId') === 'hallmark-customer-1';
+    const documents = url => url.pathname === '/api/documents/by-customer/hallmark-customer-1';
     const fail = route => route.request().method() === 'GET'
       ? route.fulfill({ status: 500, json: { success: false, error: 'Syntetická chyba dokumentů' } })
       : route.fallback();
@@ -189,6 +189,7 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
   await record('short viewport portal menu bounds and hit test', async () => {
     await go('/devices'); await page.setViewportSize({ width: 390, height: 560 });
     await page.getByRole('button', { name: 'Přidat zařízení', exact: true }).click();
+    await page.getByRole('button', { name: 'Rovnou přiřadit zákazníkovi', exact: true }).click();
     const input = page.getByPlaceholder(/Začněte psát jméno nebo telefon zákazníka/);
     await input.scrollIntoViewIfNeeded(); await input.click();
     const menu = page.locator('[data-floating-dropdown]'); await menu.waitFor();

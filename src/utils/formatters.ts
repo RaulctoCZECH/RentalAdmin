@@ -27,7 +27,7 @@ export function formatFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 export function formatPhone(phone?: string) {
-  if (!phone) return '';
+  if (!phone || !/\d/.test(phone)) return '';
   const value = phone.trim();
   return value.startsWith('+') ? value : value.startsWith('420') ? `+${value}` : `+420 ${value}`;
 }

@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { ReceiptModal } from './ReceiptModal';
 
 export const GlobalReceiptModal: React.FC = () => {
-  const { globalReceiptData, setGlobalReceiptData, transactions, schedules, devices, customers } = useApp();
+  const { globalReceiptData, setGlobalReceiptData, transactions, schedules, devices, getCustomerById } = useApp();
 
   if (!globalReceiptData) return null;
 
@@ -13,7 +13,7 @@ export const GlobalReceiptModal: React.FC = () => {
     const schedule = schedules.find(s => s.id === allocation.paymentScheduleId);
     const device = devices.find(d => d.id === (allocation.deviceId || schedule?.deviceId));
     return { scheduleId: allocation.paymentScheduleId, period: schedule?.period || '',
-      customerName: customers.find(c => c.id === allocation.customerId)?.name || globalReceiptData.payerName,
+      customerName: getCustomerById(allocation.customerId)?.name || schedule?.customerName || globalReceiptData.payerName,
       deviceName: device?.name || 'Zařízení', deviceCode: device?.code,
       vs: schedule?.vs || '', amount: allocation.originalAmount ?? allocation.amount };
   });
@@ -32,9 +32,11 @@ export const GlobalReceiptModal: React.FC = () => {
           (transaction?.paymentType === 'cash' && !transaction.receiptSnapshot),
         totalAmount: transaction?.amount ?? globalReceiptData.totalAmount,
         items: items?.length ? items : globalReceiptData.items,
-        cancelled: transaction?.status === 'cancelled',
-        purpose: hideInternalIds(globalReceiptData.purpose),
+        creditAmount: transaction?.creditAmount ?? globalReceiptData.creditAmount,
+        cancelled: transaction ? transaction.status === 'cancelled' : globalReceiptData.cancelled,
+        purpose: hideInternalIds(globalReceiptData.purpose) || (transaction?.creditAmount ? 'Vklad na kredit zákazníka' : undefined),
         cancellationNote: [
+          hideInternalIds(transaction?.cancellationNote || globalReceiptData.cancellationNote),
           transaction?.status === 'cancelled'
             ? `Stornoval: ${transaction.cancelledByUsername || 'Neznámý uživatel'}`
             : hideInternalIds(transaction?.systemNote),

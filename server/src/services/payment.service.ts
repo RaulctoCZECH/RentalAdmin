@@ -10,12 +10,17 @@ import type { z } from 'zod';
 export class PaymentError extends Error {
   constructor(message: string, readonly statusCode = 409) { super(message); }
 }
-export async function pairPayment(id: string, input: z.infer<typeof pairPaymentSchema>) {
+export async function pairPayment(id: string, input: z.infer<typeof pairPaymentSchema>, appendOnly = false) {
   return db.transaction(async tx => {
     const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).for('update');
     if (!payment) throw new PaymentError('Platba nebyla nalezena.', 404);
     if (payment.status === 'cancelled') throw new PaymentError('Stornovanou platbu nelze přiřadit.');
     const existing = await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id));
+    if (appendOnly && (payment.paymentType !== 'bank' || !input.customerId ||
+      (payment.customerId && payment.customerId !== input.customerId) ||
+      existing.some(row => row.customerId !== input.customerId))) {
+      throw new PaymentError('Přiřadit lze pouze volnou část bankovní platby stejnému zákazníkovi.',403);
+    }
     const credit = await tx.select().from(customerCreditLedger).where(eq(customerCreditLedger.paymentId, id));
     // Once money has entered the credit ledger, reallocation must reverse that
     // ledger first. Otherwise the same funds could pay twice.
@@ -37,11 +42,18 @@ export async function pairPayment(id: string, input: z.infer<typeof pairPaymentS
       created.push(...rows);
       available -= amount;
     }
-    if (available > 0n && input.customerId) {
+    if (appendOnly && !created.length) throw new PaymentError('Vyberte alespoň jeden otevřený předpis.',400);
+    if (!appendOnly && available > 0n && input.customerId) {
       const [customer] = await tx.select().from(customers).where(eq(customers.id, input.customerId)).for('update');
       if (!customer || customer.isArchived) throw new PaymentError('Vyberte aktivního zákazníka.');
       await tx.update(customers).set({ creditBalance: decimal(cents(customer.creditBalance) + available), updatedAt: new Date() }).where(eq(customers.id, customer.id));
-      await tx.insert(customerCreditLedger).values({ customerId: customer.id, paymentId: id, amount: decimal(available), entryType: 'overpayment', note: input.note || `Přeplatek z platby ${id}` });
+      await tx.insert(customerCreditLedger).values({
+        customerId: customer.id,
+        paymentId: id,
+        amount: decimal(available),
+        entryType: 'overpayment',
+        note: input.note || (payment.receiptNumber ? `Přeplatek z dokladu ${payment.receiptNumber}` : payment.vs ? `Přeplatek z platby (VS ${payment.vs})` : 'Přeplatek z platby'),
+      });
       available = 0n;
     }
     if (input.rememberAccount && input.customerId && payment.counterAccount) {
@@ -49,7 +61,7 @@ export async function pairPayment(id: string, input: z.infer<typeof pairPaymentS
       if (!account) throw new PaymentError('Protiúčet nemá úplné číslo a kód banky. Doplňte jej ručně v detailu zákazníka.');
       if (input.rememberAccount.customerId !== input.customerId) throw new PaymentError('Bankovní účet patří jinému zákazníkovi.');
       const known = await tx.select().from(customerBankAccounts).where(eq(customerBankAccounts.customerId,input.customerId));
-      if (!known.some(row=>canonicalBankAccount(row.account)===account)) await tx.insert(customerBankAccounts).values({customerId:input.customerId,account,note:input.rememberAccount.note,verificationSource:'automatic'});
+      if (!known.some(row=>canonicalBankAccount(row.account)===account)) await tx.insert(customerBankAccounts).values({customerId:input.customerId,account,note:input.rememberAccount.note ?? input.rememberAccount.payerName,verificationSource:'automatic'});
     }
     
     const finalCustomerId = input.customerId || (created.length > 0 ? created[0].customerId : null);

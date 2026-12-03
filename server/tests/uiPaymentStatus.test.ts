@@ -40,3 +40,9 @@ test('schedule badges show red overdue text and paid buyouts are never labelled 
   assert.match(quietWaiting, /text-warning/);
   assert.doesNotMatch(quietWaiting, /border|svg/);
 });
+
+test('zero prescriptions without payment are waived even after the due date', () => {
+  const waived = { ...pending, status: 'paid' as const, scheduledAmount: 0, remainingAmount: 0 };
+  assert.equal(getScheduleEffectiveStatus(waived, '2026-10-02'), 'waived');
+  assert.equal(getScheduleEffectiveStatus({ ...waived, status: 'cancelled' }), 'cancelled');
+});
