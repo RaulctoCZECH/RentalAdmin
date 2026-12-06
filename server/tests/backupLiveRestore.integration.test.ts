@@ -146,6 +146,29 @@ test('live backup restore endpoint: password gate, RBAC, safety backup, DB + att
     const extraCustRes = await call(adminToken, 'POST', '/customers', { name: 'Zákazník Navíc Stav B', variableSymbol: '777202' });
     assert.equal(extraCustRes.status, 201);
     const extraCustId = JSON.parse(extraCustRes.body).data.id;
+
+    const [migration] = await db.execute<{ tag: string; hash: string }>(
+      drizzleSql`SELECT tag, hash FROM drizzle.audit_migrations ORDER BY tag LIMIT 1`,
+    );
+    await db.execute(drizzleSql`UPDATE drizzle.audit_migrations SET hash = 'incompatible' WHERE tag = ${migration.tag}`);
+    const incompatibleBackup = await call(adminToken, 'POST', '/settings/backup-create');
+    await db.execute(drizzleSql`UPDATE drizzle.audit_migrations SET hash = ${migration.hash} WHERE tag = ${migration.tag}`);
+    assert.equal(incompatibleBackup.status, 201);
+    const incompatibleName = JSON.parse(incompatibleBackup.body).data.backup.filename;
+    const incompatibleZip = await call(adminToken, 'GET', `/settings/backup-download?filename=${encodeURIComponent(incompatibleName)}`);
+    assert.equal(incompatibleZip.status, 200);
+    const stagedIncompatible = await call(
+      adminToken, 'POST', '/settings/backup-upload', incompatibleZip.raw,
+      { 'content-type': 'application/zip', 'x-backup-filename': 'nekompatibilni.zip' },
+    );
+    assert.equal(stagedIncompatible.status, 200);
+    const incompatibleRestore = await call(adminToken, 'POST', '/settings/backup-restore', {
+      uploadToken: JSON.parse(stagedIncompatible.body).data.uploadToken,
+      password: adminPassword,
+    });
+    assert.equal(incompatibleRestore.status, 422);
+    assert.equal((await call(adminToken, 'GET', `/customers/${extraCustId}`)).status, 200);
+
     await rm(docAPath, { force: true }); // Deleted file also exercises MissingAttachmentsError fallback during safety dump!
 
     // Stage backup A for restore
