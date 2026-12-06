@@ -544,8 +544,58 @@ export const apiClient = {
   },
 
   settings: {
-    backupDownloadUrl: (filename: string) => `${API_BASE_URL}/settings/backup-download?filename=${encodeURIComponent(filename)}`,
+    backupDownloadUrl: (filename?: string) => filename
+      ? `${API_BASE_URL}/settings/backup-download?filename=${encodeURIComponent(filename)}`
+      : `${API_BASE_URL}/settings/backup-download`,
     backupStatus: () => fetchApi<BackupStatus | null>('/settings/backup-status'),
+    createManualBackup: () => fetchApi<BackupCreateResponse>('/settings/backup-create', { method: 'POST' }),
+    uploadBackup: async (file: File, replaceToken?: string | null): Promise<BackupLoadResponse> => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/zip',
+        'X-Backup-Filename': encodeURIComponent(file.name),
+        'Idempotency-Key': crypto.randomUUID(),
+      };
+      if (replaceToken) {
+        headers['X-Replace-Upload-Token'] = replaceToken;
+      }
+      const response = await fetch(`${API_BASE_URL}/settings/backup-upload`, {
+        method: 'POST',
+        headers,
+        body: file,
+        credentials: 'include',
+      });
+      const body: unknown = await response.json();
+      if (!response.ok) {
+        if (response.status === 401) window.dispatchEvent(new Event('rental:unauthorized'));
+        const detail = isApiErrorBody(body) ? body.error : null;
+        throw new ApiError(
+          typeof detail === 'string' ? detail : detail?.message ?? `Zálohu se nepodařilo načíst (${response.status}).`,
+          response.status,
+        );
+      }
+      if (isApiErrorBody(body) && body.success === true) return body.data as BackupLoadResponse;
+      return body as BackupLoadResponse;
+    },
+    discardUploadedBackup: async (uploadToken: string, opts?: { keepalive?: boolean }): Promise<{ discarded: boolean }> => {
+      const response = await fetch(`${API_BASE_URL}/settings/backup-upload/${encodeURIComponent(uploadToken)}`, {
+        method: 'DELETE',
+        headers: {
+          'Idempotency-Key': crypto.randomUUID(),
+        },
+        credentials: 'include',
+        keepalive: Boolean(opts?.keepalive),
+      });
+      if (!response.ok) {
+        return { discarded: false };
+      }
+      const body: unknown = await response.json();
+      if (isApiErrorBody(body) && body.success === true) return body.data as { discarded: boolean };
+      return body as { discarded: boolean };
+    },
+    verifyBackupRestore: (uploadToken: string) => fetchApi<BackupVerifyRestoreResponse>('/settings/backup-verify-restore', {
+      method: 'POST',
+      body: JSON.stringify({ uploadToken }),
+    }),
     get: () => fetchApi<Partial<AppSettings>>('/settings'),
     update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
   },
@@ -574,6 +624,7 @@ export const apiClient = {
   },
 
   documents: {
+    contentUrl: (id: string) => `${API_BASE_URL}/documents/${encodeURIComponent(id)}/content`,
     getAll: (params?: { customerId?: string; rentalId?: string; documentType?: string }) => {
       const qs = new URLSearchParams();
       if (params?.customerId) qs.set('customerId', params.customerId);
@@ -593,6 +644,7 @@ export const apiClient = {
       mimeType?: string;
       documentType?: DocumentType;
       description?: string;
+      storage?: 'database' | 'filesystem';
     }) => fetchApi<ApiDocument>('/documents', { method: 'POST', body: JSON.stringify(data) }),
     update: (id: string, data: { documentType?: DocumentType; description?: string; fileName?: string }) =>
       fetchApi<ApiDocument>(`/documents/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
@@ -748,13 +800,96 @@ export interface AuditFeedResponse {
   hasMore: boolean;
 }
 
+export function getDocumentLinkProps(doc: { id: string; fileName: string; fileUrl: string }): {
+  href: string;
+  download?: string;
+  target?: string;
+  rel?: string;
+} {
+  if (/^data:/i.test(doc.fileUrl)) {
+    return { href: doc.fileUrl, download: doc.fileName };
+  }
+  if (/^https?:\/\//i.test(doc.fileUrl)) {
+    return { href: doc.fileUrl, target: '_blank', rel: 'noopener noreferrer' };
+  }
+  return {
+    href: `${API_BASE_URL}/documents/${encodeURIComponent(doc.id)}/content`,
+    download: doc.fileName,
+  };
+}
+
+export type BackupKind = 'automatic' | 'manual';
+
+export interface BackupHistoryItem {
+  filename: string;
+  kind: BackupKind;
+  slotKey: string | null;
+  createdAt: string;
+  recordedAt?: string;
+  size: number;
+  sha256: string | null;
+  format?: 'rental-full-zip-v2' | 'rental-pg-zip-v1' | null;
+  integrityVerifiedAt: string | null;
+  restoreVerifiedAt: string | null;
+  managedAttachments: number | null;
+  embeddedAttachments: number | null;
+  externalUrls: number | null;
+}
+
+export interface BackupAttemptInfo {
+  at: string;
+  status: 'success' | 'failed';
+  stage: string | null;
+  message: string | null;
+  missingAttachments: string[];
+}
+
 export interface BackupStatus {
   createdAt: string | null;
+  slotKey: string | null;
   verifiedAt: string | null;
   verifiedBackupAt: string | null;
+  verifiedBackupFilename: string | null;
+  verifiedBackupKind?: BackupKind | null;
+  verifiedBackupRetained?: boolean;
+  integrityVerifiedAt: string | null;
+  restoreVerifiedAt: string | null;
   remoteVerifiedAt: string | null;
+  nextScheduledAt: string | null;
   size: number | null;
+  sha256: string | null;
   filename: string | null;
   failure: string | null;
+  lastAttempt: BackupAttemptInfo | null;
+  lastManualAttempt?: BackupAttemptInfo | null;
   externalAttachments: number | null;
+  managedAttachments: number | null;
+  embeddedAttachments: number | null;
+  externalUrls: number | null;
+  retention?: {
+    automatic: number;
+    manual: number;
+  };
+  history: BackupHistoryItem[];
+}
+
+export interface BackupCreateResponse {
+  backup: BackupHistoryItem;
+  status: BackupStatus;
+}
+
+export interface BackupLoadResponse {
+  uploadToken: string;
+  expiresAt: string;
+  filename: string;
+  createdAt: string | null;
+  issues: string[];
+}
+
+export interface BackupVerifyRestoreResponse {
+  verified: boolean;
+  filename: string;
+  createdAt: string | null;
+  verifiedAt: string;
+  message: string;
 }

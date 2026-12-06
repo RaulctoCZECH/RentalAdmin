@@ -1,0 +1,123 @@
+.backup-toolbar {
+  padding: 0.75rem var(--space-md);
+}
+
+.backup-toolbar-row {
+  align-items: center;
+}
+
+.backup-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.backup-history-scroll {
+  overflow-x: auto;
+}
+
+.backup-history-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.backup-history-columns col:nth-child(1) { width: 42%; }
+.backup-history-columns col:nth-child(2) { width: 22%; }
+.backup-history-columns col:nth-child(3) { width: 18%; }
+.backup-history-columns col:nth-child(4) { width: 18%; }
+
+.backup-history-table thead,
+.backup-history-table thead th {
+  background: var(--color-surface-subtle);
+}
+
+.backup-history-table tbody td {
+  font-size: var(--text-xs);
+  vertical-align: middle;
+}
+
+.backup-history-table tbody tr:hover {
+  background: color-mix(in srgb, var(--color-surface-subtle) 65%, transparent);
+}
+
+.backup-download-action {
+  text-decoration: none;
+}
+
+@media (max-width: 639px) {
+  .backup-toolbar-actions {
+    width: 100%;
+  }
+
+  .backup-toolbar-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .backup-history-scroll {
+    overflow: visible;
+  }
+
+  .backup-history-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .backup-history-table thead {
+    display: none;
+  }
+
+  .backup-history-table tbody {
+    display: block;
+  }
+
+  .backup-history-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+    height: auto;
+    padding: 0.75rem var(--space-md);
+  }
+
+  .backup-history-table tbody td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .backup-history-table tbody td:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .backup-history-table tbody td:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .backup-history-table tbody td:nth-child(3) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .backup-history-table tbody td:nth-child(3)::before {
+    content: 'Velikost: ';
+    color: var(--color-muted);
+  }
+
+  .backup-history-table tbody td:nth-child(4) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    padding-top: 0.25rem;
+  }
+
+  .backup-history-table .backup-download-action {
+    width: 100%;
+    min-height: 2.25rem;
+  }
+}

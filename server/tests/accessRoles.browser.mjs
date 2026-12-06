@@ -85,24 +85,26 @@ try {
   const downloadLabel = 'Stáhnout dlužníky do Excelu';
   const download = page.getByRole('button', { name: downloadLabel, exact: true });
   const backup = await api('GET', '/settings/backup-status', undefined, 200);
-  await page.getByText('Poslední ověřená obnova', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Zálohy', exact: true }).waitFor();
   if (backup.data?.filename) {
-    if (backup.data.verifiedAt && backup.data.verifiedBackupAt === backup.data.createdAt) {
-      await page.getByText('Z této kopie', { exact: true }).waitFor();
-    }
+    const historyRegion = page.getByLabel('Historie záloh');
+    await historyRegion.locator('tbody tr').first().waitFor();
+    await historyRegion.getByText('Automatická', { exact: true }).first().waitFor();
     const pending = page.waitForEvent('download');
-    await page.getByRole('link', { name: 'Stáhnout zálohu databáze' }).click();
+    await historyRegion.getByRole('link', { name: /^Stáhnout/ }).first().click();
     const file = await pending;
     assert.equal(file.suggestedFilename(), backup.data.filename);
     const zip = readFileSync(await file.path());
     assert.equal(zip.length, backup.data.size);
     if (backup.data.failure) assert.match(await page.getByRole('alert').innerText(), /Selhání/);
     const members = unzipSync(zip);
-    assert.deepEqual(Object.keys(members).sort(), ['database.dump', 'manifest.json']);
+    assert.ok(members['database.dump']);
+    assert.ok(members['manifest.json']);
     const manifest = JSON.parse(strFromU8(members['manifest.json']));
-    assert.equal(createHash('sha256').update(members['database.dump']).digest('hex'), manifest.sha256);
-    const audit = await api('GET', '/access/audit?q=' + encodeURIComponent('Stažení zálohy databáze'), undefined, 200);
-    assert.ok(audit.data.items.some(event => event.title === 'Stažení zálohy databáze'));
+    const expectedDumpSha = manifest.format === 'rental-full-zip-v2' ? manifest.database.sha256 : manifest.sha256;
+    assert.equal(createHash('sha256').update(members['database.dump']).digest('hex'), expectedDumpSha);
+    const audit = await api('GET', '/access/audit?q=' + encodeURIComponent('Stažení zálohy'), undefined, 200);
+    assert.ok(audit.data.items.some(event => event.title === 'Stažení zálohy'));
     console.log('PASS ZIP download, actual size, internal checksum and audit event');
   }
 
@@ -338,6 +340,9 @@ try {
   assert.equal(operatorXlsx.sheet2.get('E2'), mixedEquipmentCode);
   await call(operatorRole.c, 'GET', '/settings/backup-status', undefined, 403);
   await call(operatorRole.c, 'GET', '/settings/backup-download', undefined, 403);
+  await call(operatorRole.c, 'POST', '/settings/backup-create', undefined, 403);
+  await call(operatorRole.c, 'POST', '/settings/backup-verify-restore', { uploadToken: '0'.repeat(32) }, 403);
+  await call(operatorRole.c, 'DELETE', '/settings/backup-upload/' + '0'.repeat(32), undefined, 403);
   console.log('PASS delegated export access (including device details without devices.read) and administrator-only backup status');
 
   await page.goto(base + '/settings?tab=access');

@@ -20,7 +20,7 @@ RUN npm run build
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production PORT=3001 HOST=0.0.0.0
 WORKDIR /app/server
-RUN apk add --no-cache postgresql16-client zip unzip rclone && mkdir -p /var/lib/rental/backups && chown node:node /var/lib/rental/backups
+RUN apk add --no-cache postgresql16-client zip unzip rclone && mkdir -p /var/lib/rental/backups /var/lib/rental/attachments && chown node:node /var/lib/rental/backups /var/lib/rental/attachments
 COPY --chown=node:node server/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --chown=node:node --from=backend-builder /app/server/dist ./dist

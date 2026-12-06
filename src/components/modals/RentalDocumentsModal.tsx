@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle } from 'lucide-react';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import './modal-workspace.css';
-import { type ApiDocument, apiClient } from '../../api/client';
+import { type ApiDocument, apiClient, getDocumentLinkProps } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone } from '../common/FileDropzone';
 
@@ -214,8 +214,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                       </div>
                       <div className="flex items-center gap-1 shrink-0 ml-4">
                         <a
-                          href={doc.fileUrl}
-                          download={doc.fileName}
+                          {...getDocumentLinkProps(doc)}
                           className="p-1.5 text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md transition-colors"
                           title="Stáhnout dokument"
                         >

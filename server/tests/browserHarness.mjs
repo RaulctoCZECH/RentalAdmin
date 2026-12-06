@@ -21,13 +21,14 @@ process.env.COOKIE_SECRET = randomUUID();
 process.env.COOKIE_DOMAIN = '';
 process.env.AUDIT_INTEGRATION = '1';
 process.env.CORS_ORIGIN = 'http://localhost:3010,http://127.0.0.1:3010';
-let app, vite, closeDatabase;
+let app, vite, closeDatabase, tempAttachmentsDir;
 const credentialPath = process.env.AUDIT_BROWSER_CREDENTIALS;
 if (credentialPath && !/^\/tmp\/rc1015-browser-[a-z0-9-]+\.json$/.test(credentialPath)) throw new Error('Fixture credentials require a private task-specific /tmp path.');
 async function cleanup() {
  await vite?.close(); await app?.close(); await closeDatabase?.();
  await admin.unsafe(`DROP DATABASE ${databaseName} WITH (FORCE)`); await admin.end();
  if(credentialPath)await rm(credentialPath,{force:true});
+ if(tempAttachmentsDir)await rm(tempAttachmentsDir,{recursive:true,force:true});
 }
 try {
  const backend = await import(workspace+'/server/src/index.ts');
@@ -68,9 +69,13 @@ try {
  await call('PUT','/api/settings',{companyName:'ZZ-AUDIT-IZO Pronájmy',ico:'00000001',address:'Testovací 1',overdueGraceDays:0});
  if (process.env.AUDIT_PREPARE_BACKUP === '1') {
    if (!process.env.BACKUP_DIR?.startsWith('/tmp/')) throw new Error('Use a disposable backup directory.');
+   if (!process.env.ATTACHMENTS_DIR) {
+     tempAttachmentsDir = `/tmp/audit-attachments-${databaseName}`;
+     process.env.ATTACHMENTS_DIR = tempAttachmentsDir;
+   }
    await call('POST','/api/documents',{ customerId:cust.id, fileName:'fixture.png', mimeType:'image/png', fileUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=' });
    const result = spawnSync(process.execPath, ['ops/backup-loop.mjs', '--once'], {
-     cwd: workspace + '/server', env: { ...process.env, BACKUP_KEY: Buffer.from(randomUUID().slice(0, 32)).toString('base64') }, stdio: 'inherit',
+     cwd: workspace + '/server', env: { ...process.env, PG_CLIENT_CONTAINER: process.env.PG_CLIENT_CONTAINER || 'rental_postgres', BACKUP_KEY: Buffer.from(randomUUID().slice(0, 32)).toString('base64') }, stdio: 'inherit',
    });
    if (result.status !== 0) throw new Error('Synthetic backup verification failed.');
  }
