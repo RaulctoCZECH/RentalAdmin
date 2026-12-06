@@ -6,14 +6,18 @@ import { Device, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
-import { apiClient } from '../../api/client';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { readFileDataUrl } from '../../utils/readFileDataUrl';
+import { czechCount, formatFileSize } from '../../utils/formatters';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { dateOnlySchema, moneySchema } from '../../../server/src/shared/contracts';
 import { terminationRentCents } from '../../../server/src/shared/terminationSettlement';
 import { cents, maxCents, minCents } from '../../../server/src/shared/money';
 import { getErrorMessage } from '../../utils/errors';
 import './modal-workspace.css';
+
+// The return request includes base64 data and must fit the API's 25 MiB body limit.
+const maxAttachmentBytes = 18 * 1024 * 1024;
 
 interface TerminateLeaseModalProps {
   device: Device;
@@ -72,6 +76,9 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadDocType, setUploadDocType] = useState<DocumentType>(isBuyout ? 'purchase_agreement' : 'return_protocol');
   const [isDocsOpen, setIsDocsOpen] = useState(false);
+  const attachmentsTooLarge = attachedDocs.reduce((bytes, doc) => bytes + (doc.file?.size || 0), 0) > maxAttachmentBytes;
+  const attachmentError = attachmentsTooLarge ? 'Přílohy mohou mít dohromady nejvýše 18 MB.'
+    : attachedDocs.length > 20 ? 'Připojit lze nejvýše 20 dokumentů.' : '';
 
   useEffect(() => {
     setUploadDocType(isBuyout ? 'purchase_agreement' : 'return_protocol');
@@ -81,9 +88,10 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
+  const submitLock = useRef(false);
+  const requestClose = () => { if (!submitLock.current) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, isOpen);
+  useOnEscape(requestClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -125,106 +133,63 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const totalDue = Number(cents(settlementAmount) + cents(buyoutAmt.toFixed(2))) / 100;
   const totalCustomerDue = Number(cents(totalDue) + cents(unpaidTotal)) / 100;
 
-  const handleAddFile = async (file: File, category: DocumentType) => {
-    const custId = customer?.id || device.customerId;
-    if (!custId) {
-      addToast('Chybí identifikace zákazníka', 'error');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      try {
-        const base64 = e.target?.result as string;
-        const res = await apiClient.documents.create({
-          customerId: custId,
-          rentalId: targetRentalId,
-          fileName: file.name,
-          mimeType: file.type,
-          fileSizeBytes: file.size,
-          fileUrl: base64,
-          documentType: category,
-        });
-        addToast(`Dokument "${file.name}" byl úspěšně připojen k ukončení`, 'success');
-        setAttachedDocs((prev) => [
-          ...prev,
-          {
-            id: res?.id || `DOC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            name: file.name,
-            size: `${(file.size / 1024).toFixed(1)} kB`,
-            category,
-            file,
-            fileDataUrl: base64,
-          },
-        ]);
-      } catch {
-        addToast('Nepodařilo se nahrát dokument', 'error');
-      }
-    };
-    reader.onerror = () => {
-      addToast('Nepodařilo se přečíst soubor', 'error');
-    };
-    reader.readAsDataURL(file);
+  const handleAddFile = (file: File, category: DocumentType) => {
+    confirmClose.markDirty();
+    setAttachedDocs(previous => [...previous, {
+      id: crypto.randomUUID(), file, category, name: file.name, size: formatFileSize(file.size),
+    }]);
   };
 
-  const handleRemoveDoc = async (index: number, doc?: AttachedDocument) => {
-    if (doc?.id && !doc.id.startsWith('DOC-')) {
-      try {
-        await apiClient.documents.delete(doc.id);
-      } catch {
-        // Non-blocking
-      }
-    }
-    setAttachedDocs((prev) => prev.filter((_, i) => i !== index));
+  const handleRemoveDoc = (index: number) => {
+    setAttachedDocs(previous => previous.filter((_, position) => position !== index));
   };
 
-  const handleUpdateDocCategory = async (index: number, category: DocumentType) => {
-    const targetDoc = attachedDocs[index];
-    if (targetDoc?.id && !targetDoc.id.startsWith('DOC-')) {
-      try {
-        await apiClient.documents.update(targetDoc.id, { documentType: category });
-      } catch {
-        // Non-blocking
-      }
-    }
-    setAttachedDocs((prev) =>
-      prev.map((doc, idx) => (idx === index ? { ...doc, category } : doc))
-    );
+  const handleUpdateDocCategory = (index: number, category: DocumentType) => {
+    setAttachedDocs(previous => previous.map((doc, position) => position === index ? { ...doc, category } : doc));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting || returnDateError) return;
+    if (submitLock.current || returnDateError || attachmentError || (isBuyout && buyoutAmount <= 0)) return;
+    submitLock.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      // 1. Atomická operace: zrušení pronájmu + případný odkup
+      const attachments = await Promise.all(attachedDocs.map(async doc => ({
+        fileName: doc.name,
+        documentType: doc.category,
+        fileUrl: await readFileDataUrl(doc.file!),
+      })));
+
       await terminateLease(
         device.id,
         returnDate,
         note.trim() || undefined,
         settlementMode,
-        settlementPaymentMethod,
+        settlementAmount > 0 ? settlementPaymentMethod : undefined,
         isBuyout,
         isBuyout ? buyoutAmount : undefined,
         isBuyout ? buyoutPaymentMethod : undefined,
-        isBuyout && customer ? customer.id : undefined
+        isBuyout && customer ? customer.id : undefined,
+        attachments
       );
 
       if (isBuyout && customer) {
         // Odkup je již uložen; případný problém při obnovení dat nesmí hlásit selhání transakce.
         await Promise.allSettled([refreshDevices(), refreshFinanceData()]);
         addToast(
-          `Zařízení odkoupeno zákazníkem ${customer.name} za ${formatCurrency(Number(buyoutPrice))}. ${buyoutPaymentMethod === 'cash' ? 'Hotovost zaznamenána.' : 'Vystaven předpis k úhradě převodem.'}`,
+          `Zařízení odkoupeno zákazníkem ${customer.name} za ${formatCurrency(buyoutAmount)}. ${buyoutPaymentMethod === 'cash' ? 'Hotovost zaznamenána.' : 'Vystaven předpis k úhradě převodem.'}`,
           'success'
         );
       }
 
-      if (onSuccess) onSuccess(isBuyout);
       confirmClose.markClean();
+      onSuccess?.(isBuyout);
       onClose();
     } catch (error) {
       setSubmitError(getErrorMessage(error));
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -250,7 +215,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={confirmClose}
+            onClick={requestClose}
+            disabled={isSubmitting}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
@@ -302,12 +268,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                 <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                 <div className="flex-1 flex flex-wrap items-center justify-between gap-2">
                   <div className="font-medium text-ink">
-                    {unpaidSchedules.length}{' '}
-                    {unpaidSchedules.length === 1
-                      ? 'neuhrazený předpis'
-                      : unpaidSchedules.length < 5
-                      ? 'neuhrazené předpisy'
-                      : 'neuhrazených předpisů'}
+                    {czechCount(unpaidSchedules.length, 'neuhrazený předpis', 'neuhrazené předpisy', 'neuhrazených předpisů')}
                   </div>
                   <span className="font-semibold text-warning tabular-nums">
                     Zbývá uhradit {formatCurrency(unpaidTotal)}
@@ -331,7 +292,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </label>
 
               {isBuyout && (
-                <div className="pt-3 border-t border-rule grid grid-cols-1 md:grid-cols-2 gap-3.5 animate-in slide-in-from-top-2 duration-200">
+                <div className="pt-3 border-t border-rule grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   <div>
                     <label htmlFor="terminate-buyout-price" className="block text-ink-secondary font-semibold mb-1.5">Kupní cena (Kč) <span className="text-danger">*</span></label>
                     <input
@@ -358,6 +319,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                           <input
                             type="radio"
                             name="buyoutPaymentMethod"
+                            value="cash"
                             className="sr-only"
                             checked={buyoutPaymentMethod === 'cash'}
                             onChange={() => setBuyoutPaymentMethod('cash')}
@@ -375,6 +337,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                           <input
                             type="radio"
                             name="buyoutPaymentMethod"
+                            value="bank"
                             className="sr-only"
                             checked={buyoutPaymentMethod === 'bank'}
                             onChange={() => setBuyoutPaymentMethod('bank')}
@@ -395,21 +358,21 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${settlementMode === 'end_of_month' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
                   <div>
-                    <input type="radio" name="settlementMode" className="sr-only" checked={settlementMode === 'end_of_month'} onChange={() => setSettlementMode('end_of_month')} />
+                    <input type="radio" name="settlementMode" value="end_of_month" className="sr-only" checked={settlementMode === 'end_of_month'} onChange={() => setSettlementMode('end_of_month')} />
                     <span className="block font-semibold text-ink leading-tight">K poslednímu dni měsíce</span>
                     <span className="block text-xs text-ink-secondary mt-1">Aktuální měsíc bude účtován celý.</span>
                   </div>
                 </label>
                 <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${settlementMode === 'prorated' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
                   <div>
-                    <input type="radio" name="settlementMode" className="sr-only" checked={settlementMode === 'prorated'} onChange={() => setSettlementMode('prorated')} />
+                    <input type="radio" name="settlementMode" value="prorated" className="sr-only" checked={settlementMode === 'prorated'} onChange={() => setSettlementMode('prorated')} />
                     <span className="block font-semibold text-ink leading-tight">Poměrná část</span>
                     <span className="block text-xs text-ink-secondary mt-1">Předpis se přepočítá do data vrácení.</span>
                   </div>
                 </label>
                 <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${settlementMode === 'none' ? 'border-primary bg-primary-soft/50 shadow-2xs' : 'border-rule bg-surface hover:border-rule-strong'}`}>
                   <div>
-                    <input type="radio" name="settlementMode" className="sr-only" checked={settlementMode === 'none'} onChange={() => setSettlementMode('none')} />
+                    <input type="radio" name="settlementMode" value="none" className="sr-only" checked={settlementMode === 'none'} onChange={() => setSettlementMode('none')} />
                     <span className="block font-semibold text-ink leading-tight">Neúčtovat poslední měsíc</span>
                     <span className="block text-xs text-ink-secondary mt-1">Aktuální měsíc bude zcela vynechán / odpuštěn.</span>
                   </div>
@@ -438,7 +401,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               )}
 
               {/* Způsob úhrady doplatku nájmu (pokud není odpuštěno) */}
-              {settlementMode !== 'none' && (
+              {settlementAmount > 0 && !returnDateError && (
                 <div className="pt-2.5 border-t border-rule space-y-1.5">
                   <span className="block text-ink-secondary font-semibold">Způsob úhrady vyúčtování nájmu</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -451,6 +414,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                         <input
                           type="radio"
                           name="settlementPaymentMethod"
+                          value="cash"
                           className="sr-only"
                           checked={settlementPaymentMethod === 'cash'}
                           onChange={() => setSettlementPaymentMethod('cash')}
@@ -468,6 +432,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                         <input
                           type="radio"
                           name="settlementPaymentMethod"
+                          value="bank"
                           className="sr-only"
                           checked={settlementPaymentMethod === 'bank'}
                           onChange={() => setSettlementPaymentMethod('bank')}
@@ -509,7 +474,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   </span>
                   {attachedDocs.length > 0 && (
                     <span className="px-2 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary text-xs font-semibold tabular-nums">
-                      {attachedDocs.length} {attachedDocs.length === 1 ? 'soubor' : 'soubory'}
+                      {czechCount(attachedDocs.length, 'soubor', 'soubory', 'souborů')}
                     </span>
                   )}
                 </div>
@@ -524,23 +489,24 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   <FileDropzone
                     variant="compact"
                     files={attachedDocs}
+                    disabled={isSubmitting}
                     onAddFile={handleAddFile}
                     onRemoveFile={handleRemoveDoc}
                     onUpdateCategory={handleUpdateDocCategory}
                     category={uploadDocType}
                     onCategoryChange={(cat) => setUploadDocType(cat)}
                     label="Nahrát podepsaný soubor (PDF, obrázky)"
-                    formatHint="PDF, obrázky (max. 10 MB)"
+                    formatHint="PDF, obrázky (max. 10 MB na soubor, 18 MB celkem)"
+                    error={attachmentError || undefined}
                   />
                 </div>
               )}
             </div>
 
             {/* Rounding & credit note */}
-            {(agreedReduction > 0n || (creditAmount > 0 && !returnDateError)) && (
+            {agreedReduction > 0n && (
               <div className="px-3.5 py-2.5 rounded-lg border border-rule bg-surface-subtle text-xs flex flex-wrap items-center justify-between gap-2 text-muted">
                 {agreedReduction > 0n && <span>Zohledňuje slevu / odpis {formatCurrency(Number(agreedReduction) / 100)} za tento měsíc.</span>}
-                {creditAmount > 0 && !returnDateError && <span className="text-success font-medium">Přeplatek {formatCurrency(creditAmount)} bude převeden do kreditu zákazníka.</span>}
               </div>
             )}
 
@@ -553,21 +519,24 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               {isBuyout && <div><span>Doplatek nájmu</span><strong className={settlementAmount > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(settlementAmount)}</strong></div>}
               {isBuyout && <div><span>Odkup</span><strong className="text-ink">{formatCurrency(buyoutAmt)}</strong></div>}
               <div><span>Nové vyúčtování</span><strong className={totalDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalDue)}</strong></div>
+              {customer && <div><span>Volný kredit zákazníka</span><strong className="text-success">{formatCurrency(Number(customer.creditBalance) || 0)}</strong></div>}
+              {creditAmount > 0 && !returnDateError && <div><span>Přeplatek do kreditu</span><strong className="text-success">{formatCurrency(creditAmount)}</strong></div>}
               {unpaidTotal > 0 && <div><span>Starší dluh</span><strong className="text-warning">{formatCurrency(unpaidTotal)}</strong></div>}
               <div><span>Celkem k úhradě za pronájem</span><strong className={totalCustomerDue > 0 ? 'text-ink' : 'text-success'}>{returnDateError ? '—' : formatCurrency(totalCustomerDue)}</strong></div>
             </div>
-            {unpaidTotal > 0 && <p className="px-5 pb-3 text-xs text-ink-secondary leading-relaxed">Požadujte úhradu celé částky včetně staršího dluhu. Potvrzení ukončení starší dluh neuhradí ani neodpustí; dále zůstane v neuhrazených předpisech. Zvolený způsob úhrady se týká jen nového vyúčtování.</p>}
+            {unpaidTotal > 0 && <p className="px-5 pb-3 text-xs text-ink-secondary leading-relaxed">Požadujte úhradu celé částky včetně staršího dluhu. Potvrzení ukončení starší dluh neuhradí ani neodpustí; dále zůstane v neuhrazených předpisech. {totalDue > 0 && 'Zvolený způsob úhrady se týká jen nového vyúčtování.'}</p>}
             <div className="dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={confirmClose}
+                onClick={requestClose}
+                disabled={isSubmitting}
                 className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer"
               >
                 Zrušit
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !!returnDateError || (isBuyout && (!parsedBuyoutPrice.success || buyoutAmount <= 0))}
+                disabled={isSubmitting || !!returnDateError || !!attachmentError || (isBuyout && (!parsedBuyoutPrice.success || buyoutAmount <= 0))}
                 className="px-4 py-1.5 text-xs font-semibold text-on-solid rounded-control transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
               >
                 {isBuyout ? <ShoppingBag className="w-4 h-4" /> : <Archive className="w-4 h-4" />}

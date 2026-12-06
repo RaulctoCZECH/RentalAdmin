@@ -3,7 +3,6 @@
 /* Hallmark · waive 39b · summary shortcuts are multiline data surfaces with a count and scope · the entire surface is a target, ordinary actions retain the shared control recipe */
 
 .devices-scope-summary { overflow: hidden; }
-.devices-scope-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .devices-scope-shortcut { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; min-width: 0; min-height: var(--kpi-min-height, 4.25rem); padding: var(--kpi-padding, 0.625rem 0.875rem); border-bottom: 2px solid transparent; text-align: left; white-space: normal; cursor: pointer; }
 .devices-scope-shortcut + .devices-scope-shortcut { border-inline-start: 1px solid var(--color-rule); }
 .devices-scope-shortcut .record-summary-value { font-size: var(--text-kpi, 1.125rem); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
@@ -75,7 +74,6 @@
 .device-payment-columns col:nth-child(5) { width: 24%; }
 .devices-list-table td, .record-schedules-table td, .device-payment-table td { overflow-wrap: anywhere; }
 @media (max-width: 767px) {
-  .devices-scope-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .devices-scope-shortcut { padding: var(--space-sm); }
   .devices-scope-shortcut:nth-child(odd) { border-inline-start: 0; }
   .devices-scope-shortcut:nth-child(n+3) { border-top: 1px solid var(--color-rule); }

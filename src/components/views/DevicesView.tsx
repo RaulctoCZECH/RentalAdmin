@@ -1,3 +1,8 @@
+import { useConfirmation } from '../common/ConfirmDialog';
+import { ApiError } from '../../api/client';
+import type { DeviceDetailResponse } from '../../types';
+import { listReturnPath } from '../../utils/listNavigation';
+import { Link, useLocation } from 'react-router-dom';
 import { useCan } from '../../context/AuthContext';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
@@ -29,7 +34,7 @@ import {
   User,
   Phone,
   Mail,
-  CreditCard
+  CreditCard, Ban, Unlink
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
@@ -50,7 +55,8 @@ import { Badge } from '../ui/Badge';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 import { formatScheduleLabel, getScheduleAccountingPeriod, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 import { SortableHeader, SortDirection } from '../common/SortableHeader';
-import { useTableSort, sortRows } from '../../hooks/useTableSort';
+import { sortRows } from '../../hooks/useTableSort';
+import { useListSearchParams } from '../../hooks/useListSearchParams';
 import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '../../utils/historyFilters';
 
 
@@ -96,8 +102,33 @@ export const DevicesView: React.FC = () => {
   const [historyAttempt, setHistoryAttempt] = useState(0);
   const [isRentalHistoryLoading, setIsRentalHistoryLoading] = useState(false);
   const [activeRentalForDocs, setActiveRentalForDocs] = useState<{ id: string; customerId: string; customerName: string } | null>(null);
-  const selectedDevice = devices.find((device) => device.id === selectedDeviceId);
-  const knownDeviceId = selectedDevice?.id;
+  const location = useLocation();
+  const selectedDeviceInStore = devices.find(device => device.id.toLowerCase() === selectedDeviceId?.toLowerCase());
+  const [fetchedDevice, setFetchedDevice] = useState<DeviceDetailResponse | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailNotFound, setDetailNotFound] = useState(false);
+  const selectedDevice = selectedDeviceInStore ?? fetchedDevice;
+  const storedDeviceId = selectedDeviceInStore?.id;
+  const confirm = useConfirmation();
+  const [isRestoring, setIsRestoring] = useState(false);
+  const restore = async (device: Device) => {
+    if (isRestoring) return;
+    setIsRestoring(true);
+    try {
+      if (!await confirm({
+        title: 'Obnovit zařízení na sklad?',
+        message: `Zařízení „${device.name}“ bude znovu dostupné k pronájmu.`,
+        confirmLabel: 'Obnovit na sklad',
+        tone: 'primary',
+      })) return;
+      await restoreDevice(device.id);
+      if (!storedDeviceId) setHistoryAttempt(value => value + 1);
+    } catch {
+      // AppContext displays the API error.
+    } finally {
+      setIsRestoring(false);
+    }
+  };
 
   useEffect(() => {
     setFinanceTab('schedules');
@@ -107,35 +138,43 @@ export const DevicesView: React.FC = () => {
   }, [selectedDeviceId]);
 
   useEffect(() => {
-    if (!knownDeviceId) {
-      setRentalHistory([]);
-      return;
-    }
+    if (!selectedDeviceId || isLoading) return;
     let active = true;
     setRentalHistory([]);
     setHistoryError(false);
+    setDetailError(null);
+    setDetailNotFound(false);
     setIsRentalHistoryLoading(true);
-    apiClient.devices.getDetail(knownDeviceId)
-      .then((detail) => { if (active) setRentalHistory(detail.rental_history || []); })
-      .catch(() => { if (active) setHistoryError(true); })
+    apiClient.devices.getDetail(storedDeviceId ?? selectedDeviceId.toLowerCase())
+      .then(detail => {
+        if (!active) return;
+        setFetchedDevice(detail);
+        setRentalHistory(detail.rental_history || []);
+      })
+      .catch(error => {
+        if (!active) return;
+        if (storedDeviceId) setHistoryError(true);
+        else if (error instanceof ApiError && error.status === 404) setDetailNotFound(true);
+        else setDetailError(error instanceof Error ? error.message : 'Zařízení se nepodařilo načíst.');
+      })
       .finally(() => { if (active) setIsRentalHistoryLoading(false); });
     return () => { active = false; };
-  }, [knownDeviceId, historyAttempt]);
+  }, [selectedDeviceId, storedDeviceId, historyAttempt, isLoading]);
 
-  const [stockTab, setStockTab] = useState<'all' | 'rented' | 'stock' | 'archived' | 'sold'>('all');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterCustomer, setFilterCustomer] = useState('');
-  const [filterType, setFilterType] = useState('');
+  const list = useListSearchParams(['name', 'type', 'customer', 'rent'] as const, !selectedDeviceId);
+  const returnTo = listReturnPath(location.state, '/devices');
+  const stockTab = list.choice('tab', ['all', 'rented', 'stock', 'archived', 'sold'], 'all');
+  const searchTerm = list.get('q');
+  const setSearchTerm = (value: string) => list.update({ q: value });
+  const filterCustomer = list.get('customer');
+  const filterType = list.get('type');
+  const setFilterType = (value: string) => list.update({ type: value });
 
   // Pagination
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const { page: requestedPage, setPage: setCurrentPage } = list;
   const [pageSize, setPageSizeState] = useState<number>(readPageSize);
-  const setPageSize = (value: number) => setPageSizeState(writePageSize(value));
+  const setPageSize = (value: number) => { setPageSizeState(writePageSize(value)); setCurrentPage(1); };
 
-  // Reset pagination to page 1 on filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, filterCustomer, filterType, stockTab]);
 
   // Pomocné predikáty pro statusy (kompatibilní s oběma generacemi)
   const isRentedStatus = (d: Device) =>
@@ -157,10 +196,7 @@ export const DevicesView: React.FC = () => {
 
   // Reset filters
   const handleResetFilters = () => {
-    setSearchTerm('');
-    setFilterCustomer('');
-    setFilterType('');
-    setStockTab('all');
+    list.update({ q: '', customer: '', type: '', tab: '' });
   };
 
   const hasActiveFilters = Boolean(searchTerm || filterCustomer || filterType || stockTab !== 'all');
@@ -206,7 +242,7 @@ export const DevicesView: React.FC = () => {
     });
   }, [devices, customers, stockTab, searchTerm, filterCustomer, filterType]);
 
-  const { sort: deviceSort, toggle: toggleDeviceSort } = useTableSort<'name' | 'type' | 'customer' | 'rent'>();
+  const { sort: deviceSort, toggleSort: toggleDeviceSort } = list;
 
   const sortedDevices = useMemo(() => sortRows(filteredDevices, deviceSort, {
     name: (d) => d.name,
@@ -215,10 +251,8 @@ export const DevicesView: React.FC = () => {
     rent: (d) => d.status === 'sold' ? d.soldPrice : d.monthlyRent,
   }), [filteredDevices, deviceSort, customers]);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [deviceSort]);
 
+  const currentPage = Math.min(requestedPage, Math.max(1, Math.ceil(sortedDevices.length / pageSize)));
   const paginatedDevices = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return sortedDevices.slice(start, start + pageSize);
@@ -311,13 +345,16 @@ export const DevicesView: React.FC = () => {
     ).length;
 
     // Standardně zobrazujeme předpisy do aktuálního měsíce + budoucí s platbou (nebo všechny při zapnutém zobrazení)
-    const visibleDeviceSchedules = selectedDeviceSchedules.filter((s) => {
+    const availableDeviceSchedules = selectedDeviceSchedules.filter(s =>
+      s.period === 'ODKUP' || s.period <= currentMonthStr ||
+      s.paidAmount > 0 || s.isPrepaid || s.status === 'prepaid' || showFutureDeviceSchedules
+    );
+    const visibleDeviceSchedules = availableDeviceSchedules.filter((s) => {
       if (!matchesScheduleMethod(s, deviceHistoryMethodFilter, selectedDeviceAllocations, transactions)) return false;
       if (deviceScheduleStatusFilter === 'unpaid' && !isCurrentDebtSchedule(s)) return false;
       if (deviceScheduleStatusFilter === 'overdue' && (!isCurrentDebtSchedule(s) || getScheduleEffectiveStatus(s) !== 'overdue')) return false;
       if (deviceScheduleStatusFilter === 'paid' && !isActuallyPaidSchedule(s)) return false;
-      if (s.period === 'ODKUP' || s.period <= currentMonthStr) return true;
-      return s.paidAmount > 0 || s.isPrepaid || s.status === 'prepaid' || showFutureDeviceSchedules;
+      return true;
     }).sort((a, b) => {
       const sign = deviceScheduleSort.direction === 'asc' ? 1 : -1;
       return deviceScheduleSort.key === 'amount'
@@ -349,9 +386,9 @@ export const DevicesView: React.FC = () => {
     });
     const methodFilter = (
       <FilterSelect aria-label="Filtrovat podle způsobu úhrady" value={deviceHistoryMethodFilter} onChange={(event) => setDeviceHistoryMethodFilter(event.target.value as PaymentMethodFilter)}>
-        <option value="all">Všechny způsoby úhrady</option>
-        <option value="cash">Hotovost / PPD</option>
-        <option value="bank">Bankovní převod / čeká</option>
+        <option value="all">Způsob úhrady</option>
+        <option value="cash">Hotovost</option>
+        <option value="bank">Bankovní převod</option>
       </FilterSelect>
     );
 
@@ -389,6 +426,20 @@ export const DevicesView: React.FC = () => {
       else setSelectedScheduleId(allocation.paymentScheduleId);
     };
 
+    const actions = [
+      { label: 'Přiřadit zákazníkovi', visible: isStockDevice && can('rentals.create'), icon: UserCheck, tone: 'primary', run: () => setAssigningDevice(selectedDevice) },
+      { label: 'Odkup', visible: isStockDevice && can('devices.sell'), icon: ShoppingBag, tone: 'neutral', run: () => setPurchasingDevice(selectedDevice) },
+      { label: 'Upravit', visible: can('devices.edit'), icon: Edit, tone: 'neutral', run: () => setEditingDevice(selectedDevice) },
+      { label: 'Ukončit pronájem', visible: isInRental && can('rentals.return'), icon: Archive, tone: 'warning', run: () => setTerminatingDevice(selectedDevice) },
+      { label: 'Archivovat / Vyřadit', visible: isStockDevice && can('devices.archive'), icon: Archive, tone: 'danger', run: () => setArchivingDevice(selectedDevice) },
+    ].filter(action => action.visible);
+    const actionTones: Record<string, string> = {
+      primary: 'bg-primary hover:bg-primary-hover text-on-solid',
+      neutral: 'bg-surface border border-rule-strong text-ink-secondary hover:bg-surface-subtle',
+      warning: 'bg-surface border border-warning-border text-warning hover:bg-warning-soft',
+      danger: 'bg-surface border border-rule-strong text-danger hover:bg-surface-subtle',
+    };
+
     return (
       <div className="workspace-page customer-detail-workspace device-detail-workspace overview-workspace">
         {isArchived && (
@@ -410,11 +461,13 @@ export const DevicesView: React.FC = () => {
             </div>
             {can('devices.archive') && <button
               type="button"
-              onClick={() => restoreDevice(selectedDevice.id)}
+              onClick={() => void restore(selectedDevice)}
+              disabled={isRestoring}
+              aria-busy={isRestoring}
               className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-warning-border hover:bg-warning-soft text-warning rounded-lg text-xs font-semibold transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Obnovit na sklad
+              {isRestoring ? 'Obnovuji…' : 'Obnovit na sklad'}
             </button>}
           </div>
         )}
@@ -461,49 +514,26 @@ export const DevicesView: React.FC = () => {
                       <Banknote className="w-4 h-4" aria-hidden="true" />Přijmout hotovost
                     </button>
                   )}
-                  {isStockDevice && (
-                    <>
-                      {can('rentals.create') && <button
-                        type="button"
-                        className="px-3.5 py-1.5 bg-primary hover:bg-primary-hover text-on-solid rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        onClick={() => setAssigningDevice(selectedDevice)}
-                      >
-                        <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />Přiřadit zákazníkovi
-                      </button>}
-                      {can('devices.sell') && <button
-                        type="button"
-                        className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        onClick={() => setPurchasingDevice(selectedDevice)}
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />Odkup
-                      </button>}
-                    </>
-                  )}
-                  {can('devices.edit') && <button
-                    type="button"
-                    className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-ink-secondary rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    onClick={() => setEditingDevice(selectedDevice)}
-                  >
-                    <Edit className="w-3.5 h-3.5" aria-hidden="true" />Upravit
-                  </button>}
-                  {can('rentals.return') && isInRental && (
-                    <button
-                      type="button"
-                      className="px-3 py-1.5 bg-surface border border-warning-border hover:bg-warning-soft text-warning rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      onClick={() => setTerminatingDevice(selectedDevice)}
-                    >
-                      <Archive className="w-3.5 h-3.5" aria-hidden="true" />Ukončit pronájem
+                  {actions.map(({ label, icon: Icon, tone, run }) => (
+                    <button key={label} type="button" className={`customer-inline-action items-center justify-center gap-1.5 rounded-control px-3 py-1.5 text-xs font-semibold ${actionTones[tone]}`} onClick={run}>
+                      <Icon className="size-3.5" aria-hidden="true" />{label}
                     </button>
-                  )}
-                  {can('devices.archive') && isStockDevice && (
-                    <button
-                      type="button"
-                      className="px-3 py-1.5 bg-surface border border-rule-strong hover:bg-surface-subtle text-danger rounded-control font-semibold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      onClick={() => setArchivingDevice(selectedDevice)}
-                    >
-                      <Archive className="w-3.5 h-3.5" aria-hidden="true" />Archivovat / Vyřadit
-                    </button>
-                  )}
+                  ))}
+                  {actions.length > 0 && <details className="customer-more-menu">
+                    <summary>Další</summary>
+                    <div>
+                      {actions.map(({ label, icon: Icon, tone, run }) => (
+                        <button key={label} type="button" className={tone === 'danger' ? 'customer-archive-action' : undefined} onClick={event => {
+                          const menu = event.currentTarget.closest('details');
+                          if (menu) {
+                            menu.open = false;
+                            menu.querySelector('summary')?.focus();
+                          }
+                          run();
+                        }}><Icon className="mr-1.5 inline size-3.5" aria-hidden="true" />{label}</button>
+                      ))}
+                    </div>
+                  </details>}
                 </div>
               )}
             </div>
@@ -521,7 +551,7 @@ export const DevicesView: React.FC = () => {
                 }
               }}>
               {([
-                ['schedules', 'Předpisy a odkup', selectedDeviceSchedules.length],
+                ['schedules', 'Předpisy a odkup', availableDeviceSchedules.length],
                 ['payments', 'Platby a úhrady', devicePaymentGroups.length],
                 ['rentals', 'Historie nájmů', rentalHistory.length],
               ] as const).map(([id, label, count]) => (
@@ -579,7 +609,7 @@ export const DevicesView: React.FC = () => {
 
         {financeTab === 'schedules' && (
           <section id="device-panel-schedules" role="tabpanel" aria-labelledby="device-tab-schedules" className="panel customer-ledger-panel overflow-hidden">
-            <CustomerLedgerHeader title="Předpisy a odkup" summary={<>Odpovídá filtrům: <strong>{visibleDeviceSchedules.length} z {selectedDeviceSchedules.length}</strong></>} filtersClassName="record-ledger-filters">
+            <CustomerLedgerHeader title="Předpisy a odkup" summary={<>Odpovídá filtrům: <strong>{visibleDeviceSchedules.length} z {availableDeviceSchedules.length}</strong></>} filtersClassName="record-ledger-filters">
               <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
                 {([['all', 'Vše'], ['unpaid', 'K úhradě'], ['overdue', 'Po splatnosti'], ['paid', 'Zaplacené']] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={deviceScheduleStatusFilter === id} onClick={() => setDeviceScheduleStatusFilter(id)}>{label}</button>)}
               </div>
@@ -608,7 +638,7 @@ export const DevicesView: React.FC = () => {
                     return <tr key={schedule.id} className="cursor-pointer hover:bg-surface-subtle" onClick={() => setSelectedScheduleId(schedule.id)}>
                       <td>
                         <button type="button" className="record-table-link" title={scheduleLabel} onClick={event => { event.stopPropagation(); setSelectedScheduleId(schedule.id); }}>{scheduleLabel}</button>
-                        {(customer || isFuturePeriod) && (
+                        {(customer || schedule.customerName || isFuturePeriod) && (
                           <div className="flex items-center gap-1 min-w-0 mt-px">
                             {customer && <button type="button" className="record-row-context min-w-0 truncate !mt-0" title={customer.name} onClick={event => { event.stopPropagation(); navigateToCustomer(customer.id); }}>{customer.name}</button>}
                             {isFuturePeriod && <span className="record-row-context shrink-0 !mt-0">{customer ? '· Budoucí období' : 'Budoucí období'}</span>}
@@ -652,11 +682,11 @@ export const DevicesView: React.FC = () => {
                     const labelsText = labels.join(', ') || 'Historická úhrada';
                     const noteText = hideInternalIds(getPaymentDisplayNote(transaction, allocation.note));
                     return <tr key={group.id} className={`device-payment-row ${group.cancelled ? 'payment-cancelled-row' : ''}`} onClick={() => openDevicePayment(allocation)}>
-                      <td><button type="button" className="record-table-link" onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{formatDate(allocationPaymentDate(allocation, transactions))}</button></td>
-                      <td><button type="button" className="record-table-link" title={document} onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{document}</button><span className="record-row-context">{cash ? 'Hotovost' : 'Převod'}</span></td>
+                      <td>{formatDate(allocationPaymentDate(allocation, transactions))}</td>
+                      <td><span className="block truncate font-medium" title={document}>{document}</span><span className="record-row-context">{cash ? 'Hotovost' : 'Převod'}</span></td>
                       <td><span className="block truncate font-medium text-ink" title={labelsText}>{labelsText}</span><span className="record-row-context" title={noteText || undefined}>{noteText}</span></td>
                       <td data-label="Úhrada zařízení" className="text-left md:text-center tabular-nums"><div className="inline-flex flex-col items-start text-left"><strong>{formatCurrency(group.amount)}</strong>{transaction && transaction.amount !== group.amount && <span className="record-row-context">z platby {formatCurrency(transaction.amount)}</span>}</div></td>
-                      <td className="text-center"><div className="device-payment-actions">{group.cancelled ? <span title={transaction?.status === 'cancelled' ? 'Stornováno' : 'Odpárováno'} className="ui-status-pill border-rule bg-surface-subtle text-muted"><span>{transaction?.status === 'cancelled' ? 'Stornováno' : 'Odpárováno'}</span></span> : transaction && !hasPaymentDetail(transaction) ? <span className="text-warning text-xs">K přiřazení</span> : null}<button type="button" className="record-text-action" onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{transaction && !hasPaymentDetail(transaction) ? 'Přiřadit platbu' : 'Detail úhrady'}<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button></div></td>
+                      <td className="text-center"><div className="device-payment-actions">{group.cancelled ? <span title={transaction?.status === 'cancelled' ? 'Stornováno' : 'Odpárováno'} className="ui-status-pill border-rule bg-surface-subtle text-muted">{transaction?.status === 'cancelled' ? <Ban className="size-3 shrink-0" aria-hidden="true" /> : <Unlink className="size-3 shrink-0" aria-hidden="true" />}<span>{transaction?.status === 'cancelled' ? 'Stornováno' : 'Odpárováno'}</span></span> : transaction && !hasPaymentDetail(transaction) ? <span className="text-warning text-xs">K přiřazení</span> : null}<button type="button" className="record-text-action" onClick={event => { event.stopPropagation(); openDevicePayment(allocation); }}>{transaction && !hasPaymentDetail(transaction) ? 'Přiřadit platbu' : 'Detail úhrady'}<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button></div></td>
                     </tr>;
                   })}
                 </tbody>
@@ -669,8 +699,8 @@ export const DevicesView: React.FC = () => {
         {financeTab === 'rentals' && (
           <div id="device-panel-rentals" role="tabpanel" aria-labelledby="device-tab-rentals" className="panel customer-ledger-panel overflow-hidden">
             <CustomerLedgerHeader title="Historie nájmů" />
-            {historyError ? <ErrorState message="Historii nájmů se nepodařilo načíst. Finance a údaje zařízení zůstávají dostupné." onRetry={() => setHistoryAttempt(value => value + 1)} /> : <div className="overflow-x-auto">
-              <table className="data-table table-fixed w-full text-left text-xs">
+            {historyError ? <ErrorState compact message="Historii nájmů se nepodařilo načíst. Finance a údaje zařízení zůstávají dostupné." onRetry={() => setHistoryAttempt(value => value + 1)} /> : <div className="overflow-x-auto">
+              <table className="data-table mobile-ledger-table table-fixed w-full text-left text-xs">
                 <colgroup>
                   <col style={{ width: '19%' }} />
                   <col style={{ width: '17%' }} />
@@ -746,8 +776,9 @@ export const DevicesView: React.FC = () => {
 
                 {isSold ? (
                   <div className="space-y-2 text-ink">
-                    <div className="font-semibold text-ink text-sm">
-                      {buyerCustomer?.name || 'Neznámý zákazník'}
+                    <div className="font-semibold text-ink text-sm flex flex-wrap items-center gap-1.5">
+                      <span>{buyerCustomer?.name || 'Neznámý zákazník'}</span>
+                      {buyerCustomer?.isArchived && <span className="text-xs font-normal text-muted">Archivován</span>}
                     </div>
                     {buyerCustomer && (
                       <div className="space-y-1.5 text-xs">
@@ -917,11 +948,7 @@ export const DevicesView: React.FC = () => {
             device={terminatingDevice}
             isOpen={!!terminatingDevice}
             onClose={() => setTerminatingDevice(null)}
-            onSuccess={(isBuyout) => {
-              if (isBuyout) setStockTab('sold');
-              else setStockTab('stock');
-              setHistoryAttempt(value => value + 1);
-            }}
+            onSuccess={() => setHistoryAttempt(value => value + 1)}
           />
         )}
         {assigningDevice && (
@@ -951,7 +978,7 @@ export const DevicesView: React.FC = () => {
             device={purchasingDevice}
             isOpen={!!purchasingDevice}
             onClose={() => setPurchasingDevice(null)}
-            onSuccess={() => setStockTab('sold')}
+            onSuccess={() => setHistoryAttempt(value => value + 1)}
           />
         )}
 
@@ -985,16 +1012,17 @@ export const DevicesView: React.FC = () => {
   }
 
   if (selectedDeviceId) {
-    if (isLoading) return <LoadingState />;
+    if (!detailNotFound && !detailError) return <LoadingState />;
     return (
       <div className="workspace-page">
-        <button type="button" onClick={() => setSelectedDeviceId(null)} className="record-back-link">
+        <Link to={returnTo} className="record-back-link">
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Zpět na seznam zařízení
-        </button>
+        </Link>
         <section className="panel p-6 space-y-1">
+          {detailError ? <ErrorState message={detailError} onRetry={() => setHistoryAttempt(value => value + 1)} /> : <>
           <h2 className="page-title">Zařízení nenalezeno</h2>
-          <p className="page-description">Odkaz neodpovídá žádnému zařízení v evidenci.</p>
+          <p className="page-description">Odkaz neodpovídá žádnému zařízení v evidenci.</p></>}
         </section>
       </div>
     );
@@ -1009,9 +1037,7 @@ export const DevicesView: React.FC = () => {
     { id: 'archived', label: 'Archiv', count: archivedCount },
   ] as const;
   const changeDeviceScope = (next: typeof stockTab) => {
-    setStockTab(next);
-    if (filterCustomer === '__UNASSIGNED__' && next !== 'stock') setFilterCustomer('');
-    if (filterCustomer && next === 'stock') setFilterCustomer('');
+    list.update({ tab: next === 'all' ? '' : next, customer: next === 'stock' || filterCustomer === '__UNASSIGNED__' ? '' : filterCustomer });
   };
   const devicesExportLabel = 'Stáhnout zařízení do Excelu';
   const devicesExportDisabled = isLoading || exportingDevices || sortedDevices.length === 0;
@@ -1062,9 +1088,8 @@ export const DevicesView: React.FC = () => {
         >
           <WorkspaceTableSearch id="filter-device-search" label="Hledat zařízení" placeholder="Název, kód, S/N nebo zákazník…" value={searchTerm} onChange={setSearchTerm} />
             <FilterSelect id="filter-device-customer" aria-label="Filtrovat podle zákazníka" value={filterCustomer} onChange={event => {
-              const next = event.target.value; setFilterCustomer(next);
-              if (next === '__UNASSIGNED__') setStockTab('stock');
-              else if (next && stockTab === 'stock') setStockTab('rented');
+              const next = event.target.value;
+              list.update({ customer: next, tab: next === '__UNASSIGNED__' ? 'stock' : next && stockTab === 'stock' ? 'rented' : list.get('tab') });
             }}><option value="">Všichni zákazníci</option><option value="__UNASSIGNED__">Skladem (bez zákazníka)</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</FilterSelect>
             <FilterSelect id="filter-device-type" aria-label="Filtrovat podle typu zařízení" value={filterType} onChange={event => setFilterType(event.target.value)}><option value="">Všechny kategorie</option>{[...new Set([...deviceTypes, ...devices.map(device => device.type)])].filter(Boolean).sort((a,b) => a.localeCompare(b, 'cs')).map(type => <option key={type} value={type}>{type}</option>)}</FilterSelect>
             {canExportDevices && (
@@ -1079,6 +1104,14 @@ export const DevicesView: React.FC = () => {
               </button>
             )}
         </WorkspaceTableToolbar>
+        <div className="list-mobile-sort" role="group" aria-label="Řazení zařízení">
+          <span>Řadit:</span>
+          {([['name', 'Název'], ['type', 'Kategorie'], ['customer', stockTab === 'sold' ? 'Kupující' : 'Zákazník'], ['rent', 'Cena']] as const).map(([id, label]) => (
+            <button type="button" key={id} aria-pressed={deviceSort?.key === id} onClick={() => toggleDeviceSort(id)}>
+              {label}{deviceSort?.key === id && <span aria-label={deviceSort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{deviceSort.direction === 'asc' ? '↑' : '↓'}</span>}
+            </button>
+          ))}
+        </div>
         <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
         <div className="overflow-x-auto devices-list-scroll">
           <table className="data-table devices-list-table">
@@ -1104,7 +1137,15 @@ export const DevicesView: React.FC = () => {
                 return <tr key={device.id} className="devices-list-row" onClick={() => setSelectedDeviceId(device.id)}>
                   <td><button type="button" className="record-table-link" title={device.name} onClick={event => {event.stopPropagation();setSelectedDeviceId(device.id);}}>{device.name}</button><span className="record-row-context tabular-nums" title={codeLabel}>{codeLabel}</span></td>
                   <td data-label="Kategorie" className="truncate" title={device.type}>{device.type}</td>
-                  <td data-label={sold ? 'Kupující' : 'Zákazník'}>{customer ? <button type="button" className="record-table-link" title={customer.name} onClick={event => {event.stopPropagation();navigateToCustomer(customer.id);}}>{customer.name}</button> : <span className="text-muted text-sm">{stock ? 'Volné k pronájmu' : archived ? 'Archivováno' : sold ? 'Kupující neuveden' : 'Bez zákazníka'}</span>}{rented && <span className="record-row-context tabular-nums">VS {customer?.variableSymbol || device.vs || 'neuveden'}</span>}</td>
+                  <td data-label={sold ? 'Kupující' : 'Zákazník'}>
+                    {customer ? (
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <button type="button" className="record-table-link min-w-0 truncate" title={customer.name} onClick={event => {event.stopPropagation();navigateToCustomer(customer.id);}}>{customer.name}</button>
+                        {customer.isArchived && <span className="shrink-0 text-xs text-muted">Archivován</span>}
+                      </div>
+                    ) : <span className="text-muted text-sm">{stock ? 'Volné k pronájmu' : archived ? 'Archivováno' : sold ? 'Kupující neuveden' : 'Bez zákazníka'}</span>}
+                    {rented && <span className="record-row-context tabular-nums">VS {customer?.variableSymbol || device.vs || 'neuveden'}</span>}
+                  </td>
                   <td data-label={sold ? 'Kupní cena' : 'Měsíční nájem'} className="text-left md:text-center tabular-nums">{sold ? device.soldPrice == null ? '—' : <strong className="text-md font-semibold text-ink">{formatCurrency(device.soldPrice)}</strong> : rented ? <div className="inline-flex flex-col items-start text-left"><strong className="text-md font-semibold text-ink">{formatCurrency(device.monthlyRent)}</strong><span className="record-row-context">Splatnost {device.dueDay || device.paymentDay || 15}. den</span></div> : <span className="text-muted">—</span>}</td>
                   <td data-label="K úhradě celkem" className="text-left md:text-center"><div className="inline-flex flex-col items-start text-left max-w-full"><span className={debt > 0 ? 'text-danger font-semibold text-sm block truncate max-w-full' : 'text-muted text-sm block truncate max-w-full'}>{debt > 0 ? `K úhradě ${formatCurrency(debt)}` : deviceSchedules.length ? 'Bez dluhu' : 'Bez předpisů'}</span>{debt > 0 && <span className="devices-period-status text-xs">{overdue ? 'Po splatnosti' : 'V termínu'}</span>}</div></td>
                   <td className="devices-row-actions text-center"><div className="devices-row-actions-stack"><StatusBadge type="device" status={rented ? 'rented' : stock ? 'in_stock' : device.status} />{can('rentals.create') && stock && !archived && !sold ? <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setAssigningDevice(device);}}><UserCheck className="w-3.5 h-3.5" aria-hidden="true" />Přiřadit</button> : <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setSelectedDeviceId(device.id);}}>Otevřít<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button>}</div></td>
@@ -1125,8 +1166,7 @@ export const DevicesView: React.FC = () => {
           isOpen={!!terminatingDevice}
           onClose={() => setTerminatingDevice(null)}
           onSuccess={(isBuyout) => {
-            if (isBuyout) setStockTab('sold');
-            else setStockTab('stock');
+            changeDeviceScope(isBuyout ? 'sold' : 'stock');
           }}
         />
       )}
@@ -1160,7 +1200,7 @@ export const DevicesView: React.FC = () => {
           device={purchasingDevice}
           isOpen={!!purchasingDevice}
           onClose={() => setPurchasingDevice(null)}
-          onSuccess={() => setStockTab('sold')}
+          onSuccess={() => changeDeviceScope('sold')}
         />
       )}
 

@@ -13,7 +13,6 @@
 /* Hallmark · finish-review: subagent · ship · 2 findings resolved through mobile recapture: wrapping KPI descriptions and bringing customer debt into view · gap: cloudcli-browser unavailable */
 
 .overview-workspace .page-title { min-width: 0; overflow-wrap: break-word; }
-.record-workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-lg); min-width: 0; }
 .record-workspace-main { display: flex; flex-direction: column; gap: calc(var(--space-md) + var(--space-2xs)); min-width: 0; }
 .record-workspace-main > * { min-width: 0; }
 .record-sticky-chrome { top: var(--space-xs); }
@@ -61,9 +60,6 @@
 }
 .record-schedules-table { min-width: 42rem; }
 .record-schedules-table td:first-child { width: 30%; }
-button.record-table-link,
-.record-table-link { display: block; max-width: 100%; color: var(--color-ink); text-align: left; font-size: var(--text-md); font-weight: 600; line-height: 1.25; white-space: normal; cursor: pointer; overflow-wrap: break-word; }
-.record-table-link:hover { color: var(--color-primary-ink); text-decoration: underline; text-underline-offset: 3px; }
 .record-row-context { display: block; max-width: 100%; margin-top: 0.0625rem; font-size: var(--text-xs); font-weight: 400; line-height: 1.25; text-align: left; color: var(--color-muted); }
 @media (min-width: 768px) {
   .overview-workspace :is(button.record-table-link, .record-table-link, .record-row-context) {
@@ -93,9 +89,6 @@ button.record-row-context:hover { color: var(--color-primary-ink); text-decorati
 .record-summary-filter[aria-pressed="true"] .customer-summary-shortcut-arrow { color: var(--color-primary-ink); }
 .overview-workspace :is(.record-action, .record-back-link, .record-text-action, .record-table-link, .record-row-context, summary):focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; }
 
-@media (min-width: 1440px) {
-  .record-workspace-grid { grid-template-columns: minmax(0, 7fr) minmax(22.5rem, 3fr); }
-}
 @media (max-width: 767px) {
   .record-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .record-summary-grid > :nth-child(odd) { border-inline-start: 0; }

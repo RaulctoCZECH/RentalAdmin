@@ -1,3 +1,6 @@
+import { useListSearchParams } from '../../hooks/useListSearchParams';
+import { sortRows } from '../../hooks/useTableSort';
+import { SortableHeader } from '../common/SortableHeader';
 import { useCan } from '../../context/AuthContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -15,6 +18,7 @@ import { WorkspaceTableSearch, WorkspaceTableToolbar } from '../common/Workspace
 import { FilterSelect } from '../ui/FilterSelect';
 import { cents, decimal } from '../../../server/src/shared/money';
 import './overview-workspace.css';
+import './list-workspace.css';
 import './monthly-schedules.css';
 
 function shiftYearMonth(ym: string, delta: number): string {
@@ -23,26 +27,28 @@ function shiftYearMonth(ym: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-type MonthlyStatusFilter = 'all' | 'unpaid' | 'overdue' | 'paid';
-
 export default function MonthlySchedulesView() {
   const mayGenerate = useCan()('schedules.generate');
-  const { schedules, customers, devices, currentBillingPeriod, formatCurrency, formatDate, formatPeriod,
+  const { schedules, allCustomers, devices, currentBillingPeriod, formatCurrency, formatDate, formatPeriod,
     setSelectedScheduleId, refreshFinanceData, addToast } = useApp();
   const confirm = useConfirmation();
   const [params, setParams] = useSearchParams();
+  const columns = [
+    ['customer', 'Zákazník / předpis', '24%', 'left'],
+    ['device', 'Zařízení', '21%', 'left'],
+    ['dueDate', 'Splatnost', '13%', 'left'],
+    ['scheduled', 'Předepsáno', '13%', 'center'],
+    ['remaining', 'Zbývá', '11%', 'center'],
+    ['status', 'Stav', '18%', 'center'],
+  ] as const;
+  const { sort, toggleSort } = useListSearchParams(columns.map(column => column[0]), true);
   const month = params.get('month') ?? currentBillingPeriod;
   const search = params.get('q') ?? '';
-  const statusFilter = (params.get('status') as MonthlyStatusFilter) || 'all';
+  const statusFilter = (['unpaid', 'overdue', 'paid'] as const).find(status => status === params.get('status')) ?? 'all';
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [pageSize, setPageSize] = useState(readPageSize);
   const [preparing, setPreparing] = useState(false);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= currentBillingPeriod;
-
-  useEffect(() => {
-    if (validMonth) headingRef.current?.focus();
-  }, [validMonth]);
 
   const monthOptions = useMemo(() => {
     const set = new Set<string>();
@@ -66,14 +72,18 @@ export default function MonthlySchedulesView() {
   }, [month]);
 
   const rows = useMemo(() => {
-    const people = new Map(customers.map(customer => [customer.id, customer.name]));
+    const people = new Map(allCustomers.map(customer => [customer.id, customer]));
     const equipment = new Map(devices.map(device => [device.id, device]));
-    return schedules.filter(schedule => getScheduleAccountingPeriod(schedule) === month).map(schedule => ({
-      schedule,
-      customer: people.get(schedule.customerId) || 'Neznámý zákazník',
-      device: equipment.get(schedule.deviceId),
-    })).sort((a, b) => a.customer.localeCompare(b.customer, 'cs') || a.schedule.dueDate.localeCompare(b.schedule.dueDate) || a.schedule.id.localeCompare(b.schedule.id));
-  }, [schedules, customers, devices, month]);
+    return schedules.filter(schedule => getScheduleAccountingPeriod(schedule) === month).map(schedule => {
+      const cust = people.get(schedule.customerId);
+      return {
+        schedule,
+        customer: cust?.name || schedule.customerName || 'Neznámý zákazník',
+        isCustomerArchived: cust?.isArchived ?? schedule.customerIsArchived ?? false,
+        device: equipment.get(schedule.deviceId),
+      };
+    }).sort((a, b) => a.customer.localeCompare(b.customer, 'cs') || a.schedule.dueDate.localeCompare(b.schedule.dueDate) || a.schedule.id.localeCompare(b.schedule.id));
+  }, [schedules, allCustomers, devices, month]);
   const totals = rows.reduce((sum, { schedule }) => {
     if (schedule.status !== 'cancelled') {
       sum.scheduled += cents(schedule.scheduledAmount);
@@ -90,6 +100,14 @@ export default function MonthlySchedulesView() {
     if (statusFilter === 'overdue') return getScheduleEffectiveStatus(schedule) === 'overdue';
     if (statusFilter === 'paid') return schedule.status === 'paid';
     return true;
+  });
+  const sorted = sortRows(filtered, sort, {
+    customer: row => row.customer,
+    device: row => row.device?.name,
+    dueDate: row => row.schedule.dueDate,
+    scheduled: row => row.schedule.scheduledAmount,
+    remaining: row => row.schedule.status === 'cancelled' ? null : row.schedule.remainingAmount,
+    status: row => getScheduleEffectiveStatus(row.schedule),
   });
   const offset = (Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) * pageSize;
 
@@ -112,7 +130,7 @@ export default function MonthlySchedulesView() {
         return;
       }
       if (!await confirm({
-        title: `Připravit předpisy pro ${formatPeriod(month)}?`,
+        title: `Zpracovat měsíc ${formatPeriod(month)}?`,
         message: `Nové předpisy: ${preview.created} za ${formatCurrency(Number(preview.scheduledAmount))}. Z kreditu se použije ${formatCurrency(Number(preview.creditApplied))}. Starší dluh má přednost. Částky se při potvrzení znovu ověří.`,
         confirmLabel: 'Připravit období',
         tone: 'primary',
@@ -139,7 +157,7 @@ export default function MonthlySchedulesView() {
     <div className="workspace-page monthly-schedules">
       <Link className="record-back-link lg:hidden" to="/dashboard"><ArrowLeft size={14} aria-hidden="true" />Zpět na přehled</Link>
       <div className="page-heading">
-        <h2 ref={headingRef} tabIndex={-1} className="page-title">Předpisy za měsíc</h2>
+        <h2 className="page-title">Předpisy za měsíc</h2>
         <div className="record-actions">
           <div className="inline-flex items-center gap-1">
             <button
@@ -172,11 +190,13 @@ export default function MonthlySchedulesView() {
             </button>
           </div>
           {mayGenerate && <button className="page-action" type="button" disabled={preparing} aria-busy={preparing} onClick={prepareMonth}>
-            {preparing ? 'Připravuji…' : 'Vytvořit chybějící předpisy'}
+            {preparing ? 'Připravuji…' : 'Zpracovat měsíc (předpisy a kredit)'}
           </button>}
         </div>
       </div>
-      <dl className="monthly-totals panel" aria-label="Souhrn platných předpisů v období">
+      <section aria-labelledby="monthly-summary-heading">
+      <h3 id="monthly-summary-heading" className="mb-1.5 text-xs font-semibold text-ink-secondary">Souhrn platných předpisů za celý měsíc</h3>
+      <dl className="monthly-totals panel">
         {([
           ['Předepsáno', totals.scheduled, 'text-ink'],
           ['Uhrazeno dosud', totals.paid, totals.paid > 0n ? 'text-success' : 'text-ink'],
@@ -188,6 +208,7 @@ export default function MonthlySchedulesView() {
           </div>
         ))}
       </dl>
+      </section>
       <section className="panel overflow-hidden">
         <WorkspaceTableToolbar
           title="Předpisy"
@@ -216,13 +237,24 @@ export default function MonthlySchedulesView() {
           </div>
           <WorkspaceTableSearch label="Hledat v měsíčních předpisech" placeholder="Zákazník, zařízení, doklad nebo VS…" value={search} onChange={value => filter('q', value)} />
         </WorkspaceTableToolbar>
+        <div className="list-mobile-sort" role="group" aria-label="Řazení předpisů">
+          <span>Řadit:</span>
+          {columns.map(([key, label]) => <button key={key} type="button" aria-pressed={sort?.key === key} onClick={() => toggleSort(key)}>
+            {key === 'customer' ? 'Zákazník' : label}{sort?.key === key && <span aria-label={sort.direction === 'asc' ? 'vzestupně' : 'sestupně'}>{sort.direction === 'asc' ? '↑' : '↓'}</span>}
+          </button>)}
+        </div>
         <div className="overflow-x-auto">
           <table className="data-table monthly-schedules-table">
-            <thead><tr><th>Zákazník / předpis</th><th>Zařízení</th><th>Splatnost</th><th>Předepsáno</th><th>Zbývá</th><th>Stav</th></tr></thead>
+            <colgroup>{columns.map(([key, , width]) => <col key={key} style={{ width }} />)}</colgroup>
+            <thead><tr>{columns.map(([key, label, , align]) => <SortableHeader key={key} label={label} active={sort?.key === key} direction={sort?.direction ?? 'asc'} align={align} onClick={() => toggleSort(key)} />)}</tr></thead>
             <tbody className="divide-y divide-rule">
-              {filtered.slice(offset, offset + pageSize).map(({ schedule, customer, device }) => (
+              {sorted.slice(offset, offset + pageSize).map(({ schedule, customer, isCustomerArchived, device }) => (
                 <tr key={schedule.id} onClick={() => setSelectedScheduleId(schedule.id)} className="cursor-pointer hover:bg-surface-subtle">
-                  <td><button type="button" className="record-table-link" onClick={event => { event.stopPropagation(); setSelectedScheduleId(schedule.id); }}>{customer}</button>
+                  <td>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <button type="button" className="record-table-link min-w-0" onClick={event => { event.stopPropagation(); setSelectedScheduleId(schedule.id); }}>{customer}</button>
+                      {isCustomerArchived && <span className="shrink-0 text-xs text-muted">Archivován</span>}
+                    </div>
                     <span className="record-row-context">{schedule.invoiceNumber || formatPeriod(schedule.period)}</span></td>
                   <td data-label="Zařízení">{device?.name || '—'}</td>
                   <td data-label="Splatnost">{formatDate(schedule.dueDate)}</td>
@@ -231,7 +263,7 @@ export default function MonthlySchedulesView() {
                   <td data-label="Stav"><StatusBadge type="schedule" status={getScheduleEffectiveStatus(schedule)} period={schedule.period} dueDate={schedule.dueDate} isPrepaid={schedule.isPrepaid} scheduledAmount={schedule.scheduledAmount} /></td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={6} className="text-center text-muted">{search ? 'Žádný předpis neodpovídá hledání.' : 'V tomto měsíci nejsou žádné předpisy.'}</td></tr>}
+              {!filtered.length && <tr><td colSpan={6} className="monthly-empty text-center text-muted">{rows.length === 0 ? 'V tomto měsíci nejsou žádné předpisy.' : search && statusFilter !== 'all' ? 'Žádný předpis neodpovídá hledání a zvolenému stavu.' : statusFilter !== 'all' ? 'Žádný předpis nemá zvolený stav.' : 'Žádný předpis neodpovídá hledání.'}</td></tr>}
             </tbody>
           </table>
         </div>

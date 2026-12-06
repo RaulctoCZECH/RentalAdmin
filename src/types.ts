@@ -103,7 +103,7 @@ export interface CreditLedgerEntry {
   createdAt: string;
 }
 
-export type CustomerStatus = 'active' | 'paused' | 'inactive';
+export type CustomerStatus = 'active' | 'inactive' | 'archived';
 
 export interface CustomerDocument {
   id: string;
@@ -266,6 +266,8 @@ export interface PaymentSchedule {
   deviceName?: string | null;
   deviceCode?: string | null;
   customerId: string;
+  customerName?: string | null;
+  customerIsArchived?: boolean;
   vs: string;
   dueDate: string; // YYYY-MM-DD
   scheduledAmount: number;
@@ -379,6 +381,7 @@ export interface BankTransaction {
   receivedByUsername?: string;
   cancelledByUsername?: string;
   cancellationNote?: string | null;
+  matchWarning?: string | null;
   creditAmount?: number;
   cancelledAt?: string | null;
   id: string;

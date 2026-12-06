@@ -3,8 +3,6 @@
 /* Hallmark · waive 39b · financial summaries are multiline data shortcuts, not ordinary buttons · the complete figure, label and scope share one accessible hit target */
 
 .list-workspace { gap: var(--page-gap, var(--space-sm)); }
-.list-summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; border-radius: inherit; }
-.list-summary-grid > .list-summary-item { display: flex; gap: var(--space-xs); min-width: 0; min-height: var(--kpi-min-height, 4.25rem); padding: var(--kpi-padding, 0.625rem 0.875rem); border-bottom: 2px solid transparent; white-space: normal; }
 .list-summary-item + .list-summary-item { border-inline-start: 1px solid var(--color-rule); }
 .list-summary-item[aria-pressed="true"] { border-bottom-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary-soft) 45%, transparent); }
 .list-summary-item[aria-pressed="true"] .list-summary-copy > :first-child { color: var(--color-primary-ink); font-weight: 600; }
@@ -30,11 +28,10 @@ button.list-record-link,
 .list-record-link { display: inline-block; max-width: 100%; text-align: left; color: var(--color-ink); font-size: var(--text-md); font-weight: 600; line-height: 1.25; white-space: normal; cursor: pointer; overflow-wrap: break-word; }
 .list-record-link:hover { color: var(--color-primary-ink); text-decoration: underline; }
 .list-payment-method { margin-inline-start: var(--space-sm); }
-.list-mobile-sort { display: none; }
 .list-customer-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; }
 .payments-page .payment-cancelled-row :is(.list-record-link, .tabular-nums) { color: var(--color-muted); }
-.list-workspace :is(.list-record-link, .list-text-action, .list-row-action, .list-input-clear, .list-mobile-sort button):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.list-mobile-sort button:active, .list-text-action:active { background: var(--color-primary-soft); }
+.list-workspace :is(.list-record-link, .list-text-action, .list-row-action, .list-input-clear):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.list-text-action:active { background: var(--color-primary-soft); }
 
 /* Stable columns: filtering, sorting and page size never redistribute them. */
 .customer-list-table { table-layout: fixed; min-width: 68rem; }
@@ -68,14 +65,6 @@ button.list-record-link,
   .list-workspace .list-period-segments { flex-wrap: wrap; }
 }
 @media (max-width: 767px) {
-  .list-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .list-summary-grid > .list-summary-item { padding: var(--space-sm); }
-  .list-summary-grid > :nth-child(odd) { border-inline-start: 0; }
-  .list-summary-grid > :nth-child(n+3) { border-top: 1px solid var(--color-rule); }
-  .list-summary-grid > :last-child { grid-column: 1 / -1; }
-  .list-mobile-sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-xs); }
-  .list-mobile-sort button { display: inline-flex; align-items: center; gap: var(--space-2xs); min-height: 2.125rem; padding: var(--space-2xs) var(--space-xs); border: 1px solid var(--color-rule); border-radius: var(--radius-control); color: var(--color-ink-secondary); cursor: pointer; }
-  .list-mobile-sort button[aria-pressed="true"] { background: var(--color-primary-soft); border-color: var(--color-primary); color: var(--color-primary-ink); }
   .list-customer-mobile-sort { padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--color-rule); }
   .list-workspace .customer-list-scroll { overflow: visible; }
   .list-workspace .customer-list-table { display: block; min-width: 0; }
@@ -104,7 +93,7 @@ button.list-record-link,
   .list-workspace .list-period-segments button { flex: 1; }
 }
 @media (pointer: coarse) {
-  .list-workspace :is(.list-record-link, .list-mobile-sort button, .list-text-action, .list-input-clear) { min-height: 2.75rem; }
+  .list-workspace :is(.list-record-link, .list-text-action, .list-input-clear) { min-height: 2.75rem; }
   .list-workspace .list-period-segments button { min-height: 2.75rem; }
 }
 @media (prefers-reduced-motion: reduce) {

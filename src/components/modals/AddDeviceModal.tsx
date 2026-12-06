@@ -1,4 +1,5 @@
-import { SelectField } from '../ui/SelectField';
+import { useComboboxOptions } from '../../hooks/useComboboxOptions';
+import { FirstMonthBillingOptions, getRentalStartPreview, RentalStartBillingPreview } from './RentalStartBillingPreview';
 import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { monthsBetween, todayInPrague } from '../../../server/src/shared/dates';
@@ -6,7 +7,8 @@ import { normalizeSearch } from '../../utils/search';
 import { FloatingDropdown } from '../common/FloatingDropdown';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
-import { formatFileSize, formatPhone, wholeCrownsError } from '../../utils/formatters';
+import { czechCount, formatFileSize, formatPhone, wholeCrownsError } from '../../utils/formatters';
+import { getErrorMessage } from '../../utils/errors';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -24,7 +26,7 @@ import { Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AddDeviceModalProps {
   isOpen: boolean;
@@ -32,7 +34,8 @@ interface AddDeviceModalProps {
 }
 
 export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose }) => {
-  const { customers, addDevice, navigateToDevice } = useApp();
+  const { customers, addDevice, navigateToDevice, settings } = useApp();
+  const defaultDueDay = Math.min(28, Math.max(1, settings.defaultDueDays || 15));
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const submitLock = useRef(false);
@@ -50,17 +53,26 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const customerDropdownRef = useRef<HTMLDivElement>(null);
   const customerMenuRef = useRef<HTMLDivElement>(null);
 
-  const [monthlyRent, setMonthlyRent] = useState<number | string>(7500);
-  const [dueDay, setDueDay] = useState<number | string>(15);
+  const [monthlyRent, setMonthlyRent] = useState<number | string>('');
+  const [dueDay, setDueDay] = useState<number | string>(defaultDueDay);
   const [startDate, setStartDate] = useState(todayInPrague);
   const [endDate, setEndDate] = useState('');
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
+  const billingPreview = getRentalStartPreview(startDate, endDate, monthlyRent, dueDay, firstMonthMode);
   const [allowBackfill, setAllowBackfill] = useState(false);
   const [location, setLocation] = useState('');
   const [docCategory, setDocCategory] = useState<DocumentType>('handover_protocol');
   const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState('');
+  const reportFieldError = (field: string, message: string) => {
+    setErrorField(field);
+    setFormError(message);
+  };
+  const errorFor = (field: string) => formError && errorField === field ? formError : undefined;
+  const describedBy = (field: 'name' | 'monthlyPrice' | 'customer' | 'type' | 'startDate' | 'endDate', hint?: string) =>
+    [hint, errorFor(field) && 'device-form-error', (field === 'name' || field === 'monthlyPrice') && validation.errors[field] && `device-${field}-error`].filter(Boolean).join(' ') || undefined;
 
   const handleMonthlyRentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -104,7 +116,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setIsCustomerDropdownOpen(false);
   }, isCustomerDropdownOpen);
   useOnEscape(() => { if (!submitLock.current) void confirmClose(); }, isOpen && !isCustomerDropdownOpen);
-  useFocusTrap(modalRef, isOpen);
 
   // Format phone helper for display
 
@@ -121,6 +132,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     }
 
     return customers.filter((c) => {
+      if (c.isArchived) return false;
       const matchName = normalizeSearch(c.name || "").includes(q);
       const phone = c.phone || '';
       const matchPhone = phone.toLowerCase().includes(q) || phone.replace(/\s+/g, '').includes(cleanQ);
@@ -178,17 +190,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     }
   };
 
-  const handleCustomerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      if (isCustomerDropdownOpen && filteredCustomers.length > 0) {
-        e.preventDefault();
-        handleSelectCustomer(filteredCustomers[0]);
-      }
-    } else if (e.key === 'Escape' && isCustomerDropdownOpen) {
-      e.stopPropagation();
-      setIsCustomerDropdownOpen(false);
-    }
-  };
+  const customerOptions = useComboboxOptions('add-device-customer-options', isCustomerDropdownOpen, setIsCustomerDropdownOpen, filteredCustomers, handleSelectCustomer, customerMenuRef);
 
   const handleAddFile = (file: File, category: DocumentType) => {
     setUploadError(null);
@@ -197,6 +199,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       return;
     }
 
+    confirmClose.markDirty();
     const reader = new FileReader();
     reader.onload = () => {
       setAttachedDocs((prev) => [
@@ -211,6 +214,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         },
       ]);
     };
+    reader.onerror = () => setUploadError('Nepodařilo se přečíst soubor.');
     reader.readAsDataURL(file);
   };
 
@@ -233,9 +237,9 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setSerialNumber('');
     setCustomerId('');
     setCustomerSearchInput('');
-    setMonthlyRent(7500);
+    setMonthlyRent('');
     setFirstMonthMode('prorated');setAllowBackfill(false);
-    setDueDay(15);
+    setDueDay(defaultDueDay);
     setStartDate(todayInPrague());
     setEndDate('');
     setLocation('');
@@ -243,6 +247,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     setAttachedDocs([]);
     setUploadError(null);
     setFormError(null);
+    setErrorField('');
     setIsCustomerDropdownOpen(false);
   };
 
@@ -257,19 +262,20 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     e.preventDefault();
     if (submitLock.current) return;
     setFormError(null);
+    setErrorField('');
 
     if (!name.trim()) {
-      setFormError('Zadejte název zařízení.');
+      reportFieldError('name', 'Zadejte název zařízení.');
       return;
     }
 
     if (!type.trim()) {
-      setFormError('Vyberte typ zařízení.');
+      reportFieldError('type', 'Vyberte typ zařízení.');
       return;
     }
 
     if (assignmentMode === 'customer' && !customerId) {
-      setFormError('Vyberte zákazníka pro přímé přiřazení zařízení.');
+      reportFieldError('customer', 'Vyberte zákazníka pro přímé přiřazení zařízení.');
       return;
     }
 
@@ -277,15 +283,19 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     if (isAssignedPreview) {
       const rentError = wholeCrownsError(String(monthlyRent));
       if (monthlyRent === '' || rentError) {
-        setFormError(rentError || 'Zadejte měsíční nájem v celých korunách.');
+        reportFieldError('monthlyPrice', rentError || 'Zadejte měsíční nájem v celých korunách.');
         return;
       }
       if (!startDate) {
-        setFormError('Zadejte datum začátku pronájmu.');
+        reportFieldError('startDate', 'Zadejte datum začátku pronájmu.');
         return;
       }
       if (endDate && endDate < startDate) {
-        setFormError('Plánovaný konec pronájmu nemůže předcházet jeho začátku.');
+        reportFieldError('endDate', 'Plánovaný konec pronájmu nemůže předcházet jeho začátku.');
+        return;
+      }
+      if (monthsBetween(startDate, todayInPrague()) > 12 && !allowBackfill) {
+        reportFieldError('startDate', 'Zaškrtněte potvrzení zpětného doúčtování, nebo opravte datum začátku.');
         return;
       }
     }
@@ -317,7 +327,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         serialNumber: serialNumber.trim() || undefined,
         customerId: isAssigned ? customerId : '',
         monthlyRent: isAssigned ? Math.max(0, Number(monthlyRent) || 0) : 0,
-        dueDay: isAssigned ? Math.min(28, Math.max(1, Number(dueDay) || 15)) : undefined,
+        dueDay: isAssigned ? Math.min(28, Math.max(1, Number(dueDay) || defaultDueDay)) : undefined,
         startDate: isAssigned ? startDate : '',
         endDate: isAssigned && endDate ? endDate : undefined,
         vs: finalVs,
@@ -332,8 +342,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       if (newDevice?.id) {
         navigateToDevice(newDevice.id);
       }
-    } catch {
-      // Notifikaci chyby zajišťuje aplikační vrstva.
+    } catch (error: unknown) {
+      setFormError(getErrorMessage(error, 'Nepodařilo se přidat zařízení. Zkontrolujte údaje a zkuste to znovu.'));
     } finally { submitLock.current = false; setIsSubmitting(false); }
   };
 
@@ -370,8 +380,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
         {/* Form */}
         <form noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {formError && <p role="alert" className="px-5 pt-2 text-xs text-danger">{formError}</p>}
-          {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2 text-xs text-danger">{message}</p>)}
+          {formError && <p id="device-form-error" role="alert" className="px-5 pt-2 text-xs text-danger">{formError}</p>}
+          {Object.entries(validation.errors).filter(([, message]) => Boolean(message)).map(([field, message]) => <p key={field} id={`device-${field}-error`} role="alert" className="px-5 pt-2 text-xs text-danger">{message}</p>)}
           <div className="dialog-body device-create-body flex-1 overflow-y-auto space-y-2 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {/* Název a typ zařízení */}
@@ -384,13 +394,13 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               data-initial-focus
               type="text"
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
-              name="name" aria-invalid={!!validation.errors.name || formError === 'Zadejte název zařízení.'} value={name}
+              name="name" aria-invalid={Boolean(validation.errors.name || errorFor('name'))} aria-describedby={describedBy('name')} value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary font-medium text-ink"
             />
           </div>
 
-            <DeviceTypeSelect showManagement={false} id="device-type-input" value={type} onChange={value => { setType(value); confirmClose.markDirty(); }} />
+            <DeviceTypeSelect showManagement={false} id="device-type-input" ariaInvalid={Boolean(errorFor('type'))} ariaDescribedBy={describedBy('type')} value={type} onChange={value => { setType(value); confirmClose.markDirty(); }} />
 
 
 
@@ -416,13 +426,14 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  id="add-device-customer"
+                  id="add-device-customer" data-no-dirty {...customerOptions.inputProps}
+                  aria-invalid={Boolean(errorFor('customer'))}
+                  aria-describedby={describedBy('customer')}
                   required={assignmentMode === 'customer'}
                   value={customerSearchInput}
-                  onChange={(e) => handleCustomerInputChange(e.target.value)}
-                  onFocus={() => setIsCustomerDropdownOpen(true)}
+                  onChange={(e) => { customerOptions.clear(); handleCustomerInputChange(e.target.value); }}
+                  onFocus={() => { customerOptions.clear(); setIsCustomerDropdownOpen(true); }}
                   onClick={() => setIsCustomerDropdownOpen(true)}
-                  onKeyDown={handleCustomerKeyDown}
                   placeholder="Začněte psát jméno nebo telefon zákazníka..."
                   className={`w-full py-2 pl-9 pr-9 bg-surface border rounded focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
                     customerId
@@ -444,8 +455,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 {/* Našeptávač ve vrstvě nad scrollovatelným tělem i patičkou modálu */}
                 {isCustomerDropdownOpen && (
                   <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
-                    <div className="divide-y divide-rule">
-                      {filteredCustomers.map((c) => {
+                    <div id="add-device-customer-options" role="listbox" aria-label="Zákazníci" className="divide-y divide-rule">
+                      {filteredCustomers.map((c, index) => {
                         const isSelected = c.id === customerId;
                         const formattedPhone = formatPhone(c.phone);
 
@@ -453,9 +464,11 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                           <button
                             key={c.id}
                             type="button"
+                            id={customerOptions.optionId(index)} role="option" aria-selected={isSelected} tabIndex={-1}
+                            onMouseDown={event => event.preventDefault()}
                             onClick={() => handleSelectCustomer(c)}
                             className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${
-                              isSelected
+                              customerOptions.active === index ? 'bg-primary-soft text-primary-ink font-semibold' : isSelected
                                 ? 'bg-success-soft text-success font-semibold'
                                 : 'text-ink-secondary hover:bg-surface-subtle'
                             }`}
@@ -501,27 +514,6 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             {/* Smluvní a platební parametry - pouze pokud je vybrán zákazník */}
             {customerId && (
               <>
-                <div className="col-span-full">
-                  <label htmlFor="add-first-month" className="block font-semibold mb-1">Účtování prvního měsíce</label>
-                  {startDate && !startDate.endsWith('-01') ? (
-                    <SelectField id="add-first-month" value={firstMonthMode} onChange={event=>setFirstMonthMode(event.target.value as typeof firstMonthMode)} className="w-full border border-rule-strong rounded p-2 text-xs">
-                      <option value="prorated">Poměrná část</option>
-                      <option value="full">Celý první měsíc</option>
-                      <option value="free">První měsíc zdarma</option>
-                    </SelectField>
-                  ) : (
-                    <div id="add-first-month" className="w-full border border-rule bg-surface-subtle rounded p-2 text-xs text-ink-secondary">
-                      Pronájem začíná 1. den v měsíci: první měsíc se účtuje v plné výši.
-                    </div>
-                  )}
-                  <p className="text-xs text-ink-secondary mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p>
-                  {startDate && monthsBetween(startDate, todayInPrague()) > 12 && (
-                    <label className="flex items-center gap-2 mt-2 text-warning font-medium">
-                      <input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>
-                      Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců
-                    </label>
-                  )}
-                </div>
                 <div className="col-span-full flex items-center justify-between gap-2 rounded-md border border-rule bg-surface-subtle px-3 py-2">
                   <span className="text-xs font-medium text-muted">VS zákazníka</span>
                   <span className="text-xs font-semibold text-ink tabular-nums">{selectedCustomerVs || 'Není vyplněn'}</span>
@@ -534,11 +526,12 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </label>
                   <input
                     id="add-device-monthly-rent"
+                    placeholder="Částka v Kč"
                     type="number"
                     required
                     min="0"
                     step="1"
-                    name="monthlyPrice" aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
+                    name="monthlyPrice" aria-invalid={Boolean(validation.errors.monthlyPrice || errorFor('monthlyPrice'))} aria-describedby={describedBy('monthlyPrice')} value={monthlyRent}
                     onChange={handleMonthlyRentChange}
 
                     className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary tabular-nums font-bold text-ink"
@@ -576,10 +569,19 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </label>
                   <CzechDateInput
                     id="add-device-start-date"
+                    aria-invalid={Boolean(errorFor('startDate'))}
+                    aria-describedby={describedBy('startDate', 'add-device-start-date-hint')}
                     required
                     value={startDate}
-                    onChange={value=>{setStartDate(value);setAllowBackfill(false);if(value.endsWith('-01'))setFirstMonthMode('full');}}
+                    onChange={value=>{setStartDate(value);setAllowBackfill(false);}}
                   />
+                  <p id="add-device-start-date-hint" className="text-xs text-ink-secondary mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p>
+                  {startDate && monthsBetween(startDate, todayInPrague()) > 12 && (
+                    <label className="flex items-center gap-2 mt-2 text-warning font-medium">
+                      <input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>
+                      Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců
+                    </label>
+                  )}
                 </div>
 
                 {/* Konec pronájmu */}
@@ -589,13 +591,20 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </label>
                   <CzechDateInput
                     id="add-device-end-date"
+                    aria-invalid={Boolean(errorFor('endDate'))}
+                    aria-describedby={describedBy('endDate')}
                     value={endDate}
                     onChange={setEndDate}
-                    placeholder="DD. MM. YYYY"
+                    placeholder="DD. MM. RRRR"
                   />
                   <p className="text-xs text-muted mt-1">
                     Nevyplněno = na dobu neurčitou
                   </p>
+                </div>
+
+                <div className="col-span-full space-y-3">
+                  <FirstMonthBillingOptions startDate={startDate} mode={firstMonthMode} onChange={setFirstMonthMode} />
+                  <RentalStartBillingPreview preview={billingPreview} />
                 </div>
 
                 {/* 1. Místo instalace */}
@@ -626,7 +635,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     </span>
                     {attachedDocs.length > 0 && (
                       <span className="text-xs text-success font-medium flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
+                        <Check className="w-3 h-3" aria-hidden="true" /> Připraveno {czechCount(attachedDocs.length, 'dokument', 'dokumenty', 'dokumentů')}
                       </span>
                     )}
                   </div>
@@ -651,6 +660,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </div>
           </div>
 
+          {customerId && <RentalStartBillingPreview preview={billingPreview} footer />}
           <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
@@ -669,7 +679,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               ) : (
                 <Box className="w-3.5 h-3.5" />
               )}
-              <span>{assignmentMode === 'customer' ? 'Uložit a aktivovat pronájem' : 'Uložit na sklad'}</span>
+              <span>{isSubmitting ? 'Ukládám…' : assignmentMode === 'customer' ? 'Uložit a aktivovat pronájem' : 'Uložit na sklad'}</span>
             </button>
           </div>
         </form>

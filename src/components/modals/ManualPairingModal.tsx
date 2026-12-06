@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { isPayableSchedule, isBeyondBillingHorizon } from '../../utils/financeUtils';
@@ -12,7 +13,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { czechCount, wholeCrownsError } from '../../utils/formatters';
 import { matchesSearch } from '../../utils/search';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 export const ManualPairingModal: React.FC = () => {
   const {
@@ -46,6 +47,7 @@ export const ManualPairingModal: React.FC = () => {
   const [allocationsMap, setAllocationsMap] = useState<{ [scheduleId: string]: number }>({});
   const [allocationNote, setAllocationNote] = useState<string>('');
   const [crownError, setCrownError] = useState('');
+  const [invalidAmountDrafts, setInvalidAmountDrafts] = useState<Record<string, string>>({});
   const [amountErrors, setAmountErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState(false);
 
@@ -57,24 +59,29 @@ export const ManualPairingModal: React.FC = () => {
 
   const topCandidate = pairingTransaction?.matchSuggestion;
 
+  const fifoAutoApplied = useRef(false);
+
   // Initialize form once per opened transaction ID
   const initializedTxIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!pairingTransaction) {
       initializedTxIdRef.current = null;
+      fifoAutoApplied.current = false;
       return;
     }
     if (initializedTxIdRef.current === pairingTransaction.id) return;
     initializedTxIdRef.current = pairingTransaction.id;
+    fifoAutoApplied.current = false;
 
     confirmClose.markClean();
     setSubmitError(false);
+    setRememberAccount(false);
+    setInvalidAmountDrafts({});
     setRememberPayerName(pairingTransaction.counterAccountName || '');
     setRememberRelationship('Přidružený plátce');
     if (topCandidate) {
       setSelectedCustomerId(topCandidate.customerId);
       setCustomerSearchQuery(topCandidate.customerName);
-      // rememberAccount intentionally left at its default (false) – user must opt in
 
       setAllocationsMap({});
       setAllocationNote('');
@@ -109,7 +116,6 @@ export const ManualPairingModal: React.FC = () => {
 
   // Auto-run FIFO when a customer is pre-selected via topCandidate and their schedules load.
   // A ref tracks whether FIFO has been auto-applied for the current dialog so it only runs once.
-  const fifoAutoApplied = useRef(false);
   useEffect(() => {
     if (!pairingTransaction) { fifoAutoApplied.current = false; return; }
     if (hasCreditHistory) return;
@@ -134,7 +140,6 @@ export const ManualPairingModal: React.FC = () => {
   useOnClickOutside(modalRef, requestClose, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(requestClose, isOpen && !isCustomerDropdownOpen);
-  useFocusTrap(modalRef, isOpen);
 
   if (!pairingTransaction) return null;
 
@@ -167,6 +172,7 @@ export const ManualPairingModal: React.FC = () => {
     }
     confirmClose.markDirty();
     setAmountErrors({});
+    setInvalidAmountDrafts({});
     setCrownError('');
     setAllocationsMap(next);
   };
@@ -176,6 +182,7 @@ export const ManualPairingModal: React.FC = () => {
     if (!sch) return;
 
     confirmClose.markDirty();
+    if (allocationsMap[scheduleId] !== undefined) clearAmountError(scheduleId);
     setAllocationsMap((prev) => {
       const next: { [scheduleId: string]: number } = { ...prev };
       if (next[scheduleId] !== undefined) {
@@ -194,36 +201,34 @@ export const ManualPairingModal: React.FC = () => {
     });
   };
 
+  function clearAmountError(scheduleId: string) {
+    const next = { ...amountErrors };
+    delete next[scheduleId];
+    setAmountErrors(next);
+    setInvalidAmountDrafts(previous => {
+      const nextDrafts = { ...previous };
+      delete nextDrafts[scheduleId];
+      return nextDrafts;
+    });
+    setCrownError(Object.values(next)[0] ?? '');
+  }
+
   const handleAmountChange = (scheduleId: string, raw: string, maxAllowed?: number) => {
     const rejected = wholeCrownsError(raw);
     if (rejected) {
       setAmountErrors((prev) => ({ ...prev, [scheduleId]: rejected }));
+      setInvalidAmountDrafts(previous => ({ ...previous, [scheduleId]: raw }));
       setCrownError(rejected);
       confirmClose.markDirty();
-      requestAnimationFrame(() => document.getElementById(`pairing-amount-${scheduleId}`)?.focus());
       return;
     }
-    setAmountErrors((prev) => {
-      if (!prev[scheduleId]) return prev;
-      const next = { ...prev };
-      delete next[scheduleId];
-      return next;
-    });
-    setCrownError('');
+    clearAmountError(scheduleId);
     const amount = raw === '' ? 0 : Number(raw);
     const maxVal = maxAllowed !== undefined ? maxAllowed : 999999;
     const capped = Math.max(0, Math.min(amount, maxVal));
 
     confirmClose.markDirty();
-    setAllocationsMap((prev) => {
-      const next: { [scheduleId: string]: number } = { ...prev };
-      if (capped <= 0) {
-        delete next[scheduleId];
-      } else {
-        next[scheduleId] = capped;
-      }
-      return next;
-    });
+    setAllocationsMap(previous => ({ ...previous, [scheduleId]: capped }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -257,7 +262,7 @@ export const ManualPairingModal: React.FC = () => {
         shouldRemember
           ? {
               customerId: selectedCustomerId,
-              payerName: rememberPayerName || pairingTransaction.counterAccountName || undefined,
+              note: rememberPayerName || pairingTransaction.counterAccountName || undefined,
               relationship: rememberRelationship || 'Přidružený plátce',
             }
           : undefined,
@@ -277,7 +282,7 @@ export const ManualPairingModal: React.FC = () => {
 
   const selectedCustomerObj = customers.find((c) => c.id === selectedCustomerId);
 
-  return (
+  return createPortal(
     <div className="workspace-drawer-overlay">
       <div ref={modalRef} role="dialog" aria-label="Párování bankovní platby" aria-modal="true" className="workspace-drawer">
 
@@ -308,8 +313,9 @@ export const ManualPairingModal: React.FC = () => {
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form noValidate onSubmit={handleSubmit} aria-busy={isSubmitting} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
+            {pairingTransaction.matchWarning && <p role="alert" className="rounded-control border border-warning-border bg-warning-soft px-3 py-2 text-warning font-semibold break-words">{pairingTransaction.matchWarning}</p>}
         {/* Transakční lišta */}
         <section className="bank-source-panel" aria-label="Příchozí bankovní transakce">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
@@ -430,6 +436,7 @@ export const ManualPairingModal: React.FC = () => {
                         setCustomerSearchQuery('');
                         setAllocationsMap({});
                         setAmountErrors({});
+                        setInvalidAmountDrafts({});
                         setCrownError('');
                       }}
                       className="text-xs font-semibold text-primary-ink hover:text-primary-ink underline decoration-primary px-1 shrink-0"
@@ -503,6 +510,7 @@ export const ManualPairingModal: React.FC = () => {
                                 setCustomerSearchQuery(c.name);
                                 setAllocationsMap({});
                                 setAmountErrors({});
+                                setInvalidAmountDrafts({});
                                 setCrownError('');
                                 setIsCustomerDropdownOpen(false);
                               }}
@@ -586,8 +594,8 @@ export const ManualPairingModal: React.FC = () => {
                       </div>
                       {availableSchedules.map((sch) => {
                         const dev = devices.find((d) => d.id === sch.deviceId);
-                        const isAllocated = allocationsMap[sch.id] !== undefined && allocationsMap[sch.id] > 0;
-                        const allocatedAmt = allocationsMap[sch.id] || sch.remainingAmount;
+                        const isAllocated = allocationsMap[sch.id] !== undefined;
+                        const allocatedAmt = allocationsMap[sch.id] ?? sch.remainingAmount;
                         const exceedsRemaining = isAllocated && allocatedAmt > sch.remainingAmount + EPS;
 
                         return (
@@ -625,7 +633,7 @@ export const ManualPairingModal: React.FC = () => {
                                   type="number"
                                   min="1"
                                   max={Math.min(sch.remainingAmount, availableToAssign)}
-                                  value={allocatedAmt}
+                                  value={invalidAmountDrafts[sch.id] ?? (allocatedAmt || '')}
                                   aria-invalid={amountErrors[sch.id] || exceedsRemaining ? true : undefined}
                                   aria-describedby={amountErrors[sch.id] ? `pairing-amount-error-${sch.id}` : undefined}
                                   aria-label={`Částka na předpis ${dev?.name || dev?.code || 'zařízení'}, ${formatPeriod(sch.period)}, Kč`}
@@ -660,7 +668,7 @@ export const ManualPairingModal: React.FC = () => {
                       Trvale přiřadit bankovní účet <strong className="tabular-nums">{pairingTransaction.counterAccount}</strong> k zákazníkovi <strong>{selectedCustomerObj.name}</strong>
                     </span>
                   </label>
-                  {topCandidate && selectedCustomerObj.id !== topCandidate.customerId && (
+                  {rememberAccount && ((topCandidate && selectedCustomerObj.id !== topCandidate.customerId) || pairingTransaction.matchWarning) && (
                     <div className="ml-6 text-xs text-warning font-medium">
                       Pozor: Protiúčet {pairingTransaction.counterAccountName || pairingTransaction.counterAccount} bude svázán s {selectedCustomerObj.name}.
                     </div>
@@ -749,6 +757,7 @@ export const ManualPairingModal: React.FC = () => {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

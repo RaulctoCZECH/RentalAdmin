@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
-  CheckCircle2,
+  CheckCircle2, Copy,
   FileText,
   LoaderCircle,
   RotateCcw,
@@ -361,16 +361,16 @@ export const BankImportView: React.FC = () => {
                       <div className="bank-import-status inline-flex items-center justify-center gap-2">
                         {transaction.isDuplicate ? (
                           <span title="Již importováno" className="ui-status-pill border-rule bg-surface-subtle text-ink-secondary">
-                            <span>Již importováno</span>
+                            <Copy className="size-3 shrink-0" aria-hidden="true" /><span>Již importováno</span>
                           </span>
                         ) : transaction.status === 'MATCHED' ? (
                           <span title="Ověřená shoda" className="ui-status-pill bg-success-soft text-success border-success-border/60">
-                            <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>Ověřená shoda</span>
                           </span>
                         ) : (
                           <span title="Ruční kontrola" className="ui-status-pill bg-warning-soft text-warning border-warning-border/60">
-                            <AlertCircle className="h-3 w-3 shrink-0" />
+                            <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>Ruční kontrola</span>
                           </span>
                         )}

@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { X, Archive, AlertTriangle } from 'lucide-react';
 import { Device } from '../../types';
 import { useApp } from '../../context/AppContext';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface ArchiveDeviceModalProps {
   device: Device;
@@ -24,25 +24,29 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
   const { archiveDevice } = useApp();
   const [reason, setReason] = useState<string>('other');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
+  const requestClose = () => { if (!submitLock.current) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, isOpen);
+  useOnEscape(requestClose, isOpen);
 
   if (!isOpen) return null;
 
   const handleArchive = async () => {
+    if (submitLock.current || isSubmitting) return;
     try {
+      submitLock.current = true;
       setIsSubmitting(true);
       await archiveDevice(device.id, reason);
       if (onSuccess) onSuccess();
       confirmClose.markClean();
-    onClose();
+      onClose();
     } catch {
       // Notifikaci chyby zajišťuje aplikační vrstva.
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -66,7 +70,9 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
             </div>
           </div>
           <button
-            onClick={confirmClose}
+            type="button"
+            onClick={requestClose}
+            disabled={isSubmitting}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
           >
@@ -112,7 +118,8 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
         <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between shrink-0">
           <button
             type="button"
-            onClick={confirmClose}
+            onClick={requestClose}
+            disabled={isSubmitting}
             className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
           >
             Zrušit
@@ -120,11 +127,12 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
           <button
             type="button"
             disabled={isSubmitting}
+            aria-busy={isSubmitting}
             onClick={handleArchive}
             className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded-md transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Archive className="w-4 h-4" />
-            <span>Potvrdit archivaci</span>
+            <span>{isSubmitting ? 'Archivuji…' : 'Potvrdit archivaci'}</span>
           </button>
         </div>
       </div>

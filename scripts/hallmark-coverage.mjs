@@ -30,7 +30,7 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
         if (process.env.HALLMARK_CASE_FILTER && !`${theme} ${width}x${height}`.includes(process.env.HALLMARK_CASE_FILTER)) continue;
         await record(`${theme} ${width}x${height} ${route}`, async () => {
         await go(route);
-        await page.waitForFunction(() => !document.querySelector('[role="status"][aria-label^="Načítání"]'));
+        await page.waitForFunction(() => !document.querySelector('.loading-state-smooth'));
         const screenshot = await capture(`${theme}-${width}-${height}-${route}`);
         // Check actual controls and clipping ancestors, not only document width.
         const clipped = await page.locator('#main-content button:visible, #main-content input:visible, #main-content select:visible, .app-header button:visible').evaluateAll(elements => elements.flatMap(element => {
@@ -63,7 +63,7 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
     ['assign-stock', '/devices/hallmark-device-3', 'Přiřadit zákazníkovi'],
     ['purchase-stock', '/devices/hallmark-device-3', 'Odkup'],
     ['edit-customer', '/customers/hallmark-customer-1', 'Upravit údaje'],
-    ['assign-customer', '/customers/hallmark-customer-1', 'Přiřadit zařízení ze skladu'],
+    ['assign-customer', '/customers/hallmark-customer-1', 'Přiřadit zařízení'],
     ['cash', '/payments', /Příjem hotovosti|Přijmout|Přidat hotovost|Hotovostní platba/],
     ['terminate', '/devices/hallmark-device-1', /Ukončit pronájem/],
     ['rental-documents', '/devices/hallmark-device-1', /Správa dokumentů/],
@@ -80,6 +80,9 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
     try { await go(route); } catch (error) {
       report.matrix.push({ name: `${theme} ${width}x${height} modal ${name}`, status: 'fail', reason: 'Route setup: ' + error.message }); continue;
     }
+    const more = page.locator('#main-content .customer-more-menu > summary').filter({ hasText: 'Další' });
+    const opensFromMenu = width < 720 && ['assign-stock', 'terminate', 'edit-device', 'purchase-stock', 'edit-customer', 'assign-customer'].includes(name);
+    if (opensFromMenu) await more.click();
     if (name === 'rental-documents') await page.getByRole('tab', { name: /Historie nájmů/ }).click();
     const trigger = name === 'transaction-detail' ? page.locator('tr').filter({ hasText: /Ukázková firma Beta|PPD \(Hotovost\)/ }).last()
       : name === 'schedule-detail' ? page.locator('tr').filter({ hasText: /Neuhrazeno|Po splatnosti/ }).first()
@@ -111,8 +114,9 @@ export async function runCoverage({ page, ready, check, report, output, baseURL 
         await page.keyboard.press('Escape');
       }
       await dialog.waitFor({ state: 'hidden' });
-      if (name !== 'schedule-detail') await page.waitForFunction(element => element === document.activeElement, await trigger.elementHandle());
-      const restored = await trigger.evaluate(element => element === document.activeElement);
+      const focusTarget = opensFromMenu ? more : trigger;
+      if (name !== 'schedule-detail') await page.waitForFunction(element => element === document.activeElement, await focusTarget.elementHandle());
+      const restored = await focusTarget.evaluate(element => element === document.activeElement);
       if (name !== 'schedule-detail') assert(restored, 'Focus did not return to opening control');
       return { title, screenshot, focusRestored: restored, dropdownWasOpen };
     });

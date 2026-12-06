@@ -11,7 +11,7 @@ import { Device, Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { apiClient } from '../../api/client';
 
 interface PurchaseDeviceModalProps {
@@ -68,7 +68,6 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   useOnClickOutside(modalRef, () => { if (!submitLock.current) void confirmClose(); }, isOpen, [customerMenuRef]);
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(() => { if (!submitLock.current) void confirmClose(); }, isOpen && !isCustomerDropdownOpen);
-  useFocusTrap(modalRef, isOpen);
 
   // Filtered customers based on search input
   const filteredCustomers = useMemo(() => {
@@ -135,6 +134,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
     // If creating a new customer, we don't have their ID yet. 
     // We'll upload it as part of the transaction later or attach it to the device if possible.
     // For now, just keep it in state.
+    confirmClose.markDirty();
     const reader = new FileReader();
     reader.onload = async (e) => {
       const base64 = e.target?.result as string;
@@ -150,6 +150,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
         },
       ]);
     };
+    reader.onerror = () => setSubmitError('Nepodařilo se přečíst soubor.');
     reader.readAsDataURL(file);
   };
 
@@ -196,7 +197,6 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
           ico: newCustomer.ic,
           dic: newCustomer.dic,
           address: newCustomer.address,
-          status: 'active',
           createdDate: new Date().toISOString().slice(0, 10),
           note: '',
           variableSymbol: '',
@@ -237,8 +237,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
       await Promise.allSettled([refreshDevices(), refreshFinanceData()]);
       if (failedUploads) addToast(`Prodej je uložený, ale ${failedUploads} dokumentů se nepodařilo přiložit. Nahrajte je ve správě dokumentů zákazníka.`, 'info');
-      if (onSuccess) onSuccess();
       confirmClose.markClean();
+      onSuccess?.();
       onClose();
     } catch (error: unknown) {
       setSubmitError(error instanceof Error ? error.message : 'Prodej se nepodařilo uložit. Zkontrolujte údaje a zkuste to znovu.');
@@ -380,7 +380,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 animate-in fade-in zoom-in-95 duration-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label htmlFor="purchase-new-name" className="block text-ink-secondary font-semibold mb-1">
                       Název / Jméno <span className="text-danger">*</span>
@@ -481,8 +481,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-ink-secondary font-semibold mb-1.5">Způsob úhrady</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div id="purchase-payment-method-label" className="block text-ink-secondary font-semibold mb-1.5">Způsob úhrady</div>
+                <div role="radiogroup" aria-labelledby="purchase-payment-method-label" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <label className={`device-choice p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between ${
                     buyoutPaymentMethod === 'cash'
                       ? 'border-primary bg-primary-soft/50 shadow-2xs'

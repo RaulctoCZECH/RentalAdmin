@@ -30,6 +30,8 @@
   overflow: hidden;
   animation: drawer-slide-in 220ms var(--ease-out);
 }
+.workspace-drawer.workspace-drawer--compact,
+[role="dialog"].workspace-drawer.workspace-drawer--compact,
 .workspace-drawer.cash-collection,
 [role="dialog"].workspace-drawer.cash-collection,
 .workspace-drawer.schedule-detail,

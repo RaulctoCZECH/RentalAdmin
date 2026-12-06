@@ -1,3 +1,6 @@
+import { czechCount } from '../../utils/formatters';
+import { useDirtyForm } from '../../hooks/useDirtyForm';
+import { createPortal } from 'react-dom';
 import { useCan } from '../../context/AuthContext';
 import { hideInternalIds, paymentConfirmationNumber, storedPaymentDocumentNumber, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
 import React, { useRef, useState, useEffect } from 'react';
@@ -14,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 import { PaymentCancellationNote } from '../common/PaymentCancellationNote';
 import { Button } from '../ui/Button';
@@ -45,6 +48,7 @@ export const TransactionDetailModal: React.FC = () => {
   const [isConfirmingUnpair, setIsConfirmingUnpair] = useState(false);
   const [cancellationNote, setCancellationNote] = useState('');
   const [isUnpairing, setIsUnpairing] = useState(false);
+  const mutation = useRef(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
 
@@ -54,21 +58,16 @@ export const TransactionDetailModal: React.FC = () => {
     setCancellationNote('');
   }, [selectedTransactionId]);
 
-  useOnClickOutside(modalRef, () => {
-    setSelectedTransactionId(null);
-    setIsConfirmingUnpair(false);
-  }, Boolean(selectedTransactionId));
-  useOnEscape(() => {
-    setSelectedTransactionId(null);
-    setIsConfirmingUnpair(false);
-  }, Boolean(selectedTransactionId));
-  useFocusTrap(modalRef, Boolean(selectedTransactionId));
+  const confirmClose = useDirtyForm(modalRef, () => setSelectedTransactionId(null), Boolean(selectedTransactionId), () => isConfirmingUnpair && Boolean(cancellationNote.trim()));
+  const requestClose = () => { if (!mutation.current) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, Boolean(selectedTransactionId));
+  useOnEscape(requestClose, Boolean(selectedTransactionId));
 
   const unifiedScheduleId = unifiedScheduleForPayment(transactions.find(t => t.id === selectedTransactionId), schedules);
   useEffect(() => {
-    if (selectedTransactionId && unifiedScheduleId) { setSelectedTransactionId(null); setSelectedScheduleId(unifiedScheduleId); }
-  }, [selectedTransactionId, unifiedScheduleId, setSelectedTransactionId, setSelectedScheduleId]);
-  if (unifiedScheduleId) return null;
+    if (selectedTransactionId && unifiedScheduleId && !isUnpairing && !isConfirmingUnpair) { setSelectedTransactionId(null); setSelectedScheduleId(unifiedScheduleId); }
+  }, [selectedTransactionId, unifiedScheduleId, isUnpairing, isConfirmingUnpair, setSelectedTransactionId, setSelectedScheduleId]);
+  if (unifiedScheduleId && !isUnpairing && !isConfirmingUnpair) return null;
 
   if (!selectedTransactionId) return null;
 
@@ -140,7 +139,7 @@ export const TransactionDetailModal: React.FC = () => {
     providerDetails: transaction.receiptSnapshot?.providerDetails || undefined,
   };
 
-  return (
+  return createPortal(
     <div className="workspace-drawer-overlay">
       <div
         ref={modalRef}
@@ -173,7 +172,8 @@ export const TransactionDetailModal: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => setSelectedTransactionId(null)}
+            onClick={requestClose}
+            disabled={isUnpairing}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
@@ -225,17 +225,19 @@ export const TransactionDetailModal: React.FC = () => {
                   {primaryCustomer ? (
                     <button
                       type="button"
-                      onClick={() => { setSelectedTransactionId(null); navigateToCustomer(primaryCustomer.id); }}
+                      disabled={isUnpairing}
+                      onClick={() => navigateToCustomer(primaryCustomer.id)}
                       className="group inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
                     >
                       <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">{primaryCustomer.name}</span>
+                      {primaryCustomer.isArchived && <span className="shrink-0 text-xs font-normal text-muted">Archivován</span>}
                       <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted group-hover:text-primary-ink group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                     </button>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink">
                       <User className="w-3.5 h-3.5 shrink-0 text-muted" aria-hidden="true" />
-                      <span className="truncate">{transaction.counterAccountName || 'Neznámý plátce'}</span>
+                      <span className="truncate">{transaction.payerDisplayName || transaction.counterAccountName || 'Neznámý plátce'}</span>
                     </span>
                   )}
                 </dd>
@@ -320,7 +322,7 @@ export const TransactionDetailModal: React.FC = () => {
                   ? 'Žádné předpisy'
                   : transaction.allocations.length === 1
                     ? '1 předpis'
-                    : `${transaction.allocations.length} předpisy`}
+                    : czechCount(transaction.allocations.length, 'předpis', 'předpisy', 'předpisů')}
               </span>
             </div>
 
@@ -365,7 +367,8 @@ export const TransactionDetailModal: React.FC = () => {
                           <button
                             type="button"
                             className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
-                            onClick={() => { setSelectedTransactionId(null); navigateToSchedule(schedule.id); }}
+                            disabled={isConfirmingUnpair}
+                            onClick={() => navigateToSchedule(schedule.id)}
                           >
                             <span>Detail předpisu</span>
                             <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -384,14 +387,14 @@ export const TransactionDetailModal: React.FC = () => {
               <p className="text-xs text-ink-secondary leading-relaxed">
                 {isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} <strong className="text-ink">{formatCurrency(transaction.amount)}</strong>? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.
               </p>
-              <PaymentCancellationNote value={cancellationNote} onChange={setCancellationNote} disabled={isUnpairing} unpair={!isCash} />
+              <PaymentCancellationNote value={cancellationNote} onChange={value => { setCancellationNote(value); if (value.trim()) confirmClose.markDirty(); else confirmClose.markClean(); }} disabled={isUnpairing} unpair={!isCash} />
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   disabled={isUnpairing}
-                  onClick={() => setIsConfirmingUnpair(false)}
+                  onClick={() => { setIsConfirmingUnpair(false); setCancellationNote(''); confirmClose.markClean(); }}
                 >
                   {isCash ? 'Ponechat platbu' : 'Zpět'}
                 </Button>
@@ -404,13 +407,16 @@ export const TransactionDetailModal: React.FC = () => {
                   isLoading={isUnpairing}
                   loadingText={isCash ? 'Stornuji PPD…' : 'Odpáruji platbu…'}
                   onClick={async () => {
+                    if (mutation.current) return;
+                    mutation.current = true;
                     setIsUnpairing(true);
                     try {
                       const success = isCash ? await cancelCashPayment(transaction.id, cancellationNote) : await unpairBankPayment(transaction.id, cancellationNote);
-                      if (success) setSelectedTransactionId(null);
+                      if (success) { confirmClose.markClean(); setSelectedTransactionId(null); }
                     } catch (err: any) {
                       addToast(err.message || 'Chyba při odpárování', 'error');
                     } finally {
+                      mutation.current = false;
                       setIsUnpairing(false);
                     }
                   }}
@@ -426,7 +432,8 @@ export const TransactionDetailModal: React.FC = () => {
         <div className={`dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 ${(hasReceipt || canUnpair || mayPair && remainingToAllocate > 0) ? 'justify-between' : 'justify-end'}`}>
           <button
             type="button"
-            onClick={() => setSelectedTransactionId(null)}
+            onClick={requestClose}
+            disabled={isUnpairing}
             className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
           >
             Zavřít
@@ -436,6 +443,7 @@ export const TransactionDetailModal: React.FC = () => {
               {hasReceipt && (
                 <button
                   type="button"
+                  disabled={isConfirmingUnpair}
                   onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-control transition-colors flex items-center gap-1.5 cursor-pointer border shrink-0 ${
                     isCash
@@ -464,7 +472,7 @@ export const TransactionDetailModal: React.FC = () => {
                   type="button"
                   size="sm"
                   className="gap-1.5 shrink-0"
-                  onClick={handleOpenPairing}
+                  onClick={handleOpenPairing} disabled={isConfirmingUnpair}
                 >
                   <Link className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>Přiřadit</span>
@@ -474,6 +482,7 @@ export const TransactionDetailModal: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

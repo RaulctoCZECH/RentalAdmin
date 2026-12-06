@@ -1,3 +1,4 @@
+import { canPairPayment, unassignedPaymentAmount } from '../../utils/paymentPresentation';
 import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './overview-workspace.css';
@@ -9,10 +10,12 @@ import { isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod }
 import { czechCount, formatPhone } from '../../utils/formatters';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Banknote,
+  Banknote, AlertCircle, Clock, CircleMinus,
   CheckCircle2,
+  Download,
   Link as LinkIcon
 } from 'lucide-react';
+import { downloadDebtorsCsv, generateDebtorRows } from '../../utils/exportUtils';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
@@ -60,6 +63,8 @@ export const DashboardView: React.FC = () => {
     formatPeriod,
     setPairingTransaction,
     navigateToCustomer,
+    addToast,
+    allCustomers,
   } = useApp();
 
   const [pageActionable, setPageActionable] = useState(1);
@@ -128,7 +133,7 @@ export const DashboardView: React.FC = () => {
 
     allPeriodSchedules.forEach((s) => {
       if (!map.has(s.customerId)) {
-        const cust = customers.find((c) => c.id === s.customerId);
+        const cust = allCustomers.find((c) => c.id === s.customerId);
         map.set(s.customerId, {
           customerId: s.customerId,
           customerName: cust?.name || 'Neznámý zákazník',
@@ -160,6 +165,7 @@ export const DashboardView: React.FC = () => {
         ...r,
         deviceNames: Array.from(r.deviceNames),
         ...debtInfo,
+        badgeType: debtInfo.totalDebtAmount <= 0 && ![...r.currentSchedules, ...r.pastSchedules].some(schedule => schedule.paidAmount > 0) ? 'waived' as const : debtInfo.badgeType,
         currentScheduledAmount,
         currentDeviceCount,
         currentPrescriptionCount: r.currentSchedules.length,
@@ -177,7 +183,7 @@ export const DashboardView: React.FC = () => {
       }
       return (a.currentDueDate || '9999').localeCompare(b.currentDueDate || '9999');
     });
-  }, [allPeriodSchedules, customers, devices, schedules, currentBillingPeriod]);
+  }, [allPeriodSchedules, allCustomers, devices, schedules, currentBillingPeriod]);
 
   const displayedCustomers = useMemo(() => {
     return aggregatedCustomers.filter((r) => {
@@ -227,12 +233,12 @@ export const DashboardView: React.FC = () => {
 
   const unassignedTransactions = useMemo(() => {
     return transactions
-      .filter((t) => t.status === 'requires_confirmation' || t.status === 'unassigned' || t.status === 'partially_allocated')
+      .filter(canPairPayment)
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [transactions]);
 
   const unassignedListedAmount = useMemo(
-    () => unassignedTransactions.reduce((sum, transaction) => sum + transaction.amount, 0),
+    () => unassignedTransactions.reduce((sum, transaction) => sum + unassignedPaymentAmount(transaction), 0),
     [unassignedTransactions],
   );
 
@@ -241,11 +247,40 @@ export const DashboardView: React.FC = () => {
     return unassignedTransactions.slice(start, start + pageSizeUnassigned);
   }, [unassignedTransactions, pageUnassigned, pageSizeUnassigned]);
 
+  const debtorRowsCount = useMemo(
+    () => generateDebtorRows(schedules, allCustomers, devices).length,
+    [schedules, allCustomers, devices],
+  );
+
+  const handleExportDebtors = () => {
+    const result = downloadDebtorsCsv(schedules, allCustomers, devices);
+    if (result.rowCount === 0) {
+      addToast('Aktuálně nejsou žádné pohledávky po splatnosti k exportu.', 'info');
+      return;
+    }
+    addToast(
+      `Exportováno ${czechCount(result.rowCount, 'dlužný předpis', 'dlužné předpisy', 'dlužných předpisů')} (celkem ${formatCurrency(result.totalDebt)}).`,
+      'success',
+    );
+  };
+
   return (
     <div className="workspace-page workspace-main-list dashboard-page overview-workspace">
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Přehled plateb</h2>
         <div className="record-actions">
+          {can('customers.read') && can('schedules.read') && (
+            <button
+              type="button"
+              className="record-action"
+              disabled={isLoading || debtorRowsCount === 0}
+              title={debtorRowsCount === 0 ? 'Aktuálně nejsou žádní dlužníci po splatnosti' : 'Stáhnout přehled dlužníků ve formátu CSV'}
+              onClick={handleExportDebtors}
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export dlužníků (CSV)</span>
+            </button>
+          )}
           {can('payments.cash') && <button type="button" className="page-action" onClick={() => openCash()}>
             <Banknote className="w-4 h-4" aria-hidden="true" />
             <span>Přijmout hotovost</span>
@@ -454,7 +489,7 @@ export const DashboardView: React.FC = () => {
                             title={`Dluží z minulosti, ${row.pastOverdueCount}×`}
                             className="ui-status-pill bg-danger-soft text-danger border-danger-border hover:underline cursor-pointer"
                           >
-                            <span>Dluží z minulosti, {row.pastOverdueCount}×</span>
+                            <AlertCircle className="size-3 shrink-0" aria-hidden="true" /><span>Dluží z minulosti, {row.pastOverdueCount}×</span>
                           </button>
                         ) : row.badgeType === 'current_overdue' ? (
                           <button
@@ -466,22 +501,25 @@ export const DashboardView: React.FC = () => {
                             title="Po splatnosti"
                             className="ui-status-pill bg-danger-soft text-danger border-danger-border hover:underline cursor-pointer"
                           >
-                            <span>Po splatnosti</span>
+                            <AlertCircle className="size-3 shrink-0" aria-hidden="true" /><span>Po splatnosti</span>
                           </button>
                         ) : row.badgeType === 'in_term' ? (
                           <span
                             title={row.currentDueDate ? `V termínu do ${formatDueDateShort(row.currentDueDate)}` : 'V termínu'}
                             className="ui-status-pill bg-surface-subtle text-ink-secondary border-rule"
                           >
+                            <Clock className="size-3 shrink-0" aria-hidden="true" />
                             <span>
                               {row.currentDueDate
                                 ? `V termínu do ${formatDueDateShort(row.currentDueDate)}`
                                 : 'V termínu'}
                             </span>
                           </span>
+                        ) : row.badgeType === 'waived' ? (
+                          <span className="ui-status-pill bg-surface-subtle text-ink-secondary border-rule"><CircleMinus className="size-3 shrink-0" aria-hidden="true" /><span>Odpuštěno / Neúčtováno</span></span>
                         ) : (
                           <span title="Uhrazeno" className="ui-status-pill bg-success-soft text-success border-success-border/60">
-                            <span>Uhrazeno</span>
+                            <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" /><span>Uhrazeno</span>
                           </span>
                         )}
                       </td>
@@ -591,7 +629,10 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td data-label="Částka" className="text-center font-semibold text-ink text-md tabular-nums align-middle">
-                        {formatCurrency(tx.amount)}
+                        <div>{formatCurrency(tx.amount)}</div>
+                        {tx.status === 'partially_allocated' && unassignedPaymentAmount(tx) < tx.amount && (
+                          <div className="text-xs font-medium text-warning">Zbývá {formatCurrency(unassignedPaymentAmount(tx))}</div>
+                        )}
                       </td>
 
                       <td data-label="Protiúčet plátce" className="align-middle min-w-0">
