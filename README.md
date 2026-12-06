@@ -1,6 +1,6 @@
 # RentalAdmin
 
-Internal web application for managing device rentals, customers, monthly payment schedules, cash receipts (PPD/VPD), and bank statement matching (GPC format).
+An open-source web application for managing device rentals, customers, monthly payment schedules, cash receipts (PPD/VPD), and bank statement matching (GPC format).
 
 ## Features
 
@@ -32,11 +32,9 @@ You can deploy an isolated production instance (even on the same server alongsid
 bash <(curl -sSL https://raw.githubusercontent.com/RaulctoCZECH/RentalAdmin/main/scripts/install-prod.sh)
 ```
 
-*(For a private repository, clone it first with your SSH/deploy key and run `./scripts/install-prod.sh`.)*
-
 The script will:
 1. Check prerequisites (`git`, `docker`, `docker compose`, `openssl`, and free disk space).
-2. Prompt for your **domain** (e.g., `prod.raulcto.dev`), **local port** (e.g., `3002` to avoid colliding with DEV), **Docker Compose project name**, and **initial admin account** credentials.
+2. Prompt for your **domain** (e.g., `rental.example.com`), **local port** (e.g., `3002`), **Docker Compose project name**, and **initial admin account** credentials.
 3. Ask for an existing `BACKUP_KEY` (or generate a new 32-byte base64 key) and generate strong random secrets into a `chmod 600` `.env.prod` file.
 4. Build the production Docker image, start PostgreSQL, run migrations, create the initial admin via `server/ops/admin.mjs`, start `app` and `backup`, and run `ops/readiness.mjs`.
 5. Print the reverse-proxy configuration to point `https://<your-domain>` to `http://127.0.0.1:<port>`.

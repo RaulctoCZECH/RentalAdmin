@@ -60,7 +60,7 @@ prompt REPO_URL "GitHub repository URL" "$REPO_URL_DEFAULT"
 prompt BRANCH "Git branch" "$BRANCH_DEFAULT"
 prompt INSTALL_DIR "Installation directory" "$INSTALL_DIR_DEFAULT"
 prompt PROJECT_NAME "Docker Compose project name" "$PROJECT_NAME_DEFAULT"
-prompt DOMAIN "Production domain (without https://)" "prod.raulcto.dev"
+prompt DOMAIN "Production domain (without https://)" "rental.example.com"
 prompt PORT "Local loopback port (must not collide with DEV)" "$PORT_DEFAULT"
 
 prompt ADMIN_EMAIL "Initial admin email" ""
