@@ -87,23 +87,41 @@ allow('POST', 'rentals', { '': ['rentals.create'] });
 allow('PATCH', 'rentals', { '/:id': ['rentals.edit'] });
 allow('GET', 'documents', { '': ['customers.read', 'rentals.read'], '/by-customer/:customerId': ['customers.read'], '/by-rental/:rentalId': ['rentals.read'], '/:id': ['customers.read', 'rentals.read'] });
 allow('GET', 'billing', { '/periods': ['schedules.read'], '/preview-period': ['schedules.read'] });
-allow('GET', 'finance', { '/transactions': ['payments.read'], '/refunds': ['payments.read'], '/allocations': ['payments.read', 'schedules.read', 'customers.read'], '/schedules': ['schedules.read'], '/customer-summary/:customerId': ['customers.read', 'payments.read'], '/period-summary/:period': ['schedules.read'] });
+allow('GET', 'finance', { '/transactions': ['payments.read'], '/refunds': ['payments.read'], '/allocations': ['payments.read', 'schedules.read', 'customers.read'], '/schedules': ['schedules.read'], '/customer-summary/:customerId': ['customers.read', 'schedules.read'], '/period-summary/:period': ['schedules.read'] });
 allow('POST', 'finance', { '/cash-payments': ['payments.cash'], '/payments/:id/pair': ['payments.pair'] });
 allow('POST', 'bank', { '/parse': ['gpc.preview'], '/commit': ['gpc.commit'] });
 allow('GET', 'auth', { '/me': [] });
 allow('POST', 'auth', { '/logout': [], '/profile': [], '/password': [], '/2fa/setup': [], '/2fa/enable': [], '/2fa/disable': [] });
+allow('GET', 'settings', { '/operational': [] });
+
+export function hasPermission(access: Access | undefined, permission: Permission) {
+  return access?.roleId === 'admin' || access?.permissions.includes(permission) === true;
+}
 
 export function allowsRequest(request: FastifyRequest, access: Access) {
   if (access.roleId === 'admin') return true;
   const path = request.routeOptions.url?.replace(/\/$/, '');
-  if (request.method === 'GET' && path === '/api/documents/:id/content') {
+  const method = request.method === 'HEAD' ? 'GET' : request.method;
+  if (method === 'GET' && ['/api/documents', '/api/documents/:id', '/api/documents/:id/content'].includes(path ?? '')) {
     return access.permissions.includes('customers.read') || access.permissions.includes('rentals.read');
   }
-  const required = rules[request.method + ' ' + path];
+  const required = rules[method + ' ' + path];
   if (!required || !required.every(key => access.permissions.includes(key))) return false;
   const body = (request.body ?? {}) as Record<string, unknown>;
-  if (request.method === 'POST' && ['/api/devices', '/api/equipment'].includes(path!) && body.initialRental) {
-    return access.permissions.includes('rentals.create');
+  if (method === 'POST' && path === '/api/customers') {
+    return !body.variableSymbol && !body.vs && !body.bankAccount &&
+      [body.bankAccounts, body.associatedAccounts].every(value => value == null || (Array.isArray(value) && value.length === 0));
+  }
+  if (method === 'POST' && path === '/api/finance/cash-payments' && body.receiptNumber !== undefined) return false;
+  if (method === 'POST' && path === '/api/rentals') return allowsStandardRental(body);
+  if (method === 'POST' && ['/api/devices', '/api/equipment'].includes(path!) && body.initialRental) {
+    return hasPermission(access, 'rentals.create') && allowsStandardRental(body.initialRental);
+  }
+  if (method === 'POST' && path === '/api/bank/commit') {
+    const payments = Array.isArray(body) ? body : body.payments;
+    if (Array.isArray(payments) && payments.some(payment => payment?.status === 'MATCHED')) {
+      return hasPermission(access, 'customers.read') && hasPermission(access, 'schedules.read');
+    }
   }
   if (request.method === 'PUT' && ['/api/devices/:id', '/api/equipment/:id'].includes(path!)) {
     const allowed = Object.keys(body).every(key => ['name', 'type', 'description', 'monthlyPrice', 'rental'].includes(key));
@@ -115,6 +133,12 @@ export function allowsRequest(request: FastifyRequest, access: Access) {
     return Object.keys(body).every(key => ['installationAddress', 'note'].includes(key));
   }
   return !(request.method === 'POST' && path === '/api/finance/payments/:id/pair' && body.rememberAccount);
+}
+
+function allowsStandardRental(input: unknown) {
+  if (!input || typeof input !== 'object') return false;
+  const rental = input as Record<string, unknown>;
+  return rental.firstMonthMode !== 'free' && rental.allowBackfill !== true;
 }
 
 export async function logAccess(

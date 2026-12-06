@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
+import { hasPermission, type Access } from './access.service.js';
 import { permissionLabel } from '../shared/access.js';
 import { cents } from '../shared/money.js';
 
@@ -80,11 +81,13 @@ interface RawAuditRow {
   oldRow: Record<string, unknown> | null;
   newRow: Record<string, unknown> | null;
   createdAt: string;
+  legacyKey: string;
 }
 
 interface Lookups {
   users: Map<string, { fullName: string; email: string; disabled: boolean }>;
   roles: Map<string, string>;
+  activeRoleIds: Set<string>;
   customers: Map<string, string>;
   schedules: Map<string, { period: string; customerId: string; equipmentName: string | null }>;
   rentals: Map<string, { equipmentName: string | null; customerName: string | null }>;
@@ -368,12 +371,19 @@ async function loadLookups(rows: RawAuditRow[]): Promise<Lookups> {
     ['admin', 'Správce'],
     ['user', 'Uživatel'],
   ]);
+  const activeRoleIds = new Set<string>(['admin', 'user']);
   if (roleIds.size) {
     const rRows = await db.execute(sql`
-      SELECT id, name FROM access_roles
+      SELECT id, name, retired_at FROM access_roles
       WHERE id::text IN (${sql.join([...roleIds].map(id => sql`${id}`), sql`,`)})
     `);
-    for (const r of rRows) rolesMap.set(String(r.id), String(r.name));
+    for (const r of rRows) {
+      const id = String(r.id);
+      rolesMap.set(id, String(r.name));
+      if (r.retired_at === null || r.retired_at === undefined) {
+        activeRoleIds.add(id);
+      }
+    }
   }
 
   const schedulesMap = new Map<string, { period: string; customerId: string; equipmentName: string | null }>();
@@ -442,7 +452,7 @@ async function loadLookups(rows: RawAuditRow[]): Promise<Lookups> {
     }
   }
 
-  return { users: usersMap, roles: rolesMap, customers: customersMap, schedules: schedulesMap, rentals: rentalsMap, transactions: transactionsMap };
+  return { users: usersMap, roles: rolesMap, activeRoleIds, customers: customersMap, schedules: schedulesMap, rentals: rentalsMap, transactions: transactionsMap };
 }
 
 function resolveActor(row: RawAuditRow, lookups: Lookups, fallbackUserId?: string): { actorName: string; actorRoleName: string | null } {
@@ -789,10 +799,12 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
       break;
     }
     case 'ROLE_NEW': {
+      const rId = str(after.id);
       const rName = str(after.name) || 'Nová role';
+      const roleExists = Boolean(rId && (rId === 'user' || lookups.activeRoleIds.has(rId)));
       title = `Vytvořena role „${rName}“`;
       subtitle = null;
-      subjectParts = [];
+      subjectParts = [{ label: rName, ...(roleExists ? { targetKind: 'accounts' as const } : {}) }];
       badgeLabel = 'Role';
       badgeTone = 'neutral';
       detailLabel = 'Detail role';
@@ -806,7 +818,7 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
     case 'ROLE_RESET': {
       const rName = str(after.name) || 'Uživatel';
       const rId = str(after.id) || str(before.id);
-      const roleExists = rId === 'user' || lookups.roles.has(rId);
+      const roleExists = rId === 'user' || lookups.activeRoleIds.has(rId);
       const count = typeof after.affectedCount === 'number'
         ? after.affectedCount
         : Array.isArray(after.affected) ? after.affected.length : 0;
@@ -838,7 +850,7 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
     case 'ROLE_EDIT': {
       const rId = str(after.id) || str(before.id);
       const rName = str(after.name) || str(before.name) || lookups.roles.get(rId) || 'Role';
-      const roleExists = rId === 'user' || lookups.roles.has(rId);
+      const roleExists = rId === 'user' || lookups.activeRoleIds.has(rId);
       const oldName = str(before.name);
       const count = typeof after.affectedCount === 'number'
         ? after.affectedCount
@@ -1575,12 +1587,12 @@ function presentGroup(groupRows: RawAuditRow[], lookups: Lookups): ReadableAudit
   if (allocUpdates.length && overpayments.length) {
     const anchor = overpayments[0];
     const { actorName, actorRoleName } = resolveActor(anchor, lookups);
-    const totalReleased = overpayments.reduce((sum, r) => sum + Number((r.newRow ?? {}).amount ?? 0), 0);
+    const totalReleasedCents = overpayments.reduce((sum, r) => sum + (safeCents((r.newRow ?? {}).amount) ?? 0n), 0n);
     const custId = str((anchor.newRow ?? {}).customer_id);
     const cust = customerNameFor(custId, anchor.newRow, lookups);
     const hasCust = Boolean(custId && lookups.customers.has(custId));
     const cleaned = cleanUserNote(str((anchor.newRow ?? {}).note), lookups);
-    const releasedFormatted = formatCzk(totalReleased);
+    const releasedFormatted = formatCzkFromCents(totalReleasedCents);
     for (const r of [...allocUpdates, ...overpayments]) consumed.add(r.id);
     const details: AuditDetailItem[] = [];
     if (cleaned.reason) details.push({ label: 'Důvod', value: cleaned.reason });
@@ -1695,109 +1707,224 @@ function normalizeSearch(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-export async function listReadableAuditEvents(options?: {
-  cursor?: number;
-  limit?: number;
-  category?: AuditCategory;
-  query?: string;
-}): Promise<AuditFeedResponse> {
-  const limit = Math.min(Math.max(options?.limit ?? 30, 1), 100);
-  const needle = options?.query ? normalizeSearch(options.query.trim()) : '';
+export function canAccessAuditTargetKind(access: Access | undefined, kind: AuditTargetKind): boolean {
+  if (!access) return true;
+  switch (kind) {
+    case 'payment':
+      return hasPermission(access, 'payments.read');
+    case 'schedule':
+      return hasPermission(access, 'schedules.read') && hasPermission(access, 'customers.read');
+    case 'customer':
+      return hasPermission(access, 'customers.read');
+    case 'accounts':
+      return hasPermission(access, 'accounts.manage');
+    case 'organization':
+      return hasPermission(access, 'organization.manage');
+  }
+}
 
-  // Read sufficient rows across the 6 audited domains while ensuring no group boundary is cut in half.
-  const cursorClause = options?.cursor ? sql`AND id < ${options.cursor}` : sql``;
-  const rawRows = await db.execute(sql`
-    SELECT id, table_name, operation, actor, actor_role, actor_name, actor_role_name, tx_id::text AS tx_id,
-           old_row, new_row, created_at
-    FROM audit_events
-    WHERE table_name IN ('access_control', 'app_settings', 'bank_transactions', 'schedule_adjustments', 'customer_credit_ledger', 'payment_allocations')
-      ${cursorClause}
-    ORDER BY id DESC
-    LIMIT 600
-  `);
+function redactEventTargets(event: ReadableAuditEvent, access?: Access): ReadableAuditEvent {
+  if (!access || event.subjectParts.length === 0) return event;
+  return {
+    ...event,
+    subjectParts: event.subjectParts.map(part =>
+      part.targetKind && !canAccessAuditTargetKind(access, part.targetKind)
+        ? { label: part.label }
+        : part,
+    ),
+  };
+}
 
-  const mapped: RawAuditRow[] = rawRows.map(r => ({
+function mapRawAuditRow(r: Record<string, unknown>): RawAuditRow {
+  const actor = String(r.actor);
+  const createdAt = new Date(String(r.created_at)).toISOString();
+  const createdAtKey = r.created_at_key ? String(r.created_at_key) : createdAt;
+  return {
     id: Number(r.id),
     tableName: String(r.table_name),
     operation: String(r.operation),
-    actor: String(r.actor),
+    actor,
     actorRole: r.actor_role ? String(r.actor_role) : null,
     actorName: r.actor_name ? String(r.actor_name) : null,
     actorRoleName: r.actor_role_name ? String(r.actor_role_name) : null,
     txId: r.tx_id ? String(r.tx_id) : null,
     oldRow: asObj(r.old_row),
     newRow: asObj(r.new_row),
-    createdAt: new Date(String(r.created_at)).toISOString(),
-  }));
+    createdAt,
+    legacyKey: `${createdAtKey}|${actor}`,
+  };
+}
 
-  if (!mapped.length) {
-    return { items: [], nextCursor: null, hasMore: false };
-  }
+function groupKeyOf(row: RawAuditRow): string {
+  return row.txId ? `tx:${row.txId}` : `legacy:${row.legacyKey}`;
+}
 
-  // If the 600-row slice hits the middle of a tx/microsecond group at the oldest row, drop that trailing partial group
-  // unless we already reached the very beginning of history.
-  let safeRows = mapped;
-  if (mapped.length === 600) {
-    const oldest = mapped[mapped.length - 1];
-    const boundaryKey = oldest.txId ? `tx:${oldest.txId}` : `legacy:${oldest.createdAt}|${oldest.actor}`;
-    const trimmed = mapped.filter(r => (r.txId ? `tx:${r.txId}` : `legacy:${r.createdAt}|${r.actor}`) !== boundaryKey);
-    if (trimmed.length > 0) safeRows = trimmed;
-  }
+export async function listReadableAuditEvents(options?: {
+  cursor?: number;
+  limit?: number;
+  category?: AuditCategory;
+  query?: string;
+  access?: Access;
+}): Promise<AuditFeedResponse> {
+  const limit = Math.min(Math.max(options?.limit ?? 30, 1), 100);
+  const needle = options?.query ? normalizeSearch(options.query.trim()) : '';
+  const CHUNK_SIZE = 600;
+  const MAX_BATCHES = 40;
+  const auditedTablesSql = sql`table_name IN ('access_control', 'app_settings', 'bank_transactions', 'schedule_adjustments', 'customer_credit_ledger', 'payment_allocations')`;
 
-  const lookups = await loadLookups(safeRows);
-  const groups = new Map<string, RawAuditRow[]>();
-  const groupOrder: string[] = [];
+  let scanBeforeId: number | undefined = options?.cursor;
+  const seenGroups = new Set<string>();
+  let pending: ReadableAuditEvent[] = [];
+  const finalized: ReadableAuditEvent[] = [];
+  let eof = false;
+  let batches = 0;
 
-  for (const row of safeRows) {
-    const key = row.txId ? `tx:${row.txId}` : `legacy:${row.createdAt}|${row.actor}`;
-    if (!groups.has(key)) {
-      groups.set(key, []);
-      groupOrder.push(key);
+  while (batches < MAX_BATCHES) {
+    batches += 1;
+    const cursorClause = scanBeforeId !== undefined ? sql`AND id < ${scanBeforeId}` : sql``;
+    const rawRows = await db.execute(sql`
+      SELECT id, table_name, operation, actor, actor_role, actor_name, actor_role_name, tx_id::text AS tx_id,
+             old_row, new_row, created_at,
+             to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_key
+      FROM audit_events
+      WHERE ${auditedTablesSql}
+        ${cursorClause}
+      ORDER BY id DESC
+      LIMIT ${CHUNK_SIZE}
+    `);
+
+    const mapped = rawRows.map(r => mapRawAuditRow(r as Record<string, unknown>));
+    if (!mapped.length) {
+      eof = true;
+      break;
     }
-    groups.get(key)!.push(row);
-  }
 
-  const presentedAll: Array<{ event: ReadableAuditEvent; minGroupRowId: number }> = [];
-  for (const key of groupOrder) {
-    const group = groups.get(key)!;
-    const minGroupRowId = group.reduce((min, r) => Math.min(min, r.id), group[0].id);
-    for (const event of presentGroup(group, lookups)) {
-      presentedAll.push({ event, minGroupRowId });
+    const chunkMinId = mapped[mapped.length - 1].id;
+    const reachedEnd = mapped.length < CHUNK_SIZE;
+
+    const unseenTxIds = new Set<string>();
+    const unseenLegacySeedIds: number[] = [];
+    const queuedLegacyKeys = new Set<string>();
+
+    for (const row of mapped) {
+      const key = groupKeyOf(row);
+      if (seenGroups.has(key)) continue;
+      if (row.txId) {
+        unseenTxIds.add(row.txId);
+      } else if (!queuedLegacyKeys.has(row.legacyKey)) {
+        queuedLegacyKeys.add(row.legacyKey);
+        unseenLegacySeedIds.push(row.id);
+      }
+    }
+
+    const expandedRows: RawAuditRow[] = [];
+    if (unseenTxIds.size > 0) {
+      const txExpanded = await db.execute(sql`
+        SELECT id, table_name, operation, actor, actor_role, actor_name, actor_role_name, tx_id::text AS tx_id,
+               old_row, new_row, created_at,
+               to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_key
+        FROM audit_events
+        WHERE ${auditedTablesSql}
+          AND tx_id IN (${sql.join([...unseenTxIds].map(id => sql`${id}::uuid`), sql`,`)})
+        ORDER BY id DESC
+      `);
+      for (const r of txExpanded) expandedRows.push(mapRawAuditRow(r as Record<string, unknown>));
+    }
+
+    if (unseenLegacySeedIds.length > 0) {
+      const legacyExpanded = await db.execute(sql`
+        SELECT id, table_name, operation, actor, actor_role, actor_name, actor_role_name, tx_id::text AS tx_id,
+               old_row, new_row, created_at,
+               to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_key
+        FROM audit_events
+        WHERE ${auditedTablesSql}
+          AND tx_id IS NULL
+          AND (created_at, actor) IN (
+            SELECT created_at, actor
+            FROM audit_events
+            WHERE id IN (${sql.join(unseenLegacySeedIds.map(id => sql`${id}`), sql`,`)})
+          )
+        ORDER BY id DESC
+      `);
+      for (const r of legacyExpanded) expandedRows.push(mapRawAuditRow(r as Record<string, unknown>));
+    }
+
+    const groups = new Map<string, RawAuditRow[]>();
+    const groupOrder: string[] = [];
+    for (const row of expandedRows) {
+      const key = groupKeyOf(row);
+      if (seenGroups.has(key)) continue;
+      if (!groups.has(key)) {
+        groups.set(key, []);
+        groupOrder.push(key);
+      }
+      groups.get(key)!.push(row);
+    }
+
+    if (expandedRows.length > 0) {
+      const lookups = await loadLookups(expandedRows);
+      for (const key of groupOrder) {
+        seenGroups.add(key);
+        const group = groups.get(key)!;
+        for (const rawEvent of presentGroup(group, lookups)) {
+          if (options?.cursor !== undefined && rawEvent.eventNumber >= options.cursor) continue;
+          const event = redactEventTargets(rawEvent, options?.access);
+          if (options?.category && event.category !== options.category) continue;
+          if (needle) {
+            const haystack = normalizeSearch([
+              event.actorName,
+              event.actorRoleName ?? '',
+              event.badgeLabel,
+              event.title,
+              event.subtitle ?? '',
+              event.detailLabel,
+              event.detailSummary ?? '',
+              event.adjustmentAmounts?.originalAmount ?? '',
+              event.adjustmentAmounts?.resultingAmount ?? '',
+              ...event.details.flatMap(d => [d.label, d.value ?? '', d.before ?? '', d.after ?? '']),
+              event.summary,
+              event.targetLabel ?? '',
+              event.reason ?? '',
+              ...event.changes.flatMap(c => [c.label, c.before ?? '', c.after ?? '']),
+            ].join(' '));
+            if (!haystack.includes(needle)) continue;
+          }
+          pending.push(event);
+        }
+      }
+    }
+
+    const stillPending: ReadableAuditEvent[] = [];
+    for (const ev of pending) {
+      if (reachedEnd || ev.eventNumber >= chunkMinId) {
+        finalized.push(ev);
+      } else {
+        stillPending.push(ev);
+      }
+    }
+    pending = stillPending;
+    finalized.sort((a, b) => b.eventNumber - a.eventNumber);
+
+    scanBeforeId = chunkMinId;
+    if (finalized.length > limit || reachedEnd) {
+      eof = reachedEnd;
+      break;
     }
   }
-  presentedAll.sort((a, b) => b.event.eventNumber - a.event.eventNumber);
 
-  const filtered = presentedAll.filter(({ event: item }) => {
-    if (options?.category && item.category !== options.category) return false;
-    if (!needle) return true;
-    const haystack = normalizeSearch([
-      item.actorName,
-      item.actorRoleName ?? '',
-      item.badgeLabel,
-      item.title,
-      item.subtitle ?? '',
-      item.detailLabel,
-      item.detailSummary ?? '',
-      item.adjustmentAmounts?.originalAmount ?? '',
-      item.adjustmentAmounts?.resultingAmount ?? '',
-      ...item.details.flatMap(d => [d.label, d.value ?? '', d.before ?? '', d.after ?? '']),
-      item.summary,
-      item.targetLabel ?? '',
-      item.reason ?? '',
-      ...item.changes.flatMap(c => [c.label, c.before ?? '', c.after ?? '']),
-    ].join(' '));
-    return haystack.includes(needle);
-  });
+  if (eof && pending.length > 0) {
+    finalized.push(...pending);
+    pending = [];
+  }
 
-  const sliced = filtered.slice(0, limit);
-  const items = sliced.map(entry => entry.event);
-  const reachedSliceLimit = rawRows.length === 600;
-  const hasMore = filtered.length > limit || safeRows.length < rawRows.length || reachedSliceLimit;
+  finalized.sort((a, b) => b.eventNumber - a.eventNumber);
+  const items = finalized.slice(0, limit);
+  const hasMore = finalized.length > limit || (!eof && batches >= MAX_BATCHES);
   const nextCursor = !hasMore
     ? null
-    : filtered.length > limit && sliced.length > 0
-      ? sliced[sliced.length - 1].minGroupRowId
-      : safeRows[safeRows.length - 1].id;
+    : items.length > 0
+      ? items[items.length - 1].eventNumber
+      : (scanBeforeId ?? null);
 
   return { items, nextCursor, hasMore };
 }
@@ -1805,9 +1932,14 @@ export async function listReadableAuditEvents(options?: {
 export async function resolveAuditEventTarget(
   eventNumber: number,
   kind: AuditTargetKind,
-): Promise<AuditResolvedTarget | null> {
+  access?: Access,
+): Promise<AuditResolvedTarget | { forbidden: true } | null> {
+  if (access && !canAccessAuditTargetKind(access, kind)) {
+    return { forbidden: true };
+  }
+
   const anchorRows = await db.execute(sql`
-    SELECT id, table_name, operation, tx_id::text AS tx_id, old_row, new_row
+    SELECT id, table_name, operation, actor, tx_id::text AS tx_id, old_row, new_row
     FROM audit_events
     WHERE id = ${eventNumber}
       AND table_name IN ('access_control', 'app_settings', 'bank_transactions', 'schedule_adjustments', 'customer_credit_ledger', 'payment_allocations')
@@ -1825,7 +1957,15 @@ export async function resolveAuditEventTarget(
           AND table_name IN ('access_control', 'app_settings', 'bank_transactions', 'schedule_adjustments', 'customer_credit_ledger', 'payment_allocations')
         ORDER BY id ASC
       `)
-    : anchorRows;
+    : await db.execute(sql`
+        SELECT id, table_name, operation, tx_id::text AS tx_id, old_row, new_row
+        FROM audit_events
+        WHERE tx_id IS NULL
+          AND created_at = (SELECT created_at FROM audit_events WHERE id = ${eventNumber})
+          AND actor = ${String(anchor.actor)}
+          AND table_name IN ('access_control', 'app_settings', 'bank_transactions', 'schedule_adjustments', 'customer_credit_ledger', 'payment_allocations')
+        ORDER BY id ASC
+      `);
 
   const payloads = siblingRows.flatMap(r => [asObj(r.new_row), asObj(r.old_row)].filter((p): p is Record<string, unknown> => Boolean(p)));
 
@@ -1837,7 +1977,7 @@ export async function resolveAuditEventTarget(
     if (String(anchor.table_name) !== 'access_control') return null;
     const op = String(anchor.operation);
     const data = asObj(anchor.new_row) ?? asObj(anchor.old_row) ?? {};
-    if (op === 'ROLE_EDIT' || op === 'ROLE_RESET') {
+    if (op === 'ROLE_EDIT' || op === 'ROLE_RESET' || op === 'ROLE_NEW') {
       const roleId = str(data.id);
       if (!roleId) return null;
       if (roleId === 'user') return { kind: 'accounts' };

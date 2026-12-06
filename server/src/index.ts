@@ -1,10 +1,10 @@
+import 'dotenv/config';
 import { isLiveRestoreInProgress } from './services/backupRuntime.service.js';
 import { allowsRequest, getSessionAccess, type Access } from './services/access.service.js';
 import accessRoutes from './routes/access.js';
 import { ZodError } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { productionConfigProblems } from './shared/productionConfig.js';
-import 'dotenv/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
@@ -14,6 +14,7 @@ import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { sql } from 'drizzle-orm';
 import { db } from './db/index.js';
+import { validateRecordIds } from './utils/recordIds.js';
 import { runMigrations } from './db/runMigrations.js';
 import { registerApi } from './plugins/api.js';
 import equipmentRoutes from './routes/equipment.js';
@@ -62,6 +63,7 @@ export async function buildApp() {
   if (process.env.NODE_ENV === 'development') allowedOrigins.push('https://pay.raulcto.dev');
   const app = Fastify({
     bodyLimit: 25 * 1024 * 1024,
+    trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
     logger: process.env.NODE_ENV === 'test' ? false : IS_PRODUCTION
       ? { level: 'info' }
       : {
@@ -80,7 +82,8 @@ export async function buildApp() {
       count(*) FILTER (WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false AND (credentials_verified_at IS NULL OR length(trim(full_name)) < 2)) AS unqualified FROM users`);
     if (Number(qualification.admins) === 0 || Number(qualification.unqualified) > 0) throw new Error('Production requires explicitly provisioned administrators. Use ops/admin.mjs after migrations.');
   }
-  registerApi(app);
+  const jwtSecret = getSecret('JWT_SECRET');
+  registerApi(app, jwtSecret);
 
   await app.register(cors, {
     origin: allowedOrigins,
@@ -93,7 +96,7 @@ export async function buildApp() {
   });
 
   await app.register(jwt, {
-    secret: getSecret('JWT_SECRET'),
+    secret: jwtSecret,
   });
 
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
@@ -103,8 +106,8 @@ export async function buildApp() {
     }
     try {
       done(null, JSON.parse(body as string));
-    } catch (error: unknown) {
-      done(error instanceof Error ? error : new Error('Invalid JSON body'), undefined);
+    } catch {
+      done(Object.assign(new Error('Neplatný formát JSON v požadavku.'), { statusCode: 400 }), undefined);
     }
   });
 
@@ -146,6 +149,7 @@ export async function buildApp() {
         await app.authenticate(request, reply);
         if (reply.sent) return;
         if (!request.access || !allowsRequest(request, request.access)) return reply.code(403).send({ error: 'K této operaci nemáte oprávnění.' });
+        if (!validateRecordIds(request)) return reply.code(400).send({ error: 'Neplatný identifikátor záznamu.' });
       }
     }
   });
@@ -177,12 +181,23 @@ export async function buildApp() {
         fieldErrors 
       });
     }
+    const pgCode = typeof error === 'object' && error !== null
+      ? (('code' in error && typeof error.code === 'string' ? error.code : null)
+        ?? ('cause' in error && typeof error.cause === 'object' && error.cause !== null && 'code' in error.cause && typeof error.cause.code === 'string'
+          ? error.cause.code
+          : null))
+      : null;
+    if (pgCode === '23505') return reply.code(409).send({ error: 'Záznam s touto hodnotou již existuje.' });
+    if (pgCode === '23503') return reply.code(400).send({ error: 'Odkazovaný záznam neexistuje.' });
+    if (pgCode === '22P02' || pgCode === '23514' || pgCode === '23502') {
+      return reply.code(400).send({ error: 'Zkontrolujte formát zadaných údajů.' });
+    }
     const rawStatus = typeof error === 'object' && error !== null && 'statusCode' in error
       ? Number(error.statusCode)
       : 500;
     const statusCode = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
     const message = statusCode >= 500
-      ? 'Internal server error'
+      ? (statusCode === 503 && error instanceof Error ? error.message : 'Internal server error')
       : error instanceof Error ? error.message : 'Request failed';
     return reply.status(statusCode).send({ error: message });
   });
