@@ -236,7 +236,10 @@ async function performRequest<T>(endpoint: string, options: RequestInit, identit
     headers.set('Idempotency-Key', key);
   }
   const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers, credentials: 'include' });
-  const body: unknown = response.status === 204 ? null : await response.json();
+  const body: unknown = response.status === 204 ? null : await response.json().catch(() => {
+    if (response.ok) throw new ApiError('Server vrátil neplatnou odpověď.', response.status);
+    return null;
+  });
   if (!response.ok) {
     if (response.status === 401 && !endpoint.startsWith('/auth/')) window.dispatchEvent(new Event('rental:unauthorized'));
     if (response.status < 500) { pendingKeys.delete(identity); try { sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ } }
@@ -547,6 +550,37 @@ export const apiClient = {
     backupDownloadUrl: (filename?: string) => filename
       ? `${API_BASE_URL}/settings/backup-download?filename=${encodeURIComponent(filename)}`
       : `${API_BASE_URL}/settings/backup-download`,
+    downloadBackup: async (filename?: string): Promise<{ blob: Blob; filename: string }> => {
+      const response = await fetch(apiClient.settings.backupDownloadUrl(filename), {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (response.status === 401) {
+        window.dispatchEvent(new Event('rental:unauthorized'));
+        throw new ApiError('Relace vypršela. Přihlaste se prosím znovu.', 401);
+      }
+      if (!response.ok) {
+        let body: unknown = null;
+        try {
+          body = await response.json();
+        } catch {
+          // Non-JSON error response falls back to generic Czech message.
+        }
+        const detail = isApiErrorBody(body) ? body.error : null;
+        throw new ApiError(
+          typeof detail === 'string'
+            ? detail
+            : detail?.message ?? `Vybranou zálohu se nepodařilo stáhnout (${response.status}).`,
+          response.status,
+        );
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get('content-disposition') ?? '';
+      const quoted = disposition.match(/filename="([^"]+)"/i);
+      const unquoted = disposition.match(/filename=([^;\s]+)/i);
+      const resolvedName = (quoted?.[1] ?? unquoted?.[1] ?? filename ?? 'zaloha.zip').replace(/^["']|["']$/g, '').trim() || 'zaloha.zip';
+      return { blob, filename: resolvedName };
+    },
     backupStatus: () => fetchApi<BackupStatus | null>('/settings/backup-status'),
     createManualBackup: () => fetchApi<BackupCreateResponse>('/settings/backup-create', { method: 'POST' }),
     uploadBackup: async (file: File, replaceToken?: string | null): Promise<BackupLoadResponse> => {
@@ -595,6 +629,10 @@ export const apiClient = {
     verifyBackupRestore: (uploadToken: string) => fetchApi<BackupVerifyRestoreResponse>('/settings/backup-verify-restore', {
       method: 'POST',
       body: JSON.stringify({ uploadToken }),
+    }),
+    restoreBackup: (uploadToken: string, password: string) => fetchApi<BackupRestoreResponse>('/settings/backup-restore', {
+      method: 'POST',
+      body: JSON.stringify({ uploadToken, password }),
     }),
     get: () => fetchApi<Partial<AppSettings>>('/settings'),
     update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
@@ -892,4 +930,19 @@ export interface BackupVerifyRestoreResponse {
   createdAt: string | null;
   verifiedAt: string;
   message: string;
+}
+
+export interface BackupRestoreResponse {
+  restored: boolean;
+  requiresRelogin: boolean;
+  filename: string;
+  createdAt: string | null;
+  restoredAt: string;
+  safetyBackupFilename: string | null;
+  counts?: {
+    customers?: number;
+    payments?: number;
+    schedules?: number;
+    documents?: number;
+  } | null;
 }

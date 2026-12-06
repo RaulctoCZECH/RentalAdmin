@@ -641,6 +641,37 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
       targetLabel = displayName;
       break;
     }
+    case 'BACKUP_RESTORE': {
+      const outcome = str(after.outcome) || 'success';
+      const succeeded = outcome === 'success';
+      const displayName = str(after.originalFilename) || str(after.filename) || null;
+      const safetyFilename = str(after.safetyBackupFilename);
+      title = succeeded ? 'Obnova aplikace ze zálohy' : 'Neúspěšná obnova ze zálohy';
+      subtitle = displayName;
+      subjectParts = displayName ? [{ label: displayName }] : [];
+      badgeLabel = 'Záloha';
+      badgeTone = succeeded ? 'warning' : 'danger';
+      detailLabel = 'Detail obnovy';
+      detailKind = 'info';
+      if (displayName) details.push({ label: 'Archiv', value: displayName });
+      if (safetyFilename) details.push({ label: 'Záchranná záloha před obnovou', value: safetyFilename });
+      if (after.restoredAttachmentsCount != null) {
+        details.push({ label: 'Obnovené přílohy', value: String(Number(after.restoredAttachmentsCount)) });
+      }
+      if (str(after.reason)) {
+        reason = str(after.reason);
+        details.push({ label: 'Důvod', value: reason });
+      }
+      summary = succeeded
+        ? (displayName
+          ? `${actorName} obnovil data aplikace i přílohy ze zálohy „${displayName}“.`
+          : `${actorName} obnovil data aplikace i přílohy ze zálohy.`)
+        : (displayName
+          ? `${actorName} spustil obnovu ze zálohy „${displayName}“, která selhala.`
+          : `${actorName} spustil obnovu ze zálohy, která selhala.`);
+      targetLabel = displayName;
+      break;
+    }
     case 'ACCOUNT_CREATE': {
       title = `Založen účet s rolí ${nextRoleName}`;
       subtitle = accountSubject;

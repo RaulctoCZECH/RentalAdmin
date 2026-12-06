@@ -7,8 +7,8 @@ import { createMigrationClient } from './index.js';
  * Old journal timestamps are not monotonic. Existing installations are adopted
  * by exact legacy timestamp; subsequent runs enforce checksums in the new ledger.
  */
-export async function runMigrations() {
-  const client = createMigrationClient();
+export async function runMigrations(databaseUrl?: string) {
+  const client = createMigrationClient(databaseUrl);
   const folder = fileURLToPath(new URL('../../drizzle/', import.meta.url));
   try {
     await client`SELECT pg_advisory_lock(73190422)`;

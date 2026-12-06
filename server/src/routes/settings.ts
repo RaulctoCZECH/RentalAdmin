@@ -1,3 +1,4 @@
+import { verify as verifyPassword } from '@node-rs/argon2';
 import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -5,14 +6,18 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, rootDb } from '../db/index.js';
-import { appSettings } from '../db/schema.js';
+import { db, resumeDatabasePool, rootDb, suspendDatabasePool } from '../db/index.js';
+import { runMigrations } from '../db/runMigrations.js';
+import { appSettings, users } from '../db/schema.js';
 import { logAccess } from '../services/access.service.js';
+import { allowAuthAttempt } from '../services/session.service.js';
 import {
+  applyStagedBackupRestoreOp,
   cleanupExpiredStagedBackupsOp,
   discardStagedBackupOp,
   normalizeBackupStateOp,
   runManualBackupOp,
+  setLiveRestoreInProgress,
   stageUploadedBackupOp,
   verifyStagedBackupRestoreOp,
 } from '../services/backupRuntime.service.js';
@@ -44,6 +49,11 @@ const settingsSchema = z.object({
 
 const verifyRestoreSchema = z.object({
   uploadToken: z.string().trim().regex(/^[a-f0-9]{32}$/, 'Neplatný identifikátor načtené zálohy.'),
+}).strict();
+
+const restoreBackupSchema = z.object({
+  uploadToken: z.string().trim().regex(/^[a-f0-9]{32}$/, 'Neplatný identifikátor načtené zálohy.'),
+  password: z.string().min(1, 'Zadejte heslo správce pro potvrzení obnovy.').max(512),
 }).strict();
 
 const stagingTokenParamsSchema = z.object({
@@ -490,6 +500,132 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     } catch (error) {
       request.log.error({ err: error }, 'Backup verify-restore route failed');
       return reply.code(500).send({ error: 'Zkušební obnovu zálohy se nepodařilo dokončit.' });
+    }
+  });
+
+  fastify.post('/backup-restore', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Obnovit data ze zálohy může pouze Správce.' });
+    }
+
+    const parsed = restoreBackupSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Zkontrolujte zadané údaje.' });
+    }
+
+    if (!(await allowAuthAttempt(`backup-restore:${request.user.userId}`, 10, 600))) {
+      return reply.code(429).send({ error: 'Příliš mnoho neúspěšných pokusů o potvrzení hesla. Zkuste to za chvíli.' });
+    }
+
+    const [adminUser] = await rootDb.select().from(users).where(eq(users.id, request.user.userId)).limit(1);
+    const passwordValid = Boolean(
+      adminUser
+      && adminUser.disabledAt === null
+      && adminUser.role === 'admin'
+      && adminUser.passwordHash.startsWith('$argon2')
+      && await verifyPassword(adminUser.passwordHash, parsed.data.password).catch(() => false),
+    );
+    if (!passwordValid) {
+      return reply.code(400).send({ code: 'INVALID_PASSWORD', error: 'Nesprávné heslo správce.' });
+    }
+
+    const actorMeta = {
+      actorRole: request.access.roleId,
+      actorName: request.access.actorName,
+      actorRoleName: request.access.roleName,
+    };
+
+    try {
+      const outcome = await applyStagedBackupRestoreOp({
+        databaseUrl: process.env.DATABASE_URL,
+        directory: getDirectory(),
+        attachmentsDir: getAttachmentsDir(),
+        uploadToken: parsed.data.uploadToken,
+        ownerUserId: request.user.userId,
+        validateStagedDatabase: runMigrations,
+        onBeforeDbSwap: async () => {
+          setLiveRestoreInProgress(true);
+          await suspendDatabasePool();
+        },
+        onAfterDbSwap: async () => {
+          resumeDatabasePool();
+          setLiveRestoreInProgress(false);
+        },
+      });
+
+      if (outcome.busy) {
+        return reply.code(409).send({ error: outcome.error || 'Právě probíhá jiná operace se zálohou. Zkuste to za chvíli.' });
+      }
+      if (outcome.forbidden) {
+        return reply.code(403).send({ error: outcome.error || 'K obnově tohoto archivu nemáte oprávnění.' });
+      }
+      if (outcome.expired || outcome.notFound) {
+        return reply.code(outcome.expired ? 410 : 404).send({
+          error: outcome.error || 'Platnost načteného archivu vypršela. Načtěte ZIP soubor znovu.',
+        });
+      }
+
+      if (!outcome.ok) {
+        const reason = outcome.error || 'Obnovu dat ze zálohy se nepodařilo dokončit.';
+        await logAccess(
+          rootDb,
+          request.user.userId,
+          'BACKUP_RESTORE',
+          null,
+          {
+            originalFilename: outcome.filename ?? null,
+            outcome: 'failed',
+            reason,
+          },
+          actorMeta,
+        ).catch(() => {});
+        return reply.code(422).send({
+          error: /[áčďéěíňóřšťúůýž]/i.test(reason) ? reason : `Obnovu dat ze zálohy se nepodařilo dokončit: ${reason}`,
+        });
+      }
+
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_RESTORE',
+        null,
+        {
+          originalFilename: outcome.filename ?? null,
+          createdAt: outcome.createdAt ?? null,
+          safetyBackupFilename: outcome.safetyBackupFilename ?? null,
+          restoredAttachmentsCount: outcome.restored?.restoredAttachmentsCount ?? 0,
+          outcome: 'success',
+        },
+        actorMeta,
+      ).catch(() => {});
+
+      reply.clearCookie('sessionId', {
+        path: '/',
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+      });
+
+      return reply.code(200).send({
+        restored: true,
+        requiresRelogin: true,
+        filename: outcome.filename,
+        createdAt: outcome.createdAt ?? null,
+        restoredAt: outcome.restoredAt,
+        safetyBackupFilename: outcome.safetyBackupFilename ?? null,
+        counts: outcome.restored
+          ? {
+              customers: outcome.restored.customers,
+              payments: outcome.restored.payments,
+              schedules: outcome.restored.schedules,
+              documents: outcome.restored.documents,
+            }
+          : null,
+      });
+    } catch (error) {
+      setLiveRestoreInProgress(false);
+      request.log.error({ err: error }, 'Backup restore route failed');
+      return reply.code(500).send({ error: 'Obnovu dat ze zálohy se nepodařilo dokončit.' });
     }
   });
 

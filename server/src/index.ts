@@ -1,3 +1,4 @@
+import { isLiveRestoreInProgress } from './services/backupRuntime.service.js';
 import { allowsRequest, getSessionAccess, type Access } from './services/access.service.js';
 import accessRoutes from './routes/access.js';
 import { ZodError } from 'zod';
@@ -136,6 +137,9 @@ export async function buildApp() {
     if (request.url.startsWith('/api/')) {
       const publicPaths = ['/api/auth/login', '/api/auth/register', '/api/auth/2fa/verify', '/api/auth/complete-initial-password', '/api/auth/accept-invitation', '/api/health'];
       const requestPath = request.url.split('?')[0];
+      if (requestPath !== '/api/health' && isLiveRestoreInProgress()) {
+        return reply.code(503).send({ error: 'Probíhá obnova databáze ze zálohy. Zkuste to za okamžik.' });
+      }
       const isPublic = publicPaths.includes(requestPath);
 
       if (!isPublic && request.method !== 'OPTIONS') {

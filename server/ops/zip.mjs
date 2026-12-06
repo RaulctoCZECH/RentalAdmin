@@ -256,7 +256,7 @@ export async function readZipIndex(zipPath) {
         }
       }
     }
-    if (eocdPos < 0) throw new Error('Neplatný ZIP archiv: chybí EOCD záznam.');
+    if (eocdPos < 0) throw new Error('Neplatný nebo poškozený ZIP archiv.');
 
     const diskNumber = tail.readUInt16LE(eocdPos + 4);
     const cdDisk = tail.readUInt16LE(eocdPos + 6);
@@ -274,7 +274,7 @@ export async function readZipIndex(zipPath) {
       cdOffset === MAX_UINT32 ||
       cdOffset + cdSize > tailOffset + eocdPos
     ) {
-      throw new Error('Nepodporovaný nebo poškozený ZIP centrální adresář.');
+      throw new Error('Poškozený nebo nepodporovaný ZIP archiv.');
     }
 
     const cdBuf = Buffer.alloc(cdSize);
@@ -286,7 +286,7 @@ export async function readZipIndex(zipPath) {
 
     for (let i = 0; i < entryCountTotal; i += 1) {
       if (cursor + 46 > cdBuf.length || cdBuf.readUInt32LE(cursor) !== 0x02014b50) {
-        throw new Error('Poškozený záznam v ZIP centrálním adresáři.');
+        throw new Error('Poškozený nebo nepodporovaný ZIP archiv.');
       }
       const versionMadeBy = cdBuf.readUInt16LE(cursor + 4);
       const flags = cdBuf.readUInt16LE(cursor + 8);

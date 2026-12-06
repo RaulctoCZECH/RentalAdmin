@@ -21,6 +21,7 @@ const nonTransactionalBackupRoutes = new Set([
   '/api/settings/backup-upload',
   '/api/settings/backup-upload/:token',
   '/api/settings/backup-verify-restore',
+  '/api/settings/backup-restore',
 ]);
 export function registerApi(app: FastifyInstance) {
   app.addHook('preSerialization', async (request, reply, payload) => {

@@ -43,11 +43,11 @@ const ToastContainer: React.FC = () => {
   if (toasts.length === 0) return null;
   
   return (
-    <div aria-live="polite" aria-atomic="false" className="fixed bottom-6 right-6 z-[110] flex flex-col gap-2.5">
+    <div aria-live="polite" aria-atomic="false" className="fixed top-14 left-3 right-3 sm:left-auto sm:top-auto sm:bottom-20 sm:right-6 z-[110] flex flex-col items-end gap-2.5 pointer-events-none">
       {toasts.map((toast) => (
         <div 
           key={toast.id}
-          className={`toast-enter flex items-start gap-3 p-4 shadow-lg w-80 max-w-[calc(100%_-_3rem)] transition-colors duration-300 ease-out ${
+          className={`pointer-events-auto toast-enter flex items-start gap-3 p-4 shadow-lg w-full sm:w-80 max-w-full sm:max-w-[calc(100vw_-_3rem)] transition-colors duration-300 ease-out ${
             toast.type === 'success' ? 'bg-surface border border-success-border text-ink rounded-xl' :
             toast.type === 'error' ? 'bg-slate-900 border border-rose-400/40 text-slate-50 rounded-lg' :
             'bg-slate-900 border border-blue-400/40 text-slate-50 rounded-lg'
@@ -113,6 +113,7 @@ const MainLayout: React.FC = () => {
                 <div key={location.pathname} className="route-stage">
                   <Routes>
                     <Route path="/" element={<Navigate to={can('overview') ? "/dashboard" : can('payments.read') ? "/payments" : "/settings"} replace />} />
+                    <Route path="/login" element={<Navigate to={can('overview') ? "/dashboard" : can('payments.read') ? "/payments" : "/settings"} replace />} />
                     <Route path="/dashboard" element={<RequirePermission permission="overview"><DashboardView /></RequirePermission>} />
                     <Route path="/dashboard/schedules" element={<RequirePermission permission="schedules.read"><MonthlySchedulesView /></RequirePermission>} />
                     <Route path="/devices" element={<RequirePermission permission="devices.read"><DevicesView /></RequirePermission>} />
