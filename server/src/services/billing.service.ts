@@ -1,3 +1,4 @@
+import { cents } from '../shared/money.js';
 import { calculateRentalBilling } from '../shared/rentalBillingPreview.js';
 import type { FirstMonthMode } from '../shared/rentalBillingPreview.js';
 import { todayInPrague } from '../shared/dates.js';
@@ -33,7 +34,7 @@ export interface BillingPeriodRow {
   scheduledAmount: string;   // desetinné číslo jako string
   paidAmount: string;        // vždy '0.00' při generování
   remainingAmount: string;   // == scheduledAmount
-  status: 'overdue' | 'unpaid';
+  status: 'overdue' | 'unpaid' | 'paid';
   isPrepaid: boolean;
 }
 
@@ -50,7 +51,7 @@ export function generateBillingSchedule(params: BillingScheduleParams): BillingP
     period, periodMonth, periodYear, periodStartDate, periodEndDate, dueDate, scheduledAmount,
     paidAmount: '0.00',
     remainingAmount: scheduledAmount,
-    status: dueDate < today ? 'overdue' : 'unpaid',
+    status: cents(scheduledAmount) <= 0n ? 'paid' : dueDate < today ? 'overdue' : 'unpaid',
     isPrepaid: false,
   }));
 }

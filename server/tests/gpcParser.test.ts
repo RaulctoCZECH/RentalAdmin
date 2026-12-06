@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractMessageFrom076, parseGpc } from '../src/utils/gpcParser.js';
+import { extractMessageFrom076, parseGpc, parseGpcStatement } from '../src/utils/gpcParser.js';
 
 function put(target: string[], start: number, value: string): void {
   Array.from(value).forEach((character, offset) => {
@@ -9,7 +9,7 @@ function put(target: string[], start: number, value: string): void {
 }
 
 function create075(options: {
-  movementType?: '1' | '2';
+  movementType?: '1' | '2' | '4' | '5';
   shortMessage?: string;
   amountInHellers?: string;
   vs?: string;
@@ -115,4 +115,23 @@ test('bank statement amounts round half up to whole crowns before they reach the
     assert.equal(parseGpc(create075({amountInHellers:raw}))[0].amount,expected);
   }
   assert.deepEqual(parseGpc(create075({amountInHellers:'000000000049'})),[]);
+});
+
+test('statement summary counts BOM, Czech text, reversals, rounded zero and a large file', () => {
+  const standard = create075({ shortMessage: 'Úhrada nájmu', amountInHellers: '000000002350' });
+  const result = parseGpcStatement('\uFEFF' + [
+    ...Array<string>(1000).fill(standard),
+    create075({ movementType: '4' }),
+    create075({ movementType: '5' }),
+    create075({ amountInHellers: '000000000049' }) + '\u001a',
+  ].join('\r\n'));
+  assert.equal(result.totalRecords, 1003);
+  assert.equal(result.payments.length, 1000);
+  assert.equal(result.payments[0].message, 'Úhrada nájmu');
+  assert.equal(result.sourceIncomingHellers, 2_350_049);
+  assert.equal(result.roundedIncomingHellers, 2_400_000);
+  assert.equal(result.roundingDeltaHellers, 49_951);
+  assert.deepEqual(result.ignoredRecords.map(row => row.reason), [
+    'Storno bankovního pohybu', 'Storno bankovního pohybu', 'Příjem zaokrouhlený na nulu',
+  ]);
 });

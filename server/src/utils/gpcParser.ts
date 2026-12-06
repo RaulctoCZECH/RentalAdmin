@@ -1,3 +1,4 @@
+import { wholeCrownCents } from '../shared/money.js';
 import { aboCounterAccount } from '../shared/accounts.js';
 
 export interface GpcTransaction {
@@ -80,7 +81,7 @@ export function extractMessageFrom076(line: string): string | null {
   return normalizeMessage(fields.join(''));
 }
 
-function parse075(rawLine: string, lineNumber: number): GpcTransaction | null {
+function read075(rawLine: string, lineNumber: number) {
   if (rawLine.length < 97) {
     throw new GpcParseError(
       `Řádek ${lineNumber}: záznam 075 je příliš krátký (${rawLine.length} znaků, očekáváno alespoň 97).`,
@@ -88,8 +89,7 @@ function parse075(rawLine: string, lineNumber: number): GpcTransaction | null {
   }
 
   const movementType = rawLine.slice(60, 61);
-  if (movementType === '1') return null;
-  if (movementType !== '2') {
+  if (!['1', '2', '4', '5'].includes(movementType)) {
     throw new GpcParseError(`Řádek ${lineNumber}: neznámý typ pohybu „${movementType}“.`);
   }
 
@@ -98,19 +98,20 @@ function parse075(rawLine: string, lineNumber: number): GpcTransaction | null {
     throw new GpcParseError(`Řádek ${lineNumber}: částka na pozicích 49–60 není číselná.`);
   }
 
-  const amountInHellers = Number(amountInHellersRaw);
-  if (!Number.isSafeInteger(amountInHellers) || amountInHellers <= 0) {
-    throw new GpcParseError(`Řádek ${lineNumber}: příchozí částka musí být vyšší než nula.`);
-  }
+  const sourceAmount = BigInt(amountInHellersRaw);
+  const date = parseAboDate(rawLine.slice(91, 97), lineNumber);
+  return { movementType, sourceAmount, date };
+}
 
+function parseIncoming(rawLine: string, date: string, roundedAmount: bigint): GpcTransaction {
   // Přesně 20 znaků: indexy 97–116. Index 117 už patří dalšímu poli.
   const shortText = rawLine
     .slice(RECORD_075_SHORT_TEXT_START, RECORD_075_SHORT_TEXT_END)
     .trim();
 
   return {
-    date: parseAboDate(rawLine.slice(91, 97), lineNumber),
-    amount: Math.floor((amountInHellers + 50) / 100),
+    date,
+    amount: Number(roundedAmount / 100n),
     counterAccount: aboCounterAccount(rawLine.slice(19, 35), rawLine.slice(71,81)),
     counterAccountName: null,
     vs: normalizeVariableSymbol(rawLine.slice(61, 71)),
@@ -123,13 +124,16 @@ function parse075(rawLine: string, lineNumber: number): GpcTransaction | null {
  * Sekvenčně parsuje příchozí transakce (typ pohybu 2) ze záznamů 075 a
  * přiřadí jim bezprostředně navazující doplňkové záznamy 076.
  */
-export function parseGpc(content: string): GpcTransaction[] {
+export function parseGpcStatement(content: string) {
   if (typeof content !== 'string' || content.trim().length === 0) {
     throw new GpcParseError('Soubor je prázdný.');
   }
 
   const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
-  const transactions: GpcTransaction[] = [];
+  const payments: Array<GpcTransaction & { sourceAmountHellers: number; roundingDeltaHellers: number }> = [];
+  const ignoredRecords: Array<{ line: number; reason: string; sourceAmountHellers: number; rawLine: string }> = [];
+  let sourceIncoming = 0n;
+  let roundedIncoming = 0n;
   let transactionRecordCount = 0;
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -138,12 +142,16 @@ export function parseGpc(content: string): GpcTransaction[] {
 
     transactionRecordCount += 1;
     const lineNumber = index + 1;
-    const transaction = parse075(rawLine075, lineNumber);
+    const { movementType, sourceAmount, date } = read075(rawLine075, lineNumber);
+    const rounded = wholeCrownCents(sourceAmount);
+    const incoming = movementType === '2';
+    if (incoming && (sourceAmount === 0n || rounded > 999_999_999_999n)) throw new GpcParseError(`Řádek ${lineNumber}: příchozí částka je mimo povolený rozsah.`);
+    const transaction = incoming && rounded > 0n ? parseIncoming(rawLine075, date, rounded) : null;
     const sourceLines = [rawLine075];
     const fullMessageParts: string[] = [];
     let hasContinuation = false;
 
-    while (index + 1 < lines.length && lines[index + 1].startsWith('076')) {
+    while (index + 1 < lines.length && /^(076|078|079)/.test(lines[index + 1])) {
       index += 1;
       hasContinuation = true;
       const rawLine076 = lines[index].replace(/\u001a$/, '');
@@ -153,14 +161,21 @@ export function parseGpc(content: string): GpcTransaction[] {
     }
 
     // I 076 s prázdnou textovou oblastí má přednost před fallbackem z 075.
-    if (transaction && transaction.amount > 0) {
+    if (incoming) {
+      sourceIncoming += sourceAmount;
+      roundedIncoming += rounded;
+    }
+    if (transaction) {
       if (hasContinuation) {
         // Je-li plná zpráva v 076, krátké pole 075 reprezentuje název účtu.
         transaction.counterAccountName = transaction.message;
         transaction.message = normalizeMessage(fullMessageParts.join(' '));
       }
       transaction.rawLine = sourceLines.join('\n');
-      transactions.push(transaction);
+      payments.push({ ...transaction, sourceAmountHellers: Number(sourceAmount), roundingDeltaHellers: Number(rounded - sourceAmount) });
+    } else {
+      const reason = incoming ? 'Příjem zaokrouhlený na nulu' : movementType === '1' ? 'Odchozí pohyb' : 'Storno bankovního pohybu';
+      ignoredRecords.push({ line: lineNumber, reason, sourceAmountHellers: Number(sourceAmount), rawLine: rawLine075 });
     }
   }
 
@@ -168,5 +183,16 @@ export function parseGpc(content: string): GpcTransaction[] {
     throw new GpcParseError('Soubor neobsahuje žádný záznam typu 075.');
   }
 
-  return transactions;
+  return {
+    payments,
+    totalRecords: transactionRecordCount,
+    ignoredRecords,
+    sourceIncomingHellers: Number(sourceIncoming),
+    roundedIncomingHellers: Number(roundedIncoming),
+    roundingDeltaHellers: Number(roundedIncoming - sourceIncoming),
+  };
+}
+
+export function parseGpc(content: string): GpcTransaction[] {
+  return parseGpcStatement(content).payments.map(({ sourceAmountHellers: _source, roundingDeltaHellers: _rounding, ...payment }) => payment);
 }

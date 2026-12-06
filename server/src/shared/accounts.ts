@@ -12,7 +12,7 @@ export function canonicalBankAccount(value?: string | null): string | null {
 export function aboCounterAccount(number: string, constantSymbol: string): string {
   // GPC 075: account 20-35; bank in the padded BBBBKSYM field 72-81.
   // Fio official specification: https://www.fio.sk/docs/cz/API_Bankovnictvi.pdf (GPC).
-  const bank=constantSymbol.padStart(10,'0').slice(2,6);
+  const bank=constantSymbol.trim().padStart(10,'0').slice(2,6);
   return canonicalBankAccount(`${number.trim()}/${bank}`) ?? number.trim();
 }
 

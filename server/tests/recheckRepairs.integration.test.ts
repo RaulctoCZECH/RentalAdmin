@@ -133,4 +133,46 @@ test('RC-01: imported funds are conserved through settlement, cancellation, refu
   }finally{await app.close();}
 });
 
+test('GPC preview and commit accept a large statement and replay without duplicating money', {
+  skip: process.env.AUDIT_INTEGRATION !== '1',
+}, async () => {
+  assert.match(new URL(process.env.DATABASE_URL!).pathname, /^\/audit_/);
+  const { buildApp } = await import('../src/index.js');
+  const app = await buildApp();
+  await app.ready();
+  try {
+    const sessionId = await fixtureSession(app);
+    const call = (path: string, payload: object, key = randomUUID()) => app.inject({
+      method: 'POST', url: '/api/bank/' + path, payload, cookies: { sessionId }, headers: { 'idempotency-key': key },
+    });
+    const text = ('076' + ' '.repeat(17) + 'Úhrada nájmu').padEnd(160);
+    const prefix = randomUUID().replace(/[^0-9]/g, '').slice(0, 9);
+    const rows = Array.from({ length: 1000 }, (_, index) =>
+      [gpcRow(2350, '', '2', prefix + String(index).padStart(4, '0')), ...Array<string>(7).fill(text)].join('\n'));
+    const content = '\uFEFF' + [...rows, gpcRow(120, '', '5')].join('\r\n');
+    assert.ok(Buffer.byteLength(content) > 1024 * 1024);
+    const invalid = await call('parse?summary=true', { content: 'syntetický neplatný formát' });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.json().error.message, 'Soubor nemá platný formát bankovního výpisu GPC.');
+    const preview = await call('parse?summary=true', { content });
+    assert.equal(preview.statusCode, 200, preview.body.slice(0, 300));
+    const { payments, ...summary } = preview.json().data;
+    assert.equal(summary.totalRecords, 1001);
+    assert.equal(summary.ignoredRecords.length, 1);
+    assert.equal(summary.roundedIncomingHellers, 2_400_000);
+    assert.equal(payments.length, 1000);
+    assert.match(payments[0].message, /Úhrada nájmu/);
+    const body = { payments };
+    const key = randomUUID();
+    const commit = await call('commit', body, key);
+    assert.equal(commit.statusCode, 200, commit.body.slice(0, 300));
+    assert.equal(commit.json().data.committed, 1000);
+    assert.deepEqual((await call('commit', body, key)).json(), commit.json());
+    const duplicate = await call('commit', body);
+    assert.equal(duplicate.statusCode, 200, duplicate.body.slice(0, 300));
+    assert.equal(duplicate.json().data.committed, 0);
+    assert.equal(duplicate.json().data.duplicates, 1000);
+  } finally { await app.close(); }
+});
+
 after(async()=>{if(process.env.AUDIT_INTEGRATION==='1'){const {closeDatabase}=await import('../src/db/index.js');await closeDatabase();}});
