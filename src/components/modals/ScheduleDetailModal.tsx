@@ -1,3 +1,6 @@
+import { czechCount } from '../../utils/formatters';
+import { todayInPrague } from '../../../server/src/shared/dates';
+import { useDirtyForm } from '../../hooks/useDirtyForm';
 import { useCan } from '../../context/AuthContext';
 import { ScheduleAdjustmentDrawer } from './ScheduleAdjustmentDrawer';
 import { PaymentInlineActions } from '../common/PaymentInlineActions';
@@ -30,7 +33,7 @@ import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { CashPaymentModal } from './CashPaymentModal';
 import { Button } from '../ui/Button';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import './modal-workspace.css';
 
 export const ScheduleDetailModal: React.FC = () => {
@@ -95,13 +98,18 @@ export const ScheduleDetailModal: React.FC = () => {
 
   const hasNestedModal = isCashModalOpen || isWriteOffModalOpen;
   const showDetailLayer = Boolean(selectedScheduleId && schedule && !hasNestedModal);
-  useOnClickOutside(modalRef, () => setSelectedScheduleId(null), showDetailLayer);
-  useOnEscape(() => setSelectedScheduleId(null), showDetailLayer);
-  useFocusTrap(modalRef, showDetailLayer);
+  const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const confirmClose = useDirtyForm(modalRef, () => setSelectedScheduleId(null), showDetailLayer, () =>
+    Array.from(modalRef.current?.querySelectorAll<HTMLTextAreaElement>('[data-payment-cancellation]') ?? []).some(field => field.value.trim()),
+  );
+  const busy = isApplyingCredit || isSavingPayment;
+  const requestClose = () => { if (!busy) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, showDetailLayer);
+  useOnEscape(requestClose, showDetailLayer);
 
   if (!selectedScheduleId || !schedule) return null;
 
-  const today = new Date().toLocaleDateString('en-CA');
+  const today = todayInPrague();
   const isOverdue = schedule.dueDate < today && isPayableSchedule(schedule);
   const canCashPay = can('payments.cash') && isPayableSchedule(schedule);
   const canWriteOff = can('schedules.adjust') && schedule.status !== 'paid' && schedule.status !== 'cancelled' && schedule.remainingAmount > 0;
@@ -167,7 +175,8 @@ export const ScheduleDetailModal: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedScheduleId(null)}
+                onClick={requestClose}
+                disabled={busy}
                 aria-label="Zavřít dialog"
                 className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
               >
@@ -211,17 +220,20 @@ export const ScheduleDetailModal: React.FC = () => {
                       {customer ? (
                         <button
                           type="button"
-                          onClick={() => { setSelectedScheduleId(null); navigateToCustomer(customer.id); }}
+                          disabled={busy}
+                          onClick={() => navigateToCustomer(customer.id)}
                           className="group inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
                         >
                           <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span className="truncate">{customer.name}</span>
+                          {customer.isArchived && <span className="shrink-0 text-xs font-normal text-muted">Archivován</span>}
                           <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted group-hover:text-primary-ink group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                         </button>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
                           <User className="w-3.5 h-3.5 shrink-0 text-muted" aria-hidden="true" />
-                          <span>Neznámý zákazník</span>
+                          <span>{schedule.customerName || 'Neznámý zákazník'}</span>
+                          {schedule.customerIsArchived && <span className="shrink-0 text-xs font-normal text-muted">Archivován</span>}
                         </span>
                       )}
                     </dd>
@@ -233,7 +245,8 @@ export const ScheduleDetailModal: React.FC = () => {
                       {device ? (
                         <button
                           type="button"
-                          onClick={() => { setSelectedScheduleId(null); navigateToDevice(device.id); }}
+                          disabled={busy}
+                          onClick={() => navigateToDevice(device.id)}
                           className="group inline-flex items-center gap-1.5 max-w-full text-left text-xs font-semibold text-primary-ink hover:underline cursor-pointer"
                         >
                           <HardDrive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -298,7 +311,7 @@ export const ScheduleDetailModal: React.FC = () => {
                     {!isConfirmingCredit && (
                       <button
                         type="button"
-                        onClick={() => setIsConfirmingCredit(true)}
+                        disabled={busy} onClick={() => setIsConfirmingCredit(true)}
                         className="px-3 py-1.5 text-xs font-semibold text-success bg-surface border border-success-border hover:bg-success-soft rounded-control transition-colors cursor-pointer shrink-0"
                       >
                         Použít kredit ({formatCurrency(creditToApply)})
@@ -324,9 +337,11 @@ export const ScheduleDetailModal: React.FC = () => {
                           type="button"
                           variant="primary"
                           size="sm"
+                          disabled={isSavingPayment}
                           isLoading={isApplyingCredit}
                           loadingText="Započítávám…"
                           onClick={async () => {
+                            if (busy) return;
                             setIsApplyingCredit(true);
                             try {
                               await batchMarkSchedulesPaid([schedule.id], 'Zápočet kreditu na předpis', true);
@@ -353,9 +368,7 @@ export const ScheduleDetailModal: React.FC = () => {
                   <span className="text-xs text-muted tabular-nums">
                     {linkedAllocations.length === 0
                       ? 'Žádné platby'
-                      : linkedAllocations.length === 1
-                        ? '1 úhrada'
-                        : `${linkedAllocations.length} úhrady`}
+                      : czechCount(linkedAllocations.length, 'úhrada', 'úhrady', 'úhrad')}
                   </span>
                 </div>
 
@@ -442,7 +455,7 @@ export const ScheduleDetailModal: React.FC = () => {
                             </div>
                           )}
 
-                          {tx && <PaymentInlineActions transaction={tx} onDone={() => setSelectedScheduleId(null)} />}
+                          {tx && <PaymentInlineActions transaction={tx} onSavingChange={setIsSavingPayment} disabled={busy} onDone={() => setSelectedScheduleId(null)} />}
                         </li>
                       );
                     })}
@@ -455,7 +468,8 @@ export const ScheduleDetailModal: React.FC = () => {
             <div className={`dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center gap-2 shrink-0 ${canCashPay || canWriteOff ? 'justify-between' : 'justify-end'}`}>
               <button
                 type="button"
-                onClick={() => setSelectedScheduleId(null)}
+                onClick={requestClose}
+                disabled={busy}
                 className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer"
               >
                 Zavřít
@@ -467,6 +481,7 @@ export const ScheduleDetailModal: React.FC = () => {
                       type="button"
                       ref={cashTriggerRef}
                       data-initial-focus={returnFocusTarget === 'cash' ? 'true' : undefined}
+                      disabled={busy}
                       onClick={() => setIsCashModalOpen(true)}
                       className="px-3.5 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded-control flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
@@ -479,6 +494,7 @@ export const ScheduleDetailModal: React.FC = () => {
                       type="button"
                       ref={adjustmentTriggerRef}
                       data-initial-focus={returnFocusTarget === 'adjustment' ? 'true' : undefined}
+                      disabled={busy}
                       onClick={() => setIsWriteOffModalOpen(true)}
                       className="px-3.5 py-1.5 text-xs font-semibold text-danger bg-surface border border-danger-border rounded-control hover:bg-danger-soft transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
