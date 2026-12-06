@@ -3,6 +3,7 @@ import { db } from '../db/index.js';
 import { paymentSchedules, scheduleAdjustments } from '../db/schema.js';
 import { cents, decimal, maxCents } from '../shared/money.js';
 import { todayInPrague } from '../shared/dates.js';
+import { isPeriodBeyondHorizon, scheduleAccountingPeriod } from '../utils/billingHorizon.js';
 import { PaymentError } from './payment.service.js';
 import type { ScheduleAdjustmentInput } from '../shared/contracts.js';
 
@@ -30,6 +31,9 @@ export async function adjustSchedule(scheduleId: string, input: ScheduleAdjustme
   return db.transaction(async tx => {
     const [schedule] = await tx.select().from(paymentSchedules).where(eq(paymentSchedules.id, scheduleId)).for('update');
     if (!schedule) throw new PaymentError('Předpis nebyl nalezen.', 404);
+    if (isPeriodBeyondHorizon(scheduleAccountingPeriod(schedule))) {
+      throw new PaymentError('Slevu nebo odpis lze zadat nejvýše na aktuální měsíc.', 409);
+    }
     const remaining = cents(schedule.remainingAmount), reduction = cents(input.amount);
     if (schedule.status === 'cancelled' || remaining <= 0n) throw new PaymentError('U tohoto předpisu není nedoplatek ke snížení.');
     if (cents(input.expectedRemainingAmount) !== remaining) throw new PaymentError('Nedoplatek se mezitím změnil. Obnovte předpis a zkontrolujte částku.', 409);

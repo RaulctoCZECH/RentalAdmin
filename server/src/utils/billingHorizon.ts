@@ -1,4 +1,11 @@
+import { sql } from 'drizzle-orm';
+import { paymentSchedules } from '../db/schema.js';
 import { todayInPrague } from '../shared/dates.js';
+
+export { scheduleAccountingPeriod } from '../shared/dates.js';
+
+export const accountingPeriodSql = sql<string>`case when ${paymentSchedules.period} = 'ODKUP'
+  then left(${paymentSchedules.dueDate}::text, 7) else ${paymentSchedules.period} end`;
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 

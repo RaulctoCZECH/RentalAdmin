@@ -22,3 +22,8 @@ export function pragueDateFromTimestamp(value?: string | Date | null): string {
   }
   return Number.isNaN(value.getTime()) ? '' : todayInPrague(value);
 }
+
+/** Odkup má na dokladu vlastní označení, v přehledech patří do měsíce splatnosti. */
+export function scheduleAccountingPeriod(schedule: { period: string; dueDate: string }): string {
+  return schedule.period === 'ODKUP' ? schedule.dueDate.slice(0, 7) : schedule.period;
+}

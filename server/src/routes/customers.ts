@@ -1,4 +1,7 @@
-import { moneySchema } from '../shared/contracts.js';
+import { randomUUID } from 'node:crypto';
+import { hasPermission } from '../services/access.service.js';
+import { documentReadScope, presentDocument, presentRental, presentReceipt } from '../services/accessPresentation.service.js';
+import { moneySchema, dateOnlySchema } from '../shared/contracts.js';
 import { cents, decimal } from '../shared/money.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
@@ -11,6 +14,12 @@ import { reserveCashDocument } from '../services/cashDocument.service.js';
 import { todayInPrague } from '../shared/dates.js';
 import { canonicalBankAccount } from '../shared/accounts.js';
 import { resolveCustomerStatus } from '../shared/customerStatus.js';
+
+function isCustomerIcoConflict(error: unknown): boolean {
+  const cause = error instanceof Error && error.cause ? error.cause : error;
+  return typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === '23505'
+    && 'constraint_name' in cause && cause.constraint_name === 'customers_ico_unique';
+}
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -46,7 +55,7 @@ function parseBankAccountInput(body: { account?: string; bankCode?: string; note
   if (!numberPart) return { error: 'Číslo účtu je povinné.' };
   if (!/^(\d{1,6}-)?\d{2,10}$/.test(numberPart)) return { error: 'Číslo účtu má neplatný formát (např. 123456789 nebo 19-123456789).' };
   if (!bankCode) return { error: 'Kód banky je povinný.' };
-  if (!/^\d{4}$/.test(bankCode)) return { error: 'Kód banky musí mít 4 číslice.' };
+  if (!/^\d{4}$/.test(bankCode) || bankCode === '0000') return { error: 'Kód banky musí mít 4 číslice (mimo 0000).' };
   if (!owner) return { error: 'Majitel účtu je povinný.' };
 
   return { account: `${numberPart}/${bankCode}`, note: owner };
@@ -158,7 +167,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       const customerDocuments = await db
         .select()
         .from(documents)
-        .where(eq(documents.customerId, canonicalId));
+        .where(and(eq(documents.customerId, canonicalId), documentReadScope(request.access)));
 
       const activeDevicesCount = customerRentals.filter((r) => r.status === 'active').length;
 
@@ -167,8 +176,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         activeDevicesCount,
         status: resolveCustomerStatus(customerResults[0], activeDevicesCount),
         bankAccounts,
-        rentals: customerRentals,
-        documents: customerDocuments,
+        rentals: hasPermission(request.access, 'rentals.read') ? customerRentals.map(row => presentRental(row, request.access)) : [],
+        documents: customerDocuments.map(doc => presentDocument(doc, request.access)),
       };
     } catch (error) {
       request.log.error(error);
@@ -181,15 +190,23 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
   fastify.post<{ Params: { id: string }; Body: { account?: string; bankCode?: string; note?: string } }>(
     '/:id/accounts',
     async (request, reply) => {
+      const [owner] = await db.select({ isArchived: customers.isArchived }).from(customers)
+        .where(eq(customers.id, request.params.id)).limit(1);
+      if (!owner) return reply.code(404).send({ error: 'Zákazník nebyl nalezen.' });
+      if (owner.isArchived) return reply.code(409).send({ error: 'Účty archivovaného zákazníka nelze měnit.' });
       const parsed = parseBankAccountInput(request.body);
       if ('error' in parsed) return reply.status(400).send({ error: parsed.error });
 
       const customer = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, request.params.id)).limit(1);
       if (!customer.length) return reply.status(404).send({ error: 'Customer not found' });
 
-      const duplicate = await db.select({ id: customerBankAccounts.id }).from(customerBankAccounts)
-        .where(and(eq(customerBankAccounts.customerId, request.params.id), eq(customerBankAccounts.account, parsed.account))).limit(1);
-      if (duplicate.length) return reply.status(409).send({ error: 'Tento účet je již u zákazníka evidován.' });
+      const existingAccounts = await db.select({ id: customerBankAccounts.id, account: customerBankAccounts.account })
+        .from(customerBankAccounts)
+        .where(eq(customerBankAccounts.customerId, request.params.id));
+      const nextCanonical = canonicalBankAccount(parsed.account) || parsed.account;
+      if (existingAccounts.some(row => (canonicalBankAccount(row.account) || row.account) === nextCanonical)) {
+        return reply.status(409).send({ error: 'Tento účet je již u zákazníka evidován.' });
+      }
 
       const [created] = await db.insert(customerBankAccounts).values({
         customerId: request.params.id,
@@ -204,6 +221,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
   fastify.patch<{ Params: { id: string; accId: string }; Body: { account?: string; bankCode?: string; note?: string } }>(
     '/:id/accounts/:accId',
     async (request, reply) => {
+      const [owner] = await db.select({ isArchived: customers.isArchived }).from(customers)
+        .where(eq(customers.id, request.params.id)).limit(1);
+      if (!owner) return reply.code(404).send({ error: 'Zákazník nebyl nalezen.' });
+      if (owner.isArchived) return reply.code(409).send({ error: 'Účty archivovaného zákazníka nelze měnit.' });
       const parsed = parseBankAccountInput(request.body);
       if ('error' in parsed) return reply.status(400).send({ error: parsed.error });
 
@@ -222,9 +243,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       )).limit(1);
       if (!existing.length) return reply.status(404).send({ error: 'Bankovní účet nebyl nalezen.' });
 
-      const sameAccounts = await db.select({ id: customerBankAccounts.id }).from(customerBankAccounts)
-        .where(and(eq(customerBankAccounts.customerId, request.params.id), eq(customerBankAccounts.account, parsed.account)));
-      if (sameAccounts.some((row) => row.id !== request.params.accId)) {
+      const sameAccounts = await db.select({ id: customerBankAccounts.id, account: customerBankAccounts.account }).from(customerBankAccounts)
+        .where(eq(customerBankAccounts.customerId, request.params.id));
+      const nextCanonical = canonicalBankAccount(parsed.account) || parsed.account;
+      if (sameAccounts.some((row) => row.id !== request.params.accId && (canonicalBankAccount(row.account) || row.account) === nextCanonical)) {
         return reply.status(409).send({ error: 'Tento účet je již u zákazníka evidován.' });
       }
 
@@ -242,6 +264,10 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
   fastify.delete<{ Params: { id: string; accId: string } }>(
     '/:id/accounts/:accId',
     async (request, reply) => {
+      const [owner] = await db.select({ isArchived: customers.isArchived }).from(customers)
+        .where(eq(customers.id, request.params.id)).limit(1);
+      if (!owner) return reply.code(404).send({ error: 'Zákazník nebyl nalezen.' });
+      if (owner.isArchived) return reply.code(409).send({ error: 'Účty archivovaného zákazníka nelze měnit.' });
       if (request.params.accId === 'legacy-primary') {
         const cleared = await db.update(customers).set({ bankAccount: null, updatedAt: new Date() })
           .where(eq(customers.id, request.params.id)).returning();
@@ -263,9 +289,14 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
   );
 
   fastify.get<{ Params: { id: string } }>('/:id/credit-ledger', async (request) => {
-    return db.select().from(customerCreditLedger)
+    const rows = await db.select().from(customerCreditLedger)
       .where(eq(customerCreditLedger.customerId, request.params.id))
       .orderBy(desc(customerCreditLedger.createdAt), desc(customerCreditLedger.id));
+    return rows.map(row => ({
+      ...row,
+      scheduleId: hasPermission(request.access, 'schedules.read') ? row.scheduleId : null,
+      receiptSnapshot: presentReceipt(row.receiptSnapshot, request.access),
+    }));
   });
 
   fastify.post<{ Params: { id: string }; Body: { amount?: number; accountId?: string; paymentMethod?: 'cash' | 'bank'; receiptNumber?: string; note?: string } }>(
@@ -280,6 +311,13 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
       try {
         const result = await db.transaction(async (tx) => {
+          const [cust] = await tx.select({
+            id: customers.id,
+            isArchived: customers.isArchived,
+          }).from(customers).where(eq(customers.id, request.params.id)).for('update');
+          if (!cust) throw new PaymentError('Zákazník nebyl nalezen.', 404);
+          if (cust.isArchived) throw new PaymentError('Archivovanému zákazníkovi nelze vrátit přeplatek.', 409);
+
           const updated = await tx.update(customers)
             .set({ creditBalance: sql`${customers.creditBalance} - ${amount}`, updatedAt: new Date() })
             .where(and(eq(customers.id, request.params.id), gte(customers.creditBalance, String(amount))))
@@ -290,7 +328,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             throw new PaymentError('Vyplňte důvod vratky (nejvýše 1000 znaků).',400);
           }
           const noteText = ['Vráceno hotově', request.body?.note].filter(Boolean).join('; ');
-          const document = await reserveCashDocument(tx, 'VPD', todayInPrague(), request.body?.receiptNumber, request.params.id);
+          const document = await reserveCashDocument(tx, 'VPD', todayInPrague(), request.body?.receiptNumber, request.params.id, { purpose: noteText });
 
           const [ledgerEntry] = await tx.insert(customerCreditLedger).values({
             customerId: request.params.id,
@@ -354,30 +392,23 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       }
 
       // 2. Safe Name
-      const name = [String(raw.firstName ?? '').trim(), String(raw.lastName ?? '').trim()].filter(Boolean).join(' ') || String(raw.name ?? '').trim();
+      const firstNamePart = String(raw.firstName ?? '').trim();
+      const lastNamePart = String(raw.lastName ?? '').trim();
+      const structuredName = [firstNamePart, lastNamePart].filter(Boolean).join(' ');
+      const suppliedName = raw.name === undefined ? '' : String(raw.name ?? '').trim();
+      if (structuredName && raw.name !== undefined && suppliedName !== '' && suppliedName !== structuredName) {
+        return reply.code(400).send({ error: 'Jméno osoby zadejte pomocí polí Jméno a Příjmení. Celé jméno musí odpovídat jejich spojení.' });
+      }
+      const name = structuredName || suppliedName;
       if (name.length > 200) return reply.code(400).send({ error: 'Jméno zákazníka může mít nejvýše 200 znaků.' });
 
       // 3. Safe unique IČO (varchar(20).notNull().unique())
-      let safeIco =
+      const safeIco =
         raw.ico && String(raw.ico).trim() !== ''
           ? String(raw.ico).trim().slice(0, 20)
           : raw.ic && String(raw.ic).trim() !== ''
           ? String(raw.ic).trim().slice(0, 20)
           : '';
-
-      if (!safeIco) {
-        safeIco = `FO-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`;
-      }
-
-      // Ensure IČO uniqueness
-      const existingIco = await db
-        .select({ id: customers.id })
-        .from(customers)
-        .where(eq(customers.ico, safeIco))
-        .limit(1);
-      if (existingIco.length > 0) {
-        safeIco = `${safeIco.slice(0, 14)}-${Math.random().toString(36).slice(2, 6)}`;
-      }
 
       // 4. Safe Variable Symbol (varchar(20).notNull())
       const vsVal =
@@ -392,27 +423,39 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       const status = 'inactive' as const;
 
       // 6. Dates and optional fields
-      const createdDate =
-        raw.createdDate && String(raw.createdDate).trim() !== ''
-          ? String(raw.createdDate).trim()
-          : todayInPrague();
+      const rawCreatedDate = raw.createdDate !== undefined && raw.createdDate !== null && String(raw.createdDate).trim() !== ''
+        ? String(raw.createdDate).trim()
+        : null;
+      if (rawCreatedDate !== null && !dateOnlySchema.safeParse(rawCreatedDate).success) {
+        return reply.status(400).send({ error: 'Zadejte platné datum založení ve formátu RRRR-MM-DD.' });
+      }
+      const createdDate = rawCreatedDate ?? todayInPrague();
 
-      const importedAt =
-        raw.importedAt && String(raw.importedAt).trim() !== ''
-          ? new Date(String(raw.importedAt).trim())
-          : null;
+      let importedAt: Date | null = null;
+      if (raw.importedAt !== undefined && raw.importedAt !== null && String(raw.importedAt).trim() !== '') {
+        importedAt = new Date(String(raw.importedAt).trim());
+        if (Number.isNaN(importedAt.getTime())) {
+          return reply.status(400).send({ error: 'Neplatné datum importu.' });
+        }
+      }
 
       const primaryBankAccount =
-        raw.bankAccount && String(raw.bankAccount).trim() !== ''
+        raw.bankAccount !== undefined && raw.bankAccount !== null && String(raw.bankAccount).trim() !== ''
           ? String(raw.bankAccount).trim()
           : null;
+      if (primaryBankAccount !== null) {
+        const [, primaryCode] = primaryBankAccount.replace(/\s+/g, '').split('/');
+        if (!canonicalBankAccount(primaryBankAccount) || primaryCode === '0000') {
+          return reply.status(400).send({ error: 'Zadejte platný bankovní účet včetně kódu banky.' });
+        }
+      }
 
       const customerRecord = {
         id,
         firstName: raw.firstName ? String(raw.firstName).trim() : null,
         lastName: raw.lastName ? String(raw.lastName).trim() : null,
         name,
-        ico: safeIco,
+        ico: safeIco || `FO-${randomUUID().replaceAll('-', '').slice(0, 17)}`,
         dic:
           raw.dic && String(raw.dic).trim() !== ''
             ? String(raw.dic).trim().slice(0, 20)
@@ -457,15 +500,19 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         const [createdCustomer] = await tx.insert(customers).values(customerRecord).returning();
 
         if (rawAccounts?.length) {
+          const seenCanonical = new Set<string>();
           for (const item of rawAccounts) {
             const account = typeof item === 'string'
               ? item.trim()
               : (item.account || item.accountNumber || '').trim();
             if (account) {
-              const [numberPart, bankCode] = account.split('/');
-              if (!numberPart || !/^(\d{1,6}-)?\d{2,10}$/.test(numberPart) || !bankCode || !/^\d{4}$/.test(bankCode)) {
+              const [numberPart, bankCode] = account.replace(/\s+/g, '').split('/');
+              if (!numberPart || !/^(\d{1,6}-)?\d{2,10}$/.test(numberPart) || !bankCode || !/^\d{4}$/.test(bankCode) || bankCode === '0000') {
                 throw new Error('INVALID_BANK_ACCOUNT');
               }
+              const canonical = canonicalBankAccount(account) || account.replace(/\s+/g, '');
+              if (seenCanonical.has(canonical)) continue;
+              seenCanonical.add(canonical);
               await tx.insert(customerBankAccounts).values({
                 customerId: id,
                 account,
@@ -495,6 +542,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       if (error instanceof Error && error.message === 'INVALID_BANK_ACCOUNT') {
         return reply.status(400).send({ error: 'Jeden nebo více bankovních účtů má neplatný formát.' });
       }
+      if (isCustomerIcoConflict(error)) return reply.code(409).send({ error: 'Zákazník s tímto IČO již existuje.' });
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to create customer' });
     }
@@ -587,6 +635,11 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             raw.address && String(raw.address).trim() !== ''
               ? String(raw.address).trim()
               : null;
+          if (raw.street === undefined && raw.city === undefined && raw.zip === undefined) {
+            updates.street = null;
+            updates.city = null;
+            updates.zip = null;
+          }
         }
         if (raw.street !== undefined) {
           updates.street =
@@ -625,10 +678,16 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           }
         }
         if (raw.bankAccount !== undefined) {
-          updates.bankAccount =
-            raw.bankAccount && String(raw.bankAccount).trim() !== ''
-              ? String(raw.bankAccount).trim()
-              : null;
+          const nextPrimary = raw.bankAccount && String(raw.bankAccount).trim() !== ''
+            ? String(raw.bankAccount).trim()
+            : null;
+          if (nextPrimary !== null) {
+            const [, primaryCode] = nextPrimary.replace(/\s+/g, '').split('/');
+            if (!canonicalBankAccount(nextPrimary) || primaryCode === '0000') {
+              return reply.status(400).send({ error: 'Zadejte platný bankovní účet včetně kódu banky.' });
+            }
+          }
+          updates.bankAccount = nextPrimary;
         }
         if (raw.ico !== undefined || raw.ic !== undefined) {
           const iVal = raw.ico || raw.ic;
@@ -637,16 +696,24 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           }
         }
         if (raw.createdDate !== undefined) {
-          updates.createdDate =
-            raw.createdDate && String(raw.createdDate).trim() !== ''
-              ? String(raw.createdDate).trim()
-              : null;
+          const trimmedCreatedDate = raw.createdDate && String(raw.createdDate).trim() !== ''
+            ? String(raw.createdDate).trim()
+            : null;
+          if (trimmedCreatedDate !== null && !dateOnlySchema.safeParse(trimmedCreatedDate).success) {
+            return reply.status(400).send({ error: 'Zadejte platné datum založení ve formátu RRRR-MM-DD.' });
+          }
+          updates.createdDate = trimmedCreatedDate;
         }
         if (raw.importedAt !== undefined) {
-          updates.importedAt =
-            raw.importedAt && String(raw.importedAt).trim() !== ''
-              ? new Date(String(raw.importedAt).trim())
-              : null;
+          if (raw.importedAt && String(raw.importedAt).trim() !== '') {
+            const parsedImportedAt = new Date(String(raw.importedAt).trim());
+            if (Number.isNaN(parsedImportedAt.getTime())) {
+              return reply.status(400).send({ error: 'Neplatné datum importu.' });
+            }
+            updates.importedAt = parsedImportedAt;
+          } else {
+            updates.importedAt = null;
+          }
         }
 
         updates.updatedAt = new Date();
@@ -693,16 +760,19 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
               .filter((row) => row.verificationSource === 'automatic')
               .map((row) => canonicalBankAccount(row.account) || row.account.replace(/\s+/g, '')));
             await tx.delete(customerBankAccounts).where(eq(customerBankAccounts.customerId, id));
+            const seenCanonical = new Set<string>();
             for (const item of rawAccounts) {
               const account = typeof item === 'string'
                 ? item.trim()
                 : (item.account || item.accountNumber || '').trim();
               if (account) {
-                const [numberPart, bankCode] = account.split('/');
-                if (!numberPart || !/^(\d{1,6}-)?\d{2,10}$/.test(numberPart) || !bankCode || !/^\d{4}$/.test(bankCode)) {
+                const [numberPart, bankCode] = account.replace(/\s+/g, '').split('/');
+                if (!numberPart || !/^(\d{1,6}-)?\d{2,10}$/.test(numberPart) || !bankCode || !/^\d{4}$/.test(bankCode) || bankCode === '0000') {
                   throw new Error('INVALID_BANK_ACCOUNT');
                 }
                 const accountKey = canonicalBankAccount(account) || account.replace(/\s+/g, '');
+                if (seenCanonical.has(accountKey)) continue;
+                seenCanonical.add(accountKey);
                 await tx.insert(customerBankAccounts).values({
                   customerId: id,
                   account,
@@ -716,7 +786,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           const [bankAccounts, customerRentals, customerDocuments] = await Promise.all([
             tx.select().from(customerBankAccounts).where(eq(customerBankAccounts.customerId, id)),
             tx.select().from(rentals).where(eq(rentals.customerId, id)),
-            tx.select().from(documents).where(eq(documents.customerId, id)),
+            tx.select().from(documents).where(and(eq(documents.customerId, id), documentReadScope(request.access))),
           ]);
 
           const activeDevicesCount = customerRentals.filter((r) => r.status === 'active').length;
@@ -726,8 +796,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             activeDevicesCount,
             status: resolveCustomerStatus(result[0], activeDevicesCount),
             bankAccounts,
-            rentals: customerRentals,
-            documents: customerDocuments,
+            rentals: hasPermission(request.access, 'rentals.read') ? customerRentals.map(row => presentRental(row, request.access)) : [],
+            documents: customerDocuments.map(doc => presentDocument(doc, request.access)),
           };
         });
 
@@ -742,6 +812,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         if (error instanceof Error && error.message === 'INVALID_BANK_ACCOUNT') {
           return reply.status(400).send({ error: 'Jeden nebo více bankovních účtů má neplatný formát.' });
         }
+        if (isCustomerIcoConflict(error)) return reply.code(409).send({ error: 'Zákazník s tímto IČO již existuje.' });
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to update customer' });
       }
@@ -774,7 +845,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           }
 
           if (custRows[0].isArchived) {
-            throw new Error('Customer is already archived');
+            throw new PaymentError('Zákazník je již archivován.', 409);
           }
 
           // Blokace archivace při existenci aktivních pronájmů
@@ -861,25 +932,37 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           return reply.status(404).send({ error: 'Customer not found' });
         }
         if (!custRows[0].isArchived) {
-          return reply.status(400).send({ error: 'Customer is not archived' });
+          return reply.status(409).send({ error: 'Zákazník není archivován.' });
         }
 
-        const result = await db
-          .update(customers)
-          .set({
-            isArchived: false,
-            archivedAt: null,
-            status: 'inactive',
-            updatedAt: new Date(),
-          })
-          .where(eq(customers.id, id))
-          .returning();
+        const restoredResult = await db.transaction(async (tx) => {
+          const activeRentals = await tx
+            .select({ id: rentals.id })
+            .from(rentals)
+            .where(and(eq(rentals.customerId, id), eq(rentals.status, 'active')));
+          const activeDevicesCount = activeRentals.length;
+          const nextStatus = activeDevicesCount > 0 ? 'active' : 'inactive';
+          const updated = await tx
+            .update(customers)
+            .set({
+              isArchived: false,
+              archivedAt: null,
+              status: nextStatus,
+              updatedAt: new Date(),
+            })
+            .where(eq(customers.id, id))
+            .returning();
+          return updated[0] ? {
+            ...updated[0],
+            activeDevicesCount,
+            status: resolveCustomerStatus(updated[0], activeDevicesCount),
+          } : null;
+        });
 
-        return {
-          ...result[0],
-          activeDevicesCount: 0,
-          status: 'inactive' as const,
-        };
+        if (!restoredResult) {
+          return reply.status(404).send({ error: 'Customer not found' });
+        }
+        return restoredResult;
       } catch (error) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to restore customer' });

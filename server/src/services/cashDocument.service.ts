@@ -1,11 +1,19 @@
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { appSettings, bankTransactions, customers, equipment, paymentAllocations, paymentSchedules, rentals } from '../db/schema.js';
+import { formatRealIco } from '../shared/ico.js';
 import { PaymentError } from './payment.service.js';
 
 type Tx = Pick<typeof db, 'execute' | 'select'>;
 
-export async function reserveCashDocument(tx: Tx, kind: 'PPD' | 'VPD', date: string, requested?: string, customerId?: string) {
+export async function reserveCashDocument(
+  tx: Tx,
+  kind: 'PPD' | 'VPD',
+  date: string,
+  requested?: string,
+  customerId?: string,
+  options?: { purpose?: string; initialCreditAmount?: number },
+) {
   let number = requested?.trim();
   if (!number) {
     const year = Number(date.slice(0, 4));
@@ -32,8 +40,15 @@ export async function reserveCashDocument(tx: Tx, kind: 'PPD' | 'VPD', date: str
   if (!company?.companyName?.trim() || !company?.address?.trim()) throw new PaymentError('Před vystavením dokladu doplňte název a adresu společnosti v Nastavení.');
   const [payer] = customerId ? await tx.select().from(customers).where(eq(customers.id, customerId)) : [];
   const actorRows = await tx.execute(sql`SELECT u.full_name FROM users u WHERE u.id::text = current_setting('app.actor', true)`);
-  const cashierName = actorRows[0]?.full_name ? String(actorRows[0].full_name) : 'Správce';
-  return { receiptNumber: number, cashierName, receiptSnapshot: { cashierName, payerName: payer && ([payer.firstName, payer.lastName].filter(Boolean).join(' ') || payer.name), payerIc: payer?.ico,
+  const cashierName = String(actorRows[0]?.full_name ?? '').trim();
+  if (cashierName.length < 2) {
+    throw new PaymentError('Před vystavením pokladního dokladu doplňte celé jméno uživatele v sekci Můj účet.', 409);
+  }
+  return { receiptNumber: number, cashierName, receiptSnapshot: {
+    date,
+    ...(options?.purpose ? { purpose: options.purpose } : {}),
+    ...(options?.initialCreditAmount && options.initialCreditAmount > 0 ? { initialCreditAmount: options.initialCreditAmount } : {}),
+    cashierName, payerName: payer && ([payer.firstName, payer.lastName].filter(Boolean).join(' ') || payer.name), payerIc: formatRealIco(payer?.ico),
     payerAddress: payer ? [payer.street, payer.city, payer.zip].filter(Boolean).join(', ') || payer.address : undefined,
     providerDetails: company ? {
     companyName: company.companyName, ico: company.ico, dic: company.dic, address: company.address,

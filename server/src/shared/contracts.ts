@@ -25,7 +25,7 @@ export const scheduleAdjustmentSchema = z.object({
 export type ScheduleAdjustmentInput = z.infer<typeof scheduleAdjustmentSchema>;
 export const rentalAttachmentSchema = z.object({
   fileName: z.string().trim().min(1).max(255),
-  fileUrl: z.string().min(1).max(20_000_000).refine(value => /^(data:|https?:\/\/|\/)/i.test(value), 'Neplatný odkaz na dokument.'),
+  fileUrl: z.string().min(1).max(20_000_000).refine(value => /^(data:|https?:\/\/)/i.test(value), 'Neplatný odkaz na dokument.'),
   documentType: z.enum(['contract', 'handover_protocol', 'return_protocol', 'purchase_agreement', 'identity_document', 'invoice', 'other']).default('handover_protocol'),
 }).superRefine((value, ctx) => { const error = documentValidationError(value); if (error) ctx.addIssue({ code: 'custom', message: error }); });
 export type RentalAttachment = z.input<typeof rentalAttachmentSchema>;

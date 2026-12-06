@@ -1,3 +1,5 @@
+import { hasPermission } from '../services/access.service.js';
+import { presentAllocation, presentReceipt, presentSchedule } from '../services/accessPresentation.service.js';
 import { logAccess } from '../services/access.service.js';
 import { adjustSchedule, getScheduleAdjustments } from '../services/scheduleAdjustment.service.js';
 import { canonicalBankAccount, resolveBankMatch } from '../shared/accounts.js';
@@ -14,7 +16,7 @@ import { eq, sql, and, ne, gt, inArray, asc, desc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getErrorMessage } from '../utils/errors.js';
-import { isPeriodBeyondHorizon, maxBillingPeriod } from '../utils/billingHorizon.js';
+import { accountingPeriodSql, isPeriodBeyondHorizon, maxBillingPeriod, scheduleAccountingPeriod } from '../utils/billingHorizon.js';
 
 const SCHEDULE_STATUSES = ['paid', 'partially_paid', 'unpaid', 'overdue', 'prepaid', 'cancelled'] as const;
 type ScheduleStatus = typeof SCHEDULE_STATUSES[number];
@@ -96,6 +98,24 @@ interface AllocationWriteBody {
 
 type FinanceDbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+async function latestSchedulePaymentDate(tx: FinanceDbTransaction, scheduleId: string, excludedPayment?: string) {
+  const [latest] = await tx.execute<{ payment_date: string | null }>(sql`
+    SELECT max(payment_date)::text AS payment_date FROM (
+      SELECT b.date AS payment_date
+      FROM payment_allocations a
+      JOIN bank_transactions b ON b.id = a.bank_transaction_id
+      WHERE a.payment_schedule_id = ${scheduleId} AND a.amount > 0
+        AND b.status <> 'cancelled' AND b.id IS DISTINCT FROM ${excludedPayment ?? null}
+      UNION ALL
+      SELECT (max(created_at) FILTER (WHERE entry_type = 'credit_applied') AT TIME ZONE 'Europe/Prague')::date
+      FROM customer_credit_ledger
+      WHERE schedule_id = ${scheduleId} AND entry_type IN ('credit_applied', 'credit_released')
+      HAVING sum(amount) < 0
+    ) AS payments
+  `);
+  return latest.payment_date;
+}
+
 async function detachPaymentAllocations(
   tx: FinanceDbTransaction,
   transactionId: string,
@@ -130,9 +150,10 @@ async function detachPaymentAllocations(
 
     const paidAmount = cents(schedule.paidAmount) - removedAmount;
     const remainingAmount = cents(schedule.scheduledAmount) - paidAmount;
-    const isOverdue = schedule.dueDate < today || schedule.period < currentMonth;
+    const accountingPeriod = scheduleAccountingPeriod(schedule);
+    const isOverdue = schedule.dueDate < today || accountingPeriod < currentMonth;
     const status: ScheduleStatus = remainingAmount <= 0
-      ? (schedule.isPrepaid || schedule.period > currentMonth ? 'prepaid' : 'paid')
+      ? (schedule.isPrepaid || accountingPeriod > currentMonth ? 'prepaid' : 'paid')
       : paidAmount > 0
         ? 'partially_paid'
         : isOverdue ? 'overdue' : 'unpaid';
@@ -141,6 +162,7 @@ async function detachPaymentAllocations(
       paidAmount: decimal(paidAmount),
       remainingAmount: decimal(remainingAmount),
       status,
+      lastPaymentDate: paidAmount > 0n ? await latestSchedulePaymentDate(tx, scheduleId, transactionId) : null,
       updatedAt: new Date(),
     }).where(eq(paymentSchedules.id, scheduleId));
   }
@@ -202,12 +224,21 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     if (total < allocated) return reply.code(400).send({error:'Přijatá hotovost nesmí být nižší než součet úhrad předpisů.'});
     if (total <= 0n) return reply.code(400).send({ error: 'Částka musí být kladná.' });
     const id = `TX-CASH-${randomUUID()}`;
-    const document = await reserveCashDocument(db, 'PPD', data.paymentDate, data.receiptNumber, customerId);
+    const creditCents = total - allocated;
+    const document = await reserveCashDocument(db, 'PPD', data.paymentDate, data.receiptNumber, customerId, {
+      purpose: data.note?.trim() || 'Příjmový pokladní doklad za pronájem zařízení',
+      initialCreditAmount: creditCents > 0n ? Number(decimal(creditCents)) : undefined,
+    });
     await db.insert(bankTransactions).values({ id, date: data.paymentDate, amount: decimal(total), counterAccount: 'POKLADNA', counterAccountName: 'Hotovost', vs: '', paymentType: 'cash', ...document, message: data.note });
     await pairPayment(id, pairing);
     await snapshotCashItems(db, id);
     const [payment] = await db.select().from(bankTransactions).where(eq(bankTransactions.id, id));
-    return reply.code(201).send(payment);
+    if (request.access?.roleId === 'admin') return reply.code(201).send(payment);
+    return reply.code(201).send({
+      id: payment.id, date: payment.date, amount: payment.amount, status: payment.status,
+      customerId: payment.customerId, receiptNumber: payment.receiptNumber, paymentType: payment.paymentType,
+      receiptSnapshot: presentReceipt(payment.receiptSnapshot, request.access),
+    });
   });
 
   fastify.post('/settlements', async (request, reply) => {
@@ -221,6 +252,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       if (isPeriodBeyondHorizon(schedule.period)) throw new PaymentError('Kredit lze čerpat nejvýše na aktuální měsíc.');
       if (cents(schedule.remainingAmount) <= 0n) continue;
       const [payer] = await db.select().from(customers).where(eq(customers.id, schedule.customerId)).for('update');
+      if (payer?.isArchived) throw new PaymentError('Archivovanému zákazníkovi nelze započítat kredit.', 409);
       const applied = parsed.data.useAvailableCredit ? minCents(cents(schedule.remainingAmount), cents(payer?.creditBalance ?? '0')) : cents(schedule.remainingAmount);
       if (parsed.data.useAvailableCredit && applied === 0n) continue;
       if (!payer || cents(payer.creditBalance) < applied) throw new PaymentError('K vyrovnání není dostatek kreditu. Zaúčtujte skutečnou platbu nebo použijte odpis pohledávky.');
@@ -240,7 +272,15 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         await tx.execute(sql`SELECT id FROM bank_transactions WHERE id = ${id} FOR UPDATE`);
         const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).limit(1);
         if (!payment) return null;
+        if (payment.status === 'cancelled') throw new PaymentError('Stornovanou platbu nelze odpárovat.');
         if (payment.paymentType !== 'bank') throw new Error('Only bank payments can be unpaired');
+        if (payment.status === 'unassigned') throw new PaymentError('Platba již není spárována.', 409);
+        const allocCustomerRows = await tx.select({ customerId: paymentAllocations.customerId }).from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id));
+        const linkedCustomerIds = [...new Set([payment.customerId, ...allocCustomerRows.map(row => row.customerId)].filter((cid): cid is string => Boolean(cid)))];
+        if (linkedCustomerIds.length > 0) {
+          const archivedLinked = await tx.select({ id: customers.id }).from(customers).where(and(inArray(customers.id, linkedCustomerIds), eq(customers.isArchived, true))).limit(1);
+          if (archivedLinked.length > 0) throw new PaymentError('Platbu archivovaného zákazníka nelze odpárovat.', 409);
+        }
 
         const reason = operationReason.safeParse(request.body);
         if (!reason.success) throw new PaymentError('Vyplňte důvod odpárování.',400);
@@ -248,6 +288,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         await logAccess(tx,request.user.userId,'UNPAIR',null,{id,reason:reason.data.note});
         const [updated] = await tx.update(bankTransactions).set({
           status: 'unassigned',
+          customerId: null,
           pairingReason: 'Odpárováno uživatelem: '+reason.data.note,
           pairingPriority: null,
           updatedAt: new Date(),
@@ -287,6 +328,12 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         if (payment.status === 'cancelled') return { ...payment, pairingReason: null, clientNote: payment.message, systemNote: null, cancellationNote: readCancellationNote(payment.pairingReason), allocations: await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id)) };
 
         if (!note) throw new PaymentError('Vyplňte důvod storna.',400);
+        const allocCustomerRows = await tx.select({ customerId: paymentAllocations.customerId }).from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id));
+        const linkedCustomerIds = [...new Set([payment.customerId, ...allocCustomerRows.map(row => row.customerId)].filter((cid): cid is string => Boolean(cid)))];
+        if (linkedCustomerIds.length > 0) {
+          const archivedLinked = await tx.select({ id: customers.id }).from(customers).where(and(inArray(customers.id, linkedCustomerIds), eq(customers.isArchived, true))).limit(1);
+          if (archivedLinked.length > 0) throw new PaymentError('Platbu archivovaného zákazníka nelze stornovat.', 409);
+        }
         await detachPaymentAllocations(tx, id, true);
         const [updated] = await tx.update(bankTransactions).set({
           status: 'cancelled',
@@ -479,13 +526,15 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         const cancelledAtValue = cancelledAtRaw
           ? new Date(String(cancelledAtRaw))
           : tx.updatedAt;
+        const unlinkedOrphan = txAllocs.length === 0 && txCredits.length === 0 && (tx.status === 'unassigned' || tx.status === 'requires_confirmation');
+        const resolvedCustomerId = unlinkedOrphan ? null : (tx.customerId ?? txAllocs[0]?.customerId ?? txCredits[0]?.customerId ?? null);
         return {
           ...tx,
           receivedByUsername: receivedBy.get(tx.id) || username(tx.cashierName),
-          cancelledByUsername: username(cancelEvent?.actor),
+          cancelledByUsername: tx.status === 'cancelled' ? username(cancelEvent?.actor) : null,
           pairingReason: tx.status === 'cancelled' ? null : tx.pairingReason,
           cancellationNote: tx.status === 'cancelled' ? readCancellationNote(cancelEvent?.pairing_reason) : null,
-          customerId: tx.customerId ?? txAllocs[0]?.customerId ?? txCredits[0]?.customerId ?? null,
+          customerId: resolvedCustomerId,
           creditAmount: Number(decimal(txCredits.reduce((sum, entry) => sum + cents(entry.amount), 0n))),
           clientNote: tx.message,
           systemNote: tx.status === 'cancelled' ? null : tx.pairingReason,
@@ -496,21 +545,27 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       });
 
       if (request.access?.roleId === 'admin') return txsWithAllocations;
-      const linkedCustomers = new Map((await db.select({ id:customers.id, name:customers.name }).from(customers)).map(row => [row.id,row.name]));
-      const canPair = request.access?.permissions.includes('payments.pair');
+      const canReadCustomers = hasPermission(request.access, 'customers.read');
+      const linkedCustomers = new Map(canReadCustomers
+        ? (await db.select({ id: customers.id, name: customers.name }).from(customers)).map(row => [row.id, row.name])
+        : []);
+      const canReadAllocations = canReadCustomers && hasPermission(request.access, 'schedules.read');
+      const canReadActors = hasPermission(request.access, 'accounts.manage') || hasPermission(request.access, 'audit.read');
+      const canPair = hasPermission(request.access, 'payments.pair');
       return txsWithAllocations.map(tx => ({
         id: tx.id, date: tx.date, amount: tx.amount, status: tx.status, paymentType: tx.paymentType,
-        receiptNumber: tx.receiptNumber, receiptSnapshot: tx.receiptSnapshot,
-        receivedByUsername: tx.receivedByUsername, cancelledByUsername: tx.cancelledByUsername,
+        receiptNumber: tx.receiptNumber, receiptSnapshot: presentReceipt(tx.receiptSnapshot, request.access),
+        receivedByUsername: canReadActors ? tx.receivedByUsername : null,
+        cancelledByUsername: canReadActors ? tx.cancelledByUsername : null,
         cancelledAt: tx.cancelledAt, cancellationNote: tx.cancellationNote, creditAmount: tx.creditAmount,
         counterAccount: tx.counterAccount, counterAccountName: tx.counterAccountName, vs: tx.vs, message: tx.message,
-        customerId: tx.customerId, payerDisplayName: tx.customerId ? linkedCustomers.get(tx.customerId) : null,
+        customerId: canReadCustomers ? tx.customerId : null, payerDisplayName: tx.customerId ? linkedCustomers.get(tx.customerId) ?? null : null,
         matchSuggestion: canPair ? tx.matchSuggestion : undefined,
-        allocations: tx.allocations.map(a => ({
+        allocations: canReadAllocations ? tx.allocations.map(a => presentAllocation({
           id:a.id, bankTransactionId:a.bankTransactionId, paymentScheduleId:a.paymentScheduleId,
           customerId:a.customerId, deviceId:a.deviceId, amount:a.amount, originalAmount:a.originalAmount,
           allocatedAt:a.allocatedAt, paymentType:a.paymentType, receiptNumber:a.receiptNumber,
-        })),
+        }, request.access)) : [],
       }));
     } catch (error) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
@@ -547,14 +602,14 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           : null;
         return {
           id: row.id,
-          customerId: row.customerId,
+          customerId: hasPermission(request.access, 'customers.read') ? row.customerId : null,
           date: pragueDateFromTimestamp(row.createdAt),
           createdAt: row.createdAt.toISOString(),
           amount: Number(decimal(absCents)),
           receiptNumber: row.receiptNumber ?? null,
-          receiptSnapshot: row.receiptSnapshot ?? null,
+          receiptSnapshot: presentReceipt(row.receiptSnapshot, request.access),
           note: row.note ?? null,
-          payerDisplayName: snapshotPayerName || row.customerName || null,
+          payerDisplayName: hasPermission(request.access, 'customers.read') ? snapshotPayerName || row.customerName || null : null,
         };
       });
     } catch (error: unknown) {
@@ -615,51 +670,92 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     try {
       const { id } = request.params;
       const body = request.body || {};
-      const [existing] = await db.select().from(bankTransactions).where(eq(bankTransactions.id, id)).for('update');
-      if (!existing) return reply.code(404).send({ error: 'Platba nebyla nalezena.' });
-      if (existing.paymentType === 'cash' && body.cashierName !== undefined && body.cashierName !== existing.cashierName) throw new PaymentError('Pokladníka vystaveného dokladu nelze přepsat.');
-      for (const field of ['amount', 'date', 'paymentType', 'receiptNumber'] as const) {
-        if (body[field] !== undefined && String(body[field]) !== String(existing[field])) throw new PaymentError('Účetní údaje platby nelze přepsat. Použijte storno.');
-      }
-      if (body.status !== undefined && body.status !== existing.status) throw new PaymentError('Stav platby určuje její přiřazení.');
-      const updates: Partial<typeof bankTransactions.$inferInsert> = { updatedAt: new Date() };
-      if (body.date !== undefined) updates.date = body.date;
-      if (body.counterAccount !== undefined) updates.counterAccount = body.counterAccount;
-      if (body.counterAccountName !== undefined) updates.counterAccountName = body.counterAccountName;
-      if (body.vs !== undefined) updates.vs = body.vs;
-      if (body.clientNote !== undefined) updates.message = body.clientNote;
-      else if (body.message !== undefined) updates.message = body.message;
-      if (body.status !== undefined) {
-        if (!BANK_TRANSACTION_STATUSES.includes(body.status as BankTransactionStatus)) {
-          return reply.status(400).send({ error: 'Invalid transaction status' });
+      const updatedTx = await db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, id)).for('update');
+        if (!existing) return null;
+        if (existing.paymentType === 'cash' && body.cashierName !== undefined && body.cashierName !== existing.cashierName) throw new PaymentError('Pokladníka vystaveného dokladu nelze přepsat.');
+        if (body.amount !== undefined && cents(body.amount) !== cents(existing.amount)) {
+          throw new PaymentError('Účetní údaje platby nelze přepsat. Použijte storno.');
         }
-        updates.status = body.status as BankTransactionStatus;
-      }
-      if (body.paymentType !== undefined) {
-        if (!PAYMENT_TYPES.includes(body.paymentType as PaymentType)) {
-          return reply.status(400).send({ error: 'Invalid payment type' });
+        for (const field of ['date', 'paymentType', 'receiptNumber'] as const) {
+          if (body[field] !== undefined && String(body[field]) !== String(existing[field])) {
+            throw new PaymentError('Účetní údaje platby nelze přepsat. Použijte storno.');
+          }
         }
-        updates.paymentType = body.paymentType as PaymentType;
-      }
-      if (body.receiptNumber !== undefined) updates.receiptNumber = body.receiptNumber;
-      if (body.cashierName !== undefined) updates.cashierName = body.cashierName;
-      if (body.isSuspiciousDuplicate !== undefined) updates.isSuspiciousDuplicate = body.isSuspiciousDuplicate;
-      if (body.rawCsvRow !== undefined) updates.rawCsvRow = body.rawCsvRow;
-      if (body.systemNote !== undefined) updates.pairingReason = body.systemNote;
-      else if (body.pairingReason !== undefined) updates.pairingReason = body.pairingReason;
-      if (body.pairingPriority !== undefined) updates.pairingPriority = body.pairingPriority;
+        if (existing.paymentType === 'cash') {
+          const nextCashMsg = body.clientNote !== undefined ? body.clientNote : body.message;
+          if (
+            (body.counterAccount !== undefined && body.counterAccount !== existing.counterAccount)
+            || (body.counterAccountName !== undefined && body.counterAccountName !== existing.counterAccountName)
+            || (body.vs !== undefined && body.vs !== existing.vs)
+            || (nextCashMsg !== undefined && nextCashMsg !== existing.message)
+            || (body.rawCsvRow !== undefined && body.rawCsvRow !== existing.rawCsvRow)
+          ) {
+            throw new PaymentError('Účetní údaje hotovostního dokladu (PPD) nelze přepsat.', 409);
+          }
+        }
+        if (body.status !== undefined && body.status !== existing.status) throw new PaymentError('Stav platby určuje její přiřazení.');
+        if (existing.customerId) {
+          const [ownerCust] = await tx.select({ isArchived: customers.isArchived }).from(customers).where(eq(customers.id, existing.customerId)).limit(1);
+          if (ownerCust?.isArchived) throw new PaymentError('Platbu archivovaného zákazníka nelze upravovat.', 409);
+        }
+        if (existing.status === 'cancelled') {
+          const nextMsg = body.clientNote !== undefined ? body.clientNote : body.message;
+          const nextReason = body.systemNote !== undefined ? body.systemNote : body.pairingReason;
+          if (
+            (body.counterAccount !== undefined && body.counterAccount !== existing.counterAccount)
+            || (body.counterAccountName !== undefined && body.counterAccountName !== existing.counterAccountName)
+            || (body.vs !== undefined && body.vs !== existing.vs)
+            || (nextMsg !== undefined && nextMsg !== existing.message)
+            || (nextReason !== undefined && nextReason !== existing.pairingReason)
+            || (body.pairingPriority !== undefined && body.pairingPriority !== existing.pairingPriority)
+            || (body.isSuspiciousDuplicate !== undefined && body.isSuspiciousDuplicate !== existing.isSuspiciousDuplicate)
+            || (body.rawCsvRow !== undefined && body.rawCsvRow !== existing.rawCsvRow)
+          ) {
+            throw new PaymentError('Stornovanou platbu již nelze upravovat.', 409);
+          }
+        }
+        const updates: Partial<typeof bankTransactions.$inferInsert> = { updatedAt: new Date() };
+        if (body.date !== undefined) updates.date = body.date;
+        if (body.counterAccount !== undefined) updates.counterAccount = body.counterAccount;
+        if (body.counterAccountName !== undefined) updates.counterAccountName = body.counterAccountName;
+        if (body.vs !== undefined) updates.vs = body.vs;
+        if (body.clientNote !== undefined) updates.message = body.clientNote;
+        else if (body.message !== undefined) updates.message = body.message;
+        if (body.status !== undefined) {
+          if (!BANK_TRANSACTION_STATUSES.includes(body.status as BankTransactionStatus)) {
+            throw new PaymentError('Neplatný stav platby.', 400);
+          }
+          updates.status = body.status as BankTransactionStatus;
+        }
+        if (body.paymentType !== undefined) {
+          if (!PAYMENT_TYPES.includes(body.paymentType as PaymentType)) {
+            throw new PaymentError('Neplatný typ platby.', 400);
+          }
+          updates.paymentType = body.paymentType as PaymentType;
+        }
+        if (body.receiptNumber !== undefined) updates.receiptNumber = body.receiptNumber;
+        if (body.cashierName !== undefined) updates.cashierName = body.cashierName;
+        if (body.isSuspiciousDuplicate !== undefined) updates.isSuspiciousDuplicate = body.isSuspiciousDuplicate;
+        if (body.rawCsvRow !== undefined) updates.rawCsvRow = body.rawCsvRow;
+        if (body.systemNote !== undefined) updates.pairingReason = body.systemNote;
+        else if (body.pairingReason !== undefined) updates.pairingReason = body.pairingReason;
+        if (body.pairingPriority !== undefined) updates.pairingPriority = body.pairingPriority;
 
-      const result = await db
-        .update(bankTransactions)
-        .set(updates)
-        .where(eq(bankTransactions.id, id))
-        .returning();
+        const result = await tx
+          .update(bankTransactions)
+          .set(updates)
+          .where(eq(bankTransactions.id, id))
+          .returning();
 
-      if (result.length === 0) {
-        return reply.status(404).send({ error: 'Transaction not found' });
+        if (result.length === 0) return null;
+        const allocs = await tx.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id));
+        return { ...result[0], allocations: allocs };
+      });
+      if (!updatedTx) {
+        return reply.status(404).send({ error: 'Platba nebyla nalezena.' });
       }
-      const allocs = await db.select().from(paymentAllocations).where(eq(paymentAllocations.bankTransactionId, id));
-      return { ...result[0], allocations: allocs };
+      return updatedTx;
     } catch (error) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
@@ -685,7 +781,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           unpaid: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} != 'paid' AND ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.dueDate} >= ${today} THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
         })
         .from(paymentSchedules)
-        .where(and(eq(paymentSchedules.customerId, customerId), ne(paymentSchedules.status, 'cancelled'), sql`(${paymentSchedules.period} <= ${today.slice(0, 7)} OR ${paymentSchedules.dueDate} < ${today} OR (${paymentSchedules.period} = 'ODKUP' AND ${paymentSchedules.dueDate} <= ${today}))`));
+        .where(and(eq(paymentSchedules.customerId, customerId), ne(paymentSchedules.status, 'cancelled'), sql`${accountingPeriodSql} <= ${today.slice(0, 7)}`));
 
         const overdue = Number(result[0]?.overdue || 0);
         const unpaid = Number(result[0]?.unpaid || 0);
@@ -719,11 +815,12 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           remainingAmount: sql<number>`SUM(${paymentSchedules.remainingAmount})`,
           unpaidAmount: sql<number>`SUM(CASE WHEN ${paymentSchedules.remainingAmount} > 0 THEN ${paymentSchedules.remainingAmount} ELSE 0 END)`,
           paidCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.scheduledAmount} > 0 AND ${paymentSchedules.paidAmount} > 0 AND ${paymentSchedules.remainingAmount} <= 0 THEN 1 ELSE 0 END)`,
+          waivedCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.scheduledAmount} <= 0 THEN 1 ELSE 0 END)`,
           partialCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.status} = 'partially_paid' AND ${paymentSchedules.remainingAmount} > 0 THEN 1 ELSE 0 END)`,
           unpaidCount: sql<number>`SUM(CASE WHEN ${paymentSchedules.remainingAmount} > 0 AND ${paymentSchedules.paidAmount} = 0 THEN 1 ELSE 0 END)`,
         })
         .from(paymentSchedules)
-        .where(and(eq(paymentSchedules.period, period), ne(paymentSchedules.status, 'cancelled')));
+        .where(and(sql`${accountingPeriodSql} = ${period}`, ne(paymentSchedules.status, 'cancelled')));
 
         const overdueResult = await db.select({
           overdueAmount: sql<number>`SUM(${paymentSchedules.remainingAmount})`,
@@ -733,26 +830,27 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         .where(
           and(
             ne(paymentSchedules.status, 'cancelled'),
-            sql`${paymentSchedules.period} < ${period}`,
+            sql`${accountingPeriodSql} < ${period}`,
             sql`${paymentSchedules.remainingAmount} > 0`,
             sql`${paymentSchedules.dueDate} < ${today}`
           )
         );
 
-        const unassignedTx = await db.select({
+        const unassignedTx = hasPermission(request.access, 'payments.read') ? await db.select({
           count: sql<number>`COUNT(*)`,
           amount: sql<number>`SUM(${bankTransactions.amount})`,
         })
         .from(bankTransactions)
-        .where(sql`${bankTransactions.status} IN ('unassigned', 'requires_confirmation')`);
+        .where(sql`${bankTransactions.status} IN ('unassigned', 'requires_confirmation')`) : [];
 
         return {
-          totalSchedules: await db.select({ count: sql<number>`COUNT(*)` }).from(paymentSchedules).where(and(eq(paymentSchedules.period, period), ne(paymentSchedules.status, 'cancelled'))).then(r => Number(r[0].count) || 0),
+          totalSchedules: await db.select({ count: sql<number>`COUNT(*)` }).from(paymentSchedules).where(and(sql`${accountingPeriodSql} = ${period}`, ne(paymentSchedules.status, 'cancelled'))).then(r => Number(r[0].count) || 0),
           scheduledAmount: Number(result[0]?.scheduledAmount) || 0,
           paidAmount: Number(result[0]?.paidAmount) || 0,
           remainingAmount: Number(result[0]?.remainingAmount) || 0,
           unpaidAmount: Number(result[0]?.unpaidAmount) || 0,
           paidCount: Number(result[0]?.paidCount) || 0,
+          waivedCount: Number(result[0]?.waivedCount) || 0,
           partialCount: Number(result[0]?.partialCount) || 0,
           unpaidCount: Number(result[0]?.unpaidCount) || 0,
           overdueAmount: Number(overdueResult[0]?.overdueAmount) || 0,
@@ -781,8 +879,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           rentalId: paymentSchedules.rentalId,
           customerId: paymentSchedules.customerId,
           period: paymentSchedules.period,
-          periodMonth: paymentSchedules.periodMonth,
-          periodYear: paymentSchedules.periodYear,
+          periodMonth: sql<number>`case when ${paymentSchedules.period} = 'ODKUP' then extract(month from ${paymentSchedules.dueDate})::int else ${paymentSchedules.periodMonth} end`,
+          periodYear: sql<number>`case when ${paymentSchedules.period} = 'ODKUP' then extract(year from ${paymentSchedules.dueDate})::int else ${paymentSchedules.periodYear} end`,
           variableSymbol: paymentSchedules.variableSymbol,
           periodStartDate: paymentSchedules.periodStartDate,
           periodEndDate: paymentSchedules.periodEndDate,
@@ -832,7 +930,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         !(isPeriodBeyondHorizon(schedule.period)
           && (schedule.status === 'unpaid' || schedule.status === 'overdue')
           && cents(schedule.paidAmount) === 0n))
-        .map(schedule => ({ ...schedule, writeOff: writeOffs.get(schedule.id), adjustments: adjustments.get(schedule.id) ?? [] }));
+        .map(schedule => presentSchedule({ ...schedule, writeOff: writeOffs.get(schedule.id), adjustments: adjustments.get(schedule.id) ?? [] }, request.access));
     } catch (error: unknown) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
@@ -854,22 +952,38 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         const normalized: Array<typeof paymentSchedules.$inferInsert> = [];
         for (const item of items) {
           if (!item.period || !/^\d{4}-(0[1-9]|1[0-2])$/.test(item.period)) {
-            throw new Error('Schedule period must use YYYY-MM format');
+            throw new PaymentError('Období předpisu musí být ve formátu RRRR-MM.', 400);
           }
           if (isPeriodBeyondHorizon(item.period)) {
-            throw new Error(`Schedule period must not be later than ${maxBillingPeriod()}`);
+            throw new PaymentError(`Období předpisu nesmí být po ${maxBillingPeriod()}.`, 400);
           }
           let rentalId = item.rentalId;
+          if (rentalId !== undefined && !z.uuid().safeParse(rentalId).success) {
+            throw new PaymentError('Neplatný identifikátor pronájmu.', 400);
+          }
           if (!rentalId && item.deviceId) {
+            if (!z.uuid().safeParse(item.deviceId).success) {
+              throw new PaymentError('Neplatný identifikátor zařízení.', 400);
+            }
             const [activeRental] = await tx.select({ id: rentals.id })
               .from(rentals)
               .where(and(eq(rentals.equipmentId, item.deviceId), eq(rentals.status, 'active')))
               .limit(1);
             rentalId = activeRental?.id;
           }
-          if (!rentalId) throw new Error('rentalId is required for every schedule');
+          if (!rentalId) throw new PaymentError('Vyberte pronájem předpisu.', 400);
           const [rental] = await tx.select().from(rentals).where(eq(rentals.id, rentalId));
-          if (!rental || (item.customerId && item.customerId !== rental.customerId)) throw new PaymentError('Předpis musí patřit zákazníkovi pronájmu.');
+          if (!rental) throw new PaymentError('Pronájem nebyl nalezen.', 404);
+          if (item.customerId && item.customerId !== rental.customerId) throw new PaymentError('Předpis musí patřit zákazníkovi pronájmu.', 400);
+          if (rental.status !== 'active') throw new PaymentError('Předpis lze vytvořit pouze k aktivnímu pronájmu.', 409);
+          const [cust] = await tx.select({ isArchived: customers.isArchived }).from(customers).where(eq(customers.id, rental.customerId)).limit(1);
+          if (cust?.isArchived) throw new PaymentError('Archivovanému zákazníkovi nelze vytvořit předpis.', 409);
+          if (rental.equipmentId) {
+            const [eqRow] = await tx.select({ isArchived: equipment.isArchived, status: equipment.status }).from(equipment).where(eq(equipment.id, rental.equipmentId)).limit(1);
+            if (eqRow?.isArchived || ['archived', 'sold'].includes(eqRow?.status ?? '')) {
+              throw new PaymentError('Archivovanému nebo prodanému zařízení nelze vytvořit předpis.', 409);
+            }
+          }
           const scheduledAmount = multiplyMoney(rental.monthlyPrice, rental.quantity);
           if (item.paidAmount && cents(item.paidAmount) !== 0n) throw new PaymentError('Úhrada vzniká pouze přiřazením platby.');
 
@@ -877,7 +991,19 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           const periodYear = Number(yearText);
           const periodMonth = Number(monthText);
           const daysInMonth = new Date(periodYear, periodMonth, 0).getDate();
-          const status: ScheduleStatus = 'unpaid';
+          const periodStartDate = item.periodStartDate || `${item.period}-01`;
+          const periodEndDate = item.periodEndDate || `${item.period}-${String(daysInMonth).padStart(2, '0')}`;
+          const dueDate = item.dueDate || `${item.period}-15`;
+          if (periodEndDate < periodStartDate) {
+            throw new PaymentError('Konec období předpisu nesmí předcházet jeho začátku.', 400);
+          }
+          const today = todayInPrague();
+          const currentMonth = today.slice(0, 7);
+          const status: ScheduleStatus = cents(scheduledAmount) <= 0n
+            ? 'paid'
+            : (dueDate < today || item.period < currentMonth)
+              ? 'overdue'
+              : 'unpaid';
           const suppliedId = item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item.id)
             ? item.id
             : undefined;
@@ -890,9 +1016,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
             periodMonth,
             periodYear,
             variableSymbol: item.variableSymbol ?? item.vs ?? null,
-            periodStartDate: item.periodStartDate || `${item.period}-01`,
-            periodEndDate: item.periodEndDate || `${item.period}-${String(daysInMonth).padStart(2, '0')}`,
-            dueDate: item.dueDate || `${item.period}-15`,
+            periodStartDate,
+            periodEndDate,
+            dueDate,
             scheduledAmount,
             paidAmount: '0.00',
             remainingAmount: scheduledAmount,
@@ -908,9 +1034,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     } catch (error: unknown) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
-      const message = getErrorMessage(error);
-      const isValidationError = message.includes('must') || message.includes('required');
-      return reply.status(isValidationError ? 400 : 500).send({ error: isValidationError ? message : 'Failed to create schedules' });
+      return reply.status(500).send({ error: 'Předpis se nepodařilo vytvořit.' });
     }
   });
 
@@ -934,44 +1058,81 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     try {
       const { id } = request.params;
       const body = request.body || {};
-      const [existing] = await db.select().from(paymentSchedules).where(eq(paymentSchedules.id, id)).for('update');
-      if (!existing) return reply.code(404).send({ error: 'Předpis nebyl nalezen.' });
-      if (body.paidAmount !== undefined && cents(body.paidAmount) !== cents(existing.paidAmount)) throw new PaymentError('Uhrazenou částku lze změnit pouze přiřazením platby.');
-      if (body.scheduledAmount !== undefined && cents(body.scheduledAmount) !== cents(existing.scheduledAmount)) throw new PaymentError('Cenu předpisu lze změnit úpravou pronájmu nebo vyúčtováním.');
-      if (body.remainingAmount !== undefined && body.status !== 'cancelled' && cents(body.remainingAmount) !== cents(existing.remainingAmount)) throw new PaymentError('Zůstatek předpisu vypočítává server.');
-      const updates: Partial<typeof paymentSchedules.$inferInsert> = { updatedAt: new Date() };
-      if (body.scheduledAmount !== undefined) updates.scheduledAmount = String(body.scheduledAmount);
-      if (body.paidAmount !== undefined) updates.paidAmount = String(body.paidAmount);
-      if (body.remainingAmount !== undefined) updates.remainingAmount = String(body.remainingAmount);
-      if (body.dueDate !== undefined) updates.dueDate = body.dueDate;
-      if (body.periodStartDate !== undefined) updates.periodStartDate = body.periodStartDate;
-      if (body.periodEndDate !== undefined) updates.periodEndDate = body.periodEndDate;
-      if (body.variableSymbol !== undefined) updates.variableSymbol = body.variableSymbol;
-      if (body.status !== undefined) {
-        if (!SCHEDULE_STATUSES.includes(body.status as ScheduleStatus)) {
-          return reply.status(400).send({ error: 'Invalid schedule status' });
+      const updatedSchedule = await db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(paymentSchedules).where(eq(paymentSchedules.id, id)).for('update');
+        if (!existing) return null;
+        const [ownerCust] = await tx.select({ isArchived: customers.isArchived }).from(customers).where(eq(customers.id, existing.customerId)).limit(1);
+        if (ownerCust?.isArchived) throw new PaymentError('Předpis archivovaného zákazníka nelze upravovat.', 409);
+        if (body.paidAmount !== undefined && cents(body.paidAmount) !== cents(existing.paidAmount)) throw new PaymentError('Uhrazenou částku lze změnit pouze přiřazením platby.');
+        if (body.scheduledAmount !== undefined && cents(body.scheduledAmount) !== cents(existing.scheduledAmount)) throw new PaymentError('Cenu předpisu lze změnit úpravou pronájmu nebo vyúčtováním.');
+        if (body.remainingAmount !== undefined && body.status !== 'cancelled' && cents(body.remainingAmount) !== cents(existing.remainingAmount)) throw new PaymentError('Zůstatek předpisu vypočítává server.');
+        if (existing.status === 'cancelled') {
+          if (
+            (body.status !== undefined && body.status !== 'cancelled')
+            || (body.dueDate !== undefined && body.dueDate !== existing.dueDate)
+            || (body.periodStartDate !== undefined && body.periodStartDate !== existing.periodStartDate)
+            || (body.periodEndDate !== undefined && body.periodEndDate !== existing.periodEndDate)
+            || (body.variableSymbol !== undefined && body.variableSymbol !== existing.variableSymbol)
+            || (body.isPrepaid !== undefined && body.isPrepaid !== existing.isPrepaid)
+            || (body.lastPaymentDate !== undefined && body.lastPaymentDate !== existing.lastPaymentDate)
+            || (body.invoiceNumber !== undefined && body.invoiceNumber !== existing.invoiceNumber)
+          ) {
+            throw new PaymentError('Stornovaný předpis již nelze upravovat.', 409);
+          }
         }
-        if (body.status !== 'cancelled' && body.status !== existing.status) throw new PaymentError('Stav platby vypočítává server.');
-        updates.status = body.status as ScheduleStatus;
-        if (body.status === 'cancelled') { updates.paidAmount = '0.00'; updates.remainingAmount = '0.00'; updates.cancelledAt = new Date(); updates.cancelledBy = request.user.userId; }
+        const nextPeriodStartDate = body.periodStartDate ?? existing.periodStartDate;
+        const nextPeriodEndDate = body.periodEndDate ?? existing.periodEndDate;
+        if (nextPeriodEndDate < nextPeriodStartDate) {
+          throw new PaymentError('Konec období předpisu nesmí předcházet jeho začátku.', 400);
+        }
+        const updates: Partial<typeof paymentSchedules.$inferInsert> = { updatedAt: new Date() };
+        if (body.scheduledAmount !== undefined) updates.scheduledAmount = String(body.scheduledAmount);
+        if (body.paidAmount !== undefined) updates.paidAmount = String(body.paidAmount);
+        if (body.remainingAmount !== undefined) updates.remainingAmount = String(body.remainingAmount);
+        if (body.dueDate !== undefined) updates.dueDate = body.dueDate;
+        if (body.periodStartDate !== undefined) updates.periodStartDate = body.periodStartDate;
+        if (body.periodEndDate !== undefined) updates.periodEndDate = body.periodEndDate;
+        if (body.variableSymbol !== undefined) updates.variableSymbol = body.variableSymbol;
+        if (body.status !== undefined) {
+          if (!SCHEDULE_STATUSES.includes(body.status as ScheduleStatus)) {
+            throw new PaymentError('Neplatný stav předpisu.', 400);
+          }
+          if (body.status !== 'cancelled' && body.status !== existing.status) throw new PaymentError('Stav platby vypočítává server.');
+          updates.status = body.status as ScheduleStatus;
+          if (body.status === 'cancelled') {
+            updates.paidAmount = '0.00';
+            updates.remainingAmount = '0.00';
+            if (existing.status !== 'cancelled') {
+              updates.cancelledAt = new Date();
+              updates.cancelledBy = request.user.userId;
+            }
+          }
+        } else if (body.dueDate !== undefined && existing.status !== 'cancelled' && cents(existing.remainingAmount) > 0n) {
+          const today = todayInPrague();
+          const currentMonth = today.slice(0, 7);
+          const acctPeriod = scheduleAccountingPeriod(existing);
+          const overdue = body.dueDate < today || acctPeriod < currentMonth;
+          updates.status = overdue ? 'overdue' : cents(existing.paidAmount) > 0n ? 'partially_paid' : 'unpaid';
+        }
+        if (body.isPrepaid !== undefined) updates.isPrepaid = body.isPrepaid;
+        if (body.lastPaymentDate !== undefined) updates.lastPaymentDate = body.lastPaymentDate;
+        if (body.invoiceNumber !== undefined) updates.invoiceNumber = body.invoiceNumber;
+        if (body.note !== undefined) updates.note = body.note;
+
+        const result = await tx
+          .update(paymentSchedules)
+          .set(updates)
+          .where(eq(paymentSchedules.id, id))
+          .returning();
+
+        if (body.status === 'cancelled') await reconcileSettlementAllocations(tx, id);
+        return result[0] ?? null;
+      });
+
+      if (!updatedSchedule) {
+        return reply.status(404).send({ error: 'Předpis nebyl nalezen.' });
       }
-      if (body.isPrepaid !== undefined) updates.isPrepaid = body.isPrepaid;
-      if (body.lastPaymentDate !== undefined) updates.lastPaymentDate = body.lastPaymentDate;
-      if (body.invoiceNumber !== undefined) updates.invoiceNumber = body.invoiceNumber;
-      if (body.note !== undefined) updates.note = body.note;
-
-      const result = await db
-        .update(paymentSchedules)
-        .set(updates)
-        .where(eq(paymentSchedules.id, id))
-        .returning();
-
-      if (body.status === 'cancelled') await db.transaction(tx => reconcileSettlementAllocations(tx, id));
-
-      if (result.length === 0) {
-        return reply.status(404).send({ error: 'Schedule not found' });
-      }
-      return result[0];
+      return updatedSchedule;
     } catch (error) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
@@ -1007,7 +1168,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         .leftJoin(rentals, eq(paymentAllocations.rentalId, rentals.id))
         .innerJoin(bankTransactions, eq(paymentAllocations.bankTransactionId, bankTransactions.id))
         .where(ne(bankTransactions.status, 'cancelled'));
-      return allAllocations;
+      return allAllocations.map(row => presentAllocation(row, request.access));
     } catch (error) {
       if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error(error);
@@ -1019,13 +1180,17 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
     const items = Array.isArray(request.body) ? request.body : [request.body];
     if (!items.length || items.some(item => !item?.bankTransactionId || !item.paymentScheduleId)) return reply.code(400).send({ error: 'Vyberte existující platbu a předpis.' });
     const groups = new Map<string, AllocationWriteBody[]>();
-    for (const item of items) groups.set(item.bankTransactionId!, [...(groups.get(item.bankTransactionId!) ?? []), item]);
-    for (const item of items) groups.set(item.bankTransactionId!, [...(groups.get(item.bankTransactionId!) ?? []), item]);
+    for (const item of items) {
+      const id = item.bankTransactionId!;
+      const group = groups.get(id);
+      if (group) group.push(item);
+      else groups.set(id, [item]);
+    }
     const result: typeof paymentAllocations.$inferSelect[] = [];
-    for (const [id, group] of groups) {
+    for (const [id, group] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
       const parsed = pairPaymentSchema.safeParse({ allocations: group.map(item => ({ scheduleId: item.paymentScheduleId, amount: item.amount })) });
       if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0].message });
-      result.push(...await pairPayment(id, parsed.data));
+      result.push(...await pairPayment(id, parsed.data, true));
     }
     return reply.code(201).send(result);
   });
@@ -1063,6 +1228,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
         const updatedSchedules: Array<typeof paymentSchedules.$inferSelect> = [];
 
         for (const targetAlloc of allocRecords) {
+          const [allocCustomer] = await tx.select({ isArchived: customers.isArchived }).from(customers).where(eq(customers.id, targetAlloc.customerId)).limit(1);
+          if (allocCustomer?.isArchived) throw new PaymentError('Alokaci archivovaného zákazníka nelze odpárovat.', 409);
           const [payment] = await tx.select().from(bankTransactions).where(eq(bankTransactions.id, targetAlloc.bankTransactionId)).for('update');
           if (payment?.paymentType === 'cash') throw new PaymentError('Hotovostní doklad stornujte jako celek v detailu platby.');
           if (payment?.status === 'cancelled') throw new PaymentError('Historické položky stornovaného dokladu nelze odpárovat.');
@@ -1072,7 +1239,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           if (!reason.success) throw new PaymentError('Vyplňte důvod změny párování.',400);
           await logAccess(tx,request.user.userId,'UNPAIR',null,{id:targetAlloc.bankTransactionId,allocationId:targetAlloc.id,reason:reason.data.note});
           // 1. Smazání alokace
-          await tx.delete(paymentAllocations).where(eq(paymentAllocations.id, targetAlloc.id));
+          const [removed] = await tx.delete(paymentAllocations).where(eq(paymentAllocations.id, targetAlloc.id)).returning({ id: paymentAllocations.id });
+          if (!removed) throw new PaymentError('Alokace již byla odpárována.');
 
           // 2. Přepočet a vrácení stavu dotčeného předpisu
           if (targetAlloc.paymentScheduleId) {
@@ -1080,6 +1248,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
               .select()
               .from(paymentSchedules)
               .where(eq(paymentSchedules.id, targetAlloc.paymentScheduleId))
+              .for('update')
               .limit(1);
 
             if (schRecords.length > 0) {
@@ -1092,11 +1261,12 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
               const newRemaining = maxCents(0n, scheduled - newPaid);
               const today = todayInPrague();
               const currentMonth = today.slice(0, 7);
-              const isOverdue = sch.dueDate < today || sch.period < currentMonth;
+              const accountingPeriod = scheduleAccountingPeriod(sch);
+              const isOverdue = sch.dueDate < today || accountingPeriod < currentMonth;
 
               let newStatus = 'unpaid';
               if (newRemaining <= 0) {
-                newStatus = sch.isPrepaid || sch.period > currentMonth ? 'prepaid' : 'paid';
+                newStatus = sch.isPrepaid || accountingPeriod > currentMonth ? 'prepaid' : 'paid';
               } else if (newPaid > 0) {
                 newStatus = isOverdue ? 'overdue' : 'partially_paid';
               } else {
@@ -1109,6 +1279,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
                   paidAmount: decimal(newPaid),
                   remainingAmount: decimal(newRemaining),
                   status: newStatus as ScheduleStatus,
+                  lastPaymentDate: newPaid > 0n ? await latestSchedulePaymentDate(tx, sch.id) : null,
                   updatedAt: new Date(),
                 })
                 .where(eq(paymentSchedules.id, sch.id))
@@ -1131,6 +1302,8 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
                 .update(bankTransactions)
                 .set({
                   status: 'unassigned',
+                  customerId: null,
+                  pairingPriority: null,
                   updatedAt: new Date(),
                 })
                 .where(eq(bankTransactions.id, targetAlloc.bankTransactionId));
@@ -1139,6 +1312,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
                 .update(bankTransactions)
                 .set({
                   status: 'partially_allocated',
+                  customerId: remainingAllocs[0].customerId,
                   updatedAt: new Date(),
                 })
                 .where(eq(bankTransactions.id, targetAlloc.bankTransactionId));

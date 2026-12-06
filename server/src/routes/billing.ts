@@ -1,12 +1,13 @@
+import { hasPermission } from '../services/access.service.js';
 import { generateBillingSchedule, type FirstMonthMode } from '../services/billing.service.js';
 import { cents, decimal, multiplyMoney } from '../shared/money.js';
 import { historicalScheduleSchema } from '../shared/contracts.js';
 import { ZodError } from 'zod';
 import { FastifyInstance } from 'fastify';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, gt, lt, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, sql, inArray, isNotNull, isNull, lte, or, gt, ne } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { customerCreditLedger, customers, paymentSchedules, rentals } from '../db/schema.js';
-import { currentBillingPeriod, maxBillingPeriod } from '../utils/billingHorizon.js';
+import { accountingPeriodSql, currentBillingPeriod, isPeriodBeyondHorizon, maxBillingPeriod, scheduleAccountingPeriod } from '../utils/billingHorizon.js';
 import { todayInPrague } from '../shared/dates.js';
 import { payerVariableSymbol } from '../services/variableSymbol.service.js';
 
@@ -29,18 +30,22 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
     const period=String(request.query.period||'');
     if(!PERIOD_PATTERN.test(period)||period>maxBillingPeriod())return reply.code(400).send({error:'Zvolte platné období v povoleném horizontu.'});
     const bounds=periodBounds(period);
+    const today=todayInPrague();
+    const effectiveEnd=bounds.end<today?bounds.end:today;
     const [allRentals,allCustomers,existing]=await Promise.all([db.select().from(rentals),db.select().from(customers),db.select().from(paymentSchedules)]);
-    const balances=new Map(allCustomers.map(c=>[c.id,cents(c.creditBalance)]));
+    const balances = new Map(hasPermission(request.access, 'customers.read') && hasPermission(request.access, 'payments.read')
+      ? allCustomers.map(c => [c.id, cents(c.creditBalance)] as const) : []);
     let created=0,total=0n,credit=0n;
     for(const rental of allRentals.sort((a,b)=>a.startDate.localeCompare(b.startDate)||a.createdAt.getTime()-b.createdAt.getTime())){
       const customer=allCustomers.find(c=>c.id===rental.customerId);
-      if(!customer||customer.isArchived||!['active','terminated','ended'].includes(rental.status)||rental.startDate>bounds.end||(rental.endDate&&rental.endDate<bounds.start))continue;
+      const rentalEligible=rental.status==='active'||(Boolean(rental.endDate)&&['terminated','ended'].includes(rental.status));
+      if(!customer||customer.isArchived||!rentalEligible||rental.startDate>effectiveEnd||(rental.endDate&&rental.endDate<bounds.start))continue;
       const stored=existing.find(s=>s.rentalId===rental.id&&s.period===period);
-      const row=stored ?? generateBillingSchedule({rentalId:rental.id,customerId:rental.customerId,startDate:rental.startDate,endDate:rental.endDate||undefined,monthlyPrice:multiplyMoney(rental.monthlyPrice,rental.quantity),billingDayInMonth:rental.billingDayInMonth,variableSymbol:payerVariableSymbol(customer.variableSymbol, rental.variableSymbol),firstMonthMode:rental.firstMonthMode as FirstMonthMode,throughDate:bounds.end}).find(s=>s.period===period);
+      const row=stored ?? generateBillingSchedule({rentalId:rental.id,customerId:rental.customerId,startDate:rental.startDate,endDate:rental.endDate||undefined,monthlyPrice:multiplyMoney(rental.monthlyPrice,rental.quantity),billingDayInMonth:rental.billingDayInMonth,variableSymbol:payerVariableSymbol(customer.variableSymbol, rental.variableSymbol),firstMonthMode:rental.firstMonthMode as FirstMonthMode,throughDate:effectiveEnd}).find(s=>s.period===period);
       if(!row)continue;
       if(!stored){created++;total+=cents(row.scheduledAmount);}
       if(row.status==='cancelled'||cents(row.remainingAmount)<=0n)continue;
-      if(existing.some(s=>s.customerId===customer.id&&s.period<period&&s.status!=='cancelled'&&cents(s.remainingAmount)>0n))continue;
+      if(existing.some(s=>s.customerId===customer.id&&scheduleAccountingPeriod(s)<period&&s.status!=='cancelled'&&cents(s.remainingAmount)>0n))continue;
       const balance=balances.get(customer.id)||0n,amount=cents(row.remainingAmount),applied=balance<amount?balance:amount;credit+=applied;balances.set(customer.id,balance-applied);
     }
     return {period,created,scheduledAmount:decimal(total),creditApplied:decimal(credit)};
@@ -48,9 +53,9 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
   fastify.get('/periods', async (_request, reply) => {
     try {
       const stored = await db
-        .selectDistinct({ period: paymentSchedules.period })
+        .selectDistinct({ period: accountingPeriodSql })
         .from(paymentSchedules)
-        .orderBy(asc(paymentSchedules.period));
+        .orderBy(asc(accountingPeriodSql));
 
       const horizon = maxBillingPeriod();
       const periods = new Set(stored.map((row) => row.period).filter((period) => period <= horizon));
@@ -76,14 +81,26 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
 
     const bounds = periodBounds(period);
     const today = todayInPrague();
+    const effectiveEnd = bounds.end < today ? bounds.end : today;
+    const currentMonth = today.slice(0, 7);
 
     try {
       const result = await db.transaction(async (tx) => {
+        await tx
+          .update(paymentSchedules)
+          .set({ status: 'overdue', updatedAt: new Date() })
+          .where(and(
+            eq(paymentSchedules.status, 'unpaid'),
+            eq(paymentSchedules.paidAmount, '0'),
+            gt(paymentSchedules.remainingAmount, '0'),
+            or(sql`${paymentSchedules.dueDate} < ${today}`, sql`${accountingPeriodSql} < ${currentMonth}`),
+          ));
+
         const eligibleRentals = await tx
           .select()
           .from(rentals)
           .where(and(
-            lte(rentals.startDate, bounds.end),
+            lte(rentals.startDate, effectiveEnd),
             or(isNull(rentals.endDate), gte(rentals.endDate, bounds.start)),
             or(
               eq(rentals.status, 'active'),
@@ -117,7 +134,7 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
             rentalId: rental.id, customerId: rental.customerId, startDate: rental.startDate,
             endDate: rental.endDate ?? undefined, monthlyPrice: multiplyMoney(rental.monthlyPrice, rental.quantity),
             billingDayInMonth: rental.billingDayInMonth, variableSymbol: payerVariableSymbol(customer.variableSymbol, rental.variableSymbol),
-            firstMonthMode: rental.firstMonthMode as FirstMonthMode, throughDate: bounds.end,
+            firstMonthMode: rental.firstMonthMode as FirstMonthMode, throughDate: effectiveEnd,
           }).find(row => row.period === period);
           if (!row) continue;
           const [schedule] = await tx.insert(paymentSchedules).values(row)
@@ -141,7 +158,7 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
         )).orderBy(asc(paymentSchedules.dueDate), asc(paymentSchedules.id)).for('update');
         for (const schedule of creditSchedules) {
           if (customerById.get(schedule.customerId)?.isArchived) continue;
-          const [olderDebt]=await tx.select({id:paymentSchedules.id}).from(paymentSchedules).where(and(eq(paymentSchedules.customerId,schedule.customerId),lt(paymentSchedules.period,period),ne(paymentSchedules.status,'cancelled'),gt(paymentSchedules.remainingAmount,'0'))).limit(1);
+          const [olderDebt]=await tx.select({id:paymentSchedules.id}).from(paymentSchedules).where(and(eq(paymentSchedules.customerId,schedule.customerId),sql`${accountingPeriodSql} < ${period}`,ne(paymentSchedules.status,'cancelled'),gt(paymentSchedules.remainingAmount,'0'))).limit(1);
           if(olderDebt)continue; // Do not spend a wallet on a newer period ahead of an existing debt.
           const balance = creditByCustomer.get(schedule.customerId) ?? 0n;
           const outstanding = cents(schedule.remainingAmount);
@@ -197,12 +214,31 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
   fastify.post('/import-schedule', async (request, reply) => {
     try {
       const parsed = historicalScheduleSchema.parse(request.body);
+      if (isPeriodBeyondHorizon(parsed.period)) {
+        return reply.code(409).send({ error: 'Historický import nesmí překročit povolený horizont.' });
+      }
+      if (parsed.periodEndDate < parsed.periodStartDate) {
+        return reply.code(400).send({ error: 'Konec období předpisu nesmí předcházet jeho začátku.' });
+      }
+      const importedAt = parsed.importedAt ? new Date(parsed.importedAt) : new Date();
+      if (Number.isNaN(importedAt.getTime())) {
+        return reply.code(400).send({ error: 'Neplatné datum importu.' });
+      }
       if (cents(parsed.paidAmount) !== 0n || cents(parsed.remainingAmount) !== cents(parsed.scheduledAmount)) return reply.code(409).send({ error: 'Historické úhrady musí být doloženy skutečnými platbami a přiřazeny samostatně.' });
       const [rental] = await db.select().from(rentals).where(eq(rentals.id, parsed.rentalId));
       if (!rental || rental.customerId !== parsed.customerId) return reply.code(400).send({ error: 'Pronájem nepatří vybranému zákazníkovi.' });
+      const [customer] = await db.select({ isArchived: customers.isArchived }).from(customers).where(eq(customers.id, parsed.customerId)).limit(1);
+      if (customer?.isArchived) return reply.code(409).send({ error: 'Archivovanému zákazníkovi nelze importovat předpis.' });
+      if (['cancelled', 'archived'].includes(rental.status)) {
+        return reply.code(409).send({ error: 'K tomuto pronájmu již nelze importovat předpis.' });
+      }
       const [existing] = await db.select().from(paymentSchedules).where(and(eq(paymentSchedules.rentalId, parsed.rentalId), eq(paymentSchedules.period, parsed.period)));
       if (existing) return reply.code(409).send({ error: 'Předpis již existuje. Import nesmí přepsat jeho historii.' });
+      if (parsed.status === 'paid' && cents(parsed.scheduledAmount) > 0n) {
+        return reply.code(409).send({ error: 'Neuhrazený historický předpis nemůže mít stav Zaplaceno.' });
+      }
       const [year, month] = parsed.period.split('-').map(Number);
+      const finalStatus = cents(parsed.scheduledAmount) === 0n ? 'paid' : parsed.status;
 
       const [schedule] = await db
         .insert(paymentSchedules)
@@ -219,22 +255,10 @@ export default async function billingRoutes(fastify: FastifyInstance): Promise<v
           paidAmount: parsed.paidAmount,
           remainingAmount: parsed.remainingAmount,
           variableSymbol: parsed.variableSymbol ?? null,
-          status: parsed.status,
+          status: finalStatus,
           note: parsed.note ?? null,
           isImported: true,
-          importedAt: parsed.importedAt ? new Date(parsed.importedAt) : new Date(),
-        })
-        .onConflictDoUpdate({
-          target: [paymentSchedules.rentalId, paymentSchedules.periodMonth, paymentSchedules.periodYear],
-          set: {
-            scheduledAmount: parsed.scheduledAmount,
-            paidAmount: parsed.paidAmount,
-            remainingAmount: parsed.remainingAmount,
-            status: parsed.status,
-            isImported: true,
-            importedAt: parsed.importedAt ? new Date(parsed.importedAt) : new Date(),
-            updatedAt: new Date(),
-          },
+          importedAt,
         })
         .returning();
 
