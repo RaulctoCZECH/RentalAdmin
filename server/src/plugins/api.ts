@@ -28,6 +28,13 @@ const nonTransactionalBackupRoutes = new Set([
   '/api/settings/backup-upload/:token',
   '/api/settings/backup-verify-restore',
   '/api/settings/backup-restore',
+  '/api/settings/backup-delivery',
+  '/api/settings/backup-delivery/google-drive/auth-url',
+  '/api/settings/backup-delivery/google-drive/exchange',
+  '/api/settings/backup-delivery/google-drive/test',
+  '/api/settings/backup-delivery/google-drive/sync',
+  '/api/settings/backup-delivery/google-drive/disconnect',
+  '/api/settings/backup-delivery/webhook/test',
 ]);
 const credentialDeliveryRoutes = new Set([
   '/api/access/accounts',

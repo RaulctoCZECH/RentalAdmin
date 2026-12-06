@@ -876,22 +876,37 @@ export async function createBackup({
   }
 }
 
+async function readEncryptedBackupMetadata(file, version) {
+  try {
+    return JSON.parse(await readFile(`${file}.json`, 'utf8'));
+  } catch (error) {
+    // V2 has an authenticated ZIP with its own manifest. A Drive copy can be
+    // recovered as a single file while older formats still need the sidecar.
+    if (error?.code === 'ENOENT' && version === 2) return null;
+    throw error;
+  }
+}
+
+export async function encryptZipForBackup({ file, destination, key }) {
+  await encryptFile(file, destination, key, MAGIC_V2);
+}
+
 export async function createDownloadZip({ file, key, destination }) {
   const temporary = await mkdtemp(path.join(tmpdir(), 'rental-zip-'));
   const partial = `${destination}.${process.pid}.${Date.now()}.tmp.zip`;
   try {
     await chmod(temporary, 0o700);
-    const metadata = JSON.parse(await readFile(`${file}.json`, 'utf8'));
-    if (await checksum(file) !== metadata.sha256) {
+    const version = await readMagic(file);
+    const metadata = await readEncryptedBackupMetadata(file, version);
+    if (metadata && await checksum(file) !== metadata.sha256) {
       throw new Error('Encrypted archive checksum mismatch.');
     }
 
-    const version = await readMagic(file);
-    if (version === 2 || metadata.format === 'rental-aes256gcm-v2') {
+    if (version === 2 || metadata?.format === 'rental-aes256gcm-v2') {
       await decryptArchive(file, partial, key);
       const actualSize = (await stat(partial)).size;
       const actualSha = await checksum(partial);
-      if ((metadata.zipBytes != null && actualSize !== metadata.zipBytes) || (metadata.zipSha256 && actualSha !== metadata.zipSha256)) {
+      if ((metadata?.zipBytes != null && actualSize !== metadata.zipBytes) || (metadata?.zipSha256 && actualSha !== metadata.zipSha256)) {
         throw new Error('Decrypted ZIP archive checksum or size mismatch.');
       }
       await verifyZipIntegrity(partial);
@@ -952,17 +967,18 @@ export async function restoreBackup({ databaseUrl, file, database, key, expected
       }
       zipSourcePath = file;
     } else {
-      const fileMeta = JSON.parse(await readFile(`${file}.json`, 'utf8'));
+      const version = await readMagic(file);
+      const fileMeta = await readEncryptedBackupMetadata(file, version);
       const actualSha = await checksum(file);
-      if (fileMeta.bytes !== (await stat(file)).size || fileMeta.sha256 !== actualSha || (expectedSha256 && expectedSha256 !== actualSha)) {
+      if ((fileMeta && (fileMeta.bytes !== (await stat(file)).size || fileMeta.sha256 !== actualSha))
+        || (expectedSha256 && expectedSha256 !== actualSha)) {
         throw new Error('Archive checksum or size differs from the manifest.');
       }
-      const version = await readMagic(file);
-      if (version === 2 || fileMeta.format === 'rental-aes256gcm-v2') {
+      if (version === 2 || fileMeta?.format === 'rental-aes256gcm-v2') {
         await decryptArchive(file, decryptedZip, key);
         const zipSize = (await stat(decryptedZip)).size;
         const zipSha = await checksum(decryptedZip);
-        if ((fileMeta.zipBytes != null && zipSize !== fileMeta.zipBytes) || (fileMeta.zipSha256 && zipSha !== fileMeta.zipSha256)) {
+        if ((fileMeta?.zipBytes != null && zipSize !== fileMeta.zipBytes) || (fileMeta?.zipSha256 && zipSha !== fileMeta.zipSha256)) {
           throw new Error('Archive checksum or size differs from the manifest.');
         }
         const verified = await verifyZipIntegrity(decryptedZip);
