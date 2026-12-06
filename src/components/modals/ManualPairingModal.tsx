@@ -469,7 +469,7 @@ export const ManualPairingModal: React.FC = () => {
                     />
                   </div>
                   {isCustomerDropdownOpen && (
-                    <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover divide-y divide-rule">
+                    <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="divide-y divide-rule">
                       <div id="pairing-customer-results" role="group" aria-label="Nalezení zákazníci">
                       {(() => {
                          let filtered = customers.filter(c => matchesSearch(customerSearchQuery, c.name, c.vs));

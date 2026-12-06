@@ -347,7 +347,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
 
                     {/* Našeptávač */}
                     {isCustomerDropdownOpen && (
-                      <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-control shadow-popover">
+                      <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
                         {filteredCustomers.length === 0 ? (
                           <div className="p-3 text-xs text-muted text-center">
                             Žádný zákazník nebyl nalezen.

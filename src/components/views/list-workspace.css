@@ -18,7 +18,7 @@
 .list-input-wrap > svg { position: absolute; left: var(--space-sm); color: var(--color-muted); pointer-events: none; }
 .list-input-wrap input { width: 100%; min-width: 0; height: 2.125rem; min-height: 2.125rem; padding-inline: calc(var(--space-lg) + var(--space-xs)); border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); font-size: var(--text-xs); }
 .list-input-clear { display: inline-flex; align-items: center; justify-content: center; position: absolute; right: var(--space-2xs); min-height: 1.875rem; width: 1.875rem; color: var(--color-muted); cursor: pointer; }
-.list-workspace .list-field select { flex: 0 0 auto; width: 100%; max-width: none; height: 2.125rem; min-height: 2.125rem; padding-inline: var(--space-xs); border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); font-size: var(--text-xs); }
+.list-workspace .list-field .select-trigger { flex: 0 0 auto; width: 100%; max-width: none; height: 2.125rem; min-height: 2.125rem; padding-inline: var(--space-xs); border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); font-size: var(--text-xs); }
 .list-period-segments { min-height: 2.125rem; }
 .list-workspace .list-period-segments button { white-space: nowrap; min-height: 1.75rem; }
 .list-filter-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); color: var(--color-muted); font-size: var(--text-xs); }

@@ -1,3 +1,4 @@
+import { SelectField } from '../ui/SelectField';
 import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { canonicalBankAccount } from '../../../server/src/shared/accounts';
@@ -515,7 +516,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 <label htmlFor="customerStatus" className="block text-ink-secondary font-semibold mb-1">
                   Stav klienta
                 </label>
-                <select
+                <SelectField
                   id="customerStatus"
                   aria-invalid={!!errorMsg && errorField === "customerStatus"}
                   aria-describedby={errorMsg && errorField === "customerStatus" ? "customer-form-error" : undefined}
@@ -526,7 +527,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   <option value="active">Aktivní</option>
                   <option value="paused">Pozastaveno</option>
                   <option value="inactive">Neaktivní</option>
-                </select>
+                </SelectField>
               </div>
 
               <div>

@@ -16,7 +16,7 @@
 .devices-list-filters label { display: flex; flex: 1 1 12rem; flex-direction: column; gap: var(--space-2xs); min-width: 0; color: var(--color-muted); font-size: var(--text-xs); }
 .devices-list-filters label > span:first-child { font-weight: 500; }
 .devices-list-filters label.devices-list-search { flex-grow: 2; }
-.devices-list-filters :is(input, select) { flex: 0 0 auto; width: 100%; min-width: 0; max-width: none; height: 2.125rem; min-height: 2.125rem; padding-inline: var(--space-sm); font-size: var(--text-xs); border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); }
+.devices-list-filters :is(input, .select-trigger) { flex: 0 0 auto; width: 100%; min-width: 0; max-width: none; height: 2.125rem; min-height: 2.125rem; padding-inline: var(--space-sm); font-size: var(--text-xs); border: 1px solid var(--color-field-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink); }
 .devices-search-field { position: relative; display: flex; align-items: center; }
 .devices-search-field svg { position: absolute; inset-inline-start: var(--space-sm); color: var(--color-muted); pointer-events: none; }
 .devices-search-field input { padding-inline-start: calc(var(--space-md) + var(--space-lg)); }

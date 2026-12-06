@@ -1,3 +1,4 @@
+import { SelectField } from '../ui/SelectField';
 import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { monthsBetween, todayInPrague } from '../../../server/src/shared/dates';
@@ -442,7 +443,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
                 {/* Našeptávač ve vrstvě nad scrollovatelným tělem i patičkou modálu */}
                 {isCustomerDropdownOpen && (
-                  <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover">
+                  <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
                     <div className="divide-y divide-rule">
                       {filteredCustomers.map((c) => {
                         const isSelected = c.id === customerId;
@@ -503,11 +504,11 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 <div className="col-span-full">
                   <label htmlFor="add-first-month" className="block font-semibold mb-1">Účtování prvního měsíce</label>
                   {startDate && !startDate.endsWith('-01') ? (
-                    <select id="add-first-month" value={firstMonthMode} onChange={event=>setFirstMonthMode(event.target.value as typeof firstMonthMode)} className="w-full border border-rule-strong rounded p-2 text-xs">
+                    <SelectField id="add-first-month" value={firstMonthMode} onChange={event=>setFirstMonthMode(event.target.value as typeof firstMonthMode)} className="w-full border border-rule-strong rounded p-2 text-xs">
                       <option value="prorated">Poměrná část</option>
                       <option value="full">Celý první měsíc</option>
                       <option value="free">První měsíc zdarma</option>
-                    </select>
+                    </SelectField>
                   ) : (
                     <div id="add-first-month" className="w-full border border-rule bg-surface-subtle rounded p-2 text-xs text-ink-secondary">
                       Pronájem začíná 1. den v měsíci: první měsíc se účtuje v plné výši.

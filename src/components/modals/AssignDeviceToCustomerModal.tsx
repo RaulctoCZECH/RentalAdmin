@@ -1,3 +1,4 @@
+import { SelectField } from '../ui/SelectField';
 import './modal-workspace.css';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import { todayInPrague, monthsBetween } from '../../../server/src/shared/dates';
@@ -287,7 +288,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   Výběr volného zařízení ze skladu <span className="text-danger">*</span>
                 </label>
                 <input id="assign-to-cust-device-query" aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => setDeviceQuery(e.target.value)} className="w-full px-3 py-2 mb-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink" />
-                <select
+                <SelectField
                   id="assign-to-cust-device-select"
                   required
                   value={selectedDeviceId ?? ''}
@@ -300,7 +301,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                       {d.name} ({formatCurrency(d.monthlyRent)})
                     </option>
                   ))}
-                </select>
+                </SelectField>
               </div>
 
               {/* Contract parameters */}

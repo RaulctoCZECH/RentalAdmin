@@ -661,7 +661,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
                   {/* Combobox Dropdown Results */}
                   {isComboboxOpen && (
-                    <FloatingDropdown anchorRef={comboboxRef} menuRef={comboboxMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover divide-y divide-rule">
+                    <FloatingDropdown anchorRef={comboboxRef} menuRef={comboboxMenuRef} className="divide-y divide-rule">
                       <div id="cash-schedule-suggestions" role="group" aria-label="Nalezené předpisy k úhradě">
                       <div className="px-3 py-1.5 bg-surface-subtle text-xs font-semibold text-muted flex items-center justify-between">
                         <span>Neuhrazené předpisy ({filteredSuggestions.length})</span>

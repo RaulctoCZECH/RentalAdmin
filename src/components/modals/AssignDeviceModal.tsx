@@ -414,7 +414,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               )}
 
               {isCustomerDropdownOpen && (
-                <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef} className="bg-surface border border-rule rounded-lg shadow-popover">
+                <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
                   <div className="divide-y divide-rule">
                     {filteredCustomers.map((c) => {
                       const isSelected = c.id === customerId;

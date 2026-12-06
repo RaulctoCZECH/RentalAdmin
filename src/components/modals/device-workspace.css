@@ -10,7 +10,7 @@
 .device-workspace.device-create-dialog .device-create-body { overflow-y: auto; }
 .device-workspace .dialog-body > * { margin-block: 0; min-width: 0; }
 .device-workspace .dialog-body input,
-.device-workspace .dialog-body select,
+.device-workspace .dialog-body .select-trigger,
 .device-workspace .dialog-body textarea { min-width: 0; max-width: 100%; }
 .device-workspace .dialog-body .form-panel { padding: 0; border: 0; border-radius: 0; background: var(--color-surface); }
 .device-workspace .dialog-actions { gap: var(--space-xs); flex-wrap: wrap; }
