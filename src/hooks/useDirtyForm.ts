@@ -3,6 +3,9 @@ import { setFormDirty } from './dirtyRegistry';
 import { useFocusTrap } from './useDismiss';
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
+const hasInvalidDateDraft = (container: HTMLElement | null): boolean =>
+  Boolean(container?.querySelector('[data-date-draft-dirty="true"]'));
+
 /** Captures values of all form fields inside container */
 function captureFormState(container: HTMLElement | null): Map<string, string | boolean> {
   const map = new Map<string, string | boolean>();
@@ -93,14 +96,14 @@ export function useDirtyForm(
     setTimeout(() => {
       if (eventGeneration !== generation.current || !ref.current) return;
       if (customDirtyRef.current) {
-        const isDirty = customDirtyRef.current();
+        const isDirty = customDirtyRef.current() || hasInvalidDateDraft(ref.current);
         dirty.current = isDirty;
         setFormDirty(id.current, isDirty);
         return;
       }
 
       if (ref.current && initialSnapshot.current.size > 0) {
-        const isDirty = programmaticDirty.current || isFormStateDirty(ref.current, initialSnapshot.current);
+        const isDirty = programmaticDirty.current || isFormStateDirty(ref.current, initialSnapshot.current) || hasInvalidDateDraft(ref.current);
         dirty.current = isDirty;
         setFormDirty(id.current, isDirty);
       } else {
@@ -114,6 +117,15 @@ export function useDirtyForm(
   // avoids a timer capturing an early keystroke as the saved baseline.
   useLayoutEffect(() => {
     if (enabled && !interacted.current && ref.current) initialSnapshot.current = captureFormState(ref.current);
+  });
+
+  useEffect(() => {
+    if (!enabled) return;
+    const isDirty = customDirtyRef.current
+      ? customDirtyRef.current() || hasInvalidDateDraft(ref.current)
+      : dirty.current || hasInvalidDateDraft(ref.current);
+    dirty.current = isDirty;
+    setFormDirty(id.current, isDirty);
   });
 
   useEffect(() => {
@@ -143,7 +155,10 @@ export function useDirtyForm(
     };
 
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (!dirty.current) return;
+      const isCurrentlyDirty = customDirtyRef.current
+        ? customDirtyRef.current() || hasInvalidDateDraft(ref.current)
+        : dirty.current || hasInvalidDateDraft(ref.current);
+      if (!isCurrentlyDirty) return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -173,11 +188,11 @@ export function useDirtyForm(
     closing.current = true;
     try {
       // Evaluate live dirty status: if user returned fields to their initial values, do not prompt
-      let isCurrentlyDirty = dirty.current;
-      if (customIsDirty) {
-        isCurrentlyDirty = customIsDirty();
+      let isCurrentlyDirty = dirty.current || hasInvalidDateDraft(ref.current);
+      if (customDirtyRef.current) {
+        isCurrentlyDirty = customDirtyRef.current() || hasInvalidDateDraft(ref.current);
       } else if (interacted.current && ref.current && initialSnapshot.current.size > 0) {
-        isCurrentlyDirty = programmaticDirty.current || isFormStateDirty(ref.current, initialSnapshot.current);
+        isCurrentlyDirty = programmaticDirty.current || isFormStateDirty(ref.current, initialSnapshot.current) || hasInvalidDateDraft(ref.current);
       }
 
       if (!isCurrentlyDirty || await confirm(unsavedChangesConfirmation)) {

@@ -218,7 +218,13 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
     } else {
       setInternalError(result.error);
     }
-    textInputRef.current?.focus();
+    requestAnimationFrame(() => {
+      const input = textInputRef.current;
+      if (!input) return;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      input.focus();
+    });
   };
 
   const triggerPicker = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -236,6 +242,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
 
   const effectiveAriaInvalid = ariaInvalid || Boolean(internalError) || undefined;
   const describedBy = [ariaDescribedBy, internalError ? errorId : null].filter(Boolean).join(' ') || undefined;
+  const isDraftMismatch = textValue.trim() !== (value ? isoToCzechDate(value) : '') || Boolean(internalError);
 
   return (
     <div className={className}>
@@ -245,6 +252,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
           type="text"
           id={id}
           required={required}
+          data-date-draft-dirty={isDraftMismatch ? 'true' : undefined}
           aria-invalid={effectiveAriaInvalid}
           aria-describedby={describedBy}
           disabled={disabled}
@@ -253,18 +261,19 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
           onChange={handleTextChange}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="w-full py-1.5 pl-3 pr-9 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary tabular-nums text-xs font-semibold text-ink disabled:bg-surface-raised disabled:text-ink-secondary"
+          className="w-full py-1.5 pl-3 pr-9 bg-surface border border-field-border rounded focus:ring-1 focus:ring-primary tabular-nums text-xs font-semibold text-ink disabled:bg-surface-raised disabled:text-ink-secondary"
         />
 
         {/* Calendar trigger icon button */}
-        <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center">
+        <div className="absolute right-0 inset-y-0 flex items-center justify-center pr-1">
           <button
             type="button"
             disabled={disabled}
             onClick={triggerPicker}
             aria-label="Otevřít kalendář"
             title="Otevřít kalendář"
-            className="p-1 text-ink-secondary hover:text-primary-ink rounded transition-colors"
+            data-compact-touch="exempt"
+            className="h-full min-h-0 px-1.5 inline-flex items-center justify-center text-ink-secondary hover:text-primary-ink rounded transition-colors"
           >
             <CalendarIcon aria-hidden="true" className="w-4 h-4" />
           </button>

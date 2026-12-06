@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
+import { pragueDateFromTimestamp } from '../../server/src/shared/dates';
+import type { SettlementExpectation } from '../../server/src/shared/terminationSettlement';
 import { createRentalSchema, createEquipmentSchema, pairPaymentSchema, scheduleAdjustmentSchema, type ScheduleAdjustmentInput, type CreateRentalInput, type RentalAttachment } from '../../server/src/shared/contracts';
+import { formatFileSize } from '../utils/formatters';
 import type {
   AppSettings,
   BankTransaction,
@@ -8,6 +11,7 @@ import type {
   CreditLedgerEntry,
   Customer,
   CustomerBankAccountItem,
+  CustomerDocument,
   Device,
   DeviceDetailResponse,
   DeviceStatus,
@@ -23,7 +27,10 @@ import type {
   UserRole,
 } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const API_BASE_URL = import.meta.env?.VITE_API_URL || '/api';
+
+type CustomerCreateInput = Omit<Customer, 'id' | 'createdAt' | 'variableSymbol' | 'bankAccounts'>
+  & Partial<Pick<Customer, 'variableSymbol' | 'bankAccounts'>>;
 
 type NumericValue = string | number | null | undefined;
 type ApiResult = { success?: boolean; deleted?: boolean; message?: string };
@@ -46,6 +53,7 @@ interface EquipmentDto extends Omit<Partial<Device>, 'monthlyPrice' | 'monthlyRe
   monthlyPrice: NumericValue;
   monthlyRent?: NumericValue;
   salePrice?: NumericValue;
+  soldPrice?: NumericValue;
   soldAt?: string | null;
   soldToCustomerId?: string | null;
 }
@@ -72,6 +80,7 @@ interface PaymentAllocationDto extends Omit<Partial<PaymentAllocation>, 'amount'
   id: string;
   bankTransactionId: string;
   paymentScheduleId: string;
+  rentalId?: string | null;
   customerId: string;
   amount: NumericValue;
   originalAmount?: NumericValue;
@@ -102,7 +111,7 @@ interface CustomerDto {
   variableSymbol?: string | null;
   vs?: string | null;
   bankAccounts?: Customer['bankAccounts'];
-  documents?: Customer['documents'];
+  documents?: Array<CustomerDocument | ApiDocument>;
   street?: string | null;
   city?: string | null;
   zip?: string | null;
@@ -146,6 +155,7 @@ export interface PeriodSummary {
   remainingAmount: number;
   unpaidAmount: number;
   paidCount: number;
+  waivedCount?: number;
   partialCount: number;
   unpaidCount: number;
   overdueAmount: number;
@@ -215,24 +225,101 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly fieldErrors?: Record<string, string>) { super(message); }
 }
 
-const pendingKeys = new Map<string, string>();
+const IDEMPOTENCY_TTL_MS = 2 * 60 * 1000;
+const IDEMPOTENCY_STORAGE_PREFIX = 'rental-request:';
+const AUTH_NO_REAUTH = new Set([
+  '/auth/login',
+  '/auth/2fa/verify',
+  '/auth/complete-initial-password',
+  '/auth/me',
+  '/auth/logout',
+]);
+
+const pendingKeys = new Map<string, { key: string; createdAt: number }>();
 const inFlight = new Map<string, Promise<unknown>>();
+const isWrite = (endpoint: string, method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method)
+  && !endpoint.startsWith('/auth/') && endpoint.split('?')[0] !== '/bank/parse';
+
+export function clearPendingIdempotencyKeys(): void {
+  pendingKeys.clear();
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const storageKeyName = sessionStorage.key(i);
+      if (storageKeyName?.startsWith(IDEMPOTENCY_STORAGE_PREFIX)) {
+        sessionStorage.removeItem(storageKeyName);
+      }
+    }
+  } catch {
+    /* Private browser storage may be unavailable. */
+  }
+}
+
+function createClientUuid(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  const part = () => Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');
+  return `${part()}-${part().slice(0, 4)}-4${part().slice(0, 3)}-a${part().slice(0, 3)}-${part()}${part().slice(0, 4)}`;
+}
+
+function fallbackHashHex(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + ((i + 1) & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 async function storageKey(identity: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
-  return 'rental-request:' + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (globalThis.crypto?.subtle?.digest) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+    return IDEMPOTENCY_STORAGE_PREFIX + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  return IDEMPOTENCY_STORAGE_PREFIX + fallbackHashHex(identity);
+}
+
+function readStoredIdempotencyKey(storageKeyName: string, now: number): string | null {
+  try {
+    const raw = sessionStorage.getItem(storageKeyName);
+    if (!raw) return null;
+    if (!raw.startsWith('{')) return raw;
+    const parsed = JSON.parse(raw) as { key?: unknown; createdAt?: unknown };
+    if (typeof parsed.key === 'string' && typeof parsed.createdAt === 'number' && now - parsed.createdAt < IDEMPOTENCY_TTL_MS) {
+      return parsed.key;
+    }
+    sessionStorage.removeItem(storageKeyName);
+  } catch {
+    /* Private browser storage may be unavailable. */
+  }
+  return null;
 }
 
 async function performRequest<T>(endpoint: string, options: RequestInit, identity: string): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(options.method ?? 'GET') && !endpoint.startsWith('/auth/');
-  const persistedKey = mutation ? await storageKey(identity) : '';
+  const mutation = isWrite(endpoint, options.method ?? 'GET');
+  const persistedKey = mutation ? identity : '';
   if (mutation && !headers.has('Idempotency-Key')) {
-    let stored: string | null = null;
-    try { stored = sessionStorage.getItem(persistedKey); } catch { /* Private browser storage may be unavailable. */ }
-    const key = pendingKeys.get(identity) ?? stored ?? crypto.randomUUID();
-    try { sessionStorage.setItem(persistedKey, key); } catch { /* Keep the in-memory retry key. */ }
-    pendingKeys.set(identity, key);
+    const now = Date.now();
+    const cached = pendingKeys.get(identity);
+    const activeCached = cached && now - cached.createdAt < IDEMPOTENCY_TTL_MS ? cached.key : null;
+    if (cached && !activeCached) pendingKeys.delete(identity);
+    const key = activeCached ?? readStoredIdempotencyKey(persistedKey, now) ?? createClientUuid();
+    try { sessionStorage.setItem(persistedKey, JSON.stringify({ key, createdAt: now })); } catch { /* Keep the in-memory retry key. */ }
+    pendingKeys.set(identity, { key, createdAt: now });
     headers.set('Idempotency-Key', key);
   }
   const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers, credentials: 'include' });
@@ -241,11 +328,21 @@ async function performRequest<T>(endpoint: string, options: RequestInit, identit
     return null;
   });
   if (!response.ok) {
-    if (response.status === 401 && !endpoint.startsWith('/auth/')) window.dispatchEvent(new Event('rental:unauthorized'));
-    if (response.status < 500) { pendingKeys.delete(identity); try { sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ } }
     const detail = isApiErrorBody(body) ? body.error : null;
     const fieldErrors = isApiErrorBody(body) ? body.fieldErrors : undefined;
-    throw new ApiError(typeof detail === 'string' ? detail : detail?.message ?? `Požadavek se nepodařilo dokončit (${response.status}).`, response.status, fieldErrors);
+    const code = typeof detail === 'object' ? detail?.code : undefined;
+    const detailText = typeof detail === 'string' ? detail : detail?.message ?? '';
+    const endpointPath = endpoint.split('?')[0];
+    const isDisable2faWrongCode = endpointPath === '/auth/2fa/disable' && (code === 'INVALID_2FA_CODE' || /ověřovací nebo obnovovací kód/i.test(detailText));
+    if (response.status === 401 && !AUTH_NO_REAUTH.has(endpointPath) && !isDisable2faWrongCode) {
+      window.dispatchEvent(new Event('rental:unauthorized'));
+    }
+    const committed = code === 'IDEMPOTENCY_RESULT_UNAVAILABLE';
+    if (mutation && !committed && response.status < 500 && ![401, 403, 408, 429].includes(response.status)) {
+      pendingKeys.delete(identity);
+      try { sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ }
+    }
+    throw new ApiError(detailText || `Požadavek se nepodařilo dokončit (${response.status}).`, response.status, fieldErrors);
   }
   pendingKeys.delete(identity);
   try { if (persistedKey) sessionStorage.removeItem(persistedKey); } catch { /* Storage unavailable. */ }
@@ -255,12 +352,23 @@ async function performRequest<T>(endpoint: string, options: RequestInit, identit
 }
 
 function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const identity = JSON.stringify([options.method ?? 'GET', endpoint, options.body ?? null]);
-  // A double click shares both the pending request and its idempotency key.
-  const existing = inFlight.get(identity);
+  const method = options.method ?? 'GET';
+  const key = new Headers(options.headers).get('Idempotency-Key');
+  const request = JSON.stringify(key
+    ? [method, endpoint, options.body ?? null, key]
+    : [method, endpoint, options.body ?? null]);
+  const run = async (): Promise<T> => {
+    const identity = isWrite(endpoint, method) ? await storageKey(request) : request;
+    return performRequest<T>(endpoint, options, identity);
+  };
+  if (options.signal) {
+    return run();
+  }
+  // A double click shares both the pending request and its idempotency key synchronously.
+  const existing = inFlight.get(request);
   if (existing) return existing as Promise<T>;
-  const promise = performRequest<T>(endpoint, options, identity).finally(() => inFlight.delete(identity));
-  inFlight.set(identity, promise);
+  const promise = run().finally(() => inFlight.delete(request));
+  inFlight.set(request, promise);
   return promise;
 }
 
@@ -287,16 +395,19 @@ const toNumber = (value: NumericValue): number => {
 
 const toDateOnly = (value: string | Date | null | undefined, fallback = ''): string => {
   if (!value) return fallback;
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  if (value instanceof Date) return pragueDateFromTimestamp(value.toISOString()) || fallback;
+  if (value.includes('T')) return pragueDateFromTimestamp(value) || value.slice(0, 10);
+  return value.slice(0, 10);
 };
 
-const parseEquipment = (equipment: EquipmentDto): EquipmentDto & { monthlyPrice: number; monthlyRent: number; salePrice?: number } => {
-  const { salePrice, ...rest } = equipment;
+const parseEquipment = (equipment: EquipmentDto): EquipmentDto & { monthlyPrice: number; monthlyRent: number; salePrice?: number; soldPrice?: number } => {
+  const { salePrice, soldPrice, ...rest } = equipment;
+  const resolvedSalePrice = salePrice ?? soldPrice;
   return {
     ...rest,
     monthlyPrice: toNumber(equipment.monthlyPrice),
     monthlyRent: toNumber(equipment.monthlyRent ?? equipment.monthlyPrice),
-    ...(salePrice == null ? {} : { salePrice: toNumber(salePrice) }),
+    ...(resolvedSalePrice == null ? {} : { salePrice: toNumber(resolvedSalePrice), soldPrice: toNumber(resolvedSalePrice) }),
     soldAt: equipment.soldAt ?? null,
     soldToCustomerId: equipment.soldToCustomerId ?? null,
   };
@@ -312,6 +423,7 @@ const parseRental = (rental: RentalDto): Rental => ({
   variableSymbol: rental.variableSymbol ?? null,
   installationAddress: rental.installationAddress ?? null,
   status: rental.status,
+  firstMonthMode: rental.firstMonthMode,
   startDate: rental.startDate,
   endDate: rental.endDate ?? null,
   returnedAt: rental.returnedAt ?? null,
@@ -339,7 +451,7 @@ const parseAllocation = (allocation: PaymentAllocationDto): PaymentAllocation =>
   bankTransactionId: allocation.bankTransactionId,
   paymentScheduleId: allocation.paymentScheduleId,
   customerId: allocation.customerId,
-  deviceId: allocation.deviceId ?? '',
+  deviceId: allocation.deviceId || allocation.rentalId || '',
   amount: toNumber(allocation.amount),
   originalAmount: allocation.originalAmount == null ? undefined : toNumber(allocation.originalAmount),
   allocatedAt: toDateOnly(allocation.allocatedAt),
@@ -364,12 +476,25 @@ const parseRefund = (refund: CashRefundDto): CashRefund => ({
   amount: toNumber(refund.amount),
 });
 
+const parseCustomerDocument = (doc: CustomerDocument | ApiDocument): CustomerDocument => {
+  if ('fileName' in doc) {
+    return {
+      id: doc.id,
+      name: doc.fileName,
+      fileUrl: doc.fileUrl,
+      uploadDate: toDateOnly(doc.uploadedAt || doc.createdAt),
+      size: doc.fileSizeBytes != null ? formatFileSize(doc.fileSizeBytes) : '—',
+    };
+  }
+  return doc;
+};
+
 const parseCustomer = (customer: CustomerDto): Customer => ({
   ...customer,
   id: customer.id,
   firstName: customer.firstName ?? undefined,
   lastName: customer.lastName ?? undefined,
-  name: [customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.name,
+  name: customer.name?.trim() || [customer.firstName, customer.lastName].filter(Boolean).join(' '),
   ico: customer.ico ?? customer.ic ?? '',
   ic: customer.ic ?? customer.ico ?? undefined,
   dic: customer.dic ?? '',
@@ -381,7 +506,7 @@ const parseCustomer = (customer: CustomerDto): Customer => ({
   variableSymbol: customer.variableSymbol ?? customer.vs ?? '',
   vs: customer.vs ?? customer.variableSymbol ?? undefined,
   bankAccounts: customer.bankAccounts ?? [],
-  documents: customer.documents ?? [],
+  documents: (customer.documents ?? []).map(parseCustomerDocument),
   creditBalance: toNumber(customer.creditBalance),
   street: customer.street ?? undefined,
   city: customer.city ?? undefined,
@@ -400,23 +525,34 @@ const parseRentalHistory = (rental: RentalHistoryEntryDto): RentalHistoryEntry =
 export const apiClient = {
   devices: {
     getDetail: (id: string): Promise<DeviceDetailResponse> =>
-      fetchApi<DeviceDetailDto>(`/equipment/${id}`).then((result) => ({
-        ...parseEquipment(result),
-        code: result.code ?? result.internalCode,
-        customerId: result.customerId ?? null,
-        customerName: result.customerName ?? null,
-        variableSymbol: result.variableSymbol ?? null,
-        paymentDay: result.paymentDay ?? null,
-        rentStartDate: result.rentStartDate ?? null,
-        rentEndDate: result.rentEndDate ?? null,
-        installationAddress: result.installationAddress ?? null,
-        protocolFile: result.protocolFile ?? null,
-        monthlyRent: toNumber(result.monthlyRent ?? result.monthlyPrice),
-        startDate: result.startDate ?? '',
-        vs: result.vs ?? result.variableSymbol ?? '',
-        current_rental: result.current_rental ? parseRentalHistory(result.current_rental) : null,
-        rental_history: (result.rental_history ?? []).map(parseRentalHistory),
-      })),
+      fetchApi<DeviceDetailDto>(`/equipment/${id}`).then((result) => {
+        const currentRental = result.current_rental ? parseRentalHistory(result.current_rental) : null;
+        const protocolFromRental = currentRental?.handover_protocol
+          ? {
+              id: currentRental.handover_protocol.id,
+              name: currentRental.handover_protocol.file_name,
+              url: currentRental.handover_protocol.file_url,
+              uploadDate: toDateOnly(currentRental.handover_protocol.uploaded_at),
+            }
+          : null;
+        return {
+          ...parseEquipment(result),
+          code: result.code ?? result.internalCode,
+          customerId: result.customerId ?? currentRental?.customer_id ?? null,
+          customerName: result.customerName ?? currentRental?.customer_name ?? null,
+          variableSymbol: result.variableSymbol ?? null,
+          paymentDay: result.paymentDay ?? null,
+          rentStartDate: result.rentStartDate ?? currentRental?.start_date ?? null,
+          rentEndDate: result.rentEndDate ?? currentRental?.end_date ?? null,
+          installationAddress: result.installationAddress ?? null,
+          protocolFile: result.protocolFile ?? protocolFromRental,
+          monthlyRent: toNumber(result.monthlyRent ?? result.current_rental?.monthly_fee ?? result.monthlyPrice),
+          startDate: result.startDate ?? currentRental?.start_date ?? '',
+          vs: result.vs ?? result.variableSymbol ?? '',
+          current_rental: currentRental,
+          rental_history: (result.rental_history ?? []).map(parseRentalHistory),
+        };
+      }),
   },
   equipment: {
     getAll: (params?: { includeArchived?: boolean; status?: string }) => {
@@ -449,12 +585,12 @@ export const apiClient = {
       return fetchApi<CustomerDto[]>(`/customers${query}`).then((rows) => rows.map(parseCustomer));
     },
     getById: (id: string) => fetchApi<CustomerDto>(`/customers/${id}`).then(parseCustomer),
-    create: (data: Omit<Customer, 'id' | 'createdAt'>) =>
+    create: (data: CustomerCreateInput) =>
       fetchApi<CustomerDto>('/customers', { method: 'POST', body: JSON.stringify(data) }).then(parseCustomer),
     update: (id: string, data: Partial<Customer>) =>
       fetchApi<CustomerDto>(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(data) }).then(parseCustomer),
-    archive: (id: string) => fetchApi<ApiResult>(`/customers/${id}/archive`, { method: 'PATCH' }),
-    restore: (id: string) => fetchApi<ApiResult>(`/customers/${id}/restore`, { method: 'PATCH' }),
+    archive: (id: string) => fetchApi<CustomerDto>(`/customers/${id}/archive`, { method: 'PATCH' }).then(parseCustomer),
+    restore: (id: string) => fetchApi<CustomerDto>(`/customers/${id}/restore`, { method: 'PATCH' }).then(parseCustomer),
     addAccount: (id: string, data: { account: string; bankCode: string; note: string }) =>
       fetchApi<CustomerBankAccountItem>(`/customers/${id}/accounts`, { method: 'POST', body: JSON.stringify(data) }),
     updateAccount: (id: string, accountId: string, data: { account: string; bankCode: string; note: string }) =>
@@ -505,7 +641,7 @@ export const apiClient = {
     })),
     update: (id: string, data: Partial<Rental>) =>
       fetchApi<RentalDto>(`/rentals/${id}`, { method: 'PATCH', body: JSON.stringify(data) }).then(parseRental),
-    returnRental: (id: string, data?: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated' | 'none'; paymentMethod?: 'cash' | 'bank'; note?: string; isBuyout?: boolean; buyoutPrice?: number; buyoutPaymentMethod?: 'cash' | 'bank'; soldToCustomerId?: string; attachments?: RentalAttachment[] }) =>
+    returnRental: (id: string, data?: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated' | 'none'; paymentMethod?: 'cash' | 'bank'; note?: string; isBuyout?: boolean; buyoutPrice?: number; buyoutPaymentMethod?: 'cash' | 'bank'; soldToCustomerId?: string; attachments?: RentalAttachment[]; expectedSettlement?: SettlementExpectation }) =>
       fetchApi<RentalDto>(`/rentals/${id}/return`, { method: 'PATCH', body: JSON.stringify(data ?? {}) }).then(parseRental),
     getSchedules: (rentalId: string) =>
       fetchApi<PaymentScheduleDto[]>(`/rentals/${rentalId}/schedules`).then((rows) => rows.map(parseSchedule)),
@@ -587,7 +723,7 @@ export const apiClient = {
       const headers: Record<string, string> = {
         'Content-Type': 'application/zip',
         'X-Backup-Filename': encodeURIComponent(file.name),
-        'Idempotency-Key': crypto.randomUUID(),
+        'Idempotency-Key': createClientUuid(),
       };
       if (replaceToken) {
         headers['X-Replace-Upload-Token'] = replaceToken;
@@ -614,7 +750,7 @@ export const apiClient = {
       const response = await fetch(`${API_BASE_URL}/settings/backup-upload/${encodeURIComponent(uploadToken)}`, {
         method: 'DELETE',
         headers: {
-          'Idempotency-Key': crypto.randomUUID(),
+          'Idempotency-Key': createClientUuid(),
         },
         credentials: 'include',
         keepalive: Boolean(opts?.keepalive),
@@ -635,6 +771,7 @@ export const apiClient = {
       body: JSON.stringify({ uploadToken, password }),
     }),
     get: () => fetchApi<Partial<AppSettings>>('/settings'),
+    getOperational: () => fetchApi<Pick<Partial<AppSettings>, 'defaultDueDays' | 'autoPairByName'>>('/settings/operational'),
     update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
   },
 
@@ -844,9 +981,6 @@ export function getDocumentLinkProps(doc: { id: string; fileName: string; fileUr
   target?: string;
   rel?: string;
 } {
-  if (/^data:/i.test(doc.fileUrl)) {
-    return { href: doc.fileUrl, download: doc.fileName };
-  }
   if (/^https?:\/\//i.test(doc.fileUrl)) {
     return { href: doc.fileUrl, target: '_blank', rel: 'noopener noreferrer' };
   }

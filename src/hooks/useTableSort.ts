@@ -31,9 +31,10 @@ export function useTableSort<K extends string>(initial: TableSort<K> | null = nu
   return { sort, toggle };
 }
 
-const collator = new Intl.Collator('cs', { sensitivity: 'base', numeric: true });
+const collator = new Intl.Collator('cs', { sensitivity: 'accent', numeric: true });
 
-const isEmpty = (value: SortValue) => value === null || value === undefined || value === '';
+const isEmpty = (value: SortValue) =>
+  value === null || value === undefined || value === '' || (typeof value === 'number' && Number.isNaN(value));
 
 /** Vrací nové pole seřazené podle zvoleného sloupce; bez aktivního řazení vrací původní pořadí. Prázdné hodnoty jsou vždy na konci. */
 export function sortRows<T, K extends string>(
@@ -43,6 +44,7 @@ export function sortRows<T, K extends string>(
 ): T[] {
   if (!sort) return rows;
   const accessor = accessors[sort.key];
+  if (!accessor) return rows;
   const factor = sort.direction === 'asc' ? 1 : -1;
   return rows
     .map((row, index) => ({ row, index, value: accessor(row) }))

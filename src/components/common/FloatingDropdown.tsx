@@ -9,6 +9,54 @@ interface FloatingDropdownProps {
   maxHeight?: number;
 }
 
+export interface FloatingDropdownRect {
+  top: number;
+  bottom: number;
+  left: number;
+  width: number;
+}
+
+export function computeFloatingDropdownBounds(params: {
+  rect: FloatingDropdownRect;
+  viewportWidth: number;
+  viewportHeight: number;
+  scale: number;
+  maxHeight: number;
+  dialogRect?: { top: number; bottom: number } | null;
+  headingRect?: { bottom: number } | null;
+  footerRect?: { top: number } | null;
+}) {
+  const gap = 4 * params.scale;
+  const margin = 8 * params.scale;
+  const menuMaxHeight = params.maxHeight * params.scale;
+  let topLimit = margin;
+  let bottomLimit = params.viewportHeight - margin;
+
+  if (params.dialogRect) {
+    topLimit = Math.max(margin, params.headingRect ? params.headingRect.bottom + gap : params.dialogRect.top + margin);
+    if (params.footerRect) {
+      bottomLimit = Math.min(bottomLimit, params.footerRect.top - gap);
+    } else {
+      bottomLimit = Math.min(bottomLimit, params.dialogRect.bottom - margin);
+    }
+  }
+
+  const spaceBelow = Math.max(0, bottomLimit - params.rect.bottom - gap);
+  const spaceAbove = Math.max(0, params.rect.top - topLimit - gap);
+  const openAbove = spaceBelow < Math.min(menuMaxHeight, 170 * params.scale) && spaceAbove > spaceBelow;
+  const availableSpace = openAbove ? spaceAbove : spaceBelow;
+  const effectiveMaxHeight = Math.max(0, Math.min(menuMaxHeight, availableSpace));
+  const width = Math.min(params.rect.width, params.viewportWidth - margin * 2);
+
+  return {
+    left: Math.max(margin, Math.min(params.rect.left, params.viewportWidth - width - margin)),
+    width,
+    top: openAbove ? undefined : params.rect.bottom + gap,
+    bottom: openAbove ? params.viewportHeight - params.rect.top + gap : undefined,
+    maxHeight: effectiveMaxHeight,
+  };
+}
+
 /** A viewport-positioned menu that escapes the modal's scrolling/clipping container. */
 export function FloatingDropdown({ anchorRef, menuRef, children, className = '', maxHeight = 224 }: FloatingDropdownProps) {
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
@@ -25,62 +73,37 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
     const updatePosition = () => {
       // Scale menu dimensions with the UI; measured anchor coordinates remain viewport pixels.
       const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-      const gap = 4 * scale;
-      const margin = 8 * scale;
-      const menuMaxHeight = maxHeight * scale;
       const rect = anchor.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
       const viewportHeight = window.innerHeight;
 
-      // Check if inside a dialog / modal container
       const dialog = anchor.closest('[role="dialog"]') as HTMLElement | null;
-      let topLimit = margin;
-      let bottomLimit = viewportHeight - margin;
+      const dialogRect = dialog ? dialog.getBoundingClientRect() : null;
+      const heading = dialog?.querySelector('.dialog-heading') as HTMLElement | null;
+      const footer = dialog?.querySelector('.payment-balance-strip, .dialog-actions, footer, .modal-footer, [data-modal-footer]') as HTMLElement | null;
 
-      if (dialog) {
-        const dialogRect = dialog.getBoundingClientRect();
-        const heading = dialog.querySelector('.dialog-heading') as HTMLElement | null;
-        const headingRect = heading ? heading.getBoundingClientRect() : null;
-        // Look for modal footer or pinned bottom actions
-        const footer = dialog.querySelector('.payment-balance-strip, .dialog-actions, footer, .modal-footer, [data-modal-footer]') as HTMLElement | null;
-        const footerRect = footer ? footer.getBoundingClientRect() : null;
-
-        topLimit = Math.max(margin, headingRect ? headingRect.bottom + gap : dialogRect.top + margin);
-        // The dropdown MUST NOT overlap the footer buttons (e.g. "Zrušit", "Potvrdit")
-        if (footerRect && footerRect.top > rect.bottom) {
-          bottomLimit = Math.min(bottomLimit, footerRect.top - gap);
-        } else {
-          bottomLimit = Math.min(bottomLimit, dialogRect.bottom - margin);
-        }
-      }
-
-      const spaceBelow = Math.max(0, bottomLimit - rect.bottom - gap);
-      const spaceAbove = Math.max(0, rect.top - topLimit - gap);
-
-      // Prefer opening above if space below is too small (e.g. less than 170px or less than maxHeight) and above has more space
-      const openAbove = spaceBelow < Math.min(menuMaxHeight, 170 * scale) && spaceAbove > spaceBelow;
-
-      // Constrain maxHeight so dropdown never overflows the detected bounds
-      const availableSpace = openAbove ? spaceAbove : spaceBelow;
-      const effectiveMaxHeight = Math.max(70 * scale, Math.min(menuMaxHeight, availableSpace));
-
-      const width = Math.min(rect.width, viewportWidth - margin * 2);
+      const bounds = computeFloatingDropdownBounds({
+        rect,
+        viewportWidth,
+        viewportHeight,
+        scale,
+        maxHeight,
+        dialogRect,
+        headingRect: heading ? heading.getBoundingClientRect() : null,
+        footerRect: footer ? footer.getBoundingClientRect() : null,
+      });
 
       // Hide a menu if its anchor has scrolled out of the modal body.
       let visible = rect.bottom > 0 && rect.top < viewportHeight;
       for (let parent = anchor.parentElement; parent && visible; parent = parent.parentElement) {
         if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(parent).overflowY)) {
-          const bounds = parent.getBoundingClientRect();
-          visible = rect.bottom > bounds.top && rect.top < bounds.bottom;
+          const parentBounds = parent.getBoundingClientRect();
+          visible = rect.bottom > parentBounds.top && rect.top < parentBounds.bottom;
         }
       }
 
       setPosition({
-        left: Math.max(margin, Math.min(rect.left, viewportWidth - width - margin)),
-        width,
-        top: openAbove ? undefined : rect.bottom + gap,
-        bottom: openAbove ? viewportHeight - rect.top + gap : undefined,
-        maxHeight: effectiveMaxHeight,
+        ...bounds,
         visibility: visible ? 'visible' : 'hidden',
       });
     };

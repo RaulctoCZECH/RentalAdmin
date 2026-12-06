@@ -1,19 +1,26 @@
+import { useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { TableSort } from './useTableSort';
 
 export function useListSearchParams<K extends string>(sortKeys: readonly K[], enabled: boolean) {
   const [params, setParams] = useSearchParams();
+  const paramsKey = params.toString();
+  const latestRef = useRef(new URLSearchParams(params));
+  const syncedKeyRef = useRef(paramsKey);
+  if (syncedKeyRef.current !== paramsKey) {
+    syncedKeyRef.current = paramsKey;
+    latestRef.current = new URLSearchParams(params);
+  }
   const update = (values: Record<string, string>, resetPage = true) => {
     if (!enabled) return;
-    setParams(previous => {
-      const next = new URLSearchParams(previous);
-      if (resetPage) next.delete('page');
-      for (const [key, value] of Object.entries(values)) {
-        if (value) next.set(key, value);
-        else next.delete(key);
-      }
-      return next;
-    }, { replace: true });
+    const next = new URLSearchParams(latestRef.current);
+    if (resetPage) next.delete('page');
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    latestRef.current = next;
+    setParams(next, { replace: true });
   };
 
   const get = (key: string) => enabled ? params.get(key) || '' : '';

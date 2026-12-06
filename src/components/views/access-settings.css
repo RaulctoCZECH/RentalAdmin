@@ -309,7 +309,7 @@
   padding: var(--space-md);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1200px) {
   .access-perm-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
@@ -380,7 +380,7 @@
   min-height: 1.25rem;
   padding: 0.125rem;
   border-radius: 9999px;
-  border: 1px solid var(--color-rule-strong);
+  border: 1px solid var(--color-field-border);
   background: var(--color-surface-raised);
   transition: background-color var(--dur-micro), border-color var(--dur-micro);
   cursor: pointer;
@@ -619,6 +619,18 @@
   font-size: 0.7rem;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 639px), (pointer: coarse) {
+  .access-audit-toggle {
+    min-height: 2.75rem;
+  }
+
+  .access-audit-link {
+    min-height: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 @media (max-width: 639px) {

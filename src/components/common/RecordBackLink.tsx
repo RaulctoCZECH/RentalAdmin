@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 const labels: Record<string, string> = {
   '/dashboard': 'Zpět na přehled',
+  '/dashboard/schedules': 'Zpět na předpisy',
   '/devices': 'Zpět na seznam zařízení',
   '/customers': 'Zpět na seznam zákazníků',
   '/payments': 'Zpět na platby',
@@ -13,7 +14,13 @@ const labels: Record<string, string> = {
 export function RecordBackLink({ list, desktop = false }: { list: '/devices' | '/customers'; desktop?: boolean }) {
   const { state } = useLocation();
   const navigate = useNavigate();
-  const origin = typeof state?.recordOrigin === 'string' ? state.recordOrigin : '';
+  const navState = state as { recordOrigin?: unknown; returnTo?: unknown } | null;
+  const rawOrigin = typeof navState?.recordOrigin === 'string'
+    ? navState.recordOrigin
+    : typeof navState?.returnTo === 'string'
+      ? navState.returnTo
+      : '';
+  const origin = rawOrigin.startsWith('/') && !rawOrigin.startsWith('//') ? rawOrigin : '';
   const originPath = origin.split('?')[0];
   const originLabel = Object.hasOwn(labels, originPath) ? labels[originPath]
     : originPath.startsWith('/devices/') ? 'Zpět na kartu zařízení'

@@ -116,9 +116,15 @@ export const ErrorFallbackView: React.FC<ErrorFallbackViewProps> = ({
           <AlertTriangle className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
-          <h1 className="text-lg font-semibold text-ink tracking-tight">
-            {details.title}
-          </h1>
+          {fullViewport ? (
+            <h1 className="text-lg font-semibold text-ink tracking-tight">
+              {details.title}
+            </h1>
+          ) : (
+            <h2 className="text-lg font-semibold text-ink tracking-tight">
+              {details.title}
+            </h2>
+          )}
           <p className="text-sm leading-relaxed text-ink-secondary">
             {details.description}
           </p>

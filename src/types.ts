@@ -199,6 +199,8 @@ export interface Device {
 
   // Zpětná kompatibilita pro stávající views
   monthlyRent: number;
+  rentalQuantity?: number;
+  firstMonthMode?: 'prorated' | 'full' | 'free';
   dueDay?: number;
   startDate: string;
   endDate?: string;
@@ -245,6 +247,7 @@ export interface Rental {
   variableSymbol: string | null;
   installationAddress: string | null;
   status: 'active' | 'terminated' | 'ended' | 'cancelled' | 'archived';
+  firstMonthMode?: 'prorated' | 'full' | 'free';
   startDate: string;
   endDate: string | null;
   returnedAt: string | null;
@@ -410,6 +413,9 @@ export interface BankTransaction {
   suggestedCandidate?: MatchCandidate;
   suggestedCandidates?: MatchCandidate[];
   receiptSnapshot?: {
+    date?: string;
+    purpose?: string;
+    initialCreditAmount?: number;
     cashierName?: string;
     payerName?: string;
     payerAddress?: string;

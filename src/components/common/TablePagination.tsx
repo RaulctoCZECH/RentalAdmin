@@ -98,7 +98,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage - 1)}
           disabled={safeCurrentPage <= 1}
-          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
+          className="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 p-1.5 rounded-lg border border-field-border bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-55 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
           title="Předchozí stránka"
           aria-label="Předchozí stránka"
         >
@@ -130,7 +130,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                 onClick={() => onPageChange(pageNum)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={`Stránka ${pageNum}`}
-                className={`min-w-[1.75rem] h-[1.75rem] flex items-center justify-center transition-colors cursor-pointer ${
+                className={`min-h-11 min-w-11 sm:min-h-[1.75rem] sm:min-w-[1.75rem] flex items-center justify-center transition-colors cursor-pointer ${
                   isActive
                     ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
                     : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
@@ -147,7 +147,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safeCurrentPage + 1)}
           disabled={safeCurrentPage >= totalPages}
-          className="p-1.5 rounded-lg border border-rule bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
+          className="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 p-1.5 rounded-lg border border-field-border bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-55 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
           title="Následující stránka"
           aria-label="Následující stránka"
         >
