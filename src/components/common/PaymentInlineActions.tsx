@@ -1,5 +1,5 @@
 import { useCan } from '../../context/AuthContext';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Unlink } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { BankTransaction } from '../../types';
@@ -9,22 +9,23 @@ import { PaymentCancellationNote } from './PaymentCancellationNote';
 import { Button } from '../ui/Button';
 
 /** Confirmation stays inside the shared detail instead of opening another detail dialog. */
-export function PaymentInlineActions({ transaction, onDone }: { transaction: BankTransaction; onDone: () => void }) {
+export function PaymentInlineActions({ transaction, onDone, onSavingChange, disabled }: { transaction: BankTransaction; onDone: () => void; onSavingChange: (saving: boolean) => void; disabled: boolean }) {
   const { cancelCashPayment, unpairBankPayment, formatCurrency } = useApp();
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const cash = transaction.paymentType === 'cash';
   const canManage = useCan()(cash ? 'payments.cancel' : 'payments.reallocate') && transaction.status !== 'cancelled';
   const hasReceipt = Boolean(paymentConfirmationNumber(transaction));
   if (!canManage && !hasReceipt) return null;
   return (
     <div className="space-y-2.5 border-t border-rule pt-2.5">
-      {(hasReceipt || !confirming) && (
+      {!confirming && (
         <div className="flex flex-wrap items-center gap-2">
-          <PaymentReceiptButton transaction={transaction} onOpen={onDone} />
+          <PaymentReceiptButton transaction={transaction} onOpen={onDone} disabled={disabled} />
           {canManage && !confirming && (
-            <Button type="button" variant="ghost" size="sm" className="ml-auto gap-1.5" onClick={() => setConfirming(true)}>
+            <Button type="button" variant="ghost" size="sm" disabled={disabled} className="ml-auto gap-1.5" onClick={() => setConfirming(true)}>
               <Unlink className="size-3.5 shrink-0" aria-hidden="true" />
               {cash ? 'Stornovat PPD' : 'Odpárovat platbu'}
             </Button>
@@ -46,7 +47,7 @@ export function PaymentInlineActions({ transaction, onDone }: { transaction: Ban
               variant="ghost"
               size="sm"
               disabled={saving}
-              onClick={() => setConfirming(false)}
+              onClick={() => { setNote(''); setConfirming(false); }}
             >
               Zpět
             </Button>
@@ -54,13 +55,16 @@ export function PaymentInlineActions({ transaction, onDone }: { transaction: Ban
               type="button"
               variant="danger"
               size="sm"
-              disabled={!note.trim()}
+              disabled={disabled || !note.trim()}
               isLoading={saving}
               loadingText={cash ? 'Stornuji…' : 'Odpárovávám…'}
               onClick={async () => {
+                if (saveLock.current || disabled) return;
+                saveLock.current = true;
                 setSaving(true);
+                onSavingChange(true);
                 try { if (await (cash ? cancelCashPayment(transaction.id, note) : unpairBankPayment(transaction.id, note))) onDone(); }
-                finally { setSaving(false); }
+                finally { saveLock.current = false; setSaving(false); onSavingChange(false); }
               }}
             >
               {cash ? 'Potvrdit storno' : 'Potvrdit odpárování'}

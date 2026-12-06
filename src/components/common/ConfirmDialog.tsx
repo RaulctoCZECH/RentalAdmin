@@ -63,7 +63,7 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
             <div className="shrink-0 rounded-full bg-warning-soft p-2 text-warning"><AlertTriangle className="h-4 w-4" aria-hidden="true" /></div>
             <div><h2 id="confirmation-title" className="text-sm font-semibold text-ink">{options.title}</h2><p id="confirmation-description" className="mt-1 text-xs leading-relaxed text-ink-secondary">{options.message}</p></div>
           </div>
-          <div className="flex flex-col-reverse gap-2 rounded-b-xl border-t border-rule bg-surface-subtle px-3 py-2 sm:flex-row sm:justify-end">
+          <div className="dialog-actions shrink-0 flex flex-col-reverse gap-2 rounded-b-xl border-t border-rule bg-surface px-3 py-2 sm:flex-row sm:justify-end">
             <button ref={cancel} type="button" className="rounded-lg border border-rule-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-raised" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>
             <button type="button" className={`rounded-lg px-3 py-1.5 text-xs font-medium text-on-solid ${options.tone === 'primary' ? 'bg-primary hover:bg-primary-hover' : 'bg-destructive hover:bg-destructive-hover'}`} onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</button>
           </div>

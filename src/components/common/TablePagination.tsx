@@ -92,7 +92,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   ) : null;
 
   const pageSelector = (
-      <div className="flex flex-wrap items-center justify-end gap-1 self-end sm:self-auto select-none" role="group" aria-label="Stránky">
+      <div className="flex flex-wrap items-center justify-center gap-1 select-none tabular-nums sm:justify-end" role="group" aria-label="Stránky">
         {/* Previous Page Button */}
         <button
           type="button"
@@ -102,7 +102,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           title="Předchozí stránka"
           aria-label="Předchozí stránka"
         >
-          <ChevronLeft className="w-3.5 h-3.5" />
+          <ChevronLeft aria-hidden="true" className="w-3.5 h-3.5" />
         </button>
 
         {/* Numbered Page Buttons */}
@@ -112,6 +112,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
               return (
                 <span
                   key={`ellipsis-${idx}`}
+                  aria-hidden="true"
                   className="px-2 py-1 text-muted tabular-nums text-xs"
                 >
                   …
@@ -150,33 +151,33 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           title="Následující stránka"
           aria-label="Následující stránka"
         >
-          <ChevronRight className="w-3.5 h-3.5" />
+          <ChevronRight aria-hidden="true" className="w-3.5 h-3.5" />
         </button>
       </div>
   );
 
   return (
-    <div
-      className={`border-t border-rule-strong px-3.5 py-2.5 bg-surface-subtle/60 grid grid-cols-1 items-center gap-3 text-xs text-ink-secondary sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${className}`}
+    <nav aria-label="Stránkování"
+      className={`justify-items-center border-t border-rule-strong px-3.5 py-2.5 bg-surface-subtle/60 grid grid-cols-1 items-center gap-3 text-xs text-ink-secondary sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${className}`}
     >
-      <div className={`flex items-center gap-1.5 select-none ${compact ? '' : 'font-medium'}`}>
+      <div className={`flex flex-wrap justify-center sm:justify-self-start items-center gap-1.5 select-none ${compact ? '' : 'font-medium'}`}>
         {compact ? (
           <span className="tabular-nums text-ink">{totalItems === 0 ? '0 z 0' : `${startIndex}–${endIndex} z ${totalItems}`}</span>
         ) : (
           <>
             <span>Zobrazeno</span>
-            <strong className="tabular-nums text-ink tabular-nums">
+            <strong className="tabular-nums text-ink">
               {`${startIndex}–${endIndex}`}
             </strong>
             <span>z celkem</span>
-            <strong className="tabular-nums text-ink tabular-nums">{totalItems}</strong>
+            <strong className="tabular-nums text-ink">{totalItems}</strong>
             <span>{itemLabel}</span>
           </>
         )}
       </div>
 
       <div className="justify-self-center">{pageSizeSelector}</div>
-      <div className="justify-self-end">{pageSelector}</div>
-    </div>
+      <div className="sm:justify-self-end">{pageSelector}</div>
+    </nav>
   );
 };

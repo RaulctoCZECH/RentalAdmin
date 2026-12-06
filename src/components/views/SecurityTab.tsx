@@ -36,6 +36,7 @@ export const SecurityTab: React.FC = () => {
   const [profileError, setProfileError] = useState('');
   const [profileMessage, setProfileMessage] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [passwordErrorField, setPasswordErrorField] = useState('');
   const [passwordMessage, setPasswordMessage] = useState('');
   const [twoFactorError, setTwoFactorError] = useState('');
   const [twoFactorMessage, setTwoFactorMessage] = useState('');
@@ -199,14 +200,17 @@ export const SecurityTab: React.FC = () => {
             if (isChangingPassword) return;
             setPasswordMessage('');
             if (!password) {
+              setPasswordErrorField('current');
               setPasswordError('Zadejte současné heslo.');
               return;
             }
             if (newPassword.length < 12) {
+              setPasswordErrorField('new');
               setPasswordError('Heslo musí mít alespoň 12 znaků.');
               return;
             }
             if (newPassword !== confirmPassword) {
+              setPasswordErrorField('confirmation');
               setPasswordError('Nová hesla se neshodují.');
               return;
             }
@@ -219,6 +223,7 @@ export const SecurityTab: React.FC = () => {
               setConfirmPassword('');
               setPasswordMessage('Heslo bylo změněno. Ostatní relace byly odhlášeny.');
             } catch (cause) {
+              setPasswordErrorField('current');
               setPasswordError(getErrorMessage(cause));
             } finally {
               setIsChangingPassword(false);
@@ -232,10 +237,12 @@ export const SecurityTab: React.FC = () => {
               </label>
               <input
                 id="security-password"
+                aria-invalid={Boolean(passwordError && passwordErrorField === 'current')}
+                aria-describedby={passwordError && passwordErrorField === 'current' ? 'security-password-error' : undefined}
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={event => setPassword(event.target.value)}
+                onChange={event => { setPassword(event.target.value); setPasswordError(''); }}
                 className={inputClass}
               />
             </div>
@@ -246,10 +253,12 @@ export const SecurityTab: React.FC = () => {
               </label>
               <input
                 id="security-new-password"
+                aria-invalid={Boolean(passwordError && passwordErrorField === 'new')}
+                aria-describedby={passwordError && passwordErrorField === 'new' ? 'security-password-error' : undefined}
                 type="password"
                 autoComplete="new-password"
                 value={newPassword}
-                onChange={event => setNewPassword(event.target.value)}
+                onChange={event => { setNewPassword(event.target.value); setPasswordError(''); }}
                 className={inputClass}
               />
             </div>
@@ -260,18 +269,20 @@ export const SecurityTab: React.FC = () => {
               </label>
               <input
                 id="security-confirm-password"
+                aria-invalid={Boolean(passwordError && passwordErrorField === 'confirmation')}
+                aria-describedby={passwordError && passwordErrorField === 'confirmation' ? 'security-password-error' : undefined}
                 type="password"
                 autoComplete="new-password"
                 value={confirmPassword}
-                onChange={event => setConfirmPassword(event.target.value)}
+                onChange={event => { setConfirmPassword(event.target.value); setPasswordError(''); }}
                 className={inputClass}
               />
             </div>
           </div>
-          <SecurityFeedback error={passwordError} message={passwordMessage} />
+          <SecurityFeedback id="security-password-error" error={passwordError} message={passwordMessage} />
 
           <div className="pt-3 border-t border-rule flex justify-end">
-            <Button type="submit" disabled={!password} isLoading={isChangingPassword}>
+            <Button type="submit" isLoading={isChangingPassword}>
               Změnit heslo
             </Button>
           </div>
@@ -306,7 +317,7 @@ export const SecurityTab: React.FC = () => {
                 <code key={value}>{value}</code>
               ))}
             </div>
-            <Button onClick={() => setRecoveryCodes([])}>Kódy mám uložené</Button>
+            <Button type="button" onClick={() => setRecoveryCodes([])}>Kódy mám uložené</Button>
           </div>
         )}
 
@@ -336,9 +347,9 @@ export const SecurityTab: React.FC = () => {
               </div>
             ) : (
               <form noValidate onSubmit={handleDisable} className="bg-surface-subtle border border-rule rounded-control p-4 space-y-3 max-w-md">
-                <h5 ref={disableHeading} tabIndex={-1} className="text-sm font-semibold text-ink">
+                <h4 ref={disableHeading} tabIndex={-1} className="text-sm font-semibold text-ink">
                   Vypnutí dvoufázového ověření (2FA)
-                </h5>
+                </h4>
                 <div className="space-y-1.5">
                   <label htmlFor="disable-2fa-password" className="block text-sm font-medium text-ink-secondary">
                     Současné heslo
@@ -412,6 +423,8 @@ export const SecurityTab: React.FC = () => {
                     <label htmlFor="setup-2fa-password" className="block text-sm font-medium text-ink-secondary">Současné heslo pro ověření</label>
                     <input
                       id="setup-2fa-password"
+                      aria-invalid={Boolean(twoFactorError)}
+                      aria-describedby={twoFactorError ? 'setup-2fa-password-error' : undefined}
                       type="password"
                       autoComplete="current-password"
                       value={twoFactorPassword}
@@ -419,14 +432,14 @@ export const SecurityTab: React.FC = () => {
                       className={inputClass}
                     />
                   </div>
-                  <SecurityFeedback error={twoFactorError} />
+                  <SecurityFeedback id="setup-2fa-password-error" error={twoFactorError} />
                   <Button type="submit" disabled={!twoFactorPassword} isLoading={isTwoFactorLoading} loadingText="Připravuji ověření…">
                     Zabezpečit účet pomocí 2FA
                   </Button>
                 </form>
               ) : (
                 <div className="bg-surface border border-rule rounded-control p-5 max-w-md">
-                  <h5 ref={setupHeading} tabIndex={-1} className="text-sm font-semibold text-ink mb-2">1. Naskenujte QR kód</h5>
+                  <h4 ref={setupHeading} tabIndex={-1} className="text-sm font-semibold text-ink mb-2">1. Naskenujte QR kód</h4>
                   <p className="text-xs text-muted mb-4">
                     Klíč pro ruční zadání:<br />
                     <code className="bg-surface-raised px-1.5 py-0.5 rounded tabular-nums font-semibold text-primary-ink mt-1 inline-block wrap-anywhere">
@@ -437,7 +450,7 @@ export const SecurityTab: React.FC = () => {
                     <img src={qrCode} alt="QR kód pro nastavení dvoufázového ověření" className="aspect-square h-auto w-48 max-w-full" />
                   </div>
 
-                  <h5 className="text-sm font-semibold text-ink mb-3">2. Zadejte vygenerovaný kód</h5>
+                  <h4 className="text-sm font-semibold text-ink mb-3">2. Zadejte vygenerovaný kód</h4>
 
                   <form onSubmit={handleEnable} className="space-y-3">
                     <label htmlFor="setup-2fa-code" className="block text-sm font-medium text-ink-secondary">Ověřovací kód</label>

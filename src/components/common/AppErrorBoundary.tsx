@@ -91,7 +91,7 @@ export const ErrorFallbackView: React.FC<ErrorFallbackViewProps> = ({
     if (onNavigateDashboard) {
       onNavigateDashboard();
     } else {
-      window.location.assign('/dashboard');
+      window.location.assign('/');
     }
   };
 

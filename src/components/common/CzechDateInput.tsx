@@ -93,7 +93,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
   value,
   onChange,
   required = false,
-  placeholder = 'DD. MM. YYYY',
+  placeholder = 'DD. MM. RRRR',
   className = '',
   disabled = false,
   min,
@@ -146,7 +146,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
       const result = validateDateText(textValueRef.current, { required, min, max });
       if (!result.valid) {
         if (!event.defaultPrevented) {
-          input.focus();
+          input.focus({ preventScroll: true });
         }
         event.preventDefault();
         event.stopPropagation();
@@ -218,17 +218,18 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
     } else {
       setInternalError(result.error);
     }
+    textInputRef.current?.focus();
   };
 
-  const triggerPicker = () => {
+  const triggerPicker = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (disabled) return;
     const input = hiddenDateInputRef.current;
     if (input) {
-      input.focus();
+      event.currentTarget.focus({ preventScroll: true });
       try {
         input.showPicker();
       } catch {
-        // Focus remains a functional fallback in browsers blocking showPicker().
+        textInputRef.current?.focus();
       }
     }
   };
@@ -265,14 +266,15 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
             title="Otevřít kalendář"
             className="p-1 text-ink-secondary hover:text-primary-ink rounded transition-colors"
           >
-            <CalendarIcon className="w-4 h-4" />
+            <CalendarIcon aria-hidden="true" className="w-4 h-4" />
           </button>
 
           {/* Hidden native HTML date input to leverage browser calendar picker */}
           <input
             ref={hiddenDateInputRef}
             id={id ? `${id}-picker` : undefined}
-            aria-label="Výběr data v kalendáři"
+            aria-hidden="true"
+            data-no-dirty
             type="date"
             min={min}
             max={max}

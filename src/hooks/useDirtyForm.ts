@@ -11,7 +11,10 @@ function captureFormState(container: HTMLElement | null): Map<string, string | b
   elements.forEach((el, index) => {
     if (el.closest('[data-no-dirty]')) return;
     const key = el.name || el.id || `${el.tagName}-${index}`;
-    if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
+    if (el instanceof HTMLInputElement && el.type === 'radio') {
+      if (el.checked) map.set(key, el.hasAttribute('value') ? el.value : String(index));
+      else if (!map.has(key)) map.set(key, false);
+    } else if (el instanceof HTMLInputElement && el.type === 'checkbox') {
       map.set(key, el.checked);
     } else {
       map.set(key, el.value);
@@ -43,10 +46,12 @@ export function useDirtyForm(
   onClose: () => void,
   enabled = true,
   customIsDirty?: () => boolean,
+  trapFocus = true,
 ) {
   const confirm = useConfirmation();
   const closing = useRef(false);
   const dirty = useRef(false);
+  const programmaticDirty = useRef(false);
   const generation = useRef(0);
   const interacted = useRef(false);
   const customDirtyRef = useRef(customIsDirty);
@@ -55,12 +60,13 @@ export function useDirtyForm(
   const initialSnapshot = useRef<Map<string, string | boolean>>(new Map());
 
   // Focus trap hook integration: locks focus inside modal and returns focus to trigger on close
-  useFocusTrap(ref, enabled);
+  useFocusTrap(ref, enabled && trapFocus);
 
   /** Programmatic dirty-mark (no event needed, e.g. after selecting a customer). */
   const markDirty = useCallback(() => {
     interacted.current = true;
     dirty.current = true;
+    programmaticDirty.current = true;
     setFormDirty(id.current, true);
   }, []);
 
@@ -69,6 +75,7 @@ export function useDirtyForm(
     generation.current++;
     interacted.current = false;
     dirty.current = false;
+    programmaticDirty.current = false;
     setFormDirty(id.current, false);
     if (ref.current) {
       initialSnapshot.current = captureFormState(ref.current);
@@ -93,7 +100,7 @@ export function useDirtyForm(
       }
 
       if (ref.current && initialSnapshot.current.size > 0) {
-        const isDirty = isFormStateDirty(ref.current, initialSnapshot.current);
+        const isDirty = programmaticDirty.current || isFormStateDirty(ref.current, initialSnapshot.current);
         dirty.current = isDirty;
         setFormDirty(id.current, isDirty);
       } else {
@@ -112,6 +119,7 @@ export function useDirtyForm(
   useEffect(() => {
     if (!enabled) {
       dirty.current = false;
+      programmaticDirty.current = false;
       initialSnapshot.current = new Map();
       interacted.current = false;
       setFormDirty(id.current, false);
@@ -125,6 +133,15 @@ export function useDirtyForm(
       if (!interacted.current) initialSnapshot.current = captureFormState(ref.current);
     };
 
+    // React processes checkbox and radio changes from click before the browser
+    // emits input/change. Lock the baseline before that render.
+    const captureChoiceClick = (event: MouseEvent) => {
+      const field = event.target;
+      if (field instanceof HTMLInputElement && (field.type === 'radio' || field.type === 'checkbox')) {
+        markDirtyFromEvent(event);
+      }
+    };
+
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirty.current) return;
       event.preventDefault();
@@ -132,6 +149,7 @@ export function useDirtyForm(
     };
 
     element?.addEventListener('focusin', captureBeforeEdit);
+    element?.addEventListener('click', captureChoiceClick, true);
     element?.addEventListener('input', markDirtyFromEvent);
     element?.addEventListener('change', markDirtyFromEvent);
     window.addEventListener('beforeunload', beforeUnload);
@@ -140,10 +158,12 @@ export function useDirtyForm(
       generation.current++;
       interacted.current = false;
       element?.removeEventListener('focusin', captureBeforeEdit);
+      element?.removeEventListener('click', captureChoiceClick, true);
       element?.removeEventListener('input', markDirtyFromEvent);
       element?.removeEventListener('change', markDirtyFromEvent);
       window.removeEventListener('beforeunload', beforeUnload);
       dirty.current = false;
+      programmaticDirty.current = false;
       setFormDirty(id.current, false);
     };
   }, [enabled, ref, markDirtyFromEvent]);
@@ -157,11 +177,12 @@ export function useDirtyForm(
       if (customIsDirty) {
         isCurrentlyDirty = customIsDirty();
       } else if (interacted.current && ref.current && initialSnapshot.current.size > 0) {
-        isCurrentlyDirty = isFormStateDirty(ref.current, initialSnapshot.current);
+        isCurrentlyDirty = programmaticDirty.current || isFormStateDirty(ref.current, initialSnapshot.current);
       }
 
       if (!isCurrentlyDirty || await confirm(unsavedChangesConfirmation)) {
         dirty.current = false;
+        programmaticDirty.current = false;
         setFormDirty(id.current, false);
         onClose();
       }
@@ -176,5 +197,3 @@ export function useDirtyForm(
     resetSnapshot: markClean,
   });
 }
-
-

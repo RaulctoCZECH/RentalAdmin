@@ -21,16 +21,16 @@ Společný systém všech obrazovek interního CRM. Změny systému prováděj z
 - Pole a tlačítka: radius 6 px, panely 10 px. Bez dekorativních gradientů a teček.
 
 ## Komponenty
-- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem 1320 px. Hlavička používá shodný `app-header-inner`; shell a navigace drží hrany viewportu i na QHD.
+- workspace-page: jednotný odsazený a vycentrovaný obsah s limitem `--workspace-width: 102rem` (1 632 px). Hlavička používá shodný `app-header-inner`; shell a navigace drží hrany viewportu i na QHD.
 - page-heading: název obrazovky, krátký popis a existující primární akce.
 - panel/section-heading/filter-bar: obsah, hlavička sekce a filtry.
-- Tabulky: klidné vodorovné linky, čitelné řádky, částky vpravo, první sloupec na mobilu přichycený.
+- Tabulky: klidné vodorovné linky, čitelné řádky, částky na střed s `tabular-nums`, na tiskových dokladech vpravo, první sloupec na mobilu přichycený.
 - Primární tlačítka modrá, ostatní neutrální. Pole a ovladače 36–40 px, dotykové 44 px.
 - Dialogy a drawery zachovávají focus trap, Escape, dirty guard a portálové dropdowny.
 - Formuláře, handlery, routy, test hooky, formátovače a finanční pravidla zůstávají zachovány.
 
 ## Pohyb a přístupnost
-- Jen krátká změna barvy nebo stavu; žádné animace dekorace, velikosti či pozice.
+- Krátké animace vstupu a stavu respektují omezení pohybu. Rozměry ovladačů se při nich nemění.
 - Okamžitý focus-visible, reduced-motion fallback, loading/empty/error podle existující logiky.
 - Tisk dokladů zůstává světlý v obou režimech.
 

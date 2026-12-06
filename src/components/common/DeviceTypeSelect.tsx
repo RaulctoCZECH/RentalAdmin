@@ -6,7 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { useConfirmation } from './ConfirmDialog';
 
 /** Selection and shared category settings deliberately have separate controls. */
-export function DeviceTypeSelect({ id, value, onChange, showManagement = true }: { id: string; value: string; onChange: (value: string) => void; showManagement?: boolean }) {
+export function DeviceTypeSelect({ id, value, onChange, showManagement = true, ariaInvalid, ariaDescribedBy }: { id: string; value: string; onChange: (value: string) => void; showManagement?: boolean; ariaInvalid?: boolean; ariaDescribedBy?: string }) {
   const { deviceTypes, devices, addDeviceType, removeDeviceType } = useApp();
   const confirm = useConfirmation();
   const [expanded, setExpanded] = useState(false);
@@ -59,7 +59,7 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true }:
   return <div className="min-w-0">
     <label htmlFor={id} className="block font-semibold text-ink-secondary mb-1">Typ zařízení *</label>
     <div ref={anchorRef} className="relative">
-      <input id={id} name="deviceType" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-options`} aria-activedescendant={open && optionCount ? `${id}-option-${active}` : undefined}
+      <input id={id} name="deviceType" aria-invalid={ariaInvalid} aria-describedby={ariaDescribedBy} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-activedescendant={open && optionCount ? `${id}-option-${active}` : undefined}
         required autoComplete="off" value={open ? query : value} placeholder={value || 'Vyberte nebo vytvořte kategorii'}
         onFocus={() => { setOpen(true); setQuery(''); setActive(0); }}
         onClick={() => { if (!open) { setOpen(true); setQuery(''); setActive(0); } }}
@@ -90,7 +90,7 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true }:
       <p className="text-ink-secondary">Kategorie se ukládají ihned v tomto prohlížeči, nezávisle na uložení zařízení.</p>
       <div>
         <label htmlFor={`${id}-new`} className="block font-semibold text-ink-secondary mb-1">Nová kategorie</label>
-        <input id={`${id}-new`} name={`${id}-new`} value={draft} onChange={e => { setDraft(e.target.value); setMessage(''); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
+        <input id={`${id}-new`} data-no-dirty name={`${id}-new`} value={draft} onChange={e => { setDraft(e.target.value); setMessage(''); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
         {duplicate && <p className="mt-1 text-ink-secondary">Tato kategorie už existuje.</p>}
         <button type="button" disabled={!draft.trim() || duplicate} onClick={add} className="mt-2 px-3 min-h-[2.75rem] border border-rule-strong rounded-md text-primary-ink disabled:opacity-50">Přidat kategorii</button>
       </div>

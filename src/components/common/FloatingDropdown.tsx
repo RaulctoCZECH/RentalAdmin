@@ -97,7 +97,7 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
   }, [anchorRef, maxHeight]);
 
   return createPortal(
-    <div ref={menuRef} data-floating-dropdown onKeyDown={event => {
+    <div ref={menuRef} inert={position.visibility !== 'visible'} data-floating-dropdown onKeyDown={event => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       const options = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex="0"]'));
       if (!options.length) return;
