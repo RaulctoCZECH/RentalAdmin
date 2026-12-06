@@ -55,8 +55,24 @@ test('real PostgreSQL API: concurrency, replay, rollback, exact credit and histo
     assert.equal((await call('DELETE',`/api/finance/transactions/${paymentId}`)).statusCode,405);
     assert.equal((await call('POST',`/api/finance/payments/${paymentId}/cancel`,{note:'Syntetický důvod opravy'})).statusCode,409,'spent credit must not be silently clamped');
     await assert.rejects(db.execute(sql`DELETE FROM bank_transactions WHERE id=${paymentId}`),'FK must preserve allocations');
-    const returned=await call('PATCH',`/api/rentals/${rental.rental.id}/return`,{returnedAt:'2026-09-20',settlementMode:'none'});
-    assert.equal(returned.statusCode,200,returned.body);
+    const returnPath = `/api/rentals/${rental.rental.id}/return`;
+    const returnDetails = { returnedAt: '2026-09-20', settlementMode: 'none' };
+    const returnAttachment = { fileName: 'return.pdf', fileUrl: 'data:application/pdf;base64,JVBERi0xLjQ=', documentType: 'return_protocol' };
+    const documentsPath = `/api/documents/by-rental/${rental.rental.id}`;
+    const invalidReturn = await call('PATCH', returnPath, { ...returnDetails, attachments: [{ ...returnAttachment, fileName: 'return.exe' }] });
+    assert.equal(invalidReturn.statusCode, 400, invalidReturn.body);
+    assert.equal((await call('GET', `/api/rentals/${rental.rental.id}`)).json().data.status, 'active');
+    assert.equal((await call('GET', documentsPath)).json().data.length, 0);
+
+    const returnPayload = { ...returnDetails, attachments: [returnAttachment] };
+    const returnKey = randomUUID();
+    const returned = await call('PATCH', returnPath, returnPayload, returnKey);
+    assert.equal(returned.statusCode, 200, returned.body);
+    const replay = await call('PATCH', returnPath, returnPayload, returnKey);
+    assert.equal(replay.statusCode, 200, replay.body);
+    const { data: returnDocuments } = (await call('GET', documentsPath)).json();
+    assert.equal(returnDocuments.length, 1);
+    assert.equal(returnDocuments[0].fileName, returnAttachment.fileName);
     const [equipment]=await db.execute(sql`SELECT status FROM equipment WHERE id=${equipmentId}`);
     assert.equal(equipment.status,'available');
     assert.equal((await call('PATCH',`/api/equipment/${equipmentId}/archive`,{})).statusCode,200);

@@ -22,6 +22,8 @@ const VALID_EQUIPMENT_STATUSES = [
 
 type EquipmentStatus = typeof VALID_EQUIPMENT_STATUSES[number];
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 interface EquipmentWriteBody {
   rental?: { attachments?: import('../shared/contracts.js').RentalAttachment[]; id: string; monthlyPrice?: string | number; billingDayInMonth?: number; installationAddress?: string; variableSymbol?: string; startDate?: string; endDate?: string | null };
   name?: string;
@@ -112,6 +114,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
   fastify.get<{ Params: { id: string } }>('/:id', async (request, reply) => {
     try {
       const { id } = request.params;
+      if (!UUID_PATTERN.test(id)) {
+        return reply.status(404).send({ error: 'Equipment not found' });
+      }
       const rows = await db
         .select()
         .from(equipment)
@@ -258,6 +263,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
     async (request, reply) => {
       try {
         const { id } = request.params;
+        if (!UUID_PATTERN.test(id)) {
+          return reply.status(404).send({ error: 'Equipment not found' });
+        }
         const raw = request.body || {};
 
         const [existing] = await db.select().from(equipment).where(eq(equipment.id, id)).for('update');
@@ -328,6 +336,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
   }>('/:id/sell', async (request, reply) => {
     try {
       const { id } = request.params;
+      if (!UUID_PATTERN.test(id)) {
+        return reply.status(404).send({ error: 'Equipment not found' });
+      }
       const raw = request.body || {};
 
       const salePriceRaw = moneySchema.safeParse(raw.salePrice);
@@ -390,6 +401,21 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
 
         for (const terminated of activeRentals) {
           await removeUntouchedSchedulesAfter(tx, terminated.id, soldAt.toISOString().slice(0, 7));
+        }
+
+        const affectedCustomerIds = [...new Set(activeRentals.map((r) => r.customerId))];
+        for (const custId of affectedCustomerIds) {
+          const remainingActive = await tx
+            .select({ id: rentals.id })
+            .from(rentals)
+            .where(and(eq(rentals.customerId, custId), eq(rentals.status, 'active')))
+            .limit(1);
+          if (remainingActive.length === 0) {
+            await tx
+              .update(customers)
+              .set({ status: 'inactive', updatedAt: new Date() })
+              .where(eq(customers.id, custId));
+          }
         }
 
         let targetRentalId = raw.rentalId || null;
@@ -518,6 +544,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
   }>('/:id/archive', async (request, reply) => {
     try {
       const { id } = request.params;
+      if (!UUID_PATTERN.test(id)) {
+        return reply.status(404).send({ error: 'Equipment not found' });
+      }
 
       const result = await db.transaction(async (tx) => {
         const eqRows = await tx
@@ -588,6 +617,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
   }>('/:id/status', async (request, reply) => {
     try {
       const { id } = request.params;
+      if (!UUID_PATTERN.test(id)) {
+        return reply.status(404).send({ error: 'Equipment not found' });
+      }
       const newStatus = request.body.status as EquipmentStatus;
       if (!VALID_EQUIPMENT_STATUSES.includes(newStatus)) {
         return reply.status(400).send({
@@ -639,6 +671,9 @@ export default async function equipmentRoutes(fastify: FastifyInstance): Promise
   });
 
   fastify.patch<{ Params: { id: string } }>('/:id/restore', async (request, reply) => {
+    if (!UUID_PATTERN.test(request.params.id)) {
+      return reply.status(404).send({ error: 'Equipment not found' });
+    }
     const [existing] = await db.select().from(equipment).where(eq(equipment.id, request.params.id)).for('update');
     if (!existing) return reply.code(404).send({ error: 'Zařízení nebylo nalezeno.' });
     if (existing.status === 'sold') throw new PaymentError('Prodané zařízení nelze obnovit bez storna prodeje.');

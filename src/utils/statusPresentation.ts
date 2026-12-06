@@ -48,10 +48,10 @@ export const statusPresentation: Record<string, Record<string, Presentation>> = 
   customer: {
     active: { label: 'Aktivní', tone: 'green' },
     'Aktivní': { label: 'Aktivní', tone: 'green' },
-    paused: { label: 'Pozastaveno', tone: 'amber' },
-    'Pozastaveno': { label: 'Pozastaveno', tone: 'amber' },
     inactive: { label: 'Neaktivní', tone: 'gray' },
     'Neaktivní': { label: 'Neaktivní', tone: 'gray' },
     'Ukončeno': { label: 'Neaktivní', tone: 'gray' },
+    archived: { label: 'Archivovaný', tone: 'gray' },
+    'Archivovaný': { label: 'Archivovaný', tone: 'gray' },
   },
 };

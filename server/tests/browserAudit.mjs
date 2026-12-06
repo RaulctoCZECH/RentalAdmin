@@ -28,8 +28,8 @@ try {
  await scenario('B06 U01 customer dirty a11y save failure and success',async()=>{
   await openCustomer();await page.getByRole('button',{name:'Upravit údaje',exact:true}).click();
   let dialog=page.getByRole('dialog');await dialog.waitFor();
-  for(const name of ['Jméno','Příjmení','Stav klienta','Telefon','E-mail','Adresa','Zákazníkem od','Číslo účtu','Kód banky','Majitel účtu','Interní poznámka']) assert.equal(await dialog.getByLabel(name,{exact:false}).count(),1,name);
-  const inaccessible=await dialog.locator('input:not([type=hidden]),select,textarea').evaluateAll(els=>els.filter(el=>!el.id||(!el.labels?.length&&!el.getAttribute('aria-label'))).map(el=>el.outerHTML));assert.deepEqual(inaccessible,[]);
+  for(const name of ['Jméno','Příjmení','Telefon','E-mail','Adresa','Zákazníkem od','Číslo účtu','Kód banky','Majitel účtu','Interní poznámka']) assert.equal(await dialog.getByLabel(name,{exact:false}).count(),1,name);
+  const inaccessible=await dialog.locator('input:not([type=hidden]),select:not([hidden]),textarea,button[role=combobox]').evaluateAll(els=>els.filter(el=>!el.id||(!el.labels?.length&&!el.getAttribute('aria-label'))).map(el=>el.outerHTML));assert.deepEqual(inaccessible,[]);
   const original=await dialog.getByLabel('Jméno',{exact:false}).inputValue();
   await dialog.getByLabel('Jméno',{exact:false}).fill('temporary');await dialog.getByLabel('Jméno',{exact:false}).fill(original);
   await dialog.getByRole('button',{name:'Zrušit',exact:true}).click();assert.equal(await page.getByRole('alertdialog').count(),0);assert.equal(await page.getByRole('dialog').count(),0);

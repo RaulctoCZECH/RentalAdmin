@@ -1,7 +1,7 @@
 import { storeRentalAttachments } from './rentalDocuments.service.js';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { customers, equipment, rentals, paymentSchedules } from '../db/schema.js';
+import { appSettings, customers, equipment, rentals, paymentSchedules } from '../db/schema.js';
 import { createRentalSchema } from '../shared/contracts.js';
 import { multiplyMoney } from '../shared/money.js';
 import { generateBillingSchedule } from './billing.service.js';
@@ -10,7 +10,7 @@ import { monthsBetween, todayInPrague } from '../utils/dates.js';
 import { assertVariableSymbolFormat, normalizeVariableSymbolValue } from './variableSymbol.service.js';
 export async function createRental(body: unknown) {
   const raw = createRentalSchema.parse(body);
-  const { customerId, startDate, monthlyPrice, billingDayInMonth, firstMonthMode, quantity } = raw;
+  const { customerId, startDate, monthlyPrice, firstMonthMode, quantity } = raw;
   const equipmentId = raw.equipmentId ?? null;
   const endDate = raw.endDate ?? null;
   const requestedSymbol = raw.variableSymbol?.trim() || '';
@@ -72,6 +72,16 @@ export async function createRental(body: unknown) {
       }
     }
 
+    let billingDayInMonth = raw.billingDayInMonth;
+    if (billingDayInMonth === undefined) {
+      const [settingsRow] = await tx
+        .select({ defaultDueDays: appSettings.defaultDueDays })
+        .from(appSettings)
+        .where(eq(appSettings.id, 1))
+        .limit(1);
+      billingDayInMonth = Math.min(28, Math.max(1, settingsRow?.defaultDueDays ?? 15));
+    }
+
     // 3. Vložení záznamu pronájmu
     const insertedRentals = await tx
       .insert(rentals)
@@ -92,6 +102,11 @@ export async function createRental(body: unknown) {
       .returning();
 
     const rental = insertedRentals[0];
+
+    await tx
+      .update(customers)
+      .set({ status: 'active', updatedAt: new Date() })
+      .where(eq(customers.id, customerId));
 
     // 4. Přepnutí statusu zařízení na 'rented'
     if (equipmentId !== null) {

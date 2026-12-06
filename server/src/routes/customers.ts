@@ -10,6 +10,7 @@ import { PaymentError } from '../services/payment.service.js';
 import { reserveCashDocument } from '../services/cashDocument.service.js';
 import { todayInPrague } from '../shared/dates.js';
 import { canonicalBankAccount } from '../shared/accounts.js';
+import { resolveCustomerStatus } from '../shared/customerStatus.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,9 +25,6 @@ function customerInputError(raw: { name?: unknown; firstName?: unknown; lastName
   if (vs !== '' && !VARIABLE_SYMBOL_PATTERN.test(vs)) return 'Variabilní symbol musí obsahovat 1 až 10 číslic.';
   return null;
 }
-
-const CUSTOMER_STATUSES = ['active', 'paused', 'inactive'] as const;
-type CustomerStatus = typeof CUSTOMER_STATUSES[number];
 
 interface BankAccountBody {
   id?: string;
@@ -107,8 +105,11 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         const allBankAccounts = await db.select().from(customerBankAccounts);
 
         const formatted = allCustomers.map((c) => {
+          const activeDevicesCount = Number(c.activeDevicesCount ?? 0);
           return {
             ...c,
+            activeDevicesCount,
+            status: resolveCustomerStatus(c, activeDevicesCount),
             bankAccounts: allBankAccounts.filter((b) => b.customerId === c.id),
           };
         });
@@ -159,8 +160,12 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         .from(documents)
         .where(eq(documents.customerId, canonicalId));
 
+      const activeDevicesCount = customerRentals.filter((r) => r.status === 'active').length;
+
       return {
         ...customerResults[0],
+        activeDevicesCount,
+        status: resolveCustomerStatus(customerResults[0], activeDevicesCount),
         bankAccounts,
         rentals: customerRentals,
         documents: customerDocuments,
@@ -383,10 +388,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           : String(Math.floor(1000000000 + Math.random() * 9000000000));
       await assertVariableSymbolAvailable(db, vsVal);
 
-      // 5. Status
-      const status: CustomerStatus = CUSTOMER_STATUSES.includes(raw.status as CustomerStatus)
-        ? raw.status as CustomerStatus
-        : 'active';
+      // 5. Status (odvozeno od aktivních pronájmů; nový zákazník bez pronájmu je vždy neaktivní)
+      const status = 'inactive' as const;
 
       // 6. Dates and optional fields
       const createdDate =
@@ -481,6 +484,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
       return reply.status(201).send({
         ...createdCustomer,
+        activeDevicesCount: 0,
+        status: 'inactive' as const,
         bankAccounts: insertedBankAccounts,
         rentals: [],
         documents: [],
@@ -518,15 +523,28 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             raw.variableSymbol !== undefined || raw.vs !== undefined)) {
           return reply.code(403).send({error:'Údaje pro párování může měnit jen Správce.'});
         }
+        const [existingCustomer] = await db
+          .select({
+            id: customers.id,
+            isArchived: customers.isArchived,
+            variableSymbol: customers.variableSymbol,
+          })
+          .from(customers)
+          .where(eq(customers.id, id))
+          .limit(1);
+
+        if (!existingCustomer) {
+          return reply.status(404).send({ error: 'Customer not found' });
+        }
+        if (existingCustomer.isArchived) {
+          return reply.status(409).send({ error: 'Archivovaného zákazníka nelze upravovat. Nejprve jej obnovte.' });
+        }
+
         const changedVs = String(raw.variableSymbol || raw.vs || '').trim();
-        let previousVariableSymbol = '';
-        if (changedVs !== '') {
-          const [current] = await db.select({ vs: customers.variableSymbol }).from(customers).where(eq(customers.id, id)).limit(1);
-          previousVariableSymbol = current?.vs.trim() ?? '';
-          if (current && current.vs.trim() !== changedVs) {
-            try { await assertVariableSymbolAvailable(db, changedVs, id); }
-            catch (error) { if (error instanceof PaymentError) return reply.status(error.statusCode).send({ error: error.message }); throw error; }
-          }
+        const previousVariableSymbol = existingCustomer.variableSymbol.trim();
+        if (changedVs !== '' && previousVariableSymbol !== changedVs) {
+          try { await assertVariableSymbolAvailable(db, changedVs, id); }
+          catch (error) { if (error instanceof PaymentError) return reply.status(error.statusCode).send({ error: error.message }); throw error; }
         }
 
         const updates: Partial<typeof customers.$inferInsert> = {};
@@ -600,11 +618,6 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
               ? String(raw.contactPerson).trim()
               : null;
         }
-        if (raw.status !== undefined) {
-          updates.status = CUSTOMER_STATUSES.includes(raw.status as CustomerStatus)
-            ? raw.status as CustomerStatus
-            : 'active';
-        }
         if (raw.variableSymbol !== undefined || raw.vs !== undefined) {
           const v = raw.variableSymbol || raw.vs;
           if (v && String(v).trim() !== '') {
@@ -644,6 +657,18 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           updates.bankAccount = first ? (typeof first === 'string' ? first : first.account || first.accountNumber || '').trim() || null : null;
         }
         const updatedCustomer = await db.transaction(async (tx) => {
+          const [locked] = await tx
+            .select({ id: customers.id, isArchived: customers.isArchived })
+            .from(customers)
+            .where(eq(customers.id, id))
+            .for('update')
+            .limit(1);
+
+          if (!locked) return null;
+          if (locked.isArchived) {
+            throw new PaymentError('Archivovaného zákazníka nelze upravovat. Nejprve jej obnovte.', 409);
+          }
+
           const result = await tx
             .update(customers)
             .set(updates)
@@ -694,8 +719,12 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             tx.select().from(documents).where(eq(documents.customerId, id)),
           ]);
 
+          const activeDevicesCount = customerRentals.filter((r) => r.status === 'active').length;
+
           return {
             ...result[0],
+            activeDevicesCount,
+            status: resolveCustomerStatus(result[0], activeDevicesCount),
             bankAccounts,
             rentals: customerRentals,
             documents: customerDocuments,
@@ -707,6 +736,9 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         }
         return updatedCustomer;
       } catch (error: unknown) {
+        if (error instanceof PaymentError) {
+          return reply.status(error.statusCode).send({ error: error.message });
+        }
         if (error instanceof Error && error.message === 'INVALID_BANK_ACCOUNT') {
           return reply.status(400).send({ error: 'Jeden nebo více bankovních účtů má neplatný formát.' });
         }
@@ -793,7 +825,11 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           return reply.status(404).send({ error: 'Customer not found' });
         }
 
-        return result;
+        return {
+          ...result,
+          activeDevicesCount: 0,
+          status: 'archived' as const,
+        };
       } catch (error: unknown) {
         if (error instanceof PaymentError) return reply.status(error.statusCode).send({ error: error.message });
         request.log.error(error);
@@ -833,13 +869,17 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
           .set({
             isArchived: false,
             archivedAt: null,
-            status: 'active',
+            status: 'inactive',
             updatedAt: new Date(),
           })
           .where(eq(customers.id, id))
           .returning();
 
-        return result[0];
+        return {
+          ...result[0],
+          activeDevicesCount: 0,
+          status: 'inactive' as const,
+        };
       } catch (error) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to restore customer' });
