@@ -1,3 +1,9 @@
+import { MobileTableSort } from '../common/MobileTableSort';
+import { TopProgressBar } from '../ui/TopProgressBar';
+import { Spinner } from '../ui/Spinner';
+import { RecordActionsMenu } from '../common/RecordActionsMenu';
+import { clickableRow } from '../../utils/clickableRow';
+import { useListSearchDraft } from '../../hooks/useListSearchDraft';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { ApiError } from '../../api/client';
 import type { DeviceDetailResponse } from '../../types';
@@ -12,10 +18,10 @@ import { matchesSearch } from '../../utils/search';
 import { buildDevicesWorkbook, deviceExportScopeSlug } from '../../utils/devicesXlsx';
 import { readLedgerPageSize, writeLedgerPageSize, readPageSize, writePageSize } from '../../utils/pageSize';
 import { isCurrentDebtSchedule, isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUtils';
-import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
+import { EmptyState, ErrorState, LoadingState, NotFoundState } from '../ui/AsyncState';
 import { FilterSelect } from '../ui/FilterSelect';
 import { RecordBackLink } from '../common/RecordBackLink';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useMemo, useEffect } from 'react';
 import {
   Plus,
   RotateCcw,
@@ -31,19 +37,13 @@ import {
   User,
   Phone,
   Mail,
-  CreditCard, Ban, Unlink
+  CreditCard, Ban, Unlink,
+  CornerDownLeft,
+  Download
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
-import { AddDeviceModal } from '../modals/AddDeviceModal';
-import { TerminateLeaseModal } from '../modals/TerminateLeaseModal';
-import { AssignDeviceModal } from '../modals/AssignDeviceModal';
-import { EditDeviceModal } from '../modals/EditDeviceModal';
-import { ArchiveDeviceModal } from '../modals/ArchiveDeviceModal';
-import { PurchaseDeviceModal } from '../modals/PurchaseDeviceModal';
-import { CashPaymentModal } from '../modals/CashPaymentModal';
-import { RentalDocumentsModal } from '../modals/RentalDocumentsModal';
 import { Device, PaymentAllocation, RentalHistoryEntry } from '../../types';
 import { apiClient } from '../../api/client';
 
@@ -56,6 +56,15 @@ import { sortRows } from '../../hooks/useTableSort';
 import { useListSearchParams } from '../../hooks/useListSearchParams';
 import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '../../utils/historyFilters';
 
+
+const AddDeviceModal = lazy(() => import('../modals/AddDeviceModal').then(module => ({ default: module.AddDeviceModal })));
+const TerminateLeaseModal = lazy(() => import('../modals/TerminateLeaseModal').then(module => ({ default: module.TerminateLeaseModal })));
+const AssignDeviceModal = lazy(() => import('../modals/AssignDeviceModal').then(module => ({ default: module.AssignDeviceModal })));
+const EditDeviceModal = lazy(() => import('../modals/EditDeviceModal').then(module => ({ default: module.EditDeviceModal })));
+const ArchiveDeviceModal = lazy(() => import('../modals/ArchiveDeviceModal').then(module => ({ default: module.ArchiveDeviceModal })));
+const PurchaseDeviceModal = lazy(() => import('../modals/PurchaseDeviceModal').then(module => ({ default: module.PurchaseDeviceModal })));
+const CashPaymentModal = lazy(() => import('../modals/CashPaymentModal').then(module => ({ default: module.CashPaymentModal })));
+const RentalDocumentsModal = lazy(() => import('../modals/RentalDocumentsModal').then(module => ({ default: module.RentalDocumentsModal })));
 
 export const DevicesView: React.FC = () => {
   const can = useCan();
@@ -93,8 +102,6 @@ export const DevicesView: React.FC = () => {
   const [purchasingDevice, setPurchasingDevice] = useState<Device | null>(null);
   const [isCashModalOpen, setIsCashModalOpen] = useState(false);
   const [cashModalInitialScheduleId, setCashModalInitialScheduleId] = useState<string | null>(null);
-  const [financeTab, setFinanceTab] = useState<'schedules' | 'payments' | 'rentals'>('schedules');
-  const [deviceScheduleStatusFilter, setDeviceScheduleStatusFilter] = useState<'all' | 'unpaid' | 'overdue' | 'paid'>('all');
   const [rentalHistory, setRentalHistory] = useState<RentalHistoryEntry[]>([]);
   const [historyError, setHistoryError] = useState(false);
   const [historyAttempt, setHistoryAttempt] = useState(0);
@@ -128,13 +135,6 @@ export const DevicesView: React.FC = () => {
   };
 
   useEffect(() => {
-    setFinanceTab('schedules');
-    setDeviceScheduleStatusFilter('all');
-    setDeviceHistoryMethodFilter('all');
-    setShowFutureDeviceSchedules(false);
-  }, [selectedDeviceId]);
-
-  useEffect(() => {
     if (!selectedDeviceId || isLoading) return;
     let active = true;
     setRentalHistory([]);
@@ -161,7 +161,7 @@ export const DevicesView: React.FC = () => {
   const list = useListSearchParams(['name', 'type', 'customer', 'rent'] as const, !selectedDeviceId);
   const stockTab = list.choice('tab', ['all', 'rented', 'stock', 'archived', 'sold'], 'all');
   const searchTerm = list.get('q');
-  const setSearchTerm = (value: string) => list.update({ q: value });
+  const searchDraft = useListSearchDraft(searchTerm, value => list.update({ q: value }));
   const filterCustomer = list.get('customer');
   const filterType = list.get('type');
   const setFilterType = (value: string) => list.update({ type: value });
@@ -169,7 +169,7 @@ export const DevicesView: React.FC = () => {
   // Pagination
   const { page: requestedPage, setPage: setCurrentPage } = list;
   const [pageSize, setPageSizeState] = useState<number>(readPageSize);
-  const setPageSize = (value: number) => { setPageSizeState(writePageSize(value)); setCurrentPage(1); };
+  const setPageSize = (value: number) => { setPageSizeState(writePageSize(value)); };
 
 
   // Pomocné predikáty pro statusy (kompatibilní s oběma generacemi)
@@ -192,10 +192,11 @@ export const DevicesView: React.FC = () => {
 
   // Reset filters
   const handleResetFilters = () => {
+    searchDraft.reset();
     list.update({ q: '', customer: '', type: '', tab: '' });
   };
 
-  const hasActiveFilters = Boolean(searchTerm || filterCustomer || filterType || stockTab !== 'all');
+  const hasActiveFilters = Boolean(searchDraft.draft || searchTerm || filterCustomer || filterType || stockTab !== 'all');
 
   // Filtered devices
   const filteredDevices = useMemo(() => {
@@ -254,20 +255,42 @@ export const DevicesView: React.FC = () => {
     return sortedDevices.slice(start, start + pageSize);
   }, [sortedDevices, currentPage, pageSize]);
 
-  const [showFutureDeviceSchedules, setShowFutureDeviceSchedules] = useState(false);
-  const [deviceHistoryMethodFilter, setDeviceHistoryMethodFilter] = useState<PaymentMethodFilter>('all');
-  const [deviceScheduleSort, setDeviceScheduleSort] = useState<{ key: 'date' | 'amount'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
-  const [devicePaymentSort, setDevicePaymentSort] = useState<{ key: 'date' | 'amount'; direction: SortDirection }>({ key: 'date', direction: 'desc' });
-  const toggleDeviceScheduleSort = (key: 'date' | 'amount') => setDeviceScheduleSort((current) => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc' }));
-  const toggleDevicePaymentSort = (key: 'date' | 'amount') => setDevicePaymentSort((current) => ({ key, direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc' }));
+  const ledger = useListSearchParams([], Boolean(selectedDeviceId));
+  const financeTab = ledger.choice('tab', ['schedules', 'payments', 'rentals'] as const, 'schedules');
+  const setFinanceTab = (tab: typeof financeTab) => ledger.update({ tab: tab === 'schedules' ? '' : tab }, false);
+  const deviceScheduleStatusFilter = ledger.choice('status', ['all', 'unpaid', 'overdue', 'inTerm', 'paid'] as const, 'all');
+  const setDeviceScheduleStatusFilter = (status: typeof deviceScheduleStatusFilter) =>
+    ledger.update({ status: status === 'all' ? '' : status, schedulePage: '' }, false);
+  const showFutureDeviceSchedules = ledger.get('future') === '1';
+  const deviceHistoryMethodFilter = ledger.choice('method', ['all', 'cash', 'bank'] as const, 'all');
+  const setDeviceHistoryMethodFilter = (method: PaymentMethodFilter) =>
+    ledger.update({ method: method === 'all' ? '' : method, schedulePage: '', paymentPage: '' }, false);
+  const readSort = (prefix: 'schedule' | 'payment'): { key: 'date' | 'amount'; direction: SortDirection } => ({
+    key: ledger.get(`${prefix}Sort`) === 'amount' ? 'amount' : 'date',
+    direction: ledger.get(`${prefix}Direction`) === 'asc' ? 'asc' : 'desc',
+  });
+  const deviceScheduleSort = readSort('schedule');
+  const devicePaymentSort = readSort('payment');
+  const toggleLedgerSort = (prefix: 'schedule' | 'payment', key: 'date' | 'amount') => {
+    const current = readSort(prefix);
+    const direction = current.key === key && current.direction === 'desc' ? 'asc' : '';
+    ledger.update({ [`${prefix}Sort`]: key === 'date' ? '' : key, [`${prefix}Direction`]: direction, [`${prefix}Page`]: '' }, false);
+  };
+  const toggleDeviceScheduleSort = (key: 'date' | 'amount') => toggleLedgerSort('schedule', key);
+  const toggleDevicePaymentSort = (key: 'date' | 'amount') => toggleLedgerSort('payment', key);
   const [historyPageSize, setHistoryPageSizeState] = useState(readLedgerPageSize);
-  const setHistoryPageSize = (value: number) => setHistoryPageSizeState(writeLedgerPageSize(value));
-  const [schedulePage, setSchedulePage] = useState(1);
-  const [paymentPage, setPaymentPage] = useState(1);
-  const [rentalPage, setRentalPage] = useState(1);
-  useEffect(() => { setSchedulePage(1); setPaymentPage(1); setRentalPage(1); }, [selectedDeviceId, historyPageSize]);
-  useEffect(() => { setSchedulePage(1); }, [deviceScheduleStatusFilter, deviceHistoryMethodFilter, showFutureDeviceSchedules, deviceScheduleSort]);
-  useEffect(() => { setPaymentPage(1); }, [deviceHistoryMethodFilter, devicePaymentSort]);
+  const setHistoryPageSize = (value: number) => {
+    setHistoryPageSizeState(writeLedgerPageSize(value));
+    ledger.update({ schedulePage: '', paymentPage: '', rentalPage: '' }, false);
+  };
+  const ledgerPage = (key: string) => {
+    const page = Number(ledger.get(key));
+    return Number.isSafeInteger(page) && page > 0 ? page : 1;
+  };
+  const setLedgerPage = (key: string, page: number) => ledger.update({ [key]: page > 1 ? String(page) : '' }, false);
+  const schedulePage = ledgerPage('schedulePage');
+  const paymentPage = ledgerPage('paymentPage');
+  const rentalPage = ledgerPage('rentalPage');
   const pageRows = <T,>(rows: T[], page: number) => {
     const safePage = Math.max(1, Math.min(page, Math.ceil(rows.length / historyPageSize)));
     return rows.slice((safePage - 1) * historyPageSize, safePage * historyPageSize);
@@ -361,10 +384,15 @@ export const DevicesView: React.FC = () => {
       s.period === 'ODKUP' || s.period <= currentMonthStr ||
       s.paidAmount > 0 || s.isPrepaid || s.status === 'prepaid' || showFutureDeviceSchedules
     );
+    const deviceUnpaidCount = availableDeviceSchedules.filter(isCurrentDebtSchedule).length;
+    const deviceOverdueCount = availableDeviceSchedules.filter((s) => isCurrentDebtSchedule(s) && getScheduleEffectiveStatus(s) === 'overdue').length;
+    const deviceInTermCount = availableDeviceSchedules.filter((s) => isCurrentDebtSchedule(s) && getScheduleEffectiveStatus(s) !== 'overdue').length;
+    const devicePaidCount = availableDeviceSchedules.filter(isActuallyPaidSchedule).length;
     const visibleDeviceSchedules = availableDeviceSchedules.filter((s) => {
       if (!matchesScheduleMethod(s, deviceHistoryMethodFilter, selectedDeviceAllocations, transactions)) return false;
       if (deviceScheduleStatusFilter === 'unpaid' && !isCurrentDebtSchedule(s)) return false;
       if (deviceScheduleStatusFilter === 'overdue' && (!isCurrentDebtSchedule(s) || getScheduleEffectiveStatus(s) !== 'overdue')) return false;
+      if (deviceScheduleStatusFilter === 'inTerm' && (!isCurrentDebtSchedule(s) || getScheduleEffectiveStatus(s) === 'overdue')) return false;
       if (deviceScheduleStatusFilter === 'paid' && !isActuallyPaidSchedule(s)) return false;
       return true;
     }).sort((a, b) => {
@@ -419,9 +447,7 @@ export const DevicesView: React.FC = () => {
 
     const openDeviceSummary = (target: 'overdue' | 'unpaid' | 'rentals' | 'payments') => {
       if (target === 'overdue' || target === 'unpaid') {
-        setDeviceScheduleStatusFilter(target);
-        setDeviceHistoryMethodFilter('all');
-        setFinanceTab('schedules');
+        ledger.update({ tab: '', status: target, method: '', schedulePage: '', paymentPage: '' }, false);
       } else {
         setFinanceTab(target);
       }
@@ -439,7 +465,7 @@ export const DevicesView: React.FC = () => {
       { label: 'Přiřadit zákazníkovi', visible: isStockDevice && can('rentals.create'), icon: UserCheck, tone: 'primary', run: () => setAssigningDevice(selectedDevice) },
       { label: 'Odkup', visible: isStockDevice && can('devices.sell'), icon: ShoppingBag, tone: 'neutral', run: () => setPurchasingDevice(selectedDevice) },
       { label: 'Upravit', visible: can('devices.edit'), icon: Edit, tone: 'neutral', run: () => setEditingDevice(selectedDevice) },
-      { label: 'Ukončit pronájem', visible: isInRental && can('rentals.return'), icon: Archive, tone: 'warning', run: () => setTerminatingDevice(selectedDevice) },
+      { label: 'Ukončit pronájem', visible: isInRental && can('rentals.return'), icon: CornerDownLeft, tone: 'warning', run: () => setTerminatingDevice(selectedDevice) },
       { label: 'Archivovat / Vyřadit', visible: isStockDevice && can('devices.archive'), icon: Archive, tone: 'danger', run: () => setArchivingDevice(selectedDevice) },
     ].filter(action => action.visible);
     const actionTones: Record<string, string> = {
@@ -452,10 +478,10 @@ export const DevicesView: React.FC = () => {
     return (
       <div className="workspace-page customer-detail-workspace device-detail-workspace overview-workspace">
         {isArchived && (
-          <div className="flex items-start gap-3 p-4 bg-warning-soft border border-warning-border rounded-xl" role="alert">
-            <Lock className="w-5 h-5 text-warning shrink-0 mt-0.5" />
+          <div className="flex items-start gap-3 p-4 bg-warning-soft border border-warning-border rounded-panel" role="alert">
+            <Lock className="w-5 h-5 text-warning shrink-0 mt-0.5" aria-hidden="true" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-warning">
+              <p className="text-sm font-semibold text-warning">
                 Toto zařízení je archivováno
               </p>
               <p className="text-xs text-warning mt-0.5">
@@ -470,9 +496,9 @@ export const DevicesView: React.FC = () => {
               onClick={() => void restore(selectedDevice)}
               disabled={isRestoring}
               aria-busy={isRestoring}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-warning-border hover:bg-warning-soft text-warning rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-warning-border hover:bg-warning-soft text-warning rounded-control text-xs font-semibold transition-colors cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               {isRestoring ? 'Obnovuji…' : 'Obnovit na sklad'}
             </button>}
           </div>
@@ -487,19 +513,19 @@ export const DevicesView: React.FC = () => {
                   <h2 className="page-title">{selectedDevice.name}</h2>
                   <StatusBadge type="device" status={isInRental ? 'rented' : isStockDevice ? 'in_stock' : selectedDevice.status} size="sm" />
                   <span className="text-sm font-semibold text-primary-ink tabular-nums whitespace-nowrap">
-                    Kód {selectedDevice.code || selectedDevice.internalCode || '—'}
+                    Kód {selectedDevice.code || selectedDevice.internalCode || '-'}
                   </span>
                 </div>
                 <p className="text-sm text-ink-secondary">
                   <span>{selectedDevice.type}</span>
                   {isInRental && (selectedDeviceCustomer?.name || selectedDevice.customerName) ? (
                     <>
-                      {' · '}
+                      {', '}
                       <span>Nájemce: <strong className="font-semibold text-ink">{selectedDeviceCustomer?.name || selectedDevice.customerName}</strong></span>
                     </>
                   ) : isSold && buyerCustomer ? (
                     <>
-                      {' · '}
+                      {', '}
                       <span>Kupující: <strong className="font-semibold text-ink">{buyerCustomer.name}</strong></span>
                     </>
                   ) : null}
@@ -525,7 +551,7 @@ export const DevicesView: React.FC = () => {
                       <Icon className="size-3.5" aria-hidden="true" />{label}
                     </button>
                   ))}
-                  {actions.length > 0 && <details className="customer-more-menu">
+                  {actions.length > 0 && <RecordActionsMenu>
                     <summary>Další</summary>
                     <div>
                       {actions.map(({ label, icon: Icon, tone, run }) => (
@@ -539,7 +565,7 @@ export const DevicesView: React.FC = () => {
                         }}><Icon className="mr-1.5 inline size-3.5" aria-hidden="true" />{label}</button>
                       ))}
                     </div>
-                  </details>}
+                  </RecordActionsMenu>}
                 </div>
               )}
             </div>
@@ -562,7 +588,7 @@ export const DevicesView: React.FC = () => {
                 ['rentals', 'Historie nájmů', rentalHistory.length],
               ] as const).map(([id, label, count]) => (
                 <button key={id} type="button" id={`device-tab-${id}`} role="tab" aria-controls={`device-panel-${id}`} tabIndex={financeTab === id ? 0 : -1} aria-selected={financeTab === id} onClick={() => setFinanceTab(id)} className={`px-3 py-2 rounded-control text-sm font-medium transition-colors ${financeTab === id ? 'bg-primary-soft text-primary-ink' : 'text-muted hover:bg-surface-subtle hover:text-ink'}`}>
-                  {label} <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === id ? 'bg-surface/15' : 'bg-surface-raised'}`}>{count}</span>
+                  {label} <span className={`ml-1 px-1.5 py-0.5 rounded-full tabular-nums text-xs ${financeTab === id ? 'bg-surface text-primary-ink border border-primary/20' : 'bg-surface-raised text-ink-secondary'}`}>{count}</span>
                 </button>
               ))}
             </div>
@@ -591,7 +617,7 @@ export const DevicesView: React.FC = () => {
               <button type="button" className="customer-summary-shortcut" onClick={() => isSold ? (setDeviceScheduleStatusFilter('all'), setFinanceTab('schedules')) : openDeviceSummary('rentals')}>
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="text-muted block text-xs font-medium">{isSold ? 'Kupní cena' : 'Měsíční nájem'}</span>
-                  <span className="text-xl font-semibold tabular-nums text-ink block">{isSold ? selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—' : hasRentalTerms ? formatCurrency(selectedDevice.monthlyRent) : '—'}</span>
+                  <span className="text-xl font-semibold tabular-nums text-ink block">{isSold ? selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '-' : hasRentalTerms ? formatCurrency(selectedDevice.monthlyRent) : '-'}</span>
                   <span className="text-xs text-muted block">{isSold ? 'Jednorázový odkup' : !hasRentalTerms ? 'Bez nájemní smlouvy' : `Splatnost ${selectedDevice.dueDay ? `${selectedDevice.dueDay}. den v měsíci` : 'neuvedena'}`}</span>
                 </span>
                 <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
@@ -599,7 +625,7 @@ export const DevicesView: React.FC = () => {
               <button type="button" className="customer-summary-shortcut" onClick={() => openDeviceSummary('payments')}>
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="text-muted block text-xs font-medium">{isSold ? 'Za odkup uhrazeno' : 'Uhrazeno celkem'}</span>
-                  <span className={`text-xl font-semibold tabular-nums block ${totalPaidOnDevice > 0 ? 'text-success' : 'text-ink'}`}>{isSold ? buyoutSchedule ? formatCurrency(buyoutSchedule.paidAmount) : '—' : formatCurrency(totalPaidOnDevice)}</span>
+                  <span className={`text-xl font-semibold tabular-nums block ${totalPaidOnDevice > 0 ? 'text-success' : 'text-ink'}`}>{isSold ? buyoutSchedule ? formatCurrency(buyoutSchedule.paidAmount) : '-' : formatCurrency(totalPaidOnDevice)}</span>
                   <span className="text-xs text-muted block">Historie úhrad zařízení</span>
                 </span>
                 <ChevronRight className="customer-summary-shortcut-arrow" aria-hidden="true" />
@@ -624,13 +650,20 @@ export const DevicesView: React.FC = () => {
           <section id="device-panel-schedules" role="tabpanel" aria-labelledby="device-tab-schedules" className="panel customer-ledger-panel overflow-hidden">
             <CustomerLedgerHeader title="Předpisy a odkup" summary={<>Odpovídá filtrům: <strong>{visibleDeviceSchedules.length} z {availableDeviceSchedules.length}</strong></>} filtersClassName="record-ledger-filters">
               <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
-                {([['all', 'Vše'], ['unpaid', 'K úhradě'], ['overdue', 'Po splatnosti'], ['paid', 'Zaplacené']] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={deviceScheduleStatusFilter === id} onClick={() => setDeviceScheduleStatusFilter(id)}>{label}</button>)}
+                {([
+                  ['all', `Vše (${availableDeviceSchedules.length})`],
+                  ['unpaid', `K úhradě (${deviceUnpaidCount})`],
+                  ['overdue', `Po splatnosti (${deviceOverdueCount})`],
+                  ['inTerm', `V termínu (${deviceInTermCount})`],
+                  ['paid', `Zaplacené (${devicePaidCount})`],
+                ] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={deviceScheduleStatusFilter === id} onClick={() => setDeviceScheduleStatusFilter(id)}>{label}</button>)}
               </div>
               <div className="customer-ledger-filters-end">
-                {futureUnpaidCount > 0 && <button type="button" className="record-text-action" onClick={() => setShowFutureDeviceSchedules(previous => !previous)}>{showFutureDeviceSchedules ? 'Skrýt budoucí období' : `Zobrazit i budoucí období (${futureUnpaidCount})`}</button>}
+                {futureUnpaidCount > 0 && <button type="button" className="record-text-action" onClick={() => ledger.update({ future: showFutureDeviceSchedules ? '' : '1', schedulePage: '' }, false)}>{showFutureDeviceSchedules ? 'Skrýt budoucí období' : `Zobrazit i budoucí období (${futureUnpaidCount})`}</button>}
                 {methodFilter}
               </div>
             </CustomerLedgerHeader>
+            <MobileTableSort label="Řazení předpisů zařízení" columns={[['date', 'Období'], ['amount', 'Částka']]} sort={deviceScheduleSort} onSort={toggleDeviceScheduleSort} />
             <p className="scroll-hint">Tabulku lze posouvat do strany.</p>
             <div className="overflow-x-auto">
               <table className="data-table record-schedules-table text-left text-xs">
@@ -649,7 +682,7 @@ export const DevicesView: React.FC = () => {
                     const partial = schedule.remainingAmount > 0 && schedule.remainingAmount < schedule.scheduledAmount;
                     const scheduleLabel = formatScheduleLabel(schedule, formatPeriod);
                     const isFuturePeriod = schedule.period !== 'ODKUP' && schedule.period > currentMonthStr;
-                    return <tr key={schedule.id} className="cursor-pointer hover:bg-surface-subtle" onClick={() => setSelectedScheduleId(schedule.id)}>
+                    return <tr key={schedule.id} className="cursor-pointer hover:bg-surface-subtle" {...clickableRow(() => setSelectedScheduleId(schedule.id))}>
                       <td>
                         <button type="button" className="record-table-link" title={scheduleLabel} onClick={event => { event.stopPropagation(); setSelectedScheduleId(schedule.id); }}>{scheduleLabel}</button>
                         {(scheduleCustomerName || isFuturePeriod) && (
@@ -661,20 +694,20 @@ export const DevicesView: React.FC = () => {
                                 <span className="record-row-context min-w-0 truncate !mt-0" title={scheduleCustomerName}>{scheduleCustomerName}</span>
                               )
                             )}
-                            {isFuturePeriod && <span className="record-row-context shrink-0 !mt-0">{scheduleCustomerName ? '· Budoucí období' : 'Budoucí období'}</span>}
+                            {isFuturePeriod && <span className="record-row-context shrink-0 !mt-0">{scheduleCustomerName ? ', budoucí období' : 'Budoucí období'}</span>}
                           </div>
                         )}
                       </td>
                       <td className="text-center"><StatusBadge appearance={status === 'overdue' ? 'chip' : 'text'} type="schedule" status={status} dueDate={schedule.dueDate} period={schedule.period} isPrepaid={schedule.isPrepaid} scheduledAmount={schedule.scheduledAmount} /></td>
                       <td data-label="Splatnost" className="whitespace-nowrap text-ink-secondary">{formatDate(schedule.dueDate)}</td>
                       <td data-label="K úhradě" className="text-left md:text-center whitespace-nowrap tabular-nums"><span className={schedule.remainingAmount > 0 ? 'font-semibold' : ''}>{formatCurrency(schedule.remainingAmount)}</span>{partial && <span className="text-muted"> z {formatCurrency(schedule.scheduledAmount)}</span>}</td>
-                      <td data-label="Způsob úhrady" className="truncate">{schedulePaymentMethod(schedule, selectedDeviceAllocations, transactions)}</td>
+                      <td data-label="Způsob úhrady" className="truncate">{(() => { const m = schedulePaymentMethod(schedule, selectedDeviceAllocations, transactions); return m === '—' || !m ? <span className="text-muted">-</span> : m; })()}</td>
                     </tr>;
                   })}
                 </tbody>
               </table>
             </div>
-            <TablePagination className="customer-ledger-pagination" variant="compact" currentPage={schedulePage} totalItems={visibleDeviceSchedules.length} pageSize={historyPageSize} onPageChange={setSchedulePage} onPageSizeChange={setHistoryPageSize} itemLabel="předpisů" />
+            <TablePagination className="customer-ledger-pagination" variant="compact" currentPage={schedulePage} totalItems={visibleDeviceSchedules.length} pageSize={historyPageSize} onPageChange={page => setLedgerPage('schedulePage', page)} isLoading={isLoading} onPageSizeChange={setHistoryPageSize} itemLabel="předpisů" />
           </section>
         )}
 
@@ -683,6 +716,7 @@ export const DevicesView: React.FC = () => {
             <CustomerLedgerHeader title="Platby a úhrady" summary={<>Zaúčtováno na zařízení: <strong>{formatCurrency(totalPaidOnDevice)}</strong></>}>
               <div className="customer-ledger-filters-end">{methodFilter}</div>
             </CustomerLedgerHeader>
+            <MobileTableSort label="Řazení plateb zařízení" columns={[['date', 'Datum'], ['amount', 'Částka']]} sort={devicePaymentSort} onSort={toggleDevicePaymentSort} />
             <div className="overflow-x-auto device-payment-scroll">
               <table className="data-table device-payment-table text-xs">
                 <colgroup className="device-payment-columns"><col /><col /><col /><col /><col /></colgroup>
@@ -701,7 +735,7 @@ export const DevicesView: React.FC = () => {
                     const labels = [...new Set(group.allocations.map(item => schedules.find(schedule => schedule.id === item.paymentScheduleId)).filter(Boolean).map(schedule => formatScheduleLabel(schedule!, formatPeriod)))];
                     const labelsText = labels.join(', ') || 'Historická úhrada';
                     const noteText = hideInternalIds(getPaymentDisplayNote(transaction, allocation.note));
-                    return <tr key={group.id} className={`device-payment-row ${group.cancelled ? 'payment-cancelled-row' : ''}`} onClick={() => openDevicePayment(allocation)}>
+                    return <tr key={group.id} className={`device-payment-row ${group.cancelled ? 'payment-cancelled-row' : ''}`} {...clickableRow(() => openDevicePayment(allocation))}>
                       <td>{formatDate(allocationPaymentDate(allocation, transactions))}</td>
                       <td><span className="block truncate font-medium" title={document}>{document}</span><span className="record-row-context">{cash ? 'Hotovost' : 'Převod'}</span></td>
                       <td><span className="block truncate font-medium text-ink" title={labelsText}>{labelsText}</span><span className="record-row-context" title={noteText || undefined}>{noteText}</span></td>
@@ -712,7 +746,7 @@ export const DevicesView: React.FC = () => {
                 </tbody>
               </table>
             </div>
-            <TablePagination className="customer-ledger-pagination" variant="compact" currentPage={paymentPage} totalItems={devicePaymentGroups.length} pageSize={historyPageSize} onPageChange={setPaymentPage} onPageSizeChange={setHistoryPageSize} itemLabel="úhrad" />
+            <TablePagination className="customer-ledger-pagination" variant="compact" currentPage={paymentPage} totalItems={devicePaymentGroups.length} pageSize={historyPageSize} onPageChange={page => setLedgerPage('paymentPage', page)} isLoading={isLoading} onPageSizeChange={setHistoryPageSize} itemLabel="úhrad" />
           </section>
         )}
 
@@ -745,7 +779,7 @@ export const DevicesView: React.FC = () => {
                       </td>
                       <td className="py-1.5 px-2">
                         {canReadCustomers && rental.customer_id ? (
-                          <button type="button" onClick={() => navigateToCustomer(rental.customer_id)} title={rental.customer_name || undefined} className="block max-w-full truncate font-bold text-primary-ink hover:underline text-left">{rental.customer_name || 'Zákazník'}</button>
+                          <button type="button" onClick={() => navigateToCustomer(rental.customer_id)} title={rental.customer_name || undefined} className="block max-w-full truncate font-semibold text-primary-ink hover:underline text-left">{rental.customer_name || 'Zákazník'}</button>
                         ) : (
                           <span title={rental.customer_name || undefined} className="block max-w-full truncate font-semibold text-ink text-left">{rental.customer_name || (isOngoing ? 'Aktivní pronájem' : 'Zákazník neuveden')}</span>
                         )}
@@ -768,7 +802,7 @@ export const DevicesView: React.FC = () => {
                 </tbody>
               </table>
             </div>}
-            {!historyError && <TablePagination className="customer-ledger-pagination" variant="compact" currentPage={rentalPage} totalItems={rentalHistory.length} pageSize={historyPageSize} onPageChange={setRentalPage} onPageSizeChange={setHistoryPageSize} itemLabel="pronájmů" />}
+            {!historyError && <TablePagination className="customer-ledger-pagination" variant="compact" currentPage={rentalPage} totalItems={rentalHistory.length} pageSize={historyPageSize} onPageChange={page => setLedgerPage('rentalPage', page)} isLoading={isRentalHistoryLoading || isLoading} onPageSizeChange={setHistoryPageSize} itemLabel="pronájmů" />}
           </div>
         )}
 
@@ -890,13 +924,13 @@ export const DevicesView: React.FC = () => {
                     <div>
                       <span className="text-muted block text-xs font-sans">Kupní cena</span>
                       <span className="font-semibold text-success text-xs">
-                        {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '—'}
+                        {selectedDevice.soldPrice != null ? formatCurrency(selectedDevice.soldPrice) : '-'}
                       </span>
                     </div>
                     <div>
                       <span className="text-muted block text-xs font-sans">Datum prodeje</span>
                       <span className="font-semibold text-ink">
-                        {selectedDevice.soldAt ? formatDate(selectedDevice.soldAt) : '—'}
+                        {selectedDevice.soldAt ? formatDate(selectedDevice.soldAt) : '-'}
                       </span>
                     </div>
                     <div className="col-span-2">
@@ -921,7 +955,7 @@ export const DevicesView: React.FC = () => {
                   <div className="grid grid-cols-2 gap-3 text-ink-secondary tabular-nums text-xs">
                     <div>
                       <span className="text-muted block text-xs font-sans">VS zákazníka</span>
-                      <span className="font-semibold text-primary-ink text-xs">{allCustomers.find((customer) => customer.id === selectedDevice.customerId)?.variableSymbol || selectedDevice.vs || '—'}</span>
+                      <span className="font-semibold text-primary-ink text-xs">{allCustomers.find((customer) => customer.id === selectedDevice.customerId)?.variableSymbol || selectedDevice.vs || '-'}</span>
                     </div>
                     <div>
                       <span className="text-muted block text-xs font-sans">Měsíční nájem</span>
@@ -963,8 +997,8 @@ export const DevicesView: React.FC = () => {
                 </summary>
                 <dl className="record-facts">
                   <div><dt>Kategorie</dt><dd>{selectedDevice.type}</dd></div>
-                  <div><dt>Kód zařízení</dt><dd>{selectedDevice.code || selectedDevice.internalCode || '—'}</dd></div>
-                  <div><dt>Sériové číslo</dt><dd>{selectedDevice.serialNumber || '—'}</dd></div>
+                  <div><dt>Kód zařízení</dt><dd>{selectedDevice.code || selectedDevice.internalCode || '-'}</dd></div>
+                  <div><dt>Sériové číslo</dt><dd>{selectedDevice.serialNumber || '-'}</dd></div>
                 </dl>
               </details>
             </div>
@@ -972,87 +1006,92 @@ export const DevicesView: React.FC = () => {
         </aside>
         </div>
 
-        {/* Modals for Device Detail */}
-        {terminatingDevice && (
-          <TerminateLeaseModal
-            device={terminatingDevice}
-            isOpen={!!terminatingDevice}
-            onClose={() => setTerminatingDevice(null)}
-            onSuccess={() => setHistoryAttempt(value => value + 1)}
-          />
-        )}
-        {assigningDevice && (
-          <AssignDeviceModal
-            device={assigningDevice}
-            isOpen={!!assigningDevice}
-            onClose={() => setAssigningDevice(null)}
-            onSuccess={() => setHistoryAttempt(value => value + 1)}
-          />
-        )}
-        {editingDevice && (
-          <EditDeviceModal
-            device={editingDevice}
-            isOpen={!!editingDevice}
-            onClose={() => setEditingDevice(null)}
-            onSuccess={() => setHistoryAttempt(value => value + 1)}
-          />
-        )}
-        {archivingDevice && (
-          <ArchiveDeviceModal
-            device={archivingDevice}
-            isOpen={!!archivingDevice}
-            onClose={() => setArchivingDevice(null)}
-          />
-        )}
-        {purchasingDevice && (
-          <PurchaseDeviceModal
-            device={purchasingDevice}
-            isOpen={!!purchasingDevice}
-            onClose={() => setPurchasingDevice(null)}
-            onSuccess={() => setHistoryAttempt(value => value + 1)}
-          />
-        )}
+        <Suspense fallback={<TopProgressBar label="Otevírání dialogu…" />}>
+          {/* Modals for Device Detail */}
+          {terminatingDevice && (
+            <TerminateLeaseModal
+              device={terminatingDevice}
+              isOpen={!!terminatingDevice}
+              onClose={() => setTerminatingDevice(null)}
+              onSuccess={() => setHistoryAttempt(value => value + 1)}
+            />
+          )}
+          {assigningDevice && (
+            <AssignDeviceModal
+              device={assigningDevice}
+              isOpen={!!assigningDevice}
+              onClose={() => setAssigningDevice(null)}
+              onSuccess={() => setHistoryAttempt(value => value + 1)}
+            />
+          )}
+          {editingDevice && (
+            <EditDeviceModal
+              device={editingDevice}
+              isOpen={!!editingDevice}
+              onClose={() => setEditingDevice(null)}
+              onSuccess={() => setHistoryAttempt(value => value + 1)}
+            />
+          )}
+          {archivingDevice && (
+            <ArchiveDeviceModal
+              device={archivingDevice}
+              isOpen={!!archivingDevice}
+              onClose={() => setArchivingDevice(null)}
+            />
+          )}
+          {purchasingDevice && (
+            <PurchaseDeviceModal
+              device={purchasingDevice}
+              isOpen={!!purchasingDevice}
+              onClose={() => setPurchasingDevice(null)}
+              onSuccess={() => setHistoryAttempt(value => value + 1)}
+            />
+          )}
 
-        {/* Cash Payment Modal */}
-        {isCashModalOpen && (
-          <CashPaymentModal
-            initialScheduleId={cashModalInitialScheduleId}
-            initialCustomerId={schedules.find(schedule => schedule.id === cashModalInitialScheduleId)?.customerId || selectedDeviceCustomer?.id}
-            isOpen={isCashModalOpen}
-            onClose={() => {
-              setIsCashModalOpen(false);
-              setCashModalInitialScheduleId(null);
-            }}
-          />
-        )}
-        {/* Modals */}
-        {activeRentalForDocs && (
-          <RentalDocumentsModal
-            isOpen={!!activeRentalForDocs}
-            onClose={() => setActiveRentalForDocs(null)}
-            rentalId={activeRentalForDocs.id}
-            customerId={activeRentalForDocs.customerId}
-            customerName={activeRentalForDocs.customerName}
-          />
-        )}
-
-
-
+          {/* Cash Payment Modal */}
+          {isCashModalOpen && (
+            <CashPaymentModal
+              initialScheduleId={cashModalInitialScheduleId}
+              initialCustomerId={schedules.find(schedule => schedule.id === cashModalInitialScheduleId)?.customerId || selectedDeviceCustomer?.id}
+              isOpen={isCashModalOpen}
+              onClose={() => {
+                setIsCashModalOpen(false);
+                setCashModalInitialScheduleId(null);
+              }}
+            />
+          )}
+          {/* Modals */}
+          {activeRentalForDocs && (
+            <RentalDocumentsModal
+              isOpen={!!activeRentalForDocs}
+              onClose={() => setActiveRentalForDocs(null)}
+              rentalId={activeRentalForDocs.id}
+              customerId={activeRentalForDocs.customerId}
+              customerName={activeRentalForDocs.customerName}
+            />
+          )}
+        </Suspense>
       </div>
     );
   }
 
   if (selectedDeviceId) {
     if (!detailNotFound && !detailError) return <LoadingState />;
+    if (detailError) {
+      return (
+        <div className="workspace-page">
+          <RecordBackLink list="/devices" />
+          <ErrorState message={detailError} onRetry={() => setHistoryAttempt(value => value + 1)} />
+        </div>
+      );
+    }
     return (
-      <div className="workspace-page">
-        <RecordBackLink list="/devices" />
-        <section className="panel p-6 space-y-1">
-          {detailError ? <ErrorState message={detailError} onRetry={() => setHistoryAttempt(value => value + 1)} /> : <>
-          <h2 className="page-title">Zařízení nenalezeno</h2>
-          <p className="page-description">Odkaz neodpovídá žádnému zařízení v evidenci.</p></>}
-        </section>
-      </div>
+      <NotFoundState
+        title="Zařízení nenalezeno"
+        description="Odkaz neodpovídá žádnému zařízení v evidenci."
+        backTo="/devices"
+        backLabel="Zpět na seznam zařízení"
+      />
     );
   }
 
@@ -1098,7 +1137,7 @@ export const DevicesView: React.FC = () => {
   return (
     <div className="workspace-page workspace-main-list devices-list-workspace overview-workspace">
       <div className="page-heading workspace-list-heading">
-        <h2 className="page-title">Zařízení</h2>
+        <h2 className="page-title workspace-heading-mirror">Zařízení</h2>
         {can('devices.create') && <button type="button" id="btn-add-device" onClick={() => setIsAddModalOpen(true)} className="page-action"><Plus aria-hidden="true" />Přidat zařízení</button>}
       </div>
       <section className="panel devices-scope-summary" aria-label="Souhrn zařízení">
@@ -1114,7 +1153,7 @@ export const DevicesView: React.FC = () => {
           count={filteredDevices.length}
           onReset={hasActiveFilters ? handleResetFilters : undefined}
         >
-          <WorkspaceTableSearch id="filter-device-search" label="Hledat zařízení" placeholder="Název, kód, S/N nebo zákazník…" value={searchTerm} onChange={setSearchTerm} />
+          <WorkspaceTableSearch id="filter-device-search" label="Hledat zařízení" placeholder="Název, kód, S/N nebo zákazník…" value={searchDraft.draft} onChange={searchDraft.change} />
             {canReadCustomers && (
               <FilterSelect id="filter-device-customer" aria-label="Filtrovat podle zákazníka" value={filterCustomer} onChange={event => {
                 const next = event.target.value;
@@ -1125,12 +1164,13 @@ export const DevicesView: React.FC = () => {
             {canExportDevices && (
               <button
                 type="button"
-                className="page-action workspace-export-action"
+                className="record-action workspace-export-action"
                 aria-busy={exportingDevices}
                 disabled={devicesExportDisabled}
                 onClick={() => void downloadDevices()}
               >
-                {devicesExportLabel}
+                {exportingDevices ? <Spinner className="size-3.5" /> : <Download className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>{exportingDevices ? 'Připravuji Excel…' : devicesExportLabel}</span>
               </button>
             )}
         </WorkspaceTableToolbar>
@@ -1169,7 +1209,7 @@ export const DevicesView: React.FC = () => {
                 const overdue = rowDebtSchedules.some(schedule => getScheduleEffectiveStatus(schedule) === 'overdue');
                 const debt = rowDebtSchedules.reduce((sum, schedule) => sum + schedule.remainingAmount, 0);
                 const codeLabel = `${device.code || device.internalCode || 'Bez kódu'}${device.serialNumber ? ` / S/N ${device.serialNumber}` : ''}`;
-                return <tr key={device.id} className="devices-list-row" onClick={() => setSelectedDeviceId(device.id)}>
+                return <tr key={device.id} className="devices-list-row" {...clickableRow(() => setSelectedDeviceId(device.id))}>
                   <td><button type="button" className="record-table-link" title={device.name} onClick={event => {event.stopPropagation();setSelectedDeviceId(device.id);}}>{device.name}</button><span className="record-row-context tabular-nums" title={codeLabel}>{codeLabel}</span></td>
                   <td data-label="Kategorie" className="truncate" title={device.type}>{device.type}</td>
                   <td data-label={sold ? 'Kupující' : 'Zákazník'}>
@@ -1186,75 +1226,77 @@ export const DevicesView: React.FC = () => {
                     ) : <span className="text-muted text-sm">{stock ? 'Volné k pronájmu' : rented ? 'V pronájmu' : archived ? 'Archivováno' : sold ? 'Kupující neuveden' : 'Bez zákazníka'}</span>}
                     {rented && <span className="record-row-context tabular-nums">VS {customer?.variableSymbol || device.vs || 'neuveden'}</span>}
                   </td>
-                  <td data-label={sold ? 'Kupní cena' : 'Měsíční nájem'} className="text-left md:text-center tabular-nums">{sold ? device.soldPrice == null ? '—' : <strong className="text-md font-semibold text-ink">{formatCurrency(device.soldPrice)}</strong> : rented ? <div className="inline-flex flex-col items-start text-left"><strong className="text-md font-semibold text-ink">{formatCurrency(device.monthlyRent)}</strong><span className="record-row-context">Splatnost {device.dueDay || device.paymentDay || 15}. den</span></div> : <span className="text-muted">—</span>}</td>
-                  <td data-label="K úhradě celkem" className="text-left md:text-center"><div className="inline-flex flex-col items-start text-left max-w-full"><span className={debt > 0 ? 'text-danger font-semibold text-sm block truncate max-w-full' : 'text-muted text-sm block truncate max-w-full'}>{debt > 0 ? `K úhradě ${formatCurrency(debt)}` : deviceSchedules.length ? 'Bez dluhu' : 'Bez předpisů'}</span>{debt > 0 && <span className="devices-period-status text-xs">{overdue ? 'Po splatnosti' : 'V termínu'}</span>}</div></td>
+                  <td data-label={sold ? 'Kupní cena' : 'Měsíční nájem'} className="text-left md:text-center tabular-nums">{sold ? device.soldPrice == null ? '-' : <strong className="text-md font-semibold text-ink">{formatCurrency(device.soldPrice)}</strong> : rented ? <div className="inline-flex flex-col items-start text-left"><strong className="text-md font-semibold text-ink">{formatCurrency(device.monthlyRent)}</strong><span className="record-row-context">Splatnost {device.dueDay || device.paymentDay || 15}. den</span></div> : <span className="text-muted">-</span>}</td>
+                  <td data-label="K úhradě celkem" className="text-left md:text-center"><div className="inline-flex flex-col items-start text-left max-w-full"><span className={debt > 0 ? (overdue ? 'text-danger font-semibold text-sm block truncate max-w-full' : 'text-ink font-semibold text-sm block truncate max-w-full') : 'text-muted text-sm block truncate max-w-full'}>{debt > 0 ? `K úhradě ${formatCurrency(debt)}` : deviceSchedules.length ? 'Bez dluhu' : 'Bez předpisů'}</span>{debt > 0 && <span className="devices-period-status text-xs">{overdue ? 'Po splatnosti' : 'V termínu'}</span>}</div></td>
                   <td className="devices-row-actions text-center"><div className="devices-row-actions-stack"><StatusBadge type="device" status={rented ? 'rented' : stock ? 'in_stock' : device.status} />{can('rentals.create') && stock && !archived && !sold ? <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setAssigningDevice(device);}}><UserCheck className="w-3.5 h-3.5" aria-hidden="true" />Přiřadit</button> : <button type="button" className="record-text-action" onClick={event => {event.stopPropagation();setSelectedDeviceId(device.id);}}>Otevřít<ChevronRight className="w-3.5 h-3.5" aria-hidden="true" /></button>}</div></td>
                 </tr>;
               })}
             </tbody>
           </table>
         </div>
-        <TablePagination className="customer-ledger-pagination" currentPage={currentPage} totalItems={filteredDevices.length} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={setPageSize} itemLabel="zařízení" />
+        <TablePagination className="customer-ledger-pagination" currentPage={currentPage} isLoading={isLoading} totalItems={filteredDevices.length} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={setPageSize} itemLabel="zařízení" />
       </section>
 
-      {/* Modals */}
-      <AddDeviceModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
+      <Suspense fallback={<TopProgressBar label="Otevírání dialogu…" />}>
+        {/* Modals */}
+        {isAddModalOpen && <AddDeviceModal isOpen onClose={() => setIsAddModalOpen(false)} />}
 
-      {terminatingDevice && (
-        <TerminateLeaseModal
-          device={terminatingDevice}
-          isOpen={!!terminatingDevice}
-          onClose={() => setTerminatingDevice(null)}
-          onSuccess={(isBuyout) => {
-            changeDeviceScope(isBuyout ? 'sold' : 'stock');
-          }}
-        />
-      )}
+        {terminatingDevice && (
+          <TerminateLeaseModal
+            device={terminatingDevice}
+            isOpen={!!terminatingDevice}
+            onClose={() => setTerminatingDevice(null)}
+            onSuccess={(isBuyout) => {
+              changeDeviceScope(isBuyout ? 'sold' : 'stock');
+            }}
+          />
+        )}
 
-      {assigningDevice && (
-        <AssignDeviceModal
-          device={assigningDevice}
-          isOpen={!!assigningDevice}
-          onClose={() => setAssigningDevice(null)}
-        />
-      )}
+        {assigningDevice && (
+          <AssignDeviceModal
+            device={assigningDevice}
+            isOpen={!!assigningDevice}
+            onClose={() => setAssigningDevice(null)}
+          />
+        )}
 
-      {editingDevice && (
-        <EditDeviceModal
-          device={editingDevice}
-          isOpen={!!editingDevice}
-          onClose={() => setEditingDevice(null)}
-        />
-      )}
+        {editingDevice && (
+          <EditDeviceModal
+            device={editingDevice}
+            isOpen={!!editingDevice}
+            onClose={() => setEditingDevice(null)}
+          />
+        )}
 
-      {archivingDevice && (
-        <ArchiveDeviceModal
-          device={archivingDevice}
-          isOpen={!!archivingDevice}
-          onClose={() => setArchivingDevice(null)}
-        />
-      )}
+        {archivingDevice && (
+          <ArchiveDeviceModal
+            device={archivingDevice}
+            isOpen={!!archivingDevice}
+            onClose={() => setArchivingDevice(null)}
+          />
+        )}
 
-      {purchasingDevice && (
-        <PurchaseDeviceModal
-          device={purchasingDevice}
-          isOpen={!!purchasingDevice}
-          onClose={() => setPurchasingDevice(null)}
-          onSuccess={() => changeDeviceScope('sold')}
-        />
-      )}
+        {purchasingDevice && (
+          <PurchaseDeviceModal
+            device={purchasingDevice}
+            isOpen={!!purchasingDevice}
+            onClose={() => setPurchasingDevice(null)}
+            onSuccess={() => changeDeviceScope('sold')}
+          />
+        )}
 
-      {/* Cash Payment Modal */}
-      {isCashModalOpen && (
-        <CashPaymentModal
-          initialScheduleId={cashModalInitialScheduleId}
-          isOpen={isCashModalOpen}
-          onClose={() => {
-            setIsCashModalOpen(false);
-            setCashModalInitialScheduleId(null);
-          }}
-        />
-      )}
+        {/* Cash Payment Modal */}
+        {isCashModalOpen && (
+          <CashPaymentModal
+            initialScheduleId={cashModalInitialScheduleId}
+            isOpen={isCashModalOpen}
+            onClose={() => {
+              setIsCashModalOpen(false);
+              setCashModalInitialScheduleId(null);
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

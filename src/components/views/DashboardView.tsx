@@ -1,14 +1,16 @@
+import { useListSearchParams } from '../../hooks/useListSearchParams';
+import { useListSearchDraft } from '../../hooks/useListSearchDraft';
 import { canPairPayment, unassignedPaymentAmount } from '../../utils/paymentPresentation';
 import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
 import './overview-workspace.css';
 import './dashboard-workspace.css';
 import { CashPaymentModal } from '../modals/CashPaymentModal';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { matchesSearch } from '../../utils/search';
 import { isPayableSchedule, calculateCustomerDebt, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 import { czechCount, formatPhone } from '../../utils/formatters';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Banknote, AlertCircle, Clock, CircleMinus,
   CheckCircle2,
@@ -46,11 +48,11 @@ const getMonthNameLower = (period: string) => {
 
 export const DashboardView: React.FC = () => {
   const can = useCan();
-  const navigate = useNavigate();
   const [cashCustomerId, setCashCustomerId] = useState<string | null>(null);
   const [isCashOpen, setIsCashOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [searchParams, setSearchParams] = useSearchParams();
+  const list = useListSearchParams([], true);
+  const search = list.get('q');
+  const searchDraft = useListSearchDraft(search, value => list.update({ q: value }));
   const {
     isLoading,
     currentBillingPeriod,
@@ -66,35 +68,22 @@ export const DashboardView: React.FC = () => {
     allCustomers,
   } = useApp();
 
-  const [pageActionable, setPageActionable] = useState(1);
+  const { page: pageActionable, setPage: setPageActionable } = list;
   const [pageSizeActionable, setPageSizeActionableState] = useState(readPageSize);
   const setPageSizeActionable = (value: number) => setPageSizeActionableState(writePageSize(value));
 
-  const [pageUnassigned, setPageUnassigned] = useState(1);
+  const requestedQueuePage = Number(list.get('queuePage'));
+  const pageUnassigned = Number.isSafeInteger(requestedQueuePage) && requestedQueuePage > 0 ? requestedQueuePage : 1;
+  const setPageUnassigned = (page: number) => list.update({ queuePage: page > 1 ? String(page) : '' }, false);
   const [pageSizeUnassigned, setPageSizeUnassignedState] = useState(readPageSize);
   const setPageSizeUnassigned = (value: number) => setPageSizeUnassignedState(writePageSize(value));
 
-  const requestedFilter = searchParams.get('filter');
-  const filterActionStatus = requestedFilter === 'overdue' || requestedFilter === 'unpaid' || requestedFilter === 'paid' ? requestedFilter : 'all';
-  const setFilterActionStatus = (filter: 'all' | 'overdue' | 'unpaid' | 'paid') => {
-    setSearchParams(previous => {
-      const next = new URLSearchParams(previous);
-      if (filter === 'all') next.delete('filter'); else next.set('filter', filter);
-      return next;
-    }, { replace: true, preventScrollReset: true });
-  };
+  const filterActionStatus = list.choice('filter', ['overdue', 'unpaid', 'paid', 'all'] as const, 'all');
+  const setFilterActionStatus = (filter: typeof filterActionStatus) => list.update({ filter: filter === 'all' ? '' : filter });
   const openCash = (customerId: string | null = null) => {
     setCashCustomerId(customerId);
     setIsCashOpen(true);
   };
-
-  useEffect(() => {
-    setPageActionable(1);
-  }, [currentBillingPeriod, filterActionStatus, search]);
-
-  useEffect(() => {
-    setPageUnassigned(1);
-  }, [transactions.length]);
 
   const periodPrescription = useMemo(() => {
     let scheduledAmount = 0;
@@ -274,7 +263,7 @@ export const DashboardView: React.FC = () => {
   return (
     <div className="workspace-page workspace-main-list dashboard-page overview-workspace">
       <div className="page-heading workspace-list-heading">
-        <h2 className="page-title">Přehled plateb</h2>
+        <h2 className="page-title workspace-heading-mirror">Přehled plateb</h2>
         <div className="record-actions">
           {can('debtors.export') && can('customers.read') && can('schedules.read') && (
             <button
@@ -302,9 +291,9 @@ export const DashboardView: React.FC = () => {
           {([
             {
               id: 'all' as const,
-              label: `Předepsáno · ${formatPeriod(currentBillingPeriod)}`,
+              label: `Předepsáno (${formatPeriod(currentBillingPeriod)})`,
               value: formatCurrency(periodPrescription.scheduledAmount),
-              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')} · ${czechCount(periodPrescription.customerCount, 'zákazník', 'zákazníci', 'zákazníků')}`,
+              sub: `${czechCount(periodPrescription.totalSchedules, 'předpis', 'předpisy', 'předpisů')}, ${czechCount(periodPrescription.customerCount, 'zákazník', 'zákazníci', 'zákazníků')}`,
               tone: 'text-ink',
             },
             {
@@ -324,8 +313,8 @@ export const DashboardView: React.FC = () => {
             {
               id: 'paid' as const,
               label: 'Bez dluhu',
-              value: String(customerCounts.paid),
-              sub: 'uhrazeno',
+              value: czechCount(customerCounts.paid, 'zákazník', 'zákazníci', 'zákazníků'),
+              sub: 'vše uhrazeno',
               tone: customerCounts.paid > 0 ? 'text-success' : 'text-ink',
             },
           ]).map((tile) => (
@@ -333,8 +322,7 @@ export const DashboardView: React.FC = () => {
               key={tile.id}
               type="button"
               aria-pressed={filterActionStatus === tile.id}
-              onClick={() => tile.id === 'overdue' && can('customers.read') && can('schedules.read')
-                ? navigate('/customers?debt=overdue') : setFilterActionStatus(tile.id)}
+              onClick={() => setFilterActionStatus(tile.id)}
               className="kpi-tile"
             >
               <span className="kpi-label">{tile.label}</span>
@@ -377,9 +365,9 @@ export const DashboardView: React.FC = () => {
         <WorkspaceTableToolbar
           title="Zákazníci"
           count={displayedCustomers.length}
-          onReset={filterActionStatus !== 'all' || search ? () => { setFilterActionStatus('all'); setSearch(''); } : undefined}
+          onReset={filterActionStatus !== 'all' || search || searchDraft.draft ? () => { searchDraft.reset(); list.update({ filter: '', q: '' }); } : undefined}
         >
-          <WorkspaceTableSearch label="Hledat zákazníka nebo zařízení v přehledu" placeholder="Hledat zákazníka nebo zařízení…" value={search} onChange={setSearch} />
+          <WorkspaceTableSearch label="Hledat zákazníka nebo zařízení v přehledu" placeholder="Hledat zákazníka nebo zařízení…" value={searchDraft.draft} onChange={searchDraft.change} />
         </WorkspaceTableToolbar>
 
         <p className="scroll-hint workspace-list-scroll-hint">Tabulku lze posouvat do strany.</p>
@@ -409,7 +397,6 @@ export const DashboardView: React.FC = () => {
               ) : displayedCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-muted">
-                    <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" />
                     <span className="text-sm">V tomto filtru se nenachází žádní zákazníci.</span>
                   </td>
                 </tr>
@@ -455,7 +442,7 @@ export const DashboardView: React.FC = () => {
                               {row.deviceNames.join(', ')}
                             </span>
                             {(row.currentDeviceCount > 1 || row.currentPrescriptionCount > 1) && (
-                              <span className="w-fit whitespace-nowrap rounded bg-surface-subtle border border-rule px-1.5 py-0 leading-[1.35] text-xs text-ink-secondary font-medium tabular-nums">
+                              <span className="w-fit max-w-full rounded bg-surface-subtle border border-rule px-1.5 py-0 leading-[1.35] text-xs text-ink-secondary font-medium tabular-nums">
                                 {czechCount(row.currentDeviceCount, 'zařízení', 'zařízení', 'zařízení')} / {czechCount(row.currentPrescriptionCount, 'předpis', 'předpisy', 'předpisů')}
                               </span>
                             )}
@@ -477,15 +464,14 @@ export const DashboardView: React.FC = () => {
 
                       <td data-label="Dlužno celkem" className="text-center align-middle">
                         {row.totalDebtAmount > 0 ? (
-                          <div className="inline-flex flex-col items-center">
-                            <span className={`tabular-nums font-semibold text-md ${isOverdue ? 'text-danger' : 'text-ink'}`}>
+                          <div className="inline-flex flex-col items-center max-w-full">
+                            <span className={`tabular-nums font-semibold text-md whitespace-nowrap ${isOverdue ? 'text-danger' : 'text-ink'}`}>
                               {formatCurrency(row.totalDebtAmount)}
                             </span>
                             {row.overdueDebtAmount > 0 && row.inTermDebtAmount > 0 && (
-                              <span className="text-[11px] leading-tight text-muted tabular-nums whitespace-nowrap">
-                                <span className="text-danger">{formatCurrency(row.overdueDebtAmount)} po splatnosti</span>
-                                {' · '}
-                                <span>{formatCurrency(row.inTermDebtAmount)} ve splatnosti</span>
+                              <span className="flex flex-wrap justify-center gap-x-2 text-xs leading-snug tabular-nums">
+                                <span className="text-danger whitespace-nowrap">{formatCurrency(row.overdueDebtAmount)} po splatnosti</span>
+                                <span className="text-muted whitespace-nowrap">{formatCurrency(row.inTermDebtAmount)} v termínu</span>
                               </span>
                             )}
                           </div>
@@ -532,7 +518,7 @@ export const DashboardView: React.FC = () => {
                             </span>
                           </span>
                         ) : row.badgeType === 'waived' ? (
-                          <span className="ui-status-pill bg-surface-subtle text-ink-secondary border-rule"><CircleMinus className="size-3 shrink-0" aria-hidden="true" /><span>Odpuštěno / Neúčtováno</span></span>
+                          <span title="Odpuštěno / Neúčtováno" className="ui-status-pill bg-surface-subtle text-ink-secondary border-rule"><CircleMinus className="size-3 shrink-0" aria-hidden="true" /><span>Neúčtováno</span></span>
                         ) : (
                           <span title="Uhrazeno" className="ui-status-pill bg-success-soft text-success border-success-border/60">
                             <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" /><span>Uhrazeno</span>
@@ -541,7 +527,7 @@ export const DashboardView: React.FC = () => {
                       </td>
 
                       <td data-label="Nejstarší dluh" className="text-xs text-center align-middle tabular-nums text-ink-secondary">
-                        {row.oldestDebtPeriod ? formatPeriod(row.oldestDebtPeriod) : '—'}
+                        {row.oldestDebtPeriod ? formatPeriod(row.oldestDebtPeriod) : '-'}
                       </td>
 
                       <td className="dashboard-row-action text-center align-middle">
@@ -570,6 +556,7 @@ export const DashboardView: React.FC = () => {
         <TablePagination
           className="customer-ledger-pagination"
           currentPage={pageActionable}
+          isLoading={isLoading}
           totalItems={displayedCustomers.length}
           pageSize={pageSizeActionable}
           onPageChange={setPageActionable}
@@ -620,7 +607,7 @@ export const DashboardView: React.FC = () => {
               ) : unassignedTransactions.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-muted">
-                    <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" />
+                    <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" aria-hidden="true" />
                     <span className="text-sm">Všechny příchozí platby jsou kompletně spárovány.</span>
                   </td>
                 </tr>
@@ -714,6 +701,7 @@ export const DashboardView: React.FC = () => {
         <TablePagination
           className="customer-ledger-pagination"
           currentPage={pageUnassigned}
+          isLoading={isLoading}
           totalItems={unassignedTransactions.length}
           pageSize={pageSizeUnassigned}
           onPageChange={setPageUnassigned}

@@ -1,17 +1,19 @@
 import type { Permission } from '../server/src/shared/access';
 import { ThemeProvider } from './context/ThemeContext';
-import { LoadingState, ErrorState } from './components/ui/AsyncState';
+import { LoadingState, ErrorState, NotFoundState } from './components/ui/AsyncState';
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from './hooks/useDismiss';
 import { Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
+import { WorkspaceDrawerLayer } from './components/modals/WorkspaceDrawerLayer';
 import { WorkspaceScroll } from './components/layout/WorkspaceScroll';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { AuthProvider, useAuth, useCan } from './context/AuthContext';
 import { LoginView } from './components/views/LoginView';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { Spinner } from './components/ui/Spinner';
 import { TopProgressBar } from './components/ui/TopProgressBar';
 import { ViewErrorBoundary } from './components/common/AppErrorBoundary';
 import { getDefaultRoute } from './utils/navigation';
@@ -39,7 +41,10 @@ function RequirePermission({ permission, children }: {permission: Permission; ch
   </section></div>;
 }
 
-const ViewFallback = LoadingState;
+function ViewFallback() {
+  const { isLoading } = useApp();
+  return isLoading ? null : <TopProgressBar label="Načítání pohledu…" />;
+}
 
 const TOAST_DURATION_MS = 5000;
 
@@ -49,6 +54,23 @@ const ToastItem: React.FC<{
 }> = ({ toast, onRemove }) => {
   const Icon = toast.type === 'success' ? CheckCircle2 : toast.type === 'error' ? AlertCircle : Info;
   const tone = toast.type === 'success' ? 'border-success-border text-success' : toast.type === 'error' ? 'border-danger-border text-danger' : 'border-info-border text-info';
+  const toastRef = useRef<HTMLDivElement>(null);
+  const exiting = useRef(false);
+  const closeToast = () => {
+    if (exiting.current) return;
+    exiting.current = true;
+    const node = toastRef.current;
+    if (!node || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onRemove(toast.id);
+      return;
+    }
+    node.inert = true;
+    const animation = node.animate([
+      { opacity: getComputedStyle(node).opacity, transform: getComputedStyle(node).transform },
+      { opacity: 0, transform: 'translateY(6px)' },
+    ], { duration: 120, easing: 'ease-in', fill: 'forwards' });
+    void animation.finished.then(() => onRemove(toast.id), () => {});
+  };
   const remainingRef = useRef(TOAST_DURATION_MS);
   const startedAtRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -68,7 +90,7 @@ const ToastItem: React.FC<{
     clearTimer();
     startedAtRef.current = Date.now();
     timerRef.current = window.setTimeout(() => {
-      onRemove(toast.id);
+      closeToast();
     }, Math.max(0, remainingRef.current));
   };
 
@@ -98,6 +120,7 @@ const ToastItem: React.FC<{
 
   return (
     <div
+      ref={toastRef}
       onMouseEnter={() => { hoveringRef.current = true; syncPause(); }}
       onMouseLeave={() => { hoveringRef.current = false; syncPause(); }}
       onFocus={() => { focusingRef.current = true; syncPause(); }}
@@ -111,7 +134,7 @@ const ToastItem: React.FC<{
     >
       <Icon className="size-5 shrink-0" aria-hidden="true" />
       <p role={toast.type === 'error' ? 'alert' : 'status'} className="min-w-0 flex-1 text-sm font-medium leading-tight text-ink [overflow-wrap:anywhere]">{toast.message}</p>
-      <button type="button" aria-label="Zavřít oznámení" onClick={() => onRemove(toast.id)} className="shrink-0 size-11 sm:size-7 inline-flex items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-ink -my-1.5 -mr-1.5 sm:my-0 sm:mr-0">
+      <button type="button" aria-label="Zavřít oznámení" onClick={closeToast} className="shrink-0 size-11 sm:size-7 inline-flex items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-ink -my-1.5 -mr-1.5 sm:my-0 sm:mr-0">
         <X className="size-4" aria-hidden="true" />
       </button>
     </div>
@@ -177,7 +200,7 @@ const MainLayout: React.FC = () => {
   return (
     <div className="app-shell flex h-dvh w-full overflow-hidden font-sans text-ink antialiased">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-surface focus:p-3 focus:rounded">Přejít k hlavnímu obsahu</a>
-      <TopProgressBar />
+      {isLoading && <TopProgressBar />}
       <Sidebar
         isOpen={menuOpen}
         onClose={() => {
@@ -200,13 +223,13 @@ const MainLayout: React.FC = () => {
 
         <main id="main-content" tabIndex={-1} className="workspace-main flex-1 overflow-y-auto bg-transparent">
           {hasDataError && <ErrorState message="Některá data se nepodařilo načíst." onRetry={retryLoad} />}
-          {((displayAppData || isOrgSettings) && isLoading) ? <LoadingState /> : hasDataError && !isOrgSettings ? null : (
+          <WorkspaceScroll>
+          {hasDataError && !isOrgSettings ? null : (
             <ViewErrorBoundary
               resetKey={`${location.pathname}${location.search}`}
               onNavigateDashboard={() => navigate(defaultRoute)}
             >
               <Suspense fallback={<ViewFallback />}>
-                <WorkspaceScroll>
                 <div key={location.pathname} className="route-stage">
                   <Routes>
                     <Route path="/" element={<Navigate to={defaultRoute} replace />} />
@@ -219,35 +242,38 @@ const MainLayout: React.FC = () => {
                     <Route path="/customers" element={<RequirePermission permission="customers.read"><CustomersView key="customer-list" /></RequirePermission>} />
                     <Route path="/customers/:customerId" element={<RequirePermission permission="customers.read"><CustomersView key={location.pathname} /></RequirePermission>} />
                     <Route path="/payments" element={<RequirePermission permission="payments.read"><PaymentsView /></RequirePermission>} />
-                    <Route path="/import" element={<RequirePermission permission="gpc.preview"><BankImportView /></RequirePermission>} />
+                    <Route path="/import" element={<RequirePermission permission="gpc.preview">{isLoading ? <LoadingState /> : <BankImportView />}</RequirePermission>} />
                     <Route path="/settings" element={<SettingsView />} />
                     <Route path="/settings/backup-google-callback" element={<GoogleDriveCallbackView />} />
                     {/* Preserve the unknown URL and offer an explicit way back. */}
                     <Route path="*" element={
-                      <div className="workspace-page items-center justify-center py-12">
-                        <section className="panel w-full max-w-lg p-6 space-y-3">
-                          <h2 className="text-lg font-semibold text-ink">Stránka nebyla nalezena</h2>
-                          <p className="text-sm text-ink-secondary">Zkontrolujte adresu v prohlížeči nebo se vraťte na hlavní přehled.</p>
-                          <div className="pt-1">
-                            <Link className="page-action inline-flex" to={defaultRoute}>{defaultRoute === '/dashboard' ? 'Otevřít přehled' : 'Přejít na úvodní stránku'}</Link>
-                          </div>
-                        </section>
-                      </div>
+                      <NotFoundState
+                        title="Stránka nebyla nalezena"
+                        description="Zkontrolujte adresu v prohlížeči nebo se vraťte na hlavní přehled."
+                        backTo={defaultRoute}
+                        backLabel={defaultRoute === '/dashboard' ? 'Otevřít přehled' : 'Přejít na úvodní stránku'}
+                      />
                     } />
                   </Routes>
                 </div>
-                </WorkspaceScroll>
               </Suspense>
             </ViewErrorBoundary>
           )}
+          </WorkspaceScroll>
         </main>
       </div>
 
-      <Suspense fallback={null}>
-        {pairingTransaction && <ManualPairingModal />}
-        {selectedScheduleId && <ScheduleDetailModal />}
+      {(pairingTransaction || selectedScheduleId || selectedTransactionId) && (
+        <WorkspaceDrawerLayer>
+          <Suspense fallback={<TopProgressBar label="Otevírání dialogu…" />}>
+            {pairingTransaction && <ManualPairingModal />}
+            {selectedScheduleId && <ScheduleDetailModal />}
+            {selectedTransactionId && <TransactionDetailModal />}
+          </Suspense>
+        </WorkspaceDrawerLayer>
+      )}
+      <Suspense fallback={<TopProgressBar label="Otevírání dokladu…" />}>
         {globalReceiptData && <GlobalReceiptModal />}
-        {selectedTransactionId && <TransactionDetailModal />}
       </Suspense>
       <ToastContainer />
     </div>
@@ -325,7 +351,7 @@ const AuthWrapper: React.FC = () => {
   if (loading) {
     return (
       <div className="flex h-dvh w-full items-center justify-center bg-canvas" role="status" aria-label="Ověřování přihlášení" aria-busy="true">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" aria-hidden="true"></div>
+        <Spinner className="size-8 text-primary" />
       </div>
     );
   }

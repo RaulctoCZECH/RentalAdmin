@@ -14,5 +14,5 @@ export function useBlurValidation(fields: Record<string, ZodType>) {
     if (!(field instanceof HTMLInputElement)) return;
     setErrors(previous => previous[field.name] ? { ...previous, [field.name]: '' } : previous);
   };
-  return { errors, onBlur, onChange };
+  return { errors, onBlur, onChange, reset: () => setErrors({}) };
 }

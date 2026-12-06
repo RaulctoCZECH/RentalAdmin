@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { Button } from '../ui/Button';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
@@ -81,6 +82,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
   useEffect(() => {
     if (!isOpen) {
+      validation.reset();
       wasOpenRef.current = false;
       return;
     }
@@ -92,40 +94,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
     }
   }, [isOpen, defaultDueDay, canCreateRental]);
 
-  const handleMonthlyRentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val === '') {
-      setMonthlyRent('');
-      return;
-    }
-    const num = Number(val);
-    if (!isNaN(num)) {
-      setMonthlyRent(num);
-    }
-  };
 
 
-  const handleDueDayChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val === '') {
-      setDueDay('');
-      return;
-    }
-    let n = parseInt(val, 10);
-    if (isNaN(n)) return;
-    // Strict bounds 1 to 28 - value 0 is never allowed
-    if (n < 1) n = 1;
-    if (n > 28) n = 28;
-    setDueDay(n);
-  };
-
-  const handleDueDayBlur = () => {
-    if (dueDay === '' || Number(dueDay) < 1) {
-      setDueDay(1);
-    } else if (Number(dueDay) > 28) {
-      setDueDay(28);
-    }
-  };
 
   useOnClickOutside(customerDropdownRef, () => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen, [customerMenuRef]);
   useOnClickOutside(modalRef, () => { if (!submitLock.current) void confirmClose(); }, isOpen, [customerMenuRef]);
@@ -304,6 +274,11 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         reportFieldError('monthlyPrice', rentError || 'Zadejte měsíční nájem v celých korunách.');
         return;
       }
+      if (!/^\d+$/.test(String(dueDay)) || Number(dueDay) < 1 || Number(dueDay) > 28) {
+        reportFieldError('dueDay', 'Zadejte celý den splatnosti od 1 do 28.');
+        document.getElementById('add-device-due-day')?.focus();
+        return;
+      }
       if (!startDate) {
         reportFieldError('startDate', 'Zadejte datum začátku pronájmu.');
         return;
@@ -347,7 +322,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         serialNumber: serialNumber.trim() || undefined,
         customerId: isAssigned ? customerId : '',
         monthlyRent: isAssigned ? Math.max(0, Number(monthlyRent) || 0) : 0,
-        dueDay: isAssigned ? Math.min(28, Math.max(1, Number(dueDay) || defaultDueDay)) : undefined,
+        dueDay: isAssigned ? Number(dueDay) : undefined,
         startDate: isAssigned ? startDate : '',
         endDate: isAssigned && endDate ? endDate : undefined,
         vs: finalVs,
@@ -378,30 +353,30 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         className="workspace-drawer device-workspace device-create-dialog"
       >
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface shrink-0">
+        <div className="dialog-heading border-b border-rule flex items-center justify-between bg-surface shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
-              <HardDrive className="w-4 h-4" />
+            <div className="p-1.5 rounded-control bg-primary-soft text-primary-ink border border-primary/20">
+              <HardDrive className="w-4 h-4" aria-hidden="true" />
             </div>
-            <h3 className="text-base font-semibold text-ink tracking-tight min-w-0">
+            <h2 className="text-base font-semibold text-ink tracking-tight min-w-0">
               Přidat nové zařízení
-            </h3>
+            </h2>
           </div>
           <button
             type="button"
             disabled={isSubmitting}
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Form */}
-        <form noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form aria-busy={isSubmitting} noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {formError && !errorField && <p id="device-form-error" role="alert" className="px-5 pt-2 text-xs text-danger">{formError}</p>}
-          <div className="dialog-body device-create-body flex-1 overflow-y-auto space-y-2 text-xs min-h-0">
+          <fieldset disabled={isSubmitting} className="min-w-0 border-0 dialog-body device-create-body flex-1 overflow-y-auto space-y-2 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {/* Název a typ zařízení */}
           <div>
@@ -452,7 +427,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               <label htmlFor="add-device-customer" className="block font-semibold text-ink-secondary mb-1">Zákazník *</label>
               {/* Kontejner pole pro vyhledání zákazníka jako relative s refem pro outside click */}
               <div className="relative" ref={customerDropdownRef} data-no-dirty>
-                <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 <input
                   type="text"
                   id="add-device-customer" data-no-dirty {...customerOptions.inputProps}
@@ -463,8 +438,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   onChange={(e) => { customerOptions.clear(); handleCustomerInputChange(e.target.value); }}
                   onFocus={() => { customerOptions.clear(); setIsCustomerDropdownOpen(true); }}
                   onClick={() => setIsCustomerDropdownOpen(true)}
-                  placeholder="Začněte psát jméno nebo telefon zákazníka..."
-                  className={`w-full py-2 pl-9 pr-9 bg-surface border rounded focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
+                  placeholder="Začněte psát jméno nebo telefon zákazníka…"
+                  className={`w-full py-2 pl-9 pr-9 bg-surface border rounded-control font-medium text-xs transition-colors ${
                     customerId
                       ? 'border-success-border bg-success-soft/15 text-ink font-semibold'
                       : 'border-field-border text-ink'
@@ -483,8 +458,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 )}
 
                 {/* Našeptávač ve vrstvě nad scrollovatelným tělem i patičkou modálu */}
-                {isCustomerDropdownOpen && (
-                  <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
+                <FloatingDropdown open={isCustomerDropdownOpen} anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
+                  {() => (
                     <div id="add-device-customer-options" role="listbox" aria-label="Zákazníci" className="divide-y divide-rule">
                       {filteredCustomers.map((c, index) => {
                         const isSelected = c.id === customerId;
@@ -527,8 +502,8 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                         </div>
                       )}
                     </div>
-                  </FloatingDropdown>
-                )}
+                  )}
+                </FloatingDropdown>
               </div>
               {errorFor('customer') && (
                 <p id="device-customer-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('customer')}</p>
@@ -560,14 +535,12 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   <input
                     id="add-device-monthly-rent"
                     placeholder="Částka v Kč"
-                    type="number"
+                    type="text" inputMode="numeric"
                     required
-                    min="0"
-                    step="1"
                     name="monthlyPrice" aria-invalid={Boolean(validation.errors.monthlyPrice || errorFor('monthlyPrice'))} aria-describedby={describedBy('monthlyPrice')} value={monthlyRent}
-                    onChange={handleMonthlyRentChange}
+                    onChange={event => setMonthlyRent(event.target.value)}
 
-                    className="w-full py-1.5 px-3 bg-surface border border-field-border rounded focus:ring-1 focus:ring-primary tabular-nums font-bold text-ink"
+                    className="w-full py-1.5 px-3 bg-surface border border-field-border rounded-control tabular-nums font-semibold text-ink"
                   />
                   {(validation.errors.monthlyPrice || errorFor('monthlyPrice')) && (
                     <p id="device-monthlyPrice-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('monthlyPrice') || validation.errors.monthlyPrice}</p>
@@ -579,23 +552,22 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   <label htmlFor="add-device-due-day" className="block font-semibold text-ink-secondary mb-1">
                     Den splatnosti v měsíci (1–28) *
                   </label>
-                  <div className="flex rounded border border-field-border bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
+                  <div className="flex rounded-control border border-field-border bg-surface focus-within:border-primary overflow-hidden">
                     <input
                       id="add-device-due-day"
-                      type="number"
+                      aria-invalid={Boolean(errorFor('dueDay'))}
+                      aria-describedby={errorFor('dueDay') ? 'device-dueDay-error' : undefined}
+                      type="text" inputMode="numeric"
                       required
-                      min="1"
-                      max="28"
-                      step="1"
                       value={dueDay}
-                      onChange={handleDueDayChange}
-                      onBlur={handleDueDayBlur}
-                      className="flex-1 py-1.5 px-3 bg-transparent border-0 focus:outline-hidden tabular-nums font-bold text-ink min-w-0"
+                      onChange={event => setDueDay(event.target.value)}
+                      className="flex-1 py-1.5 px-3 bg-transparent border-0 focus:outline-hidden tabular-nums font-semibold text-ink min-w-0"
                     />
                     <span className="inline-flex items-center px-3 bg-surface-raised border-l border-rule text-ink-secondary text-xs font-medium select-none">
                       . den
                     </span>
                   </div>
+                  {errorFor('dueDay') && <p id="device-dueDay-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('dueDay')}</p>}
                 </div>
 
                 {/* Datum začátku pronájmu */}
@@ -637,7 +609,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     placeholder="DD. MM. RRRR"
                   />
                   <p id="add-device-end-date-hint" className="text-xs text-muted mt-1">
-                    Nevyplněno = na dobu neurčitou
+                    Nevyplněno: na dobu neurčitou
                   </p>
                   {errorFor('endDate') && (
                     <p id="device-endDate-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('endDate')}</p>
@@ -646,7 +618,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
                 <div className="col-span-full space-y-3">
                   <FirstMonthBillingOptions startDate={startDate} mode={firstMonthMode} onChange={setFirstMonthMode} />
-                  <RentalStartBillingPreview preview={billingPreview} />
+                  {billingPreview && <RentalStartBillingPreview preview={billingPreview} />}
                 </div>
 
                 {/* 1. Místo instalace */}
@@ -655,16 +627,16 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     Místo instalace
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <MapPin className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <input
                       id="add-device-location"
                       type="text"
                       name="installationAddress"
                       autoComplete="street-address"
-                      placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
+                      placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno…"
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
-                      className="w-full py-2 pl-9 pr-3 bg-surface border border-field-border rounded focus:ring-1 focus:ring-primary text-ink text-xs"
+                      className="w-full py-2 pl-9 pr-3 bg-surface border border-field-border rounded-control text-ink text-xs"
                     />
                   </div>
                 </div>
@@ -685,6 +657,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   <FileDropzone
                 variant="compact"
                     files={attachedDocs}
+                    disabled={isSubmitting}
                     onAddFile={handleAddFile}
                     onRemoveFile={handleRemoveDoc}
                     onUpdateCategory={handleUpdateDocCategory}
@@ -700,29 +673,34 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                 </>
               )}
             </div>
-          </div>
+          </fieldset>
 
           {canCreateRental && customerId && <RentalStartBillingPreview preview={billingPreview} footer />}
-          <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-end gap-2.5 shrink-0">
-            <button
+          <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between gap-2.5 shrink-0">
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={isSubmitting}
               onClick={confirmClose}
-              className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
               Zrušit
-            </button>
-            <button
-              type="submit" disabled={isSubmitting || (assignmentMode === 'customer' && !customerId)} aria-busy={isSubmitting}
-              className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary rounded-md hover:bg-primary-hover transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={isSubmitting}
+              loadingText="Ukládám…"
+              disabled={isSubmitting || (assignmentMode === 'customer' && !customerId)}
             >
               {customerId ? (
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
               ) : (
-                <Box className="w-3.5 h-3.5" />
+                <Box className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
               )}
-              <span>{isSubmitting ? 'Ukládám…' : assignmentMode === 'customer' ? 'Uložit a aktivovat pronájem' : 'Uložit na sklad'}</span>
-            </button>
+              {assignmentMode === 'customer' ? 'Uložit a aktivovat pronájem' : 'Uložit na sklad'}
+            </Button>
           </div>
         </form>
       </div>

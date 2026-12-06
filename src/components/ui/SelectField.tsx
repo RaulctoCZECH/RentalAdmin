@@ -154,7 +154,7 @@ export function SelectField({
         className={`select-trigger flex min-h-8 w-full min-w-0 items-center justify-between gap-1.5 rounded-control border border-field-border bg-surface px-2 text-left text-xs text-ink hover:border-primary aria-expanded:border-primary aria-invalid:border-danger ${className}`}
       >
         <span className="min-w-0 truncate">{selected?.label || 'Vyberte možnost'}</span>
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       <select
         {...nativeProps}
@@ -175,8 +175,8 @@ export function SelectField({
           trigger.current?.focus();
         }}
       >{children}</select>
-      {expanded && (
-        <FloatingDropdown anchorRef={anchor} menuRef={menu}>
+      <FloatingDropdown open={expanded} anchorRef={anchor} menuRef={menu}>
+        {() => (
           <div id={menuId} role="listbox" aria-label={label || 'Možnosti výběru'}>
             {choices.map((option, index) => {
               const enabledIndex = enabled.indexOf(option);
@@ -204,8 +204,8 @@ export function SelectField({
               );
             })}
           </div>
-        </FloatingDropdown>
-      )}
+        )}
+      </FloatingDropdown>
     </div>
   );
 }

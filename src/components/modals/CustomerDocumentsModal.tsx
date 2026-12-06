@@ -1,33 +1,24 @@
+import { DOCUMENT_TYPE_LABELS, formatDocumentType } from '../../utils/formatters';
 import { SelectField } from '../ui/SelectField';
+import { Button } from '../ui/Button';
 import './modal-workspace.css';
-import { ErrorState } from '../ui/AsyncState';
+import { ErrorState, LoadingState } from '../ui/AsyncState';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle } from 'lucide-react';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { apiClient, ApiDocument, getDocumentLinkProps } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { FileDropzone, AttachedDocument, DOCUMENT_CATEGORY_OPTIONS, formatFileSize } from '../common/FileDropzone';
 import { DocumentType, Rental } from '../../types';
 
-export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
-  contract: 'Smlouva',
-  handover_protocol: 'Předávací protokol',
-  return_protocol: 'Protokol o vrácení',
-  purchase_agreement: 'Kupní smlouva / Odkup',
-  other: 'Ostatní',
-};
-
-export const formatDocumentType = (type?: string): string =>
-  (type && DOCUMENT_TYPE_LABELS[type]) || 'Dokument';
-
 export const describeRental = (rental: Rental): string => {
   const device = rental.equipmentName || `Pronájem ${rental.id.slice(0, 8)}`;
   const code = rental.equipmentInternalCode ? ` (${rental.equipmentInternalCode})` : '';
   const formatDate = (d: string | null) => d ? new Date(d).toLocaleDateString('cs-CZ') : 'dosud';
-  const range = ` [${formatDate(rental.startDate)} – ${formatDate(rental.endDate || rental.returnedAt)}]`;
-  return `${device}${code}${range}${rental.status === 'active' ? '' : ' – ukončený pronájem'}`;
+  const range = ` [${formatDate(rental.startDate)} až ${formatDate(rental.endDate || rental.returnedAt)}]`;
+  return `${device}${code}${range}${rental.status === 'active' ? '' : ': ukončený pronájem'}`;
 };
 
 type QueuedDocument = AttachedDocument & { rentalId: string | null };
@@ -70,7 +61,6 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   const requestClose = () => { if (!uploadLock.current) void confirmClose(); };
   useOnClickOutside(modalRef, requestClose, isOpen);
   useOnEscape(requestClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
 
   const rentalById = useMemo(() => new Map(rentals.map((r) => [r.id, r])), [rentals]);
 
@@ -212,11 +202,11 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
       <div ref={modalRef} role="dialog" aria-labelledby="customer-documents-title" aria-modal="true" className="workspace-drawer documents-drawer">
         <div className="dialog-heading flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+            <div className="p-2 rounded-control bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
               <FileText className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 id="customer-documents-title" className="text-base font-semibold text-ink">Správa dokumentů</h2>
+              <h2 tabIndex={-1} data-dialog-heading id="customer-documents-title" className="text-base font-semibold text-ink">Správa dokumentů</h2>
               <p className="text-xs text-muted mt-0.5 truncate">{customerName}</p>
             </div>
           </div>
@@ -224,7 +214,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
             type="button"
             onClick={requestClose} disabled={isUploading}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -234,7 +224,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <h3 className="font-semibold text-ink text-sm">Dokumenty</h3>
-              <span className="px-1.5 py-0.5 rounded-md bg-surface-raised border border-rule text-ink-secondary tabular-nums font-semibold">
+              <span className="px-1.5 py-0.5 rounded-control bg-surface-raised border border-rule text-ink-secondary tabular-nums font-semibold">
                 {visibleDocuments.length}{visibleDocuments.length !== documents.length ? ` z ${documents.length}` : ''}
               </span>
             </div>
@@ -259,10 +249,10 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
             </div>
 
             {loadError ? <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => void loadDocuments()} /> : isLoading ? (
-              <div className="text-center p-4 text-muted text-sm">Načítám dokumenty…</div>
+              <LoadingState compact />
             ) : visibleDocuments.length === 0 ? (
-              <div className="border border-dashed border-rule rounded-lg p-6 flex flex-col items-center justify-center text-muted bg-surface-subtle/50">
-                <FileText className="w-6 h-6 mb-1.5 text-muted" />
+              <div className="border border-dashed border-rule rounded-panel p-6 flex flex-col items-center justify-center text-muted bg-surface-subtle/50">
+                <FileText className="w-6 h-6 mb-1.5 text-muted" aria-hidden="true" />
                 <p className="text-xs font-semibold text-ink-secondary">
                   {documents.length === 0 ? 'Zákazník zatím nemá žádné dokumenty.' : 'Filtru neodpovídá žádný dokument.'}
                 </p>
@@ -271,31 +261,31 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                 )}
               </div>
             ) : (
-              <ul className="divide-y divide-rule border border-rule rounded-lg bg-surface overflow-hidden">
+              <ul className="divide-y divide-rule border border-rule rounded-panel bg-surface overflow-hidden">
                 {visibleDocuments.map((doc) => {
                   const rental = doc.rentalId ? rentalById.get(doc.rentalId) : undefined;
                   return (
                     <li key={doc.id} className="flex items-center justify-between py-2.5 px-3.5 hover:bg-surface-subtle/70 transition-colors">
                       {deletingDocId === doc.id ? (
-                        <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded border border-danger-border">
+                        <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded-control border border-danger-border">
                           <div className="min-w-0 flex flex-1 basis-48 items-start gap-2 text-danger text-xs font-semibold pl-1">
                             <AlertTriangle className="w-4 h-4 shrink-0 text-danger" aria-hidden="true" />
                             <span className="min-w-0 [overflow-wrap:anywhere]">Opravdu smazat „{doc.fileName}“?</span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <button type="button" onClick={() => setDeletingDocId(null)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors">
+                            <button type="button" onClick={() => setDeletingDocId(null)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-subtle transition-colors">
                               Zrušit
                             </button>
-                            <button type="button" onClick={() => confirmDelete(doc.id)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-destructive rounded hover:bg-destructive-hover transition-colors">
-                              {isDeleting ? 'Mažu...' : 'Ano, smazat'}
+                            <button type="button" onClick={() => confirmDelete(doc.id)} disabled={isDeleting} className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-destructive rounded-control hover:bg-destructive-hover transition-colors">
+                              {isDeleting ? 'Mažu…' : 'Ano, smazat'}
                             </button>
                           </div>
                         </div>
                       ) : (
                         <>
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="p-2 rounded-md bg-surface-subtle border border-rule text-ink-secondary shrink-0">
-                              <FileText className="w-4 h-4" />
+                            <div className="p-2 rounded-control bg-surface-subtle border border-rule text-ink-secondary shrink-0">
+                              <FileText className="w-4 h-4" aria-hidden="true" />
                             </div>
                             <div className="min-w-0">
                               <p className="font-semibold text-ink text-sm break-words" title={doc.fileName}>{doc.fileName}</p>
@@ -405,18 +395,21 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
         </div>
 
         <div className="dialog-actions flex items-center justify-between gap-3">
-          <button type="button" onClick={requestClose} disabled={isUploading} className="px-3.5 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-control">
+          <Button type="button" variant="secondary" size="sm" onClick={requestClose} disabled={isUploading}>
             Zavřít
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="sm"
             onClick={handleUpload}
+            isLoading={isUploading}
+            loadingText="Nahrávám…"
             disabled={attachedDocs.length === 0 || isUploading}
-            className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 rounded-control inline-flex items-center gap-1.5"
           >
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            {isUploading ? 'Nahrávám...' : attachedDocs.length > 1 ? `Nahrát dokumenty (${attachedDocs.length})` : 'Nahrát dokument'}
-          </button>
+            <Upload className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+            {attachedDocs.length > 1 ? `Nahrát dokumenty (${attachedDocs.length})` : 'Nahrát dokument'}
+          </Button>
         </div>
       </div>
     </div>,

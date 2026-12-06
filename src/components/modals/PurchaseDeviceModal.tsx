@@ -11,6 +11,7 @@ import { Device, Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { useCan } from '../../context/AuthContext';
 import { CzechDateInput } from '../common/CzechDateInput';
+import { Button } from '../ui/Button';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { apiClient } from '../../api/client';
@@ -120,7 +121,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
         const options = customerMenuRef.current?.querySelectorAll<HTMLButtonElement>('button');
         (e.key === 'ArrowUp' ? options?.[options.length - 1] : options?.[0])?.focus();
       });
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && isCustomerDropdownOpen) {
       e.preventDefault();
       if (isCustomerDropdownOpen && filteredCustomers.length > 0) {
         handleSelectCustomer(filteredCustomers[0]);
@@ -268,17 +269,17 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
     <div className="workspace-drawer-overlay">
       <div ref={modalRef} role="dialog" aria-label="Prodej a odkup zařízení" aria-modal="true" className="workspace-drawer device-workspace">
         {/* Header */}
-        <div className="dialog-heading   border-b border-rule flex items-center justify-between shrink-0 bg-surface">
+        <div className="dialog-heading border-b border-rule flex items-center justify-between shrink-0 bg-surface">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
-              <ShoppingBag className="w-4 h-4" />
+            <div className="p-1.5 rounded-control bg-primary-soft text-primary-ink border border-primary/20">
+              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-semibold text-ink tracking-tight">
+              <h2 className="text-base font-semibold text-ink tracking-tight">
                 Přímý prodej / Odkup zařízení
-              </h3>
+              </h2>
               <p className="text-xs text-muted tabular-nums">
-                {device.name} · {device.type}
+                {device.name} ({device.type})
               </p>
             </div>
           </div>
@@ -287,27 +288,27 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
             disabled={isSubmitting}
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Form body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="dialog-body flex-1 overflow-y-auto  space-y-5 text-xs min-h-0">
+        <form aria-busy={isSubmitting} noValidate onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <fieldset disabled={isSubmitting} className="min-w-0 border-0 dialog-body flex-1 overflow-y-auto  space-y-5 text-xs min-h-0">
             {submitError && <p role="alert" className="device-feedback">{submitError}</p>}
 
             {/* Zákazník Toggle */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-2">
                 <h4 className="font-semibold text-xs text-ink">Údaje kupujícího</h4>
-                <div className="flex items-center bg-surface-subtle border border-rule p-0.5 rounded-md">
+                <div className="flex items-center bg-surface-subtle border border-rule p-0.5 rounded-control">
                   <button
                     type="button"
                     aria-pressed={!isCreatingNewCustomer}
                     onClick={() => setIsCreatingNewCustomer(false)}
-                    className={`px-3 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer ${!isCreatingNewCustomer ? 'bg-surface shadow-2xs text-ink' : 'text-muted hover:text-ink-secondary'}`}
+                    className={`px-3 py-1 rounded-control text-xs font-semibold transition-colors cursor-pointer ${!isCreatingNewCustomer ? 'bg-surface shadow-2xs text-ink' : 'text-muted hover:text-ink-secondary'}`}
                   >
                     Existující zákazník
                   </button>
@@ -315,7 +316,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     type="button"
                     aria-pressed={isCreatingNewCustomer}
                     onClick={() => setIsCreatingNewCustomer(true)}
-                    className={`px-3 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer ${isCreatingNewCustomer ? 'bg-surface shadow-2xs text-ink' : 'text-muted hover:text-ink-secondary'}`}
+                    className={`px-3 py-1 rounded-control text-xs font-semibold transition-colors cursor-pointer ${isCreatingNewCustomer ? 'bg-surface shadow-2xs text-ink' : 'text-muted hover:text-ink-secondary'}`}
                   >
                     + Vytvořit nového
                   </button>}
@@ -328,7 +329,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     Vyhledat zákazníka <span className="text-danger">*</span>
                   </label>
                   <div className="relative" ref={customerDropdownRef} data-no-dirty>
-                    <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <input
                       id="purchase-device-customer"
                       data-initial-focus
@@ -341,8 +342,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                       aria-controls="purchase-customer-options"
                       aria-autocomplete="list"
                       onKeyDown={handleCustomerKeyDown}
-                      placeholder="Začněte psát jméno nebo telefon zákazníka..."
-                      className={`w-full py-2 pl-9 pr-9 bg-surface border rounded-md focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
+                      placeholder="Začněte psát jméno nebo telefon zákazníka…"
+                      className={`w-full py-2 pl-9 pr-9 bg-surface border rounded-control font-medium text-xs transition-colors ${
                         customerId
                           ? 'border-primary bg-primary-soft/20 text-ink font-semibold'
                           : 'border-field-border text-ink'
@@ -361,9 +362,9 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     )}
 
                     {/* Našeptávač */}
-                    {isCustomerDropdownOpen && (
-                      <FloatingDropdown anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
-                        {filteredCustomers.length === 0 ? (
+                    <FloatingDropdown open={isCustomerDropdownOpen} anchorRef={customerDropdownRef} menuRef={customerMenuRef}>
+                      {() => (
+                        filteredCustomers.length === 0 ? (
                           <div className="p-3 text-xs text-muted text-center">
                             Žádný zákazník nebyl nalezen.
                           </div>
@@ -389,9 +390,9 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                               </li>
                             ))}
                           </ul>
-                        )}
-                      </FloatingDropdown>
-                    )}
+                        )
+                      )}
+                    </FloatingDropdown>
                   </div>
                 </div>
               ) : (
@@ -472,10 +473,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   <input
                     id="purchase-price"
                     name="salePrice"
-                    type="number"
+                    type="text" inputMode="numeric"
                     required
-                    min="1"
-                    step="1"
                     value={buyoutPrice}
                     onChange={(e) => setBuyoutPrice(e.target.value)}
                     placeholder="např. 15000"
@@ -546,7 +545,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
               <FileDropzone
                 variant="compact"
                 files={attachedDocs}
-                onAddFile={handleAddFile}
+                disabled={isSubmitting}
+                    onAddFile={handleAddFile}
                 onRemoveFile={handleRemoveDoc}
                 onUpdateCategory={handleUpdateDocCategory}
                 category={docCategory}
@@ -555,29 +555,30 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                 formatHint="PDF, obrázky (max. 10 MB)"
               />
             </div>
-          </div>
+          </fieldset>
 
           {/* Footer */}
-          <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-between shrink-0">
-            <button
+          <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between shrink-0">
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={isSubmitting}
               onClick={confirmClose}
-              className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
               Zrušit
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              aria-busy={isSubmitting}
+              variant="primary"
+              size="sm"
+              isLoading={isSubmitting}
+              loadingText="Zpracovávám…"
               disabled={isSubmitting || (!buyoutPrice || !Number.isFinite(Number(buyoutPrice)) || Number(buyoutPrice) <= 0)}
-              className="px-4 py-2 text-xs font-semibold text-on-solid rounded-md transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
             >
-              <ShoppingBag className="w-4 h-4" />
-              <span>
-                {isSubmitting ? 'Zpracovávám...' : 'Potvrdit prodej'}
-              </span>
-            </button>
+              <ShoppingBag className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+              Potvrdit prodej
+            </Button>
           </div>
         </form>
       </div>

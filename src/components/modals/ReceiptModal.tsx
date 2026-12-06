@@ -1,11 +1,13 @@
 import { useCan } from '../../context/AuthContext';
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer, Banknote, Building2, RefreshCw } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { ReceiptData } from '../../types';
 import { useFocusTrap, useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { formatRealIco } from '../../../server/src/shared/ico';
+import { playDialogExit } from '../../utils/dialogExit';
+import { Button } from '../ui/Button';
 
 interface ReceiptModalProps {
   receiptData: ReceiptData;
@@ -25,9 +27,24 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     formatCurrency, formatDate, formatPeriod } = useApp();
 
   const modalRef = useRef<HTMLDivElement>(null);
+  const closeLock = useRef(false);
+  const printJob = useRef<(() => void) | null>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
+  useEffect(() => () => printJob.current?.(), []);
+  const requestClose = async () => {
+    if (closeLock.current || printJob.current) return;
+    closeLock.current = true;
+    const dialog = modalRef.current;
+    try {
+      await playDialogExit(dialog, Boolean(document.querySelector('.workspace-drawer-overlay .workspace-drawer')));
+      if (dialog?.isConnected) onClose();
+    } finally {
+      closeLock.current = false;
+    }
+  };
   useFocusTrap(modalRef, isOpen);
-  useOnClickOutside(modalRef, onClose, isOpen);
-  useOnEscape(onClose, isOpen);
+  useOnClickOutside(modalRef, requestClose, isOpen);
+  useOnEscape(requestClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -42,9 +59,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   }
 
     const handleSavePdf = (event: React.MouseEvent<HTMLButtonElement>) => {
-      if (!mayPrint) return;
+      if (!mayPrint || printJob.current || closeLock.current) return;
       const printButton = event.currentTarget;
-      const printableElement = document.getElementById('printable-receipt-card');
+      const printableElement = modalRef.current?.querySelector('#printable-receipt-card');
       if (!printableElement) return;
 
       const iframe = document.createElement('iframe');
@@ -91,28 +108,26 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       `);
       iframeDoc.close();
 
-      let cleanedUp = false;
       const cleanup = () => {
-        if (cleanedUp) return;
-        cleanedUp = true;
-        if (document.body.contains(iframe)) {
-          document.body.removeChild(iframe);
-        }
-        if (printButton.isConnected) {
-          printButton.focus();
-        }
+        if (printJob.current !== cleanup) return;
+        printJob.current = null;
+        iframe.remove();
+        setIsPrinting(false);
+        requestAnimationFrame(() => { if (printButton.isConnected) printButton.focus({ preventScroll: true }); });
       };
+      printJob.current = cleanup;
+      setIsPrinting(true);
+      window.setTimeout(cleanup, 15000);
 
       const triggerPrint = () => {
+        if (printJob.current !== cleanup) return;
         iframeWindow.addEventListener('afterprint', cleanup, { once: true });
-        iframeWindow.focus();
-        iframeWindow.print();
-        setTimeout(() => {
-          if (printButton.isConnected && document.activeElement === iframe) {
-            printButton.focus();
-          }
-        }, 50);
-        setTimeout(cleanup, 15000);
+        try {
+          iframeWindow.focus();
+          iframeWindow.print();
+        } catch {
+          cleanup();
+        }
       };
 
       const fontsReady = iframeDoc.fonts?.ready ?? Promise.resolve();
@@ -138,37 +153,37 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     const cashierOrProcessor = receiptData.cashierName || currentUser?.fullName || 'Uživatel';
 
     return createPortal(
-      <div className="fixed inset-0 z-[70] bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4 print:static print:bg-transparent print:p-0 print:block print:h-auto print:overflow-visible">
-        <div ref={modalRef} role="dialog" aria-label="Náhled dokladu" aria-modal="true" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:max-h-none print:h-auto print:overflow-visible print:w-full print:static print:bg-surface print:block print:z-9999">
+      <div className="receipt-overlay fixed inset-0 z-[70] bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4 print:static print:bg-transparent print:p-0 print:block print:h-auto print:overflow-visible">
+        <div ref={modalRef} role="dialog" aria-label="Náhled dokladu" aria-modal="true" className="bg-surface rounded-panel shadow-popover border border-rule w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-none print:max-h-none print:h-auto print:overflow-visible print:w-full print:static print:bg-surface print:block print:z-9999">
           {/* Header - Non-printable controls */}
           <div className="dialog-heading border-b border-rule flex items-center justify-between print:hidden shrink-0 bg-surface">
             <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20">
+              <div className="p-1.5 rounded-control bg-primary-soft text-primary-ink border border-primary/20">
                 {isBankTransfer ? (
-                  <Building2 className="w-4 h-4" />
+                  <Building2 className="w-4 h-4" aria-hidden="true" />
                 ) : (
-                  <Banknote className="w-4 h-4" />
+                  <Banknote className="w-4 h-4" aria-hidden="true" />
                 )}
               </div>
               <div>
-                <h3 className="text-base font-semibold text-ink tracking-tight">
+                <h2 tabIndex={-1} data-dialog-heading className="text-base font-semibold text-ink tracking-tight">
                   {isBankTransfer
                     ? 'Potvrzení o úhradě převodem'
                     : isExpense ? 'Výdajový pokladní doklad (VPD)' : 'Příjmový pokladní doklad (PPD)'}
-                </h3>
+                </h2>
                 <p className="text-xs text-muted tabular-nums">
-                  {receiptData.receiptNumber}; {receiptData.cancelled ? 'STORNOVÁNO' : 'Vystaveno k tisku'}
+                  {receiptData.receiptNumber}; {receiptData.cancelled ? 'Stornováno' : 'Vystaveno k tisku'}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={requestClose} disabled={isPrinting}
                 aria-label="Zavřít dialog"
-                className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
+                className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -177,25 +192,25 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <div className="flex-1 overflow-y-auto p-4 bg-surface-subtle print:bg-surface print:p-0 print:overflow-visible">
             <div
               id="printable-receipt-card"
-              className="max-w-xl mx-auto bg-surface border border-rule-strong rounded-lg p-6 shadow-sm print:border-muted print:shadow-none print:rounded-none space-y-6 text-xs text-ink"
+              className="max-w-xl mx-auto bg-surface border border-rule-strong rounded-panel p-6 shadow-sm print:border-muted print:shadow-none print:rounded-none space-y-6 text-xs text-ink"
             >
               {/* Header Document Banner */}
               <div className="border-b-2 border-muted pb-4 flex items-start justify-between break-inside-avoid">
                 <div>
                   <span
-                    className={`text-xs font-bold ${
+                    className={`text-xs font-semibold ${
                       receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
                     }`}
                   >
-                    {receiptData.cancelled ? 'STORNOVÁNO' : receiptData.historicalDetailsUnverified ? 'Historický náhled' : 'Originál dokladu'}
+                    {receiptData.cancelled ? 'Stornováno' : receiptData.historicalDetailsUnverified ? 'Historický náhled' : 'Originál dokladu'}
                   </span>
-                  <h2 className="text-xl font-bold text-ink tracking-tight mt-0.5">
+                  <h3 className="text-xl font-semibold text-ink tracking-tight mt-0.5">
                     {isBankTransfer
-                      ? 'POTVRZENÍ O BEZHOTOVOSTNÍ ÚHRADĚ'
-                      : isExpense ? 'VÝDAJOVÝ POKLADNÍ DOKLAD' : 'PŘÍJMOVÝ POKLADNÍ DOKLAD'}
-                  </h2>
+                      ? 'Potvrzení o bezhotovostní úhradě'
+                      : isExpense ? 'Výdajový pokladní doklad' : 'Příjmový pokladní doklad'}
+                  </h3>
                   <div
-                    className={`text-sm tabular-nums font-bold mt-1 ${
+                    className={`text-sm tabular-nums font-semibold mt-1 ${
                       receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
                     }`}
                   >
@@ -204,10 +219,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 </div>
 
                 <div className="text-right">
-                  <div className="text-xs text-muted ">Datum vystavení</div>
-                  <div className="tabular-nums font-bold text-sm text-ink">{formatDate(receiptData.date)}</div>
+                  <div className="text-xs text-muted">Datum vystavení</div>
+                  <div className="tabular-nums font-semibold text-sm text-ink">{formatDate(receiptData.date)}</div>
                   <div className="text-xs text-muted tabular-nums mt-0.5">
-                    {isBankTransfer ? 'Spárováno s bankovním účtem' : 'Pokladna: HLAVNÍ'}
+                    {isBankTransfer ? 'Spárováno s bankovním účtem' : 'Pokladna: Hlavní'}
                   </div>
                 </div>
               </div>
@@ -217,10 +232,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 border-b border-rule pb-5 break-inside-avoid">
                 {/* Příjemce */}
                 <div className="space-y-1 min-w-0">
-                  <span className="text-xs font-bold text-ink-secondary">
+                  <span className="text-xs font-semibold text-ink-secondary">
                     {isExpense ? 'Vydal (Dodavatel)' : 'Příjemce (Dodavatel)'}
                   </span>
-                  <div className="font-bold text-ink text-sm break-words">{provider.companyName || 'Neuvedeno'}</div>
+                  <div className="font-semibold text-ink text-sm break-words">{provider.companyName || 'Neuvedeno'}</div>
                   <div className="text-ink-secondary tabular-nums text-xs leading-relaxed break-words">
                     IČO: {provider.ico || 'Neuvedeno'}; DIČ: {provider.dic || 'Neuvedeno'}<br />
                     {provider.address || 'Adresa chybí'}
@@ -235,10 +250,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
                 {/* Plátce */}
                 <div className="space-y-1 min-w-0">
-                  <span className="text-xs font-bold text-ink-secondary">
+                  <span className="text-xs font-semibold text-ink-secondary">
                     {isExpense ? 'Příjemce (Zákazník)' : 'Plátce (Zákazník)'}
                   </span>
-                  <div className="font-bold text-ink text-sm break-words">{receiptData.payerName}</div>
+                  <div className="font-semibold text-ink text-sm break-words">{receiptData.payerName}</div>
                   <div className="text-ink-secondary tabular-nums text-xs leading-relaxed break-words">
                     {(() => {
                       const displayPayerIc = formatRealIco(receiptData.payerIc);
@@ -253,10 +268,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               {/* Items Table */}
               {receiptData.items.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-bold text-muted">
+                <div className="text-xs font-semibold text-muted">
                   {isExpense ? 'Předmět výplaty' : 'Předmět úhrady / Položky předpisu nájemného'}
                 </div>
-                <div className="border border-rule rounded overflow-x-auto print:overflow-visible">
+                <div className="border border-rule rounded-control overflow-x-auto print:overflow-visible">
                   <table className="receipt-items-table w-full text-left text-xs border-collapse">
                     <thead className="bg-surface-raised border-b border-rule font-semibold text-ink-secondary tabular-nums text-xs">
                       <tr>
@@ -269,7 +284,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                     <tbody className="divide-y divide-rule tabular-nums">
                       {receiptData.items.map((item, idx) => (
                         <tr key={idx} className="hover:bg-surface-subtle break-inside-avoid">
-                          <td className="p-2 font-bold text-ink">
+                          <td className="p-2 font-semibold text-ink">
                             {formatPeriod(item.period)}
                           </td>
                           <td className="p-2 font-sans text-ink break-words">
@@ -278,11 +293,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                               <span className="text-xs text-muted tabular-nums">Kód: {item.deviceCode}</span>
                             )}
                           </td>
-                          <td className="p-2 font-bold text-primary-ink">
+                          <td className="p-2 font-semibold text-primary-ink">
                             {item.vs}
                           </td>
                           <td
-                            className={`p-2 text-right font-bold text-sm ${
+                            className={`p-2 text-right font-semibold text-sm ${
                               receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
                             }`}
                           >
@@ -297,9 +312,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               )}
 
             {/* Purpose / Note (for cash / PPD) */}
-            {receiptData.cancelled && <div className="border-2 border-danger-border p-3 text-danger font-bold text-lg">STORNOVÁNO: neplatný doklad o úhradě<div className="text-xs">{receiptData.cancellationNote}</div></div>}
+            {receiptData.cancelled && <div className="border-2 border-danger-border p-3 text-danger font-semibold text-lg">Stornováno: neplatný doklad o úhradě<div className="text-xs">{receiptData.cancellationNote}</div></div>}
             {!isBankTransfer && receiptData.purpose && (
-              <div className="p-3 bg-surface-subtle border border-rule rounded text-xs text-ink-secondary">
+              <div className="p-3 bg-surface-subtle border border-rule rounded-control text-xs text-ink-secondary">
                 <span className="font-semibold block text-muted text-xs">Účel platby / Poznámka</span>
                 <span>{receiptData.purpose}</span>
               </div>
@@ -307,7 +322,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
             {/* Grand Total Banner */}
             <div
-              className={`p-4 rounded-lg flex items-center justify-between tabular-nums break-inside-avoid ${
+              className={`p-4 rounded-panel flex items-center justify-between tabular-nums break-inside-avoid ${
                 receiptData.cancelled ? 'bg-danger-soft border-2 border-danger-border' : isBankTransfer
                   ? 'bg-primary-soft/70 border-2 border-primary'
                   : 'bg-success-soft/80 border-2 border-success-border'
@@ -315,15 +330,15 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             >
               <div>
                 <span
-                  className={`text-xs font-sans font-bold block ${
+                  className={`text-xs font-sans font-semibold block ${
                     receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
                   }`}
                 >
-                  {receiptData.cancelled ? 'PŮVODNÍ ČÁSTKA STORNOVANÉHO DOKLADU' : isBankTransfer ? 'CELKEM PŘIJATO PŘEVODEM' : isExpense ? 'Celkem vydáno v hotovosti' : 'Celkem přijato v hotovosti'}
+                  {receiptData.cancelled ? 'Původní částka stornovaného dokladu' : isBankTransfer ? 'Celkem přijato převodem' : isExpense ? 'Celkem vydáno v hotovosti' : 'Celkem přijato v hotovosti'}
                 </span>
               </div>
               <div
-                className={`text-xl font-bold ${
+                className={`text-xl font-semibold ${
                   receiptData.cancelled ? 'text-danger' : isBankTransfer ? 'text-primary-ink' : 'text-success'
                 }`}
               >
@@ -336,12 +351,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div className="pt-6 border-t border-rule break-inside-avoid">
                 <div className="flex justify-end">
                   <div className="text-center w-72 space-y-1.5">
-                    <div className="text-xs font-medium text-primary-ink ">
-                      ELEKTRONICKY ZPRACOVÁNO V SYSTÉMU
+                    <div className="text-xs font-medium text-primary-ink">
+                      Elektronicky zpracováno v systému
                     </div>
                     <div className="border-b border-rule-strong w-full my-1.5"></div>
                     <div className="text-xs text-muted font-medium">
-                      OVĚŘENÝ ELEKTRONICKÝ ZÁZNAM TRANSAKCE
+                      Ověřený elektronický záznam transakce
                     </div>
                   </div>
                 </div>
@@ -350,7 +365,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-8 pt-8 border-t border-rule break-inside-avoid">
                 <div className="text-center space-y-8">
                   <div className="border-b border-dashed border-rule-strong h-6"></div>
-                  <div className="text-xs text-ink-secondary ">
+                  <div className="text-xs text-ink-secondary">
                     {isExpense ? 'Podpis příjemce (převzal)' : 'Podpis plátce (složil)'}
                   </div>
                 </div>
@@ -359,7 +374,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                   <div className="border-b border-dashed border-rule-strong h-6 flex items-end justify-center font-serif text-ink-secondary italic pb-0.5 text-xs">
                     {cashierOrProcessor}
                   </div>
-                  <div className="text-xs text-ink-secondary ">
+                  <div className="text-xs text-ink-secondary">
                     Podpis pokladníka ({isExpense ? 'vydal' : 'přijal'}: <strong>{cashierOrProcessor}</strong>)
                   </div>
                 </div>
@@ -375,36 +390,40 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
         {/* Footer - Non-printable */}
         <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between print:hidden shrink-0">
-          <button
+          <Button
             type="button"
-            onClick={onClose}
-            className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors cursor-pointer"
+            variant="secondary"
+            size="sm"
+            onClick={requestClose} disabled={isPrinting}
           >
             Zavřít
-          </button>
+          </Button>
           <div className="flex items-center gap-2">
             {onRegenerate && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={onRegenerate}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-ink-secondary bg-surface border border-rule-strong rounded text-xs font-medium hover:bg-surface-subtle transition-colors cursor-pointer"
+                disabled={isPrinting}
               >
-                <RefreshCw className="w-4 h-4" />
-                <span>Přegenerovat doklad</span>
-              </button>
+                <RefreshCw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                Přegenerovat doklad
+              </Button>
             )}
-            {mayPrint && <button
-              type="button"
-              onClick={handleSavePdf}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-on-solid rounded text-xs font-semibold transition-colors shadow-sm cursor-pointer ${
-                isBankTransfer
-                  ? 'bg-primary hover:bg-primary-hover'
-                  : 'bg-success-solid hover:brightness-95'
-              }`}
-            >
-              <Printer className="w-4 h-4" />
-              <span>Uložit PDF</span>
-            </button>}
+            {mayPrint && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleSavePdf}
+                isLoading={isPrinting}
+                loadingText="Připravuji PDF…"
+              >
+                <Printer className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                Uložit PDF
+              </Button>
+            )}
           </div>
         </div>
       </div>

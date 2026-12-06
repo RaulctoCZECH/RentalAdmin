@@ -1,7 +1,7 @@
 import { czechCount } from '../../utils/formatters';
 import { formatRealIco } from '../../../server/src/shared/ico';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
-import { createPortal } from 'react-dom';
+import { WorkspaceDrawerLayer } from './WorkspaceDrawerLayer';
 import { useCan } from '../../context/AuthContext';
 import { hideInternalIds, paymentConfirmationNumber, storedPaymentDocumentNumber, unifiedScheduleForPayment } from '../../utils/paymentPresentation';
 import React, { useRef, useState, useEffect } from 'react';
@@ -52,6 +52,13 @@ export const TransactionDetailModal: React.FC = () => {
   const mutation = useRef(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
+  const confirmationRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isConfirmingUnpair) return;
+    const panel = confirmationRef.current;
+    panel?.scrollIntoView({ block: 'nearest' });
+    panel?.querySelector('textarea')?.focus({ preventScroll: true });
+  }, [isConfirmingUnpair]);
 
   useEffect(() => {
     setIsConfirmingUnpair(false);
@@ -140,8 +147,8 @@ export const TransactionDetailModal: React.FC = () => {
     providerDetails: transaction.receiptSnapshot?.providerDetails || undefined,
   };
 
-  return createPortal(
-    <div className="workspace-drawer-overlay">
+  return (
+    <WorkspaceDrawerLayer>
       <div
         ref={modalRef}
         role="dialog"
@@ -152,7 +159,7 @@ export const TransactionDetailModal: React.FC = () => {
         {/* Header */}
         <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
           <div className="flex items-start gap-3 min-w-0">
-            <div className={`p-2 rounded-md border shrink-0 ${
+            <div className={`p-2 rounded-control border shrink-0 ${
               isCash
                 ? 'bg-success-soft text-success border-success-border'
                 : 'bg-primary-soft text-primary-ink border-primary/20'
@@ -161,13 +168,13 @@ export const TransactionDetailModal: React.FC = () => {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-semibold text-ink tracking-tight">
+                <h2 tabIndex={-1} data-dialog-heading className="text-base font-semibold text-ink tracking-tight">
                   {isCash ? 'Detail hotovostní platby' : 'Detail bankovní platby'}
-                </h3>
+                </h2>
                 <StatusBadge type="transaction" status={transaction.status} />
               </div>
               <p className="text-xs text-muted mt-0.5 tabular-nums truncate">
-                {storedReceipt ? `${storedReceipt} · ` : ''}{formatDate(transaction.date)}
+                {storedReceipt ? `${storedReceipt}, ` : ''}{formatDate(transaction.date)}
               </p>
             </div>
           </div>
@@ -176,7 +183,7 @@ export const TransactionDetailModal: React.FC = () => {
             onClick={requestClose}
             disabled={isUnpairing}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -261,18 +268,18 @@ export const TransactionDetailModal: React.FC = () => {
                   </div>
                   <div className="tabular-nums">
                     <dt className="text-muted mb-0.5">Číslo dokladu (PPD)</dt>
-                    <dd className="text-xs font-semibold text-ink">{storedReceipt || '—'}</dd>
+                    <dd className="text-xs font-semibold text-ink">{storedReceipt || '-'}</dd>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="tabular-nums min-w-0">
                     <dt className="text-muted mb-0.5">Protiúčet</dt>
-                    <dd className="text-xs font-semibold text-ink truncate">{transaction.counterAccount || '—'}</dd>
+                    <dd className="text-xs font-semibold text-ink truncate">{transaction.counterAccount || '-'}</dd>
                   </div>
                   <div className="tabular-nums">
                     <dt className="text-muted mb-0.5">Variabilní symbol</dt>
-                    <dd className="text-xs font-semibold text-ink">{transaction.vs || '—'}</dd>
+                    <dd className="text-xs font-semibold text-ink">{transaction.vs || '-'}</dd>
                   </div>
                 </>
               )}
@@ -280,13 +287,13 @@ export const TransactionDetailModal: React.FC = () => {
           </div>
 
           {transaction.status === 'cancelled' && (
-            <div className="px-3.5 py-3 rounded-md border border-danger-border bg-danger-soft text-danger flex items-start gap-2.5">
+            <div className="px-3.5 py-3 rounded-control border border-danger-border bg-danger-soft text-danger flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="min-w-0 space-y-0.5">
                 <div className="font-semibold">Stornovaná platba</div>
                 <p className="text-ink-secondary">
                   Stornoval: <strong className="text-ink">{transaction.cancelledByUsername || 'Neznámý uživatel'}</strong>
-                  {transaction.cancelledAt ? ` · ${formatDate(transaction.cancelledAt)}` : ''}
+                  {transaction.cancelledAt ? `, ${formatDate(transaction.cancelledAt)}` : ''}
                 </p>
                 {transaction.cancellationNote && (
                   <div className="pt-2 text-xs text-ink-secondary">
@@ -386,7 +393,7 @@ export const TransactionDetailModal: React.FC = () => {
           </section>
 
           {isConfirmingUnpair && canUnpair && (
-            <div className="space-y-2 rounded-control border border-rule bg-surface-subtle/40 p-2.5">
+            <div ref={confirmationRef} className="panel-enter space-y-2 rounded-control border border-rule bg-surface-subtle/40 p-2.5">
               <p className="text-xs text-ink-secondary leading-relaxed">
                 {isCash ? 'Stornovat celý PPD' : 'Odpárovat celou platbu'} <strong className="text-ink">{formatCurrency(transaction.amount)}</strong>? Zruší se všechny úhrady i nevyužitý kredit. Použitý nebo vrácený kredit může operaci zablokovat.
               </p>
@@ -485,7 +492,6 @@ export const TransactionDetailModal: React.FC = () => {
           )}
         </div>
       </div>
-    </div>,
-    document.body,
+    </WorkspaceDrawerLayer>
   );
 };

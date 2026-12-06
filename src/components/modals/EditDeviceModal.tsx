@@ -2,6 +2,7 @@ import { todayInPrague } from '../../../server/src/shared/dates';
 import { useCan } from '../../context/AuthContext';
 import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
+import { Button } from '../ui/Button';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
 import { czechCount, formatFileSize, getDeviceStatusLabel, wholeCrownsError } from '../../utils/formatters';
@@ -87,7 +88,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
     || type !== device.type
     || (can('rentals.finance') && attachedDocs.some(doc => Boolean(doc.file)))
     || (isAssigned && (
-      Number(monthlyRent) !== Number(device.monthlyRent || 0)
+      String(monthlyRent) !== String(device.monthlyRent || 0)
       || Number(dueDay) !== (device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15)
       || endDate !== (device.endDate || '')
       || location.trim() !== (device.location || '').trim()
@@ -133,39 +134,8 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   useOnClickOutside(modalRef, () => { if (!saveLock.current) void confirmClose(); }, isOpen);
   useOnEscape(() => { if (!saveLock.current) void confirmClose(); }, isOpen);
 
-  const handleDueDayChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val === '') {
-      setDueDay('');
-      return;
-    }
-    let n = parseInt(val, 10);
-    if (isNaN(n)) return;
-    if (n < 1) n = 1;
-    if (n > 28) n = 28;
-    setDueDay(n);
-  };
-
-  const handleDueDayBlur = () => {
-    if (dueDay === '' || Number(dueDay) < 1) {
-      setDueDay(1);
-    } else if (Number(dueDay) > 28) {
-      setDueDay(28);
-    }
-  };
-
   // Monthly rent handling
-  const handleMonthlyRentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val === '') {
-      setMonthlyRent('');
-      return;
-    }
-    const num = Number(val);
-    if (!isNaN(num)) {
-      setMonthlyRent(num);
-    }
-  };
+
 
 
   // File size formatting
@@ -235,6 +205,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
         setFormError(rentError || 'Zadejte měsíční nájem v celých korunách.');
         return;
       }
+      if (!/^\d+$/.test(String(dueDay)) || Number(dueDay) < 1 || Number(dueDay) > 28) {
+        setFormError('Zadejte celý den splatnosti od 1 do 28.');
+        document.getElementById('edit-device-due-day')?.focus();
+        return;
+      }
       if (!startDate) {
         setFormError('Zadejte datum začátku pronájmu.');
         return;
@@ -266,7 +241,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       code: code.trim(),
       serialNumber: serialNumber.trim() || undefined,
       monthlyRent: isAssigned ? Math.max(0, Number(monthlyRent) || 0) : device.monthlyRent,
-      dueDay: isAssigned ? Math.min(28, Math.max(1, Number(dueDay) || 15)) : device.dueDay,
+      dueDay: isAssigned ? Number(dueDay) : device.dueDay,
       startDate: isAssigned && startDate ? startDate : device.startDate,
       endDate: isAssigned ? (endDate ? endDate : undefined) : device.endDate,
       location: location.trim() || undefined,
@@ -299,13 +274,13 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
         {/* Header */}
         <div className="dialog-heading   border-b border-rule flex items-center justify-between bg-surface shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1.5 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
-              <Edit className="w-4 h-4" />
+            <div className="p-1.5 rounded-control bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+              <Edit className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-semibold text-ink tracking-tight">
+              <h2 className="text-base font-semibold text-ink tracking-tight">
                 Úprava údajů zařízení
-              </h3>
+              </h2>
               <p className="text-xs text-muted tabular-nums">
                 {getDeviceStatusLabel(device.status)}
                 {isAssigned && assignedCustomer && (
@@ -319,17 +294,17 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             disabled={isSaving}
             onClick={confirmClose}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer min-w-[2rem] min-h-[2rem] inline-flex items-center justify-center"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form aria-busy={isSaving} noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {formError && <p role="alert" className="px-5 pt-2.5 text-xs text-danger">{formError}</p>}
           {Object.values(validation.errors).filter(Boolean).map((message, index) => <p key={index} role="alert" className="px-5 pt-2.5 text-xs text-danger">{message}</p>)}
-          <div className="dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
+          <fieldset disabled={isSaving} className="min-w-0 border-0 dialog-body flex-1 overflow-y-auto  space-y-4 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {/* Název a typ zařízení */}
           <div>
@@ -360,7 +335,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
             <div className="device-section space-y-3.5">
               <div className="flex items-center justify-between pb-2 border-b border-rule">
                 <span className="font-semibold text-ink flex items-center gap-1.5 text-xs">
-                  <HardDrive className="w-3.5 h-3.5 text-ink-secondary" />
+                  <HardDrive className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
                   Parametry aktivního pronájmu
                 </span>
                 {assignedCustomer && (
@@ -379,12 +354,10 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <div className="relative">
                     <input
                       id="edit-device-monthly-rent"
-                      type="number"
+                      type="text" inputMode="numeric"
                       required
-                      min={0}
-                      step="1"
                       name="monthlyPrice" disabled={!can('rentals.finance')} aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
-                      onChange={handleMonthlyRentChange}
+                      onChange={event => setMonthlyRent(event.target.value)}
 
                       className="w-full pl-3 pr-8 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink tabular-nums text-xs font-semibold"
                     />
@@ -401,15 +374,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <div className="relative flex rounded-md border border-field-border bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
                     <input
                       id="edit-device-due-day"
-                      type="number"
+                      type="text" inputMode="numeric"
                       required
-                      min={1}
-                      max={28}
-                      step="1"
                       disabled={!can('rentals.finance')}
                       value={dueDay}
-                      onChange={handleDueDayChange}
-                      onBlur={handleDueDayBlur}
+                      onChange={event => setDueDay(event.target.value)}
                       className="flex-1 pl-3 pr-2 py-2 bg-transparent border-0 focus:outline-hidden tabular-nums font-semibold text-ink min-w-0 disabled:opacity-60 disabled:cursor-not-allowed"
                     />
                     <span className="inline-flex items-center px-3 bg-surface-subtle border-l border-rule text-ink-secondary text-xs font-medium select-none">
@@ -421,7 +390,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
               <div>
                 <p className="font-semibold text-ink-secondary mb-1">VS zákazníka</p>
-                <p className="text-sm font-semibold text-ink tabular-nums">{assignedCustomer?.variableSymbol || device.vs || '—'}</p>
+                <p className="text-sm font-semibold text-ink tabular-nums">{assignedCustomer?.variableSymbol || device.vs || '-'}</p>
                 <p className="text-xs text-muted mt-1">Symbol patří zákazníkovi a je společný pro všechny jeho pronájmy. Změna je na kartě zákazníka. Vystavené předpisy a doklady si nechávají původní VS.</p>
               </div>
               {/* Řádek: Datum začátku pronájmu * & Konec pronájmu (nepovinné) */}
@@ -455,7 +424,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     placeholder="DD. MM. RRRR"
                   />
                   <p className="text-xs text-muted mt-1">
-                    Nevyplněno = na dobu neurčitou. Pro vrácení použijte Ukončit pronájem.
+                    Nevyplněno: na dobu neurčitou. Pro vrácení použijte Ukončit pronájem.
                   </p>
                 </div>
               </div>
@@ -466,16 +435,16 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   Místo instalace
                 </label>
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <MapPin className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
                     id="edit-device-location"
                     type="text"
                     name="installationAddress" disabled={!can('rentals.edit')}
                     autoComplete="street-address"
-                    placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
+                    placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno…"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    className="w-full py-2 pl-9 pr-3 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs"
+                    className="w-full py-2 pl-9 pr-3 bg-surface border border-field-border rounded-control focus:border-primary text-ink text-xs"
                   />
                 </div>
               </div>
@@ -495,6 +464,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <FileDropzone
                     variant="compact"
                     files={attachedDocs}
+                    disabled={isSaving}
                     onAddFile={handleAddFile}
                     onRemoveFile={handleRemoveDoc}
                     onUpdateCategory={handleUpdateDocCategory}
@@ -512,7 +482,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           ) : (
             /* Zařízení je na skladě */
             <div className="p-3.5 bg-surface-subtle border border-rule rounded-lg flex items-center gap-2.5 text-xs text-ink-secondary">
-              <AlertCircle className="w-4 h-4 text-primary-ink shrink-0" />
+              <AlertCircle className="w-4 h-4 text-primary-ink shrink-0" aria-hidden="true" />
               <span>
                 {device.status === 'sold'
                   ? 'Zařízení bylo prodáno. Zde upravujete pouze jeho evidenční údaje; údaje prodeje a historie úhrad zůstávají zachovány.'
@@ -522,25 +492,29 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               </span>
             </div>
           )}
-          </div>
+          </fieldset>
 
           {/* Pinned Footer */}
-          <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-between shrink-0">
-            <button
+          <div className="dialog-actions border-t border-rule bg-surface flex items-center justify-between shrink-0">
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={isSaving}
               onClick={confirmClose}
-              className="px-3.5 py-2 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
               Zrušit
-            </button>
-            <button
-              type="submit" disabled={isSaving} aria-busy={isSaving}
-              className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded-md transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={isSaving}
+              loadingText="Ukládám…"
             >
-              <Save className="w-4 h-4" />
-              <span>{isSaving ? 'Ukládám…' : 'Uložit změny'}</span>
-            </button>
+              <Save className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+              Uložit změny
+            </Button>
           </div>
         </form>
       </div>

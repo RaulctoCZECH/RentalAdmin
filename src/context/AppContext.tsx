@@ -198,10 +198,8 @@ export interface AppContextType {
   formatCurrency: (amount: number) => string;
   formatDate: (dateStr?: string) => string;
   formatPeriod: (periodStr: string) => string;
-  globalSearchQuery: string;
   globalReceiptData: ReceiptData | null;
   setGlobalReceiptData: (data: ReceiptData | null) => void;
-  setGlobalSearchQuery: (query: string) => void;
   toasts: ToastMessage[];
   addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   removeToast: (id: string) => void;
@@ -417,7 +415,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedTransactionId, _setSelectedTransactionId] = useState<string | null>(null);
   const [pairingTransaction, _setPairingTransaction] = useState<BankTransaction | null>(null);
 
-  const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
   const [globalReceiptData, _setGlobalReceiptData] = useState<ReceiptData | null>(null);
 
   const closeGlobalOverlays = useCallback(() => {
@@ -1402,8 +1399,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         formatCurrency,
         formatDate,
         formatPeriod,
-        globalSearchQuery,
-        setGlobalSearchQuery,
         globalReceiptData,
         setGlobalReceiptData,
         toasts,

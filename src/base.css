@@ -2,7 +2,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { overflow-x: clip; }
 html { scrollbar-color: var(--color-rule-strong) var(--color-canvas); }
-body { margin: 0; background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.5; -webkit-font-smoothing: antialiased; caret-color: var(--color-primary); }
+body { margin: 0; background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.5; font-synthesis: none; -webkit-font-smoothing: antialiased; caret-color: var(--color-primary); }
 h1, h2, h3 { text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
 ::selection { background: var(--color-primary-soft); color: var(--color-primary-ink); }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }

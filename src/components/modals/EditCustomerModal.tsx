@@ -2,7 +2,6 @@ import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { canonicalBankAccount } from '../../../server/src/shared/accounts';
 import { todayInPrague } from '../../../server/src/shared/dates';
-import { resolveCustomerStatus } from '../../../server/src/shared/customerStatus';
 import { StatusBadge } from '../common/StatusBadge';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useLayoutEffect, useRef } from 'react';
@@ -92,7 +91,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { addCustomer, updateCustomer, devices } = useApp();
+  const { addCustomer, updateCustomer } = useApp();
   const isNew = !customer;
 
   // Sekce 1: Základní & kontaktní údaje
@@ -102,7 +101,6 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [email, setEmail] = useState('');
   const can = useCan();
   const mayEditMatching = can('customers.matching');
-  const canReadDevicesAndRentals = can('devices.read') && can('rentals.read');
   const [variableSymbol, setVariableSymbol] = useState('');
   const [address, setAddress] = useState('');
   const [relationshipStartDate, setRelationshipStartDate] = useState('');
@@ -410,27 +408,19 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         {/* Header */}
         <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+            <div className="p-2 rounded-control bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
               {isNew ? <UserPlus className="w-4 h-4" aria-hidden="true" /> : <Edit className="w-4 h-4" aria-hidden="true" />}
             </div>
             <div className="min-w-0">
-              <h3 id="modal-title" className="text-base font-semibold text-ink tracking-tight">
+              <h2 id="modal-title" className="text-base font-semibold text-ink tracking-tight">
                 {isNew ? 'Přidat nového zákazníka' : 'Úprava údajů zákazníka'}
-              </h3>
-              {!isNew && customer && (() => {
-                const liveActiveCount = canReadDevicesAndRentals
-                  ? devices.filter((d) => d.customerId === customer.id && d.status === 'rented').length
-                  : customer.activeDevicesCount;
-                const effectiveStatus = resolveCustomerStatus(customer, liveActiveCount);
-                return (
-                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                    <p className="text-xs text-muted truncate">
-                      {customer.name}
-                    </p>
-                    <StatusBadge type="customer" status={effectiveStatus} />
-                  </div>
-                );
-              })()}
+              </h2>
+              {customer && (
+                <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                  <p className="text-xs text-muted truncate">{customer.name}</p>
+                  <StatusBadge type="customer" status={customer.status ?? 'inactive'} />
+                </div>
+              )}
             </div>
           </div>
           <button
@@ -438,18 +428,18 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             onClick={requestClose}
             disabled={isSubmitting}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form noValidate onChangeCapture={() => setErrorMsg(null)} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
+        <form aria-busy={isSubmitting} noValidate onChangeCapture={() => setErrorMsg(null)} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <fieldset disabled={isSubmitting} className="min-w-0 border-0 dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
           {errorMsg && (
-            <div className="p-2.5 bg-danger-soft border border-danger-border rounded-md flex items-center gap-2 text-danger text-xs">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <div className="p-2.5 bg-danger-soft border border-danger-border rounded-control flex items-center gap-2 text-danger text-xs">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span id="customer-form-error" role="alert">{errorMsg}</span>
             </div>
           )}
@@ -458,7 +448,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           {/* 1. ZÁKLADNÍ & KONTAKTNÍ ÚDAJE */}
           <div className="space-y-3.5">
             <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
-              <User className="w-3.5 h-3.5 text-ink-secondary" />
+              <User className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
               <span>Základní a kontaktní údaje</span>
             </div>
 
@@ -466,18 +456,19 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label htmlFor="customerFirstName" className="block text-ink-secondary font-semibold mb-1">
-                  Jméno <span className="text-danger font-bold">*</span>
+                  Jméno <span className="text-danger">*</span>
                 </label>
                 <input
                   type="text"
                   required
+                  data-initial-focus="true"
                   placeholder="např. Adam"
                   id="customerFirstName"
                   aria-invalid={!!errorMsg && errorField === "customerFirstName"}
                   aria-describedby={errorMsg && errorField === "customerFirstName" ? "customer-form-error" : undefined}
                   value={firstName}
                   onChange={(e) => handleFirstNameChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink font-semibold text-xs"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-control focus:border-primary text-ink font-semibold text-xs"
                 />
               </div>
 
@@ -493,7 +484,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   aria-describedby={errorMsg && errorField === "customerLastName" ? "customer-form-error" : undefined}
                   value={lastName}
                   onChange={(e) => handleLastNameChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink font-semibold text-xs"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-control focus:border-primary text-ink font-semibold text-xs"
                 />
               </div>
             </div>
@@ -502,7 +493,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label htmlFor="customerPhone" className="block text-ink-secondary font-semibold mb-1">
-                  Telefon <span className="text-danger font-bold">*</span>
+                  Telefon <span className="text-danger">*</span>
                 </label>
                 <input
                   type="tel"
@@ -782,23 +773,23 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           {/* Interní poznámka */}
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-ink font-semibold text-xs border-b border-rule pb-1.5">
-              <FileText className="w-3.5 h-3.5 text-ink-secondary" />
+              <FileText className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
               <span>Interní poznámka</span>
             </div>
             <label className="sr-only" htmlFor="customerNote">Interní poznámka</label>
             <textarea
               rows={2}
-              placeholder="Volitelná interní poznámka k zákazníkovi nebo zvláštní ujednání..."
+              placeholder="Volitelná interní poznámka k zákazníkovi nebo zvláštní ujednání…"
               id="customerNote"
               aria-invalid={!!errorMsg && errorField === "customerNote"}
               aria-describedby={errorMsg && errorField === "customerNote" ? "customer-form-error" : undefined}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs resize-none"
+              className="w-full px-3 py-2 bg-surface border border-field-border rounded-control focus:border-primary text-ink text-xs resize-none"
             />
           </div>
 
-          </div>
+          </fieldset>
 
           {/* Pinned Footer */}
           <div className="dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex items-center justify-between shrink-0">
@@ -815,9 +806,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               type="submit"
               className="text-xs flex items-center gap-1.5 cursor-pointer"
               isLoading={isSubmitting}
-              loadingText="Ukládání..."
+              loadingText="Ukládání…"
             >
-              {isNew ? <UserPlus className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+              {isNew ? <UserPlus className="w-3.5 h-3.5 mr-1" aria-hidden="true" /> : <Save className="w-3.5 h-3.5 mr-1" aria-hidden="true" />}
               <span>{isNew ? 'Vytvořit zákazníka' : 'Uložit změny'}</span>
             </Button>
           </div>

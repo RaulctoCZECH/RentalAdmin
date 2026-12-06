@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { todayInPrague } from '../src/shared/dates.js';
 
 test(
-  'customer 3-state lifecycle: inactive on create, active during rentals, archived blocks PUT, restore resets to inactive, invalid equipment returns 404',
+  'customer lifecycle tracks active rentals and unpaid receivables independently',
   { skip: process.env.AUDIT_INTEGRATION !== '1' },
   async () => {
     assert.match(new URL(process.env.DATABASE_URL!).pathname, /^\/audit_/);
@@ -92,6 +92,40 @@ test(
       const afterReturnAll = (await call('GET', `/api/customers/${customerId}`)).json().data;
       assert.equal(afterReturnAll.status, 'inactive');
       assert.equal(afterReturnAll.activeDevicesCount, 0);
+
+      const debtRentalRes = await call('POST', '/api/rentals', {
+        customerId, equipmentId: eq2, monthlyPrice: '1000', startDate: today,
+      });
+      assert.equal(debtRentalRes.statusCode, 201, debtRentalRes.body);
+      const debtRentalId = debtRentalRes.json().data.rental.id as string;
+      const terminateRes = await call('PATCH', `/api/rentals/${debtRentalId}/return`, {
+        returnedAt: today, settlementMode: 'end_of_month',
+      });
+      assert.equal(terminateRes.statusCode, 200, terminateRes.body);
+
+      const debtor = (await call('GET', `/api/customers/${customerId}`)).json().data;
+      assert.equal(debtor.status, 'active');
+      assert.equal(debtor.activeDevicesCount, 0);
+      const listWithDebt = (await call('GET', '/api/customers')).json().data as typeof listBefore;
+      assert.equal(listWithDebt.find(row => row.id === customerId)?.status, 'active');
+      const editedDebtor = await call('PUT', `/api/customers/${customerId}`, { note: 'Upravené údaje dlužníka' });
+      assert.equal(editedDebtor.statusCode, 200, editedDebtor.body);
+      assert.equal(editedDebtor.json().data.status, 'active');
+      assert.equal((await call('PATCH', `/api/customers/${customerId}/archive`, {})).statusCode, 409);
+
+      const paymentSchedules = (await call('GET', '/api/finance/schedules')).json().data as
+        Array<{ id: string; rentalId: string; remainingAmount: string }>;
+      const openSchedule = paymentSchedules.find(row => row.rentalId === debtRentalId && Number(row.remainingAmount) > 0);
+      assert.ok(openSchedule);
+      const pay = (amount: number) => call('POST', '/api/finance/cash-payments', {
+        customerId, paymentDate: today, items: [{ scheduleId: openSchedule.id, amount }],
+      });
+      const partialPayment = await pay(1);
+      assert.equal(partialPayment.statusCode, 201, partialPayment.body);
+      assert.equal((await call('GET', `/api/customers/${customerId}`)).json().data.status, 'active');
+      const finalPayment = await pay(Number(openSchedule.remainingAmount) - 1);
+      assert.equal(finalPayment.statusCode, 201, finalPayment.body);
+      assert.equal((await call('GET', `/api/customers/${customerId}`)).json().data.status, 'inactive');
 
       // 7. Archive -> status becomes 'archived', PUT returns 409
       const archiveRes = await call('PATCH', `/api/customers/${customerId}/archive`, {});

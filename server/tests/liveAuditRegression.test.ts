@@ -63,7 +63,7 @@ test('shared badges keep cancelled red, stock/waived gray and waiting amber with
   for(const [type,status,label,color,amount] of [
     ['schedule','cancelled','Storno','rose',3100], ['transaction','cancelled','Stornováno','rose',undefined],
     ['device','available','Skladem','slate',undefined], ['schedule','unpaid','Čeká na úhradu','amber',620],
-    ['schedule','paid','Odpuštěno','slate',0], ['transaction','unassigned','K vyřízení','amber',undefined],
+    ['schedule','paid','Neúčtováno','slate',0], ['transaction','unassigned','K vyřízení','amber',undefined],
   ] as const){
     const html=renderToStaticMarkup(createElement(StatusBadge,{type,status,scheduledAmount:amount}));
     assert.ok(html.includes(label));

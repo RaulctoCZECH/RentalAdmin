@@ -18,7 +18,7 @@ import {
   getScheduleEffectiveStatus,
 } from '../../utils/financeUtils';
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { WorkspaceDrawerLayer } from './WorkspaceDrawerLayer';
 import {
   X,
   CalendarDays,
@@ -149,8 +149,8 @@ export const ScheduleDetailModal: React.FC = () => {
     return <ScheduleAdjustmentDrawer schedule={schedule} onClose={closeAdjustment} />;
   }
 
-  return createPortal(
-      <div className="workspace-drawer-overlay">
+  return (
+    <WorkspaceDrawerLayer>
         <div
           ref={modalRef}
           role="dialog"
@@ -161,14 +161,14 @@ export const ScheduleDetailModal: React.FC = () => {
             {/* Header */}
             <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+                <div className="p-2 rounded-control bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
                   <CalendarDays className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-semibold text-ink tracking-tight">
+                    <h2 tabIndex={-1} data-dialog-heading className="text-base font-semibold text-ink tracking-tight">
                       {schedule.remainingAmount === 0 && schedule.paidAmount > 0 ? 'Detail předpisu a úhrad' : 'Detail předpisu'}
-                    </h3>
+                    </h2>
                     <StatusBadge
                       type="schedule"
                       status={getScheduleEffectiveStatus(schedule)}
@@ -188,7 +188,7 @@ export const ScheduleDetailModal: React.FC = () => {
                 onClick={requestClose}
                 disabled={busy}
                 aria-label="Zavřít dialog"
-                className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+                className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -216,9 +216,9 @@ export const ScheduleDetailModal: React.FC = () => {
                     </strong>
                   </div>
                 </div>
-                {!!schedule.adjustments?.length && <section className="space-y-2 rounded-lg border border-rule p-3" aria-label="Historie slev a odpisů">
+                {!!schedule.adjustments?.length && <section className="space-y-2 rounded-panel border border-rule p-3" aria-label="Historie slev a odpisů">
                   <h4 className="font-semibold text-ink">Slevy a odpisy tohoto předpisu</h4>
-                  {schedule.adjustments.map(adjustment => <div key={adjustment.id} className="flex justify-between gap-3 text-xs"><div className="min-w-0"><p className="font-medium text-ink">{adjustment.kind === 'discount' ? 'Sleva / částečný odpis' : 'Odpis nedoplatku'} · {formatDate(adjustment.occurredAt)}</p><p className="text-muted break-words">{adjustment.reason}</p></div><strong className="tabular-nums whitespace-nowrap">−{formatCurrency(adjustment.amount)}</strong></div>)}
+                  {schedule.adjustments.map(adjustment => <div key={adjustment.id} className="flex justify-between gap-3 text-xs"><div className="min-w-0"><p className="font-medium text-ink">{adjustment.kind === 'discount' ? 'Sleva / částečný odpis' : 'Odpis nedoplatku'}, {formatDate(adjustment.occurredAt)}</p><p className="text-muted break-words">{adjustment.reason}</p></div><strong className="tabular-nums whitespace-nowrap">−{formatCurrency(adjustment.amount)}</strong></div>)}
                   <p className="text-muted">Částka „Předepsáno“ již zohledňuje tyto úpravy. Nejde o přijaté platby.</p>
                 </section>}
 
@@ -281,7 +281,7 @@ export const ScheduleDetailModal: React.FC = () => {
 
                   <div className="tabular-nums">
                     <dt className="text-muted mb-0.5">Variabilní symbol</dt>
-                    <dd className="text-xs font-semibold text-ink">{schedule.vs || '—'}</dd>
+                    <dd className="text-xs font-semibold text-ink">{schedule.vs || '-'}</dd>
                   </div>
                 </dl>
               </div>
@@ -296,7 +296,7 @@ export const ScheduleDetailModal: React.FC = () => {
               )}
 
               {schedule.status === 'cancelled' && (
-                <div className="px-3.5 py-3 rounded-md border border-danger-border bg-danger-soft text-danger flex items-start gap-2.5">
+                <div className="px-3.5 py-3 rounded-control border border-danger-border bg-danger-soft text-danger flex items-start gap-2.5">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="min-w-0 space-y-0.5">
                     <div className="font-semibold">{schedule.writeOff ? 'Odpis pohledávky' : 'Zrušený předpis'}</div>
@@ -308,7 +308,7 @@ export const ScheduleDetailModal: React.FC = () => {
               )}
 
               {canApplyCredit && (
-                <div className="px-3.5 py-3 rounded-md border border-success-border bg-success-soft/45 space-y-2.5">
+                <div className="px-3.5 py-3 rounded-control border border-success-border bg-success-soft/45 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-ink tabular-nums">
@@ -447,7 +447,7 @@ export const ScheduleDetailModal: React.FC = () => {
                               {!cash && tx && (
                                 <div className="min-w-0">
                                   <span className="text-muted block">Protiúčet</span>
-                                  <span className="font-medium text-ink tabular-nums">{tx.counterAccount || '—'}</span>
+                                  <span className="font-medium text-ink tabular-nums">{tx.counterAccount || '-'}</span>
                                 </div>
                               )}
                               {cash && (
@@ -478,47 +478,49 @@ export const ScheduleDetailModal: React.FC = () => {
 
             {/* Footer */}
             <div className={`dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex flex-wrap items-center gap-2 shrink-0 ${canCashPay || canWriteOff ? 'justify-between' : 'justify-end'}`}>
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={requestClose}
                 disabled={busy}
-                className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer"
               >
                 Zavřít
-              </button>
+              </Button>
               {(canCashPay || canWriteOff) && (
                 <div className="flex min-w-0 w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                  {canCashPay && (
-                    <button
-                      type="button"
-                      ref={cashTriggerRef}
-                      data-initial-focus={returnFocusTarget === 'cash' ? 'true' : undefined}
-                      disabled={busy}
-                      onClick={() => setIsCashModalOpen(true)}
-                      className="px-3.5 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded-control flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Banknote className="w-4 h-4" aria-hidden="true" />
-                      <span>Zadat platbu v hotovosti</span>
-                    </button>
-                  )}
                   {canWriteOff && (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline-danger"
+                      size="sm"
                       ref={adjustmentTriggerRef}
                       data-initial-focus={returnFocusTarget === 'adjustment' ? 'true' : undefined}
                       disabled={busy}
                       onClick={() => setIsWriteOffModalOpen(true)}
-                      className="px-3.5 py-1.5 text-xs font-semibold text-danger bg-surface border border-danger-border rounded-control hover:bg-danger-soft transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-                      <span>Odpis / sleva</span>
-                    </button>
+                      <AlertTriangle className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                      Odpis / sleva
+                    </Button>
+                  )}
+                  {canCashPay && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      ref={cashTriggerRef}
+                      data-initial-focus={returnFocusTarget === 'cash' ? 'true' : undefined}
+                      disabled={busy}
+                      onClick={() => setIsCashModalOpen(true)}
+                    >
+                      <Banknote className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                      Přijmout hotovost
+                    </Button>
                   )}
                 </div>
               )}
             </div>
           </div>
-        </div>,
-    document.body,
+        </WorkspaceDrawerLayer>
   );
 };

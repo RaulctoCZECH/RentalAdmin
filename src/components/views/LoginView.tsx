@@ -123,7 +123,7 @@ export const LoginView: React.FC<{
     }
   };
 
-  const fieldClass = 'block w-full px-3 py-2 border border-field-border rounded-lg bg-surface text-ink';
+  const fieldClass = 'block w-full px-3 py-2 border border-field-border rounded-control bg-surface text-ink';
   const headingContent = (
     <div className={mode === 'reauth' ? 'mb-5' : 'mb-8'}>
       <h1 className="text-ink">
@@ -141,9 +141,9 @@ export const LoginView: React.FC<{
   );
 
   const formContent = (
-    <form noValidate onSubmit={handleSubmit} className={mode === 'reauth' ? 'space-y-4' : 'space-y-5'}>
+    <form noValidate onChange={() => { if (error) setError(null); }} onSubmit={handleSubmit} className={mode === 'reauth' ? 'space-y-4' : 'space-y-5'}>
       {error && (
-        <p id="login-error" role="alert" className="p-3 bg-danger-soft border border-danger-border rounded-lg text-danger text-sm flex gap-2">
+        <p id="login-error" role="alert" className="p-3 bg-danger-soft border border-danger-border rounded-control text-danger text-sm flex gap-2">
           <AlertCircle aria-hidden="true" className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error.message}</span>
         </p>
@@ -208,6 +208,7 @@ export const LoginView: React.FC<{
             <input
               ref={emailInput}
               id="login-email"
+              name="email"
               data-initial-focus={mode === 'reauth' ? 'true' : undefined}
               autoComplete="username"
               value={email}
@@ -223,6 +224,7 @@ export const LoginView: React.FC<{
             <input
               ref={passwordInput}
               id="login-password"
+              name="password"
               type="password"
               autoFocus={returningFromChallenge.current}
               autoComplete="current-password"
@@ -237,7 +239,7 @@ export const LoginView: React.FC<{
       <button
         type="submit"
         disabled={loading}
-        className="w-full py-2.5 rounded-lg font-medium bg-primary hover:bg-primary-hover text-on-solid inline-flex items-center justify-center gap-2 min-h-11"
+        className="w-full py-2.5 rounded-control font-medium bg-primary hover:bg-primary-hover text-on-solid inline-flex items-center justify-center gap-2 min-h-11"
       >
         {loading && <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin" />}
         {requiresPasswordChange ? 'Uložit heslo a vstoupit' : requires2fa ? 'Ověřit' : 'Přihlásit se'}
@@ -293,7 +295,10 @@ export const LoginView: React.FC<{
       </section>
       <div className="auth-form-area">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-sm font-medium text-ink lg:invisible">Správa pronájmů</span>
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-ink lg:invisible">
+            <div className="brand-mark shrink-0"><Layers size="1.125rem" aria-hidden="true" /></div>
+            <span>Správa pronájmů</span>
+          </div>
           <ThemeSwitcher compact />
         </div>
         <div className="auth-form">

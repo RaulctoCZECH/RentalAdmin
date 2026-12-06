@@ -15,6 +15,11 @@
   backdrop-filter: blur(4px);
   animation: overlay-fade-in 170ms ease-out;
 }
+.workspace-drawer-overlay:not(:has(.workspace-drawer)) {
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
 .workspace-drawer,
 [role="dialog"].workspace-drawer {
   width: min(100%, 48rem);

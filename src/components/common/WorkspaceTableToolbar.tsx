@@ -1,5 +1,5 @@
-import { Search } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Search, X } from 'lucide-react';
+import { useRef, type ReactNode } from 'react';
 
 export function WorkspaceTableToolbar({ title, count, onReset, children }: {
   title: string;
@@ -14,7 +14,7 @@ export function WorkspaceTableToolbar({ title, count, onReset, children }: {
           <h3>{title}</h3>
           <span className="section-count-pill">{count}</span>
         </div>
-        {onReset && <button type="button" className="workspace-filter-reset" onClick={onReset}>Zrušit filtry</button>}
+        <button type="button" className="workspace-filter-reset" disabled={!onReset} style={onReset ? undefined : { visibility: 'hidden' }} onClick={onReset}>Zrušit filtry</button>
       </div>
       <div className="workspace-table-filters" role="group" aria-label="Filtry tabulky">{children}</div>
     </header>
@@ -28,10 +28,12 @@ export function WorkspaceTableSearch({ id, label, placeholder, value, onChange }
   value: string;
   onChange: (value: string) => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="workspace-table-search">
       <Search aria-hidden="true" />
-      <input id={id} type="search" aria-label={label} placeholder={placeholder} data-no-dirty value={value} onChange={event => onChange(event.target.value)} />
+      <input ref={inputRef} id={id} type="text" role="searchbox" inputMode="search" aria-label={label} placeholder={placeholder} data-no-dirty value={value} onChange={event => onChange(event.target.value)} />
+      {value && <button type="button" aria-label="Vymazat hledání" onClick={() => { onChange(''); inputRef.current?.focus(); }}><X aria-hidden="true" /></button>}
     </div>
   );
 }

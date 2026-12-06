@@ -1,10 +1,12 @@
+import { clickableRow } from '../../utils/clickableRow';
+import { useListSearchDraft } from '../../hooks/useListSearchDraft';
 import { useListSearchParams } from '../../hooks/useListSearchParams';
 import { sortRows } from '../../hooks/useTableSort';
 import { SortableHeader } from '../common/SortableHeader';
 import { useCan } from '../../context/AuthContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { useApp } from '../../context/AppContext';
 import { readPageSize, writePageSize } from '../../utils/pageSize';
@@ -16,6 +18,7 @@ import { useConfirmation } from '../common/ConfirmDialog';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
 import { WorkspaceTableSearch, WorkspaceTableToolbar } from '../common/WorkspaceTableToolbar';
+import { Skeleton } from '../ui/Skeleton';
 import { FilterSelect } from '../ui/FilterSelect';
 import { cents, decimal } from '../../../server/src/shared/money';
 import './overview-workspace.css';
@@ -31,10 +34,9 @@ function shiftYearMonth(ym: string, delta: number): string {
 export default function MonthlySchedulesView() {
   const can = useCan();
   const mayGenerate = can('schedules.generate');
-  const { schedules, allCustomers, devices, currentBillingPeriod, formatCurrency, formatDate, formatPeriod,
+  const { isLoading, schedules, allCustomers, devices, currentBillingPeriod, formatCurrency, formatDate, formatPeriod,
     setSelectedScheduleId, refreshFinanceData, addToast } = useApp();
   const confirm = useConfirmation();
-  const [params, setParams] = useSearchParams();
   const columns = [
     ['customer', 'Zákazník / předpis', '24%', 'left'],
     ['device', 'Zařízení', '21%', 'left'],
@@ -43,11 +45,12 @@ export default function MonthlySchedulesView() {
     ['remaining', 'Zbývá', '11%', 'center'],
     ['status', 'Stav', '18%', 'center'],
   ] as const;
-  const { sort, toggleSort } = useListSearchParams(columns.map(column => column[0]), true);
-  const month = params.get('month') ?? currentBillingPeriod;
-  const search = params.get('q') ?? '';
-  const statusFilter = (['unpaid', 'overdue', 'paid'] as const).find(status => status === params.get('status')) ?? 'all';
-  const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
+  const list = useListSearchParams(columns.map(column => column[0]), true);
+  const { sort, toggleSort, page } = list;
+  const month = list.get('month') || currentBillingPeriod;
+  const search = list.get('q');
+  const searchDraft = useListSearchDraft(search, value => filter('q', value));
+  const statusFilter = list.choice('status', ['unpaid', 'overdue', 'paid', 'all'] as const, 'all');
   const [pageSize, setPageSize] = useState(readPageSize);
   const [preparing, setPreparing] = useState(false);
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= currentBillingPeriod;
@@ -136,15 +139,11 @@ export default function MonthlySchedulesView() {
   const offset = (Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) * pageSize;
 
   function filter(key: string, value: string) {
-    setParams(previous => {
-      const next = new URLSearchParams(previous);
-      if (key !== 'page') next.delete('page');
-      if (value) next.set(key, value); else next.delete(key);
-      return next;
-    }, { replace: true, preventScrollReset: true });
+    list.update({ [key]: value }, key !== 'page');
   }
 
   async function prepareMonth() {
+    if (isLoading || preparing) return;
     setPreparing(true);
     try {
       const preview = await apiClient.billing.previewPeriod(month);
@@ -183,7 +182,7 @@ export default function MonthlySchedulesView() {
         <Link className="record-back-link lg:hidden" to="/dashboard"><ArrowLeft size={14} aria-hidden="true" />Zpět na přehled</Link>
       )}
       <div className="page-heading">
-        <h2 className="page-title">Předpisy za měsíc</h2>
+        <h2 className="page-title workspace-heading-mirror">Předpisy za měsíc</h2>
         <div className="record-actions">
           <div className="inline-flex items-center gap-1">
             <button
@@ -191,7 +190,7 @@ export default function MonthlySchedulesView() {
               aria-label="Předchozí měsíc"
               disabled={preparing}
               onClick={() => filter('month', shiftYearMonth(month, -1))}
-              className="inline-flex size-11 sm:size-8 items-center justify-center rounded-control border border-field-border bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-55"
+              className="inline-flex size-11 sm:size-[2.125rem] items-center justify-center rounded-control border border-field-border bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-55"
             >
               <ChevronLeft size={15} aria-hidden="true" />
             </button>
@@ -199,6 +198,7 @@ export default function MonthlySchedulesView() {
               aria-label="Období předpisů"
               disabled={preparing}
               value={month}
+              className="[&_.select-trigger]:!h-[2.125rem] [&_.select-trigger]:!min-h-[2.125rem]"
               onChange={event => filter('month', event.target.value)}
             >
               {monthOptions.map(m => (
@@ -210,12 +210,12 @@ export default function MonthlySchedulesView() {
               aria-label="Následující měsíc"
               disabled={preparing || month >= currentBillingPeriod}
               onClick={() => filter('month', shiftYearMonth(month, 1))}
-              className="inline-flex size-11 sm:size-8 items-center justify-center rounded-control border border-field-border bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-55"
+              className="inline-flex size-11 sm:size-[2.125rem] items-center justify-center rounded-control border border-field-border bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-55"
             >
               <ChevronRight size={15} aria-hidden="true" />
             </button>
           </div>
-          {mayGenerate && <button className="page-action" type="button" disabled={preparing} aria-busy={preparing} onClick={prepareMonth}>
+          {mayGenerate && <button className="page-action" type="button" disabled={preparing || isLoading} aria-busy={preparing} onClick={prepareMonth}>
             {preparing ? 'Připravuji…' : 'Zpracovat měsíc (předpisy a kredit)'}
           </button>}
         </div>
@@ -239,14 +239,9 @@ export default function MonthlySchedulesView() {
         <WorkspaceTableToolbar
           title="Předpisy"
           count={filtered.length}
-          onReset={search || statusFilter !== 'all' ? () => {
-            setParams(prev => {
-              const next = new URLSearchParams(prev);
-              next.delete('q');
-              next.delete('status');
-              next.delete('page');
-              return next;
-            }, { replace: true, preventScrollReset: true });
+          onReset={searchDraft.draft || search || statusFilter !== 'all' ? () => {
+            searchDraft.reset();
+            list.update({ q: '', status: '' });
           } : undefined}
         >
           <div className="customer-ledger-segments" role="group" aria-label="Stav předpisů">
@@ -261,7 +256,7 @@ export default function MonthlySchedulesView() {
               </button>
             ))}
           </div>
-          <WorkspaceTableSearch label="Hledat v měsíčních předpisech" placeholder="Zákazník, zařízení, doklad nebo VS…" value={search} onChange={value => filter('q', value)} />
+          <WorkspaceTableSearch label="Hledat v měsíčních předpisech" placeholder="Zákazník, zařízení, doklad nebo VS…" value={searchDraft.draft} onChange={searchDraft.change} />
         </WorkspaceTableToolbar>
         <div className="list-mobile-sort" role="group" aria-label="Řazení předpisů">
           <span>Řadit:</span>
@@ -273,29 +268,31 @@ export default function MonthlySchedulesView() {
           <table className="data-table monthly-schedules-table">
             <colgroup>{columns.map(([key, , width]) => <col key={key} style={{ width }} />)}</colgroup>
             <thead><tr>{columns.map(([key, label, , align]) => <SortableHeader key={key} label={label} active={sort?.key === key} direction={sort?.direction ?? 'asc'} align={align} onClick={() => toggleSort(key)} />)}</tr></thead>
-            <tbody className="divide-y divide-rule">
-              {sorted.slice(offset, offset + pageSize).map(({ schedule, customer, isCustomerArchived, device }) => (
-                <tr key={schedule.id} onClick={() => setSelectedScheduleId(schedule.id)} className="cursor-pointer hover:bg-surface-subtle">
+            <tbody className="divide-y divide-rule" aria-busy={isLoading}>
+              {isLoading ? Array.from({ length: 5 }, (_, row) => (
+                <tr key={row}>{columns.map(([key]) => <td key={key}><Skeleton className="h-5 w-full" /></td>)}</tr>
+              )) : sorted.slice(offset, offset + pageSize).map(({ schedule, customer, isCustomerArchived, device }) => (
+                <tr key={schedule.id} {...clickableRow(() => setSelectedScheduleId(schedule.id))} className="cursor-pointer hover:bg-surface-subtle">
                   <td>
                     <div className="flex items-center gap-1.5 min-w-0">
                       <button type="button" className="record-table-link min-w-0" onClick={event => { event.stopPropagation(); setSelectedScheduleId(schedule.id); }}>{customer}</button>
                       {isCustomerArchived && <span className="shrink-0 text-xs text-muted">Archivován</span>}
                     </div>
                     <span className="record-row-context">{schedule.invoiceNumber || formatPeriod(schedule.period)}</span></td>
-                  <td data-label="Zařízení">{device?.name || '—'}</td>
+                  <td data-label="Zařízení">{device?.name || '-'}</td>
                   <td data-label="Splatnost">{formatDate(schedule.dueDate)}</td>
                   <td data-label="Předepsáno">{formatCurrency(schedule.scheduledAmount)}</td>
-                  <td data-label="Zbývá">{schedule.status === 'cancelled' ? '—' : formatCurrency(schedule.remainingAmount)}</td>
+                  <td data-label="Zbývá">{schedule.status === 'cancelled' ? '-' : formatCurrency(schedule.remainingAmount)}</td>
                   <td data-label="Stav"><StatusBadge type="schedule" status={getScheduleEffectiveStatus(schedule)} period={schedule.period} dueDate={schedule.dueDate} isPrepaid={schedule.isPrepaid} scheduledAmount={schedule.scheduledAmount} /></td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={6} className="monthly-empty text-center text-muted">{rows.length === 0 ? 'V tomto měsíci nejsou žádné předpisy.' : search && statusFilter !== 'all' ? 'Žádný předpis neodpovídá hledání a zvolenému stavu.' : statusFilter !== 'all' ? 'Žádný předpis nemá zvolený stav.' : 'Žádný předpis neodpovídá hledání.'}</td></tr>}
+              {!isLoading && !filtered.length && <tr><td colSpan={6} className="monthly-empty text-center text-muted">{rows.length === 0 ? 'V tomto měsíci nejsou žádné předpisy.' : search && statusFilter !== 'all' ? 'Žádný předpis neodpovídá hledání a zvolenému stavu.' : statusFilter !== 'all' ? 'Žádný předpis nemá zvolený stav.' : 'Žádný předpis neodpovídá hledání.'}</td></tr>}
             </tbody>
           </table>
         </div>
-        <TablePagination className="customer-ledger-pagination" totalItems={filtered.length} currentPage={page} pageSize={pageSize}
+        <TablePagination className="customer-ledger-pagination" totalItems={filtered.length} currentPage={page} isLoading={isLoading} pageSize={pageSize}
           onPageChange={value => filter('page', value > 1 ? String(value) : '')}
-          onPageSizeChange={value => { setPageSize(writePageSize(value)); filter('page', ''); }} itemLabel="předpisů" />
+          onPageSizeChange={value => setPageSize(writePageSize(value))} itemLabel="předpisů" />
       </section>
     </div>
   );

@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { pragueDateFromTimestamp } from '../../server/src/shared/dates';
+import { resolveCustomerStatus } from '../../server/src/shared/customerStatus';
 import type { SettlementExpectation } from '../../server/src/shared/terminationSettlement';
 import { createRentalSchema, createEquipmentSchema, pairPaymentSchema, scheduleAdjustmentSchema, type ScheduleAdjustmentInput, type CreateRentalInput, type RentalAttachment } from '../../server/src/shared/contracts';
 import { formatFileSize } from '../utils/formatters';
@@ -514,6 +515,7 @@ const parseCustomer = (customer: CustomerDto): Customer => ({
   bankAccount: customer.bankAccount ?? undefined,
   contactPerson: customer.contactPerson ?? undefined,
   archivedAt: customer.archivedAt ?? null,
+  status: customer.isArchived ? 'archived' : customer.status ?? resolveCustomerStatus(customer),
 });
 
 const parseRentalHistory = (rental: RentalHistoryEntryDto): RentalHistoryEntry => ({

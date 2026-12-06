@@ -1,9 +1,8 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Cobalt × Dusk (locked design.md) · signature: equipment availability and payment ledger · nav: existing sidebar · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, shared customer-workspace patterns deliberately keep related rental tasks familiar */
-/* Hallmark · waive 39b · summary shortcuts are multiline data surfaces with a count and scope · the entire surface is a target, ordinary actions retain the shared control recipe */
 
 .devices-scope-summary { overflow: hidden; }
-.devices-scope-shortcut { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; min-width: 0; min-height: var(--kpi-min-height, 4.25rem); padding: var(--kpi-padding, 0.625rem 0.875rem); border-bottom: 2px solid transparent; text-align: left; white-space: normal; cursor: pointer; }
+.devices-scope-shortcut { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3xs); min-width: 0; min-height: var(--kpi-min-height, 4.25rem); padding: var(--kpi-padding, 0.625rem 0.875rem); border-bottom: 2px solid transparent; text-align: left; white-space: normal; cursor: pointer; }
 .devices-scope-shortcut + .devices-scope-shortcut { border-inline-start: 1px solid var(--color-rule); }
 .devices-scope-shortcut .record-summary-value { font-size: var(--text-kpi, 1.125rem); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
 .devices-scope-shortcut:hover { background: var(--color-surface-subtle); }
@@ -20,29 +19,29 @@
 .devices-search-field svg { position: absolute; inset-inline-start: var(--space-sm); color: var(--color-muted); pointer-events: none; }
 .devices-search-field input { padding-inline-start: calc(var(--space-md) + var(--space-lg)); }
 .devices-list-filters > button { flex: 0 0 auto; align-self: center; margin-top: var(--space-md); }
-.devices-list-table { min-width: 64rem; }
+.devices-list-table { min-width: 56rem; }
 @media (min-width: 768px) {
   .devices-list-workspace .devices-list-table tbody tr { height: var(--row-height, 3rem); }
 }
 .devices-list-row { cursor: pointer; }
 .devices-list-row:hover { background: var(--color-surface-subtle); }
 .devices-list-table td { min-width: 0; font-size: var(--text-sm); }
-.devices-list-table td:first-child { width: 23%; }
-.devices-list-table td:nth-child(3) { width: 20%; }
+.devices-list-table td:first-child { width: 24%; overflow: hidden; }
+.devices-list-table td:nth-child(3) { width: 19%; overflow: hidden; }
 .devices-list-table td:nth-child(4) { white-space: nowrap; }
-.devices-row-actions { white-space: nowrap; padding-block: 0.125rem !important; }
-.devices-row-actions-stack { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem; text-align: center; }
+.devices-row-actions { white-space: nowrap; padding-block: var(--space-3xs) !important; }
+.devices-row-actions-stack { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3xs); text-align: center; }
 .devices-row-actions-stack > :last-child { line-height: 1.2; }
 .devices-period-status { display: block; margin-top: 0.0625rem; line-height: 1.25; }
 .device-payment-table { min-width: 44rem; }
 .device-payment-row { cursor: pointer; }
-.device-payment-row:not(.payment-cancelled-row):hover { background: var(--color-surface-subtle); }
+.device-payment-row:hover { background: var(--color-surface-subtle); }
 .device-payment-table td:nth-child(2) { max-width: 14rem; }
 .device-payment-table td:nth-child(3) { max-width: 20rem; }
 .device-payment-table td:nth-child(4) { white-space: nowrap; }
 .device-payment-row.payment-cancelled-row td:nth-child(4) > strong { text-decoration: line-through; font-weight: 400; }
 .device-payment-row.payment-cancelled-row .record-table-link { color: var(--color-muted); }
-.device-payment-actions { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.125rem; white-space: nowrap; text-align: left; }
+.device-payment-actions { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-3xs); white-space: nowrap; text-align: left; }
 .device-payment-actions > :last-child { line-height: 1.2; }
 @media (max-width: 767px) {
   .devices-list-table .record-table-link,
@@ -53,14 +52,14 @@
   .device-payment-actions { flex-direction: row; flex-wrap: wrap; justify-content: space-between; width: 100%; }
 }
 .devices-list-workspace :is(button, input, select):focus-visible,
-.device-detail-workspace .device-payment-table button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; }
+.device-detail-workspace .device-payment-table button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 
 .devices-list-table, .device-payment-table, .record-schedules-table { table-layout: fixed; }
-.device-list-columns col:nth-child(1) { width: 23%; }
-.device-list-columns col:nth-child(2) { width: 13%; }
-.device-list-columns col:nth-child(3) { width: 20%; }
+.device-list-columns col:nth-child(1) { width: 24%; }
+.device-list-columns col:nth-child(2) { width: 14%; }
+.device-list-columns col:nth-child(3) { width: 19%; }
 .device-list-columns col:nth-child(4) { width: 11%; }
-.device-list-columns col:nth-child(5) { width: 16%; }
+.device-list-columns col:nth-child(5) { width: 15%; }
 .device-list-columns col:nth-child(6) { width: 17%; }
 .device-schedule-columns col:nth-child(1) { width: 27%; }
 .device-schedule-columns col:nth-child(2) { width: 24%; }

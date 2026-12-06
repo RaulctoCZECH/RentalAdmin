@@ -423,22 +423,24 @@ try {
       assert(Math.abs(gridBoxes.asideTop - gridBoxes.mainTop) < 5, JSON.stringify(gridBoxes));
     });
 
-    await check('Customers list supports 3-state filtering, KPI 1:1 sync (PDF-2), inactive debtors banner, and empty safeguard', async () => {
+    await check('Customers list keeps debtors active and aligns status filters, KPI and rows', async () => {
       const origCustomersLen = customers.length;
       const origSchedulesLen = schedules.length;
       const origS0Scheduled = schedules[0].scheduledAmount;
       const origS0Remaining = schedules[0].remainingAmount;
       schedules[0].scheduledAmount = '1200';
       schedules[0].remainingAmount = '1200';
-      const inactiveId = 'phase34-inactive-debtor';
+      const debtorId = 'phase34-debtor-without-rental';
+      const inactiveId = 'phase34-inactive-customer';
       const archivedId = 'phase34-archived-customer';
       customers.push(
-        { ...customers[0], id: inactiveId, name: 'Neaktivní Dlužník Test', variableSymbol: '991001', status: 'inactive', activeDevicesCount: 0, isArchived: false, creditBalance: 0 },
+        { ...customers[0], id: debtorId, name: 'Dlužník bez pronájmu', variableSymbol: '991001', status: 'active', activeDevicesCount: 0, isArchived: false, creditBalance: 0 },
+        { ...customers[0], id: inactiveId, name: 'Neaktivní klient bez dluhu', variableSymbol: '991003', status: 'inactive', activeDevicesCount: 0, isArchived: false, creditBalance: 0 },
         { ...customers[0], id: archivedId, name: 'Archivovaný Klient Jedinečný', variableSymbol: '991002', status: 'inactive', activeDevicesCount: 0, isArchived: true, archivedAt: `${period}-01`, creditBalance: 0 },
       );
       schedules.push({
-        id: 'phase34-inactive-debt-schedule',
-        customerId: inactiveId,
+        id: 'phase34-debt-schedule',
+        customerId: debtorId,
         rentalId: 'phase34-inactive-rental',
         deviceId: equipment[0].id,
         period,
@@ -448,7 +450,7 @@ try {
         paidAmount: '0',
         remainingAmount: '1500',
         status: 'unpaid',
-        invoiceNumber: 'TEST-INACTIVE-1',
+        invoiceNumber: 'TEST-DEBT-1',
       });
       try {
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -457,32 +459,35 @@ try {
         assert.equal(await statusSelect.getAttribute('data-select-value'), 'active');
         assert.equal(new URL(page.url()).searchParams.get('status'), null);
         await main.getByRole('heading', { name: 'Aktivní zákazníci' }).waitFor();
+        await main.getByRole('button', { name: '50 zákazníků na stránku', exact: true }).click();
+        const debtorRow = main.locator('.customer-list-table tbody tr').filter({ hasText: 'Dlužník bez pronájmu' });
+        await debtorRow.waitFor({ timeout: 3000 });
+        assert.match(await debtorRow.innerText(), /Aktivní/);
+        assert.equal(await debtorRow.getByRole('cell', { name: '0', exact: true }).count(), 1);
+        assert.equal(await main.getByText(/Mezi (neaktivními|archivovanými) zákazníky/).count(), 0);
+        assert(await main.locator('section:has(.workspace-list-kpis) + .customer-list-panel').isVisible());
 
         // PDF-2: in-term debt tile must count Ukázková firma Alfa (has both overdue and in-term debt)
         const inTermTile = main.getByRole('button', { name: /^V termínu/ });
-        assert.match((await inTermTile.innerText()).replace(/\s+/g, ' '), /1 200 Kč/);
+        assert.match((await inTermTile.innerText()).replace(/\s+/g, ' '), /2 700 Kč/);
         await inTermTile.click();
         await main.locator('.customer-list-table tbody tr').filter({ hasText: 'Ukázková firma Alfa' }).waitFor();
         await main.getByRole('button', { name: /^Aktivní zákazníci/ }).click();
 
-        // Inactive debtors banner jumps directly to inactive + debt
-        await main.getByText(/Mezi neaktivními zákazníky je/).waitFor();
-        await main.getByRole('button', { name: 'Zobrazit neaktivní dlužníky', exact: true }).click();
+        await chooseSelect(statusSelect, 'inactive');
         assert.equal(new URL(page.url()).searchParams.get('status'), 'inactive');
-        assert.equal(new URL(page.url()).searchParams.get('debt'), 'all');
-        const inactiveRow = main.locator('.customer-list-table tbody tr').filter({ hasText: 'Neaktivní Dlužník Test' });
+        const inactiveRow = main.locator('.customer-list-table tbody tr').filter({ hasText: 'Neaktivní klient bez dluhu' });
         await inactiveRow.waitFor();
         assert.match(await inactiveRow.innerText(), /Neaktivní/);
-        await main.getByRole('button', { name: /^Neaktivní zákazníci/ }).click();
-        await page.waitForURL(url => !url.searchParams.has('debt'));
+        assert.equal(await debtorRow.count(), 0);
 
         // Verify exact 4 dropdown options without Pozastaveno
         await statusSelect.click();
         const listbox = page.getByRole('listbox');
         const optionsText = await listbox.locator('[role="option"]').allInnerTexts();
         assert.equal(optionsText.length, 4, JSON.stringify(optionsText));
-        assert(optionsText.some(t => /^Aktivní \(\d+\)$/.test(t)), JSON.stringify(optionsText));
-        assert(optionsText.some(t => /^Neaktivní \(\d+\)$/.test(t)), JSON.stringify(optionsText));
+        assert(optionsText.includes(`Aktivní (${origCustomersLen + 1})`), JSON.stringify(optionsText));
+        assert(optionsText.includes('Neaktivní (1)'), JSON.stringify(optionsText));
         assert(optionsText.some(t => /^Archivovaní \(\d+\)$/.test(t)), JSON.stringify(optionsText));
         assert(optionsText.some(t => /^Všechny stavy \(\d+\)$/.test(t)), JSON.stringify(optionsText));
         assert(optionsText.every(t => !t.includes('Pozastaveno')), JSON.stringify(optionsText));
@@ -498,7 +503,6 @@ try {
         await chooseSelect(statusSelect, 'all');
         await page.waitForURL(url => url.searchParams.get('status') === 'all');
         await main.locator('#filter-customer-status[data-select-value="all"]').waitFor();
-        await main.getByRole('button', { name: '50 zákazníků na stránku', exact: true }).click();
         await main.locator('.customer-list-table tbody tr').filter({ hasText: 'Ukázková firma Alfa' }).waitFor();
         await main.locator('.customer-list-table tbody tr').filter({ hasText: 'Archivovaný Klient Jedinečný' }).waitFor();
 

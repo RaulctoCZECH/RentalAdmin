@@ -53,6 +53,9 @@ export const Sidebar: React.FC<{
       path: '/dashboard',
       label: 'Přehled',
       icon: LayoutDashboard,
+      badge: overdueCount > 0 ? overdueCount : undefined,
+      badgeType: 'rose',
+      badgeLabel: czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti'),
     },
     {
       path: '/dashboard/schedules',
@@ -93,13 +96,13 @@ export const Sidebar: React.FC<{
 
   return (
     <>
-    {isOpen && <div aria-hidden="true" onClick={onClose} className="fixed inset-0 bg-overlay/50 z-[45] lg:hidden" />}
-    <aside ref={sidebarRef} id="app-sidebar" aria-label="Hlavní navigace" role={isOpen ? 'dialog' : undefined} aria-modal={isOpen || undefined} className={`app-sidebar text-ink flex-col border-r select-none shrink-0 h-dvh fixed inset-y-0 left-0 z-50 transition-transform lg:sticky lg:top-0 lg:translate-x-0 ${isOpen ? 'flex translate-x-0' : 'hidden -translate-x-full'} lg:flex`}>
+    <div aria-hidden="true" data-mobile-open={isOpen} onClick={onClose} className="sidebar-backdrop fixed inset-0 z-[45] lg:hidden" />
+    <aside ref={sidebarRef} id="app-sidebar" aria-label="Hlavní navigace" role={isOpen ? 'dialog' : undefined} aria-modal={isOpen || undefined} data-mobile-open={isOpen} className="app-sidebar text-ink flex flex-col border-r select-none shrink-0 h-dvh fixed inset-y-0 left-0 z-50 lg:sticky lg:top-0">
       <div className="sidebar-brand">
         <Link to={defaultRoute} onClick={() => { if (location.pathname === defaultRoute) onClose(); }} aria-label="Správa pronájmů, úvodní stránka" className="flex items-center gap-3 min-w-0">
           <div className="brand-mark shrink-0"><Layers className="w-5 h-5" aria-hidden="true" /></div>
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-ink leading-tight">Správa pronájmů</div>
+            <div className="text-sm font-semibold text-ink leading-tight whitespace-nowrap">Správa pronájmů</div>
           </div>
         </Link>
         <button type="button" aria-label="Zavřít menu" onClick={onClose} className="lg:hidden size-11 inline-grid place-items-center -mr-2 text-muted hover:text-ink rounded"><X className="w-4 h-4" aria-hidden="true" /></button>
@@ -120,7 +123,7 @@ export const Sidebar: React.FC<{
               className="sidebar-link"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-primary-ink' : 'text-muted'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-primary-ink' : 'text-muted'}`} aria-hidden="true" />
                 <span className="truncate">{item.label}</span>
               </div>
               {item.badge !== undefined && item.badge > 0 && (
@@ -134,12 +137,6 @@ export const Sidebar: React.FC<{
                 >
                   <span aria-hidden="true">{item.badge}</span>
                   <span className="sr-only">{item.badgeLabel}</span>
-                </span>
-              )}
-              {item.path === '/dashboard' && overdueCount > 0 && (
-                <span className="shrink-0 text-xs leading-none text-danger tabular-nums" title={czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
-                  <span aria-hidden="true" className="font-semibold">{overdueCount}</span>
-                  <span className="sr-only">{czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}</span>
                 </span>
               )}
             </Link>
@@ -156,8 +153,10 @@ export const Sidebar: React.FC<{
           aria-current={isActive('/settings') ? 'page' : undefined}
           className="sidebar-link"
         >
-          <Settings className={`w-4 h-4 ${isActive('/settings') ? 'text-primary-ink' : 'text-muted'}`} />
-          <span>Nastavení</span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Settings className={`w-4 h-4 shrink-0 ${isActive('/settings') ? 'text-primary-ink' : 'text-muted'}`} aria-hidden="true" />
+            <span className="truncate">Nastavení</span>
+          </div>
         </Link>
 
         <ThemeSwitcher compact />

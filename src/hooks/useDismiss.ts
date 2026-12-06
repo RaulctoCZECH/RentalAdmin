@@ -186,9 +186,9 @@ export function useFocusTrap<T extends HTMLElement>(
       const scopes = [container, ...Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-owner]')).filter(menu => container.id && menu.dataset.dialogOwner === container.id)];
       const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && el.tabIndex >= 0 && !el.closest('[inert]') && getComputedStyle(el).visibility !== 'hidden');
 
-      const autoFocusEl = container.querySelector<HTMLElement>('[autofocus], [data-initial-focus="true"]');
+      const autoFocusEl = container.querySelector<HTMLElement>('[autofocus], [data-initial-focus="true"]') ?? container.querySelector<HTMLElement>('[data-dialog-heading]');
       if (autoFocusEl && (autoFocusEl.offsetParent !== null || getComputedStyle(autoFocusEl).display !== 'none')) {
-        autoFocusEl.focus();
+        autoFocusEl.focus({ preventScroll: true });
       } else if (focusable.length > 0) {
         focusable[0].focus();
       } else {
@@ -224,7 +224,7 @@ export function useFocusTrap<T extends HTMLElement>(
 
       if (e.shiftKey) {
         // Shift + Tab: Pokud jsme na prvním prvku nebo mimo kontejner, přejdi na poslední
-        if (active === first || !scopes.some(scope => scope.contains(active))) {
+        if (active === first || active instanceof HTMLElement && active.hasAttribute('data-dialog-heading') || !scopes.some(scope => scope.contains(active))) {
           e.preventDefault();
           last.focus();
         }
@@ -250,6 +250,8 @@ export function useFocusTrap<T extends HTMLElement>(
         if (optionsRef.current?.shouldRestoreFocus && !optionsRef.current.shouldRestoreFocus()) return;
         if (document.querySelector('[data-reauth-dialog]') || document.querySelector('[role="alertdialog"]')) return;
         try {
+          const currentTrap = focusTraps.at(-1)?.ref.current;
+          if (currentTrap?.contains(document.activeElement)) return;
           const preferred = optionsRef.current?.restoreFocusRef?.current;
           const target = preferred && document.body.contains(preferred) && preferred.getClientRects().length > 0 && !preferred.closest('[inert]')
             ? preferred

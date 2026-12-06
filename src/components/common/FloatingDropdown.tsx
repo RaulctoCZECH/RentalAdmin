@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 interface FloatingDropdownProps {
+  open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
   menuRef: RefObject<HTMLDivElement | null>;
-  children: ReactNode;
+  children: () => ReactNode;
   className?: string;
   maxHeight?: number;
 }
@@ -58,13 +59,36 @@ export function computeFloatingDropdownBounds(params: {
 }
 
 /** A viewport-positioned menu that escapes the modal's scrolling/clipping container. */
-export function FloatingDropdown({ anchorRef, menuRef, children, className = '', maxHeight = 224 }: FloatingDropdownProps) {
+export function FloatingDropdown({ open, anchorRef, menuRef, children, className = '', maxHeight = 224 }: FloatingDropdownProps) {
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
   const scopeId = useId();
+  const [present, setPresent] = useState(open);
+  const visible = open || present;
+  const previousContent = useRef(children);
+  useLayoutEffect(() => { if (open) previousContent.current = children; }, [open, children]);
+
+  useLayoutEffect(() => {
+    if (open) {
+      setPresent(true);
+      return;
+    }
+    const menu = menuRef.current;
+    if (!menu || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPresent(false);
+      return;
+    }
+    const direction = menu.style.bottom ? 3 : -3;
+    const animation = menu.animate([
+      { opacity: getComputedStyle(menu).opacity, transform: getComputedStyle(menu).transform },
+      { opacity: 0, transform: `translateY(${direction}px)` },
+    ], { duration: 100, easing: 'ease-in', fill: 'forwards' });
+    void animation.finished.then(() => setPresent(false), () => {});
+    return () => animation.cancel();
+  }, [menuRef, open]);
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
-    if (!anchor) return;
+    if (!visible || !anchor) return;
     const owner = anchor.closest<HTMLElement>('[role="dialog"]');
     if (owner) {
       if (!owner.id) owner.id = `dropdown-modal-${scopeId}`;
@@ -117,10 +141,12 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
       window.removeEventListener('resize', updatePosition);
       document.removeEventListener('scroll', updatePosition, true);
     };
-  }, [anchorRef, maxHeight]);
+  }, [anchorRef, maxHeight, menuRef, scopeId, visible]);
+
+  if (!visible) return null;
 
   return createPortal(
-    <div ref={menuRef} inert={position.visibility !== 'visible'} data-floating-dropdown onKeyDown={event => {
+    <div ref={menuRef} inert={!open || position.visibility !== 'visible'} aria-hidden={!open || undefined} data-floating-dropdown onKeyDown={event => {
       if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       const options = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex="0"]'));
       if (!options.length) return;
@@ -128,8 +154,8 @@ export function FloatingDropdown({ anchorRef, menuRef, children, className = '',
       const index = options.indexOf(document.activeElement as HTMLElement);
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
       options[next].focus();
-    }} className={`popover-enter fixed z-[80] overflow-y-auto overscroll-contain rounded-control border border-rule-strong bg-surface p-1 text-xs shadow-popover ${className}`} style={position}>
-      {children}
+    }} className={`${position.bottom === undefined ? 'popover-enter' : 'popover-enter-above'} fixed z-[80] overflow-y-auto overscroll-contain rounded-control border border-rule-strong bg-surface p-1 text-xs shadow-popover ${className}`} style={position}>
+      {(open ? children : previousContent.current)()}
     </div>,
     document.body,
   );

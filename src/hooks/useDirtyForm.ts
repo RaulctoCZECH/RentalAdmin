@@ -1,3 +1,4 @@
+import { playDialogExit } from '../utils/dialogExit';
 import { useConfirmation, unsavedChangesConfirmation } from '../components/common/ConfirmDialog';
 import { setFormDirty } from './dirtyRegistry';
 import { useFocusTrap } from './useDismiss';
@@ -50,6 +51,7 @@ export function useDirtyForm(
   enabled = true,
   customIsDirty?: () => boolean,
   trapFocus = true,
+  keepBackdropOnClose = false,
 ) {
   const confirm = useConfirmation();
   const closing = useRef(false);
@@ -199,12 +201,14 @@ export function useDirtyForm(
         dirty.current = false;
         programmaticDirty.current = false;
         setFormDirty(id.current, false);
-        onClose();
+        const dialog = ref.current;
+        await playDialogExit(dialog, keepBackdropOnClose);
+        if (!dialog || dialog.isConnected) onClose();
       }
     } finally {
       closing.current = false;
     }
-  }, [onClose, confirm, customIsDirty, ref]);
+  }, [onClose, confirm, customIsDirty, ref, keepBackdropOnClose]);
 
   return Object.assign(close, {
     markDirty,

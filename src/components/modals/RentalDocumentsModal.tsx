@@ -1,10 +1,11 @@
 import { formatFileSize } from '../../utils/formatters';
-import { ErrorState } from '../ui/AsyncState';
+import { Spinner } from '../ui/Spinner';
+import { ErrorState, LoadingState } from '../ui/AsyncState';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, FileText, Upload, Trash2, Download, AlertTriangle } from 'lucide-react';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import './modal-workspace.css';
 import { type ApiDocument, apiClient, getDocumentLinkProps } from '../../api/client';
 import { useApp } from '../../context/AppContext';
@@ -53,7 +54,6 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
   const requestClose = () => { if (!isUploading) void confirmClose(); };
   useOnClickOutside(modalRef, requestClose, isOpen);
   useOnEscape(requestClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
 
   const loadDocuments = async () => {
     setIsLoading(true);
@@ -75,6 +75,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
   }, [isOpen, rentalId]);
 
   const handleAddFile = async (file: File, category: DocumentType) => {
+    if (isUploading) return;
     setIsUploading(true);
     const reader = new FileReader();
     reader.onload = async (event) => {
@@ -139,7 +140,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               <FileText className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-ink">
+              <h2 tabIndex={-1} data-dialog-heading className="text-base font-semibold text-ink">
                 Dokumenty pronájmu
               </h2>
               <p className="text-xs text-muted">Nájemce: <strong className="text-ink-secondary font-medium">{customerName}</strong></p>
@@ -166,7 +167,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               </span>
             </h3>
             {loadError ? <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => void loadDocuments()} /> : isLoading ? (
-              <div className="text-center p-4 text-muted text-sm">Načítám dokumenty…</div>
+              <LoadingState compact />
             ) : documents.length === 0 ? (
               <div className="border border-dashed border-rule rounded-lg p-6 flex flex-col items-center justify-center text-muted bg-surface-subtle/50">
                 <FileText className="w-6 h-6 mb-1.5 text-muted" />
@@ -177,7 +178,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               {documents.map((doc) => (
                 <li key={doc.id} className="flex items-center justify-between py-2.5 px-3.5 hover:bg-surface-subtle/70 transition-colors relative">
                   {deletingDocId === doc.id ? (
-                    <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded border border-danger-border animate-in fade-in zoom-in-95">
+                    <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-danger-soft/80 p-2 rounded border border-danger-border panel-enter">
                       <div className="flex items-center gap-2 text-danger text-sm font-semibold pl-1">
                         <AlertTriangle className="w-4 h-4 text-danger" />
                         Opravdu smazat?
@@ -250,6 +251,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
               Nahrát nový dokument k pronájmu
             </h3>
 
+            {isUploading && <p role="status" className="flex items-center gap-2 text-xs font-medium text-ink-secondary"><Spinner />Nahrávám dokument…</p>}
             <FileDropzone
               variant="compact"
               onAddFile={handleAddFile}

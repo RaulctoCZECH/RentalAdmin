@@ -22,7 +22,7 @@ export const statusPresentation: Record<string, Record<string, Presentation>> = 
     unpaid: { label: 'Čeká na úhradu', tone: 'amber' },
     pending: { label: 'Čeká na úhradu', tone: 'amber' },
     future: { label: 'Budoucí období', tone: 'amber' },
-    waived: { label: 'Odpuštěno / Neúčtováno', tone: 'gray' },
+    waived: { label: 'Neúčtováno', tone: 'gray' },
   },
   device: {
     rented: { label: 'V pronájmu', tone: 'green' },

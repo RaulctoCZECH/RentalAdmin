@@ -1,3 +1,4 @@
+import { TopProgressBar } from '../ui/TopProgressBar';
 import { SelectField } from '../ui/SelectField';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -323,11 +324,11 @@ function AddAccountDrawer({
         aria-labelledby="add-account-title"
         className="workspace-drawer documents-drawer"
       >
-        <div className="dialog-heading flex items-center justify-between">
-          <div>
-            <h3 id="add-account-title" className="font-semibold text-ink">
+        <div className="dialog-heading px-5 py-4 border-b border-rule flex items-start justify-between gap-3 bg-surface shrink-0">
+          <div className="min-w-0">
+            <h2 id="add-account-title" className="text-base font-semibold text-ink tracking-tight">
               {issued ? 'Jednorázové přihlašovací údaje' : 'Přidat účet'}
-            </h3>
+            </h2>
             <p className="text-xs text-muted mt-0.5">
               {issued
                 ? 'Počáteční heslo platí 24 hodin a po zavření už nepůjde zobrazit.'
@@ -338,7 +339,7 @@ function AddAccountDrawer({
             type="button"
             aria-label="Zavřít panel"
             disabled={busy}
-            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-50"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-50 cursor-pointer inline-flex items-center justify-center shrink-0"
             onClick={requestClose}
           >
             <X className="w-4 h-4" aria-hidden="true" />
@@ -410,11 +411,11 @@ function AddAccountDrawer({
         </div>
 
         {!issued && (
-          <div className="dialog-actions flex items-center justify-end gap-2">
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => void confirmClose()}>
+          <div className="dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex items-center justify-between gap-2 shrink-0">
+            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void confirmClose()}>
               Zrušit
             </Button>
-            <Button type="submit" form="add-account-form" isLoading={busy} loadingText="Vytvářím účet…">
+            <Button type="submit" size="sm" form="add-account-form" isLoading={busy} loadingText="Vytvářím účet…">
               Vytvořit účet
             </Button>
           </div>
@@ -455,7 +456,7 @@ function OneTimePasswordModal({
   if (!state) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-xs modal-overlay-enter"
       onMouseDown={e => { e.stopPropagation(); }}
     >
       <div
@@ -463,10 +464,10 @@ function OneTimePasswordModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="otp-modal-title"
-        className="w-full max-w-lg rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter"
+        className="w-full max-w-lg rounded-panel border border-rule bg-surface shadow-popover modal-dialog-enter"
       >
         <div className="dialog-heading shrink-0 border-b border-rule flex items-center justify-between">
-          <h3 id="otp-modal-title" className="font-semibold text-ink">{state.title}</h3>
+          <h2 id="otp-modal-title" className="text-base font-semibold text-ink">{state.title}</h2>
           <button
             type="button"
             aria-label="Zavřít okno"
@@ -523,17 +524,17 @@ function ActivateAccountModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-xs modal-overlay-enter"
     >
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="activate-modal-title"
-        className="w-full max-w-md rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter"
+        className="w-full max-w-md rounded-panel border border-rule bg-surface shadow-popover modal-dialog-enter"
       >
         <div className="dialog-heading shrink-0 border-b border-rule">
-          <h3 id="activate-modal-title" className="font-semibold text-ink">Aktivovat účet</h3>
+          <h2 id="activate-modal-title" className="text-base font-semibold text-ink">Aktivovat účet</h2>
         </div>
         <div className="dialog-body space-y-4">
           {error && (
@@ -567,9 +568,9 @@ function ActivateAccountModal({
             </SelectField>
           </div>
         </div>
-        <div className="dialog-actions border-t border-rule flex justify-end gap-2">
-          <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Zrušit</Button>
-          <Button type="button" isLoading={busy} loadingText="Aktivuji…" onClick={() => onConfirm(account, roleId)}>
+        <div className="dialog-actions border-t border-rule flex items-center justify-between gap-2">
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onCancel}>Zrušit</Button>
+          <Button type="button" size="sm" isLoading={busy} loadingText="Aktivuji…" onClick={() => onConfirm(account, roleId)}>
             Aktivovat a vydat heslo
           </Button>
         </div>
@@ -597,7 +598,7 @@ function UsedRoleModal({
   if (!role) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-xs modal-overlay-enter"
       onMouseDown={e => { e.stopPropagation(); }}
     >
       <div
@@ -605,12 +606,12 @@ function UsedRoleModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="used-role-title"
-        className="w-full max-w-lg rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter"
+        className="w-full max-w-lg rounded-panel border border-rule bg-surface shadow-popover modal-dialog-enter"
       >
         <div className="dialog-heading shrink-0 border-b border-rule">
-          <h3 id="used-role-title" className="font-semibold text-ink">
+          <h2 id="used-role-title" className="text-base font-semibold text-ink">
             Roli „{role.name}“ nelze smazat, dokud ji používají účty
-          </h3>
+          </h2>
         </div>
         <div className="dialog-body space-y-3">
           <p className="text-sm text-ink-secondary">
@@ -650,7 +651,8 @@ export function AccessSettings() {
   const [error, setError] = useState('');
   const [roleNameError, setRoleNameError] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'accountRoles' | 'reset' | 'deactivate' | 'activate' | 'saveRole' | 'deleteRole' | null>(null);
+  const busy = busyAction !== null;
 
   // Accounts state
   const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({});
@@ -743,7 +745,7 @@ export function AccessSettings() {
       if (accountRoleFilter && account.roleId !== accountRoleFilter) return false;
       if (accountStateFilter && account.state !== accountStateFilter) return false;
       if (accountSearch.trim()) {
-        return matchesSearch(account.fullName, accountSearch) || matchesSearch(account.email, accountSearch);
+        return matchesSearch(accountSearch, account.fullName, account.email);
       }
       return true;
     });
@@ -775,6 +777,7 @@ export function AccessSettings() {
       }
     }
     setSubView(target);
+    requestAnimationFrame(() => document.getElementById(`access-tab-${target}`)?.focus({ preventScroll: true }));
   };
 
   const handleSaveAccountRoles = async () => {
@@ -795,7 +798,7 @@ export function AccessSettings() {
       if (!ok) return;
     }
 
-    setBusy(true);
+    setBusyAction('accountRoles');
     setError('');
     setMessage('');
     setBatchErrors({});
@@ -827,7 +830,7 @@ export function AccessSettings() {
       }
       setError(getErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -846,7 +849,7 @@ export function AccessSettings() {
       tone: 'primary',
     });
     if (!ok) return;
-    setBusy(true);
+    setBusyAction('reset');
     setError('');
     setMessage('');
     try {
@@ -867,7 +870,7 @@ export function AccessSettings() {
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -879,7 +882,7 @@ export function AccessSettings() {
       confirmLabel: 'Deaktivovat účet',
     });
     if (!ok) return;
-    setBusy(true);
+    setBusyAction('deactivate');
     setError('');
     setMessage('');
     try {
@@ -899,13 +902,13 @@ export function AccessSettings() {
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const handleActivateConfirm = async (account: AccessAccount, targetRoleId: string) => {
     if (busy) return;
-    setBusy(true);
+    setBusyAction('activate');
     setActivateError('');
     setError('');
     setMessage('');
@@ -944,7 +947,7 @@ export function AccessSettings() {
     } catch (cause) {
       setActivateError(getErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -1049,7 +1052,7 @@ export function AccessSettings() {
       if (!ok) return;
     }
 
-    setBusy(true);
+    setBusyAction('saveRole');
     setError('');
     setMessage('');
     try {
@@ -1087,7 +1090,7 @@ export function AccessSettings() {
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -1106,7 +1109,7 @@ export function AccessSettings() {
       confirmLabel: 'Smazat roli',
     });
     if (!ok) return;
-    setBusy(true);
+    setBusyAction('deleteRole');
     setError('');
     setRoleNameError('');
     setMessage('');
@@ -1147,7 +1150,7 @@ export function AccessSettings() {
       }
       setError(getErrorMessage(cause));
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -1165,7 +1168,7 @@ export function AccessSettings() {
       })
       .catch(c => setLoadError(getErrorMessage(c)));
   }} />;
-  if (!directory) return <LoadingState />;
+  if (!directory) return <LoadingState compact />;
 
   const roleDiff = roleDraft && savedRoleBaseline
     ? diffPermissions(savedRoleBaseline.permissions, roleDraft.permissions)
@@ -1181,17 +1184,30 @@ export function AccessSettings() {
   return (
     <div className="space-y-3">
       <div className="access-subnav-bar">
-        <div className="customer-ledger-segments" role="group" aria-label="Pohled správy přístupu">
+        <div className="customer-ledger-segments" role="tablist" aria-label="Pohled správy přístupu" onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const target = event.key === 'Home' ? 'accounts' : event.key === 'End' ? 'roles' : subView === 'accounts' ? 'roles' : 'accounts';
+          void switchSubView(target);
+        }}>
           <button
             type="button"
-            aria-pressed={subView === 'accounts'}
+            role="tab"
+            id="access-tab-accounts"
+            aria-controls="access-panel-accounts"
+            aria-selected={subView === 'accounts'}
+            tabIndex={subView === 'accounts' ? 0 : -1}
             onClick={() => void switchSubView('accounts')}
           >
             <span>Účty</span>
           </button>
           <button
             type="button"
-            aria-pressed={subView === 'roles'}
+            role="tab"
+            id="access-tab-roles"
+            aria-controls="access-panel-roles"
+            aria-selected={subView === 'roles'}
+            tabIndex={subView === 'roles' ? 0 : -1}
             onClick={() => void switchSubView('roles')}
           >
             <span>Role</span>
@@ -1202,19 +1218,21 @@ export function AccessSettings() {
           {subView === 'accounts' ? (
             <Button
               type="button"
+              size="sm"
               variant={dirtyAccountChanges.length > 0 ? 'secondary' : 'primary'}
               onClick={() => setAddDrawerOpen(true)}
             >
-              <UserPlus className="w-4 h-4 mr-1.5" aria-hidden="true" />
+              <UserPlus className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
               Přidat účet
             </Button>
           ) : (
             <Button
               type="button"
+              size="sm"
               variant={isRoleDirty ? 'secondary' : 'primary'}
               onClick={() => void startNewRole()}
             >
-              <Plus className="w-4 h-4 mr-1.5" aria-hidden="true" />
+              <Plus className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
               Nová role
             </Button>
           )}
@@ -1233,7 +1251,7 @@ export function AccessSettings() {
       )}
 
       {subView === 'accounts' && (
-        <section className="panel overflow-hidden access-section-panel" aria-label="Účty">
+        <section className="panel overflow-hidden access-section-panel" id="access-panel-accounts" role="tabpanel" aria-labelledby="access-tab-accounts">
           <WorkspaceTableToolbar
             title="Účty"
             count={filteredAccounts.length}
@@ -1319,7 +1337,7 @@ export function AccessSettings() {
                     type="button"
                     size="sm"
                     disabled={busy}
-                    isLoading={busy}
+                    isLoading={busyAction === 'accountRoles'}
                     onClick={() => void handleSaveAccountRoles()}
                   >
                     {`Uložit změny rolí (${dirtyAccountChanges.length})`}
@@ -1407,7 +1425,7 @@ export function AccessSettings() {
                           ) : isSoleWorkingAdmin(account) ? (
                             <div className="space-y-0.5">
                               <div className="text-sm font-medium text-ink">{roleName(account.roleId)}</div>
-                              <p className="text-xs text-muted">Poslední aktivní správce – roli nelze odebrat</p>
+                              <p className="text-xs text-muted">Poslední aktivní správce: roli nelze odebrat</p>
                             </div>
                           ) : (
                             <div className="space-y-1">
@@ -1503,7 +1521,7 @@ export function AccessSettings() {
       )}
 
       {subView === 'roles' && (
-        <div className="access-roles-layout">
+        <div className="access-roles-layout" id="access-panel-roles" role="tabpanel" aria-labelledby="access-tab-roles">
           <section
             className={`panel overflow-hidden ${mobileRoleEditorOpen ? 'hidden lg:block' : 'block'}`}
             aria-label="Seznam rolí"
@@ -1649,7 +1667,7 @@ export function AccessSettings() {
                       type="submit"
                       size="sm"
                       disabled={!isRoleDirty || busy}
-                      isLoading={busy && isRoleDirty}
+                      isLoading={busyAction === 'saveRole'}
                     >
                       {roleDraft.id ? 'Uložit' : 'Vytvořit roli'}
                     </Button>
@@ -1666,7 +1684,7 @@ export function AccessSettings() {
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span>
                           Dotkne se <strong className="text-ink">{czechCount(roleAffectedCount, 'účtu', 'účtů', 'účtů')}</strong>
-                          {roleAffectedCount > 0 && ' · po uložení budou odhlášeny.'}
+                          {roleAffectedCount > 0 && ', po uložení budou odhlášeny.'}
                         </span>
                         {roleDiff.added.length > 0 && (
                           <span className="text-primary-ink font-medium">
@@ -1861,6 +1879,7 @@ export function AccessAudit() {
   const [error, setError] = useState('');
   const [loadMoreError, setLoadMoreError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
   const feedAbortRef = useRef<AbortController | null>(null);
@@ -1977,11 +1996,14 @@ export function AccessAudit() {
     setError('');
     setLoadMoreError('');
     setLoadingMore(false);
+    setRefreshing(true);
     const minCount = pendingRestoreRef.current?.count;
     void fetchFeed({ cat: category, q: urlQuery, minCount, signal: controller.signal, seq })
       .catch(cause => {
         if (controller.signal.aborted || seq !== requestSeqRef.current) return;
         setError(getErrorMessage(cause));
+      }).finally(() => {
+        if (!controller.signal.aborted && seq === requestSeqRef.current) setRefreshing(false);
       });
     return () => {
       controller.abort();
@@ -2113,12 +2135,13 @@ export function AccessAudit() {
       }}
     />
   );
-  if (!items) return <LoadingState />;
+  if (!items) return <LoadingState compact />;
 
   const hasFilters = Boolean(category || searchInput.trim() || urlQuery.trim());
 
   return (
-    <section className="panel overflow-hidden access-section-panel" aria-label="Důležité změny">
+    <section className="panel overflow-hidden access-section-panel" aria-label="Důležité změny" aria-busy={refreshing}>
+      {refreshing && <TopProgressBar label="Načítání změn…" />}
       <WorkspaceTableToolbar
         title="Důležité změny"
         count={items.length}
@@ -2177,7 +2200,7 @@ export function AccessAudit() {
                           const clickable = Boolean(part.targetKind && canFollowTarget(part.targetKind));
                           return (
                             <React.Fragment key={idx}>
-                              {idx > 0 && <span className="access-audit-sep" aria-hidden="true">·</span>}
+                              {idx > 0 && <span className="text-muted">,</span>}
                               {clickable ? (
                                 <button
                                   type="button"
@@ -2193,14 +2216,14 @@ export function AccessAudit() {
                             </React.Fragment>
                           );
                         })}
-                        <span className="access-audit-sep" aria-hidden="true">·</span>
+                        <span className="text-muted" aria-hidden="true">,</span>
                       </>
                     )}
                     <span className="access-audit-actor">
                       {event.actorName}
-                      {event.actorRoleName ? ` (${event.actorRoleName})` : ''}
+                      {event.actorRoleName && event.actorRoleName !== event.actorName ? ` (${event.actorRoleName})` : ''}
                     </span>
-                    <span className="access-audit-sep" aria-hidden="true">·</span>
+                    <span className="text-muted" aria-hidden="true">,</span>
                     <time dateTime={event.createdAt} className="access-audit-time tabular-nums">
                       {formattedDateTime}
                     </time>

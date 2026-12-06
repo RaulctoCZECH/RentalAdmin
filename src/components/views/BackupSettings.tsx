@@ -1,3 +1,4 @@
+import { LoadingState } from '../ui/AsyncState';
 import './list-workspace.css';
 import './access-settings.css';
 import './backup-settings.css';
@@ -51,7 +52,7 @@ function formatScheduledDateTime(date: string): string {
 const sizeFormat = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
 
 function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null || !Number.isFinite(bytes)) return '—';
+  if (bytes == null || !Number.isFinite(bytes)) return '-';
   if (bytes < 1024 * 1024) {
     return `${sizeFormat.format(bytes / 1024)} kB`;
   }
@@ -381,9 +382,7 @@ export function BackupSettings() {
         )}
 
         {!loadError && status === undefined && (
-          <p role="status" className="border-b border-rule px-4 py-2.5 text-sm text-muted sm:px-5">
-            Načítám stav záloh…
-          </p>
+          <LoadingState compact />
         )}
 
         {actionError && (
@@ -400,7 +399,7 @@ export function BackupSettings() {
             <p className="font-semibold">
               Poslední ruční záloha selhala
               {persistedManualFailure.at && (
-                <> · <time dateTime={persistedManualFailure.at}>{formatDateTime(persistedManualFailure.at)}</time></>
+                <> (<time dateTime={persistedManualFailure.at}>{formatDateTime(persistedManualFailure.at)}</time>)</>
               )}
             </p>
             {persistedManualFailure.message && (
@@ -422,9 +421,9 @@ export function BackupSettings() {
         {failedAutoAttempt && (
           <div role="alert" className="border-b border-danger-border bg-danger-soft/70 px-4 py-3 text-xs text-danger space-y-1 sm:px-5">
             <p className="font-semibold">
-              Selhání automatické zálohy · {(failedAutoAttempt.stage && stageLabels[failedAutoAttempt.stage]) || failedAutoAttempt.stage || 'Neznámá fáze'}
+              Selhání automatické zálohy: {(failedAutoAttempt.stage && stageLabels[failedAutoAttempt.stage]) || failedAutoAttempt.stage || 'Neznámá fáze'}
               {failedAutoAttempt.at && (
-                <> · <time dateTime={failedAutoAttempt.at}>{formatDateTime(failedAutoAttempt.at)}</time></>
+                <> (<time dateTime={failedAutoAttempt.at}>{formatDateTime(failedAutoAttempt.at)}</time>)</>
               )}
             </p>
             {failedAutoAttempt.message && (
@@ -476,7 +475,7 @@ export function BackupSettings() {
                     const shortLabel = formatDateTime(item.createdAt);
                     const needsSeconds = (minuteCounts.get(shortLabel) ?? 0) > 1;
                     const displayTime = needsSeconds ? formatDateTimeWithSeconds(item.createdAt) : shortLabel;
-                    const isDownloadingRow = downloadingFilename === item.filename;
+                    const isDownloadingRow = !isCreating && downloadingFilename === item.filename;
                     const kindLabel = item.kind === 'automatic' ? 'automatickou' : 'ruční';
                     return (
                       <tr key={item.filename}>
@@ -526,7 +525,7 @@ export function BackupSettings() {
         </div>
 
         <footer className="border-t border-rule px-4 py-2.5 text-xs text-ink-secondary sm:px-5">
-          Uchovává se posledních {automaticRetention} automatických a {manualRetention} ručních kopií. Archiv ZIP obsahuje citlivou evidenci zákazníků, plateb a dokumentů — po stažení jej ukládejte bezpečně.
+          Uchovává se posledních {automaticRetention} automatických a {manualRetention} ručních kopií. Archiv ZIP obsahuje citlivou evidenci zákazníků, plateb a dokumentů, po stažení jej ukládejte bezpečně.
         </footer>
       </section>
 
@@ -543,7 +542,7 @@ export function BackupSettings() {
           >
             <div className="dialog-heading flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+                <div className="p-2 rounded-control bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
                   <ArchiveRestore className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
@@ -558,7 +557,7 @@ export function BackupSettings() {
                 onClick={closeDrawer}
                 disabled={isDrawerBusy}
                 aria-label="Zavřít panel"
-                className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+                className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -596,7 +595,7 @@ export function BackupSettings() {
                   }}
                   onDragLeave={(e) => {
                     e.preventDefault();
-                    setIsDraggingZip(false);
+                    if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setIsDraggingZip(false);
                   }}
                   onDrop={handleDropZip}
                 >
@@ -720,24 +719,26 @@ export function BackupSettings() {
                     {restoreResult.safetyBackupFilename
                       ? 'Před přepsáním byla automaticky uložena záchranná kopie. '
                       : ''}
-                    Z bezpečnostních důvodů byly ukončeny všechny relace — přihlaste se prosím znovu.
+                    Z bezpečnostních důvodů byly ukončeny všechny relace, přihlaste se prosím znovu.
                   </p>
                 </section>
               )}
             </div>
 
-            <div className="dialog-actions flex flex-wrap items-center justify-end gap-2">
+            <div className="dialog-actions flex flex-wrap items-center justify-between gap-2">
               {restoreResult ? (
-                <Button
-                  key="relogin-cta"
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  data-initial-focus="true"
-                  onClick={() => window.location.assign('/login')}
-                >
-                  Přihlásit se znovu
-                </Button>
+                <div className="ml-auto">
+                  <Button
+                    key="relogin-cta"
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    data-initial-focus="true"
+                    onClick={() => window.location.assign('/login')}
+                  >
+                    Přihlásit se znovu
+                  </Button>
+                </div>
               ) : (
                 <>
                   <Button key="cancel-restore" type="button" variant="secondary" size="sm" onClick={closeDrawer} disabled={isDrawerBusy}>
