@@ -35,7 +35,7 @@ const rentalFields = z.object({
   equipmentId: z.uuid().optional(),
   quantity: z.number().int().min(1).max(10000).default(1),
   monthlyPrice: moneySchema,
-  billingDayInMonth: z.number().int().min(1).max(28).default(15),
+  billingDayInMonth: z.number().int().min(1).max(28).optional(),
   variableSymbol: z.string().trim().max(20).optional(),
   installationAddress: z.string().trim().max(2000).optional(),
   startDate: dateOnlySchema,

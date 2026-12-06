@@ -9,7 +9,7 @@ import { cents, decimal, multiplyMoney, maxCents, minCents } from '../shared/mon
 import { pairPayment, PaymentError } from '../services/payment.service.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { bankTransactions, customerCreditLedger, equipment, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts, users } from '../db/schema.js';
+import { appSettings, bankTransactions, customerCreditLedger, equipment, paymentAllocations, paymentSchedules, rentals, customers, customerBankAccounts, users } from '../db/schema.js';
 import { eq, sql, and, ne, gt, inArray, asc, desc } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -376,6 +376,9 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
       const receivedBy = new Map(actorEvents.filter(row => row.operation === 'INSERT').map(row => [String(row.payment_id), username(row.actor)]));
       const cancelledBy = new Map(actorEvents.filter(row => row.operation === 'UPDATE' && row.status === 'cancelled').map(row => [String(row.payment_id), row]));
 
+      const [settingsRow] = await db.select({ autoPairByName: appSettings.autoPairByName }).from(appSettings).where(eq(appSettings.id, 1)).limit(1);
+      const autoPairByName = settingsRow?.autoPairByName ?? true;
+
       const sourceCredits = await db.select().from(customerCreditLedger).where(sql`${customerCreditLedger.entryType} IN ('bank_payment','overpayment')`);
       const txsWithAllocations = allTransactions.map(tx => {
         const txAllocs = allAllocations.filter(a => a.bankTransactionId === tx.id);
@@ -398,7 +401,7 @@ export default async function financeRoutes(fastify: FastifyInstance): Promise<v
           }
 
           // 4. TEXT_SUBSTRING: Message or counterAccountName
-          if (!bestMatch) {
+          if (!bestMatch && autoPairByName) {
             for (const cust of allCustomers) {
               const nameLower = cust.name.toLowerCase();
               const words = nameLower.split(/[\s,]+/);

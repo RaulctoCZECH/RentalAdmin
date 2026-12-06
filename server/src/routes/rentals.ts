@@ -1,3 +1,5 @@
+import { storeRentalAttachments } from '../services/rentalDocuments.service.js';
+import { z } from 'zod';
 import { scheduleReduction } from '../services/scheduleAdjustment.service.js';
 import { todayInPrague } from '../utils/dates.js';
 import { reconcileSettlementAllocations } from '../services/settlementAllocation.service.js';
@@ -6,7 +8,7 @@ import { PaymentError } from '../services/payment.service.js';
 import { createRental } from '../services/rentalCreate.service.js';
 import { updateRental } from '../services/rentalUpdate.service.js';
 import { randomUUID } from 'node:crypto';
-import { createRentalSchema, moneySchema } from '../shared/contracts.js';
+import { createRentalSchema, moneySchema, rentalAttachmentSchema } from '../shared/contracts.js';
 import { cents, decimal, maxCents, minCents } from '../shared/money.js';
 import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
@@ -16,6 +18,8 @@ import { terminationRentCents } from '../services/terminationSettlement.service.
 import { getErrorMessage } from '../utils/errors.js';
 import { removeUntouchedSchedulesAfter } from '../services/scheduleReconcile.service.js';
 import { payerVariableSymbol } from '../services/variableSymbol.service.js';
+
+const terminationAttachmentsSchema = z.array(rentalAttachmentSchema).max(20).default([]);
 
 const RENTAL_STATUSES = ['active', 'terminated', 'ended', 'cancelled', 'archived'] as const;
 type RentalStatus = typeof RENTAL_STATUSES[number];
@@ -155,7 +159,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
   // ---------------------------------------------------------------------------
   // PATCH /api/rentals/:id/return – ukončení pronájmu (vrácení)
   // ---------------------------------------------------------------------------
-  fastify.patch<{ Params: { id: string }; Body: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated' | 'none'; paymentMethod?: 'cash' | 'bank'; note?: string; isBuyout?: boolean; buyoutPrice?: number; buyoutPaymentMethod?: 'cash' | 'bank'; soldToCustomerId?: string } }>(
+  fastify.patch<{ Params: { id: string }; Body: { returnedAt?: string; settlementMode?: 'end_of_month' | 'prorated' | 'none'; paymentMethod?: 'cash' | 'bank'; note?: string; isBuyout?: boolean; buyoutPrice?: number; buyoutPaymentMethod?: 'cash' | 'bank'; soldToCustomerId?: string; attachments?: unknown } }>(
     '/:id/return',
     async (request, reply) => {
       try {
@@ -164,6 +168,8 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
           request.body?.returnedAt && String(request.body.returnedAt).trim() !== ''
             ? String(request.body.returnedAt).trim()
             : todayInPrague();
+        const attachments = terminationAttachmentsSchema.safeParse(request.body?.attachments);
+        if (!attachments.success) return reply.code(400).send({ error: attachments.error.issues[0]?.message });
         const rawSettlement = request.body?.settlementMode;
         if (rawSettlement !== undefined && !['end_of_month', 'prorated', 'none'].includes(String(rawSettlement))) {
           return reply.status(400).send({ error: 'Neplatný způsob závěrečného vyúčtování.' });
@@ -215,7 +221,7 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
           const rentalId = rental.id;
           if (returnedAt < rental.startDate) throw new Error('INVALID_RETURN_INTERVAL');
           if (rental.status !== 'active') {
-            if (rental.status === 'terminated' && rental.returnedAt === returnedAt && rental.equipmentId) {
+            if (attachments.data.length === 0 && rental.status === 'terminated' && rental.returnedAt === returnedAt && rental.equipmentId) {
               const [equipmentRows, buyoutSchedules] = await Promise.all([
                 tx.select().from(equipment).where(eq(equipment.id, rental.equipmentId)).limit(1),
                 tx.select().from(paymentSchedules).where(and(
@@ -458,6 +464,18 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
             .where(eq(rentals.id, rental.id))
             .returning();
 
+          const remainingActive = await tx
+            .select({ id: rentals.id })
+            .from(rentals)
+            .where(and(eq(rentals.customerId, rental.customerId), eq(rentals.status, 'active')))
+            .limit(1);
+          if (remainingActive.length === 0) {
+            await tx
+              .update(customers)
+              .set({ status: 'inactive', updatedAt: new Date() })
+              .where(eq(customers.id, rental.customerId));
+          }
+
           // Terminate first so the equipment lifecycle guard sees no active rental.
           if (rental.equipmentId) {
             if (isBuyout) {
@@ -545,6 +563,9 @@ export default async function rentalsRoutes(fastify: FastifyInstance): Promise<v
             }
           }
 
+          if (attachments.data.length > 0) {
+            await storeRentalAttachments(rental.customerId, rental.id, attachments.data, tx);
+          }
           return updatedRentals[0];
         });
 
