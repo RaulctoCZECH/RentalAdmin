@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
+import { playDialogExit } from '../../utils/dialogExit';
+import { Button } from '../ui/Button';
 
 type Confirmation = { title: string; message: string; confirmLabel?: string; cancelLabel?: string; tone?: 'primary' | 'destructive' };
 type RequestConfirmation = (options: Confirmation) => Promise<boolean>;
@@ -15,6 +17,7 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
   const [options, setOptions] = useState<Confirmation | null>(null);
   const pending = useRef<{ resolve: (value: boolean) => void; promise: Promise<boolean> } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const request = useCallback<RequestConfirmation>(next => {
     if (pending.current) return pending.current.promise;
@@ -24,11 +27,16 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
     setOptions(next);
     return promise;
   }, []);
-  const settle = useCallback((accepted: boolean) => {
+  const settle = useCallback(async (accepted: boolean, immediate = false) => {
     const current = pending.current;
+    if (!current || (closing.current && !immediate)) return;
+    closing.current = true;
+    if (accepted && !immediate) await playDialogExit(panel.current);
+    if (pending.current !== current) return;
     pending.current = null;
+    closing.current = false;
     setOptions(null);
-    current?.resolve(accepted);
+    current.resolve(accepted);
   }, []);
   useEffect(() => {
     if (!options) return;
@@ -76,22 +84,25 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
   }, [options, settle]);
   useEffect(() => () => { pending.current?.resolve(false); pending.current = null; }, []);
   useEffect(() => {
-    const cancelOnLogout = () => settle(false);
+    const cancelOnLogout = () => void settle(false, true);
     window.addEventListener('rental:logout', cancelOnLogout);
     return () => window.removeEventListener('rental:logout', cancelOnLogout);
   }, [settle]);
   return <ConfirmationContext.Provider value={request}>
     {children}
     {options && createPortal(
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) settle(false); }}>
-        <div ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" className="w-full max-w-lg max-h-[calc(var(--viewport-h)-2rem)] flex flex-col overflow-hidden rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter">
-          <div className="flex items-start gap-3 p-4 overflow-y-auto min-h-0 flex-1">
-            <div className="shrink-0 rounded-full bg-warning-soft p-2 text-warning"><AlertTriangle className="h-4 w-4" aria-hidden="true" /></div>
-            <div className="min-w-0"><h2 id="confirmation-title" className="text-sm font-semibold text-ink">{options.title}</h2><p id="confirmation-description" className="mt-1 text-xs leading-relaxed text-ink-secondary">{options.message}</p></div>
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-xs modal-overlay-enter" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) settle(false); }}>
+        <div ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" className="w-full max-w-lg max-h-[calc(var(--viewport-h)-2rem)] flex flex-col overflow-hidden rounded-panel border border-rule bg-surface shadow-popover modal-dialog-enter">
+          <div className="flex items-start gap-3 p-5 overflow-y-auto min-h-0 flex-1">
+            <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 id="confirmation-title" className="text-base font-semibold text-ink">{options.title}</h2>
+              <p id="confirmation-description" className="mt-1 text-xs leading-relaxed text-ink-secondary">{options.message}</p>
+            </div>
           </div>
-          <div className="dialog-actions shrink-0 flex flex-col-reverse gap-2 rounded-b-xl border-t border-rule bg-surface px-3 py-2 sm:flex-row sm:justify-end">
-            <button ref={cancel} type="button" className="rounded-lg border border-rule-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-raised" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>
-            <button type="button" className={`rounded-lg px-3 py-1.5 text-xs font-medium text-on-solid ${options.tone === 'primary' ? 'bg-primary hover:bg-primary-hover' : 'bg-destructive hover:bg-destructive-hover'}`} onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</button>
+          <div className="dialog-actions shrink-0 flex flex-col-reverse gap-2 border-t border-rule bg-surface px-5 py-3.5 sm:flex-row sm:justify-between">
+            <button ref={cancel} type="button" className="inline-flex items-center justify-center min-h-[2.125rem] px-3 py-1.5 rounded-control border border-rule-strong bg-surface hover:bg-surface-subtle text-ink-secondary hover:text-ink text-xs font-semibold cursor-pointer transition-colors" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>
+            <Button type="button" size="sm" variant={options.tone === 'primary' ? 'primary' : 'danger'} onClick={() => settle(true)}>{options.confirmLabel || 'Potvrdit'}</Button>
           </div>
         </div>
       </div>, document.body,

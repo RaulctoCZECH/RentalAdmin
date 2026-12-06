@@ -251,7 +251,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
-    setIsDragging(false);
+    if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setIsDragging(false);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -423,7 +423,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
               return (
                 <div
                   key={doc.id || `${docName}-${idx}`}
-                  className={`${isCompact ? 'p-2 gap-2' : 'p-3 gap-3'} bg-success-soft/80 border border-success-border rounded-lg flex items-center justify-between animate-in fade-in duration-150`}
+                  className={`${isCompact ? 'p-2 gap-2' : 'p-3 gap-3'} bg-success-soft/80 border border-success-border rounded-lg flex items-center justify-between panel-enter`}
                 >
                   <div className="flex flex-1 items-start gap-2.5 min-w-0">
                     <div className="p-1.5 bg-success-soft text-success rounded-md shrink-0">
@@ -531,7 +531,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
       {/* 2. JEDINÝ SOUBOR (ZACHOVÁNÍ ZPĚTNÉ KOMPATIBILITY) */}
       {!isMultiMode && singleFileInfo && (
-        <div className="p-3.5 bg-success-soft/80 border border-success-border rounded-lg flex items-center justify-between gap-3 animate-in fade-in duration-150">
+        <div className="p-3.5 bg-success-soft/80 border border-success-border rounded-lg flex items-center justify-between gap-3 panel-enter">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-2.5 bg-success-soft text-success rounded-lg shrink-0">
               <CheckCircle2 className="w-5 h-5" />
@@ -606,7 +606,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
       {/* Zobrazení chybového stavu */}
       {displayError && (
-        <div role="alert" className="p-2.5 bg-danger-soft border border-danger-border rounded-md flex items-center gap-1.5 text-xs text-danger font-medium animate-in fade-in duration-150">
+        <div role="alert" className="p-2.5 bg-danger-soft border border-danger-border rounded-md flex items-center gap-1.5 text-xs text-danger font-medium panel-enter">
           <AlertCircle className="w-4 h-4 text-danger shrink-0" />
           <span>{displayError}</span>
         </div>

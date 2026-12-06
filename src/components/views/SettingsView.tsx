@@ -1,6 +1,5 @@
-import { BackupSettings } from './BackupSettings';
 import { SecurityTab } from "./SecurityTab";
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   Building, 
@@ -9,11 +8,15 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useAuth, useCan } from '../../context/AuthContext';
-import { AccessSettings, AccessAudit } from './AccessSettings';
+import { LoadingState } from '../ui/AsyncState';
 import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { useSettingsDraftGuard } from './useSettingsDraftGuard';
+
+const AccessSettings = lazy(() => import('./AccessSettings').then(module => ({ default: module.AccessSettings })));
+const AccessAudit = lazy(() => import('./AccessSettings').then(module => ({ default: module.AccessAudit })));
+const BackupSettings = lazy(() => import('./BackupSettings').then(module => ({ default: module.BackupSettings })));
 
 const settingsSections = [
   { id: 'security', label: 'Můj účet', View: SecurityTab },
@@ -27,11 +30,12 @@ export const SettingsView: React.FC = () => {
   const can = useCan();
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
-  const { loadErrors } = useApp();
+  const { isLoading, loadErrors } = useApp();
   const tabListRef = useRef<HTMLDivElement>(null);
   const previousTab = useRef<string | null>(null);
   const sections = settingsSections.filter(section => !('permission' in section) || can(section.permission));
   const selected = params.get('tab') ?? 'security';
+  const knownSection = settingsSections.find(section => section.id === selected);
   const active = sections.find(section => section.id === selected);
   useEffect(() => {
     if (previousTab.current !== null && previousTab.current !== selected) {
@@ -39,9 +43,12 @@ export const SettingsView: React.FC = () => {
     }
     previousTab.current = selected;
   }, [selected]);
+  const selectTab = (id: string) => {
+    if (id !== selected) setParams({ tab: id }, { replace: true });
+  };
   return (
     <div className="workspace-page">
-      <div className="page-heading"><h2 className="page-title">Nastavení systému</h2></div>
+      <div className="page-heading"><h2 className="page-title workspace-heading-mirror">Nastavení systému</h2></div>
       <div ref={tabListRef} className="settings-tabs flex-wrap" role="tablist" aria-label="Sekce nastavení" onKeyDown={event => {
         const key = event.key;
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
@@ -49,7 +56,7 @@ export const SettingsView: React.FC = () => {
         const index = Math.max(0, sections.findIndex(section => section.id === selected));
         const next = key === 'Home' ? 0 : key === 'End' ? sections.length - 1 : (index + (key === 'ArrowRight' ? 1 : sections.length - 1)) % sections.length;
         const id = sections[next].id;
-        setParams({ tab: id });
+        selectTab(id);
       }}>
         {sections.map(section => (
           <button
@@ -60,26 +67,31 @@ export const SettingsView: React.FC = () => {
             aria-controls={'settings-panel-' + section.id}
             aria-selected={section.id === selected}
             tabIndex={section.id === (active?.id ?? sections[0].id) ? 0 : -1}
-            onClick={() => setParams({ tab: section.id })}
-            className={'pb-2.5 text-sm font-semibold border-b-2 ' + (section.id === selected ? 'border-primary text-primary-ink' : 'border-transparent text-muted')}
+            onClick={() => selectTab(section.id)}
+            className={section.id === selected ? 'text-primary-ink' : 'text-muted hover:text-ink'}
           >
             {section.label}
           </button>
         ))}
       </div>
       {active ? (
-        <div role="tabpanel" id={'settings-panel-' + active.id} aria-labelledby={'settings-tab-' + active.id}>
+        <div key={active.id} role="tabpanel" id={'settings-panel-' + active.id} aria-labelledby={'settings-tab-' + active.id}>
           {active.id === 'security' && (
             <p className="text-sm text-muted mb-3">
-              {user?.email} · {user?.roleName || (user?.role === 'admin' ? 'Správce' : 'Uživatel')}
+              {user?.email}, {user?.roleName || (user?.role === 'admin' ? 'Správce' : 'Uživatel')}
             </p>
           )}
-          {(active.id !== 'general' || !loadErrors.some(source => source === 'settings' || source === 'application')) && <active.View />}
+          <Suspense fallback={<LoadingState compact />}>
+            {active.id === 'general' && isLoading ? <LoadingState compact />
+              : (active.id !== 'general' || !loadErrors.some(source => source === 'settings' || source === 'application')) && <active.View />}
+          </Suspense>
         </div>
       ) : (
-        <div className="panel p-4" role="alert">
-          K této části nemáte oprávnění.{' '}
-          <button type="button" className="record-action" onClick={() => setParams({ tab: 'security' })}>
+        <div className="panel p-5 space-y-3" role="alert">
+          <p className="text-sm font-medium text-ink">
+            {knownSection ? 'K této části nastavení nemáte oprávnění.' : `Neznámá sekce nastavení („${selected}“).`}
+          </p>
+          <button type="button" className="record-action" onClick={() => setParams({ tab: sections[0]?.id ?? 'security' })}>
             Přejít do Mého účtu
           </button>
         </div>
@@ -232,7 +244,7 @@ function GeneralSettings() {
         <div className="grid grid-cols-1 xl:grid-cols-2 divide-y xl:divide-y-0 xl:divide-x divide-rule">
           {/* SEKCE 1: ÚDAJE SPOLEČNOSTI */}
           <section className="p-4 space-y-4 min-w-0" aria-labelledby="org-company-heading">
-            <h3 id="org-company-heading" className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
+            <h3 id="org-company-heading" className="text-sm font-semibold text-ink flex items-center gap-2 border-b border-rule pb-3">
               <Building className="w-4 h-4 text-primary-ink" aria-hidden="true" />
               <span>Údaje společnosti</span>
             </h3>
@@ -263,7 +275,7 @@ function GeneralSettings() {
 
           {/* SEKCE 2: KONTAKTY A BANKOVNÍ ÚČET */}
           <section className="p-4 space-y-4 min-w-0" aria-labelledby="org-contact-heading">
-            <h3 id="org-contact-heading" className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
+            <h3 id="org-contact-heading" className="text-sm font-semibold text-ink flex items-center gap-2 border-b border-rule pb-3">
               <Landmark className="w-4 h-4 text-primary-ink" aria-hidden="true" />
               <span>Kontakty a bankovní účet</span>
             </h3>
@@ -306,7 +318,7 @@ function GeneralSettings() {
 
         {/* SEKCE 3: PROVOZNÍ PRAVIDLA */}
         <section className="p-4 border-t border-rule space-y-4 min-w-0" aria-labelledby="org-rules-heading">
-          <h3 id="org-rules-heading" className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
+          <h3 id="org-rules-heading" className="text-sm font-semibold text-ink flex items-center gap-2 border-b border-rule pb-3">
             <SlidersHorizontal className="w-4 h-4 text-primary-ink" aria-hidden="true" />
             <span>Provozní pravidla</span>
           </h3>
@@ -319,10 +331,7 @@ function GeneralSettings() {
               <input
                 ref={dueDaysField}
                 id="settings-default-due-days"
-                type="number"
-                min={1}
-                max={28}
-                step={1}
+                type="text"
                 inputMode="numeric"
                 disabled={!isAdmin}
                 value={defaultDueDaysInput}
@@ -332,7 +341,7 @@ function GeneralSettings() {
                 className={`${inputClass} tabular-nums sm:max-w-[12rem]`}
               />
               <p id="settings-default-due-days-hint" className="mt-1.5 text-xs text-muted leading-relaxed">
-                Předvyplní den splatnosti (1–28) u nově zakládaných pronájmů. Stávající pronájmy a již vystavené předpisy nemění.
+                Předvyplní den splatnosti (od 1 do 28) u nově zakládaných pronájmů. Stávající pronájmy a již vystavené předpisy nemění.
               </p>
               {dueDaysError && (
                 <p id="settings-default-due-days-error" role="alert" className="mt-1 text-sm text-danger">

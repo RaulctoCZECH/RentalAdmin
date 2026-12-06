@@ -148,10 +148,10 @@ export function BackupDeliverySettings({ hasServerBackup }: { hasServerBackup: b
                 <p className="text-xs text-ink-secondary">
                   {g?.connected ? (
                     <>
-                      Účet <strong className="text-ink">{g.connectedEmail || 'Google účet'}</strong> · složka{' '}
+                      Účet <strong className="text-ink">{g.connectedEmail || 'Google účet'}</strong>, složka{' '}
                       <strong className="text-ink">{g.folderName || 'RentalAdmin Zálohy'}</strong>
                       {g.lastUploadAt && (
-                        <> · poslední nahrání <span className="tabular-nums">{formatDateTime(g.lastUploadAt)}</span></>
+                        <>, poslední nahrání <span className="tabular-nums">{formatDateTime(g.lastUploadAt)}</span></>
                       )}
                     </>
                   ) : (
@@ -202,14 +202,14 @@ export function BackupDeliverySettings({ hasServerBackup }: { hasServerBackup: b
                 <p className="text-xs text-ink-secondary">
                   {w?.url ? (
                     <>
-                      Cíl <strong className="text-ink">{webhookHost || w.url}</strong> ·{' '}
+                      Cíl <strong className="text-ink">{webhookHost || w.url}</strong>,{' '}
                       {w.notifyOnSuccess && w.notifyOnFailure
                         ? 'při selhání i úspěchu'
                         : w.notifyOnSuccess
                           ? 'při úspěšné záloze'
                           : 'při selhání zálohy'}
                       {w.lastSentAt && (
-                        <> · naposledy {w.lastStatus === 'ok' ? 'doručeno' : 'selhalo'} <span className="tabular-nums">{formatDateTime(w.lastSentAt)}</span></>
+                        <>, naposledy {w.lastStatus === 'ok' ? 'doručeno' : 'selhalo'} <span className="tabular-nums">{formatDateTime(w.lastSentAt)}</span></>
                       )}
                     </>
                   ) : (
@@ -431,7 +431,7 @@ function GoogleDriveDrawer({
       >
         <div className="dialog-heading flex items-start justify-between gap-3 bg-surface">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+            <div className="p-2 rounded-control bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
               <Cloud className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -448,7 +448,7 @@ function GoogleDriveDrawer({
             onClick={() => void requestClose()}
             disabled={isBusy}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -480,7 +480,7 @@ function GoogleDriveDrawer({
                   readOnly
                   value={config.redirectUri}
                   aria-label="Přesměrovací URI pro Google OAuth"
-                  className="form-control flex-1 min-w-0 font-mono text-[11px] bg-surface text-ink"
+                  className="form-control flex-1 min-w-0 font-mono text-xs bg-surface text-ink"
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <Button type="button" variant="secondary" size="sm" onClick={() => void handleCopyRedirect()}>
@@ -541,7 +541,7 @@ function GoogleDriveDrawer({
                   OAuth Client Secret
                 </label>
                 {g.hasClientSecret && !clearSecret && (
-                  <span className="text-[11px] font-medium text-success">Uloženo (šifrovaně)</span>
+                  <span className="text-xs font-medium text-success">Uloženo (šifrovaně)</span>
                 )}
               </div>
               <input
@@ -787,7 +787,7 @@ function WebhookDrawer({
       >
         <div className="dialog-heading flex items-start justify-between gap-3 bg-surface">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="p-2 rounded-md bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
+            <div className="p-2 rounded-control bg-primary-soft text-primary-ink border border-primary/20 shrink-0">
               <Bell className="w-4 h-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -802,7 +802,7 @@ function WebhookDrawer({
             onClick={() => void requestClose()}
             disabled={isBusy}
             aria-label="Zavřít dialog"
-            className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 disabled:opacity-50"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -851,7 +851,7 @@ function WebhookDrawer({
                 data-initial-focus="true"
               />
               {urlError && <p id="webhook-url-error" role="alert" className="mt-1 text-danger">{urlError}</p>}
-              <p id="webhook-url-help" className="text-[11px] text-muted mt-1">Povolena je pouze veřejná HTTPS adresa (ne lokální ani interní síť).</p>
+              <p id="webhook-url-help" className="text-xs text-muted mt-1">Povolena je pouze veřejná HTTPS adresa (ne lokální ani interní síť).</p>
             </div>
 
             <div>
@@ -860,7 +860,7 @@ function WebhookDrawer({
                   Autorizační token (Bearer, volitelné)
                 </label>
                 {w.hasToken && !clearToken && (
-                  <span className="text-[11px] font-medium text-success">Uloženo (šifrovaně)</span>
+                  <span className="text-xs font-medium text-success">Uloženo (šifrovaně)</span>
                 )}
               </div>
               <input
@@ -912,16 +912,18 @@ function WebhookDrawer({
             </div>
           </div>
 
-          <div className="dialog-actions border-t border-rule bg-surface flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="dialog-actions border-t border-rule bg-surface flex flex-wrap items-center justify-between gap-2 shrink-0">
             <Button type="button" variant="secondary" size="sm" onClick={() => void requestClose()} disabled={isBusy}>
               Zrušit
             </Button>
-            <Button type="button" variant="secondary" size="sm" isLoading={isTesting} loadingText="Odesílám…" disabled={isBusy} onClick={() => void handleTest()}>
-              Uložit a odeslat test
-            </Button>
-            <Button type="submit" variant="primary" size="sm" isLoading={isSaving} loadingText="Ukládám…" disabled={isBusy}>
-              Uložit nastavení
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              <Button type="button" variant="secondary" size="sm" isLoading={isTesting} loadingText="Odesílám…" disabled={isBusy} onClick={() => void handleTest()}>
+                Uložit a odeslat test
+              </Button>
+              <Button type="submit" variant="primary" size="sm" isLoading={isSaving} loadingText="Ukládám…" disabled={isBusy}>
+                Uložit nastavení
+              </Button>
+            </div>
           </div>
         </form>
       </div>

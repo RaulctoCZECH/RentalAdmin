@@ -77,12 +77,15 @@
   padding-inline-end: var(--space-md);
 }
 .dashboard-customers-table td:nth-child(3),
-.dashboard-customers-table td:nth-child(4),
 .dashboard-customers-table td:nth-child(7),
 .dashboard-queue-table td:nth-child(1),
 .dashboard-queue-table td:nth-child(2),
 .dashboard-queue-table td:nth-child(6) {
   white-space: nowrap;
+}
+.dashboard-customers-table td:nth-child(1),
+.dashboard-customers-table td:nth-child(2) {
+  overflow: hidden;
 }
 .dashboard-row-overdue {
   background: color-mix(in srgb, var(--color-danger-soft) 32%, transparent);
@@ -106,22 +109,22 @@
 .dashboard-table-panel { container-type: inline-size; }
 .dashboard-table-panel .dashboard-queue-scroll-hint { display: none; }
 
-.dashboard-customers-table { table-layout: fixed; min-width: 72rem; }
-.dashboard-customer-columns col:nth-child(1) { width: 20%; }
-.dashboard-customer-columns col:nth-child(3) { width: 7.5rem; }
-.dashboard-customer-columns col:nth-child(4) { width: 7rem; }
-.dashboard-customer-columns col:nth-child(5) { width: 11.25rem; }
-.dashboard-customer-columns col:nth-child(6) { width: 7.5rem; }
-.dashboard-customer-columns col:nth-child(7) { width: 10rem; }
-.dashboard-queue-table { table-layout: fixed; min-width: 68rem; }
-.dashboard-queue-table tbody td:nth-child(4) { padding-block: 0.125rem; }
+.dashboard-customers-table { table-layout: fixed; min-width: 60rem; }
+.dashboard-customer-columns col:nth-child(1) { width: 17%; }
+.dashboard-customer-columns col:nth-child(3) { width: 7rem; }
+.dashboard-customer-columns col:nth-child(4) { width: 10.5rem; }
+.dashboard-customer-columns col:nth-child(5) { width: 10.75rem; }
+.dashboard-customer-columns col:nth-child(6) { width: 6.75rem; }
+.dashboard-customer-columns col:nth-child(7) { width: 9.75rem; }
+.dashboard-queue-table { table-layout: fixed; min-width: 58rem; }
+.dashboard-queue-table tbody td:nth-child(4) { padding-block: var(--space-3xs); }
 .dashboard-queue-columns col:nth-child(1) { width: 6.25rem; }
 .dashboard-queue-columns col:nth-child(2) { width: 7.25rem; }
 .dashboard-queue-columns col:nth-child(3) { width: 12.5rem; }
 .dashboard-queue-columns col:nth-child(5) { width: 12.5rem; }
-.dashboard-queue-columns col:nth-child(6) { width: 12.75rem; }
+.dashboard-queue-columns col:nth-child(6) { width: 10.5rem; }
 @media (min-width: 768px) {
-  @container (width < 68rem) {
+  @container (width < 60rem) {
     .dashboard-table-panel .dashboard-queue-scroll-hint { display: block; }
   }
 }

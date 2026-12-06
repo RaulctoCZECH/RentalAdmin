@@ -207,7 +207,7 @@ export const SecurityTab: React.FC = () => {
           }
         }}
       >
-        <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
+        <h3 className="text-sm font-semibold text-ink flex items-center gap-2 border-b border-rule pb-3">
           <UserCheck className="w-4 h-4 text-primary-ink" aria-hidden="true" />
           <span>Můj profil</span>
         </h3>
@@ -237,7 +237,7 @@ export const SecurityTab: React.FC = () => {
 
       {/* Karta 2: Heslo a přístup */}
       <div className="panel form-panel space-y-4">
-        <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-rule pb-3">
+        <h3 className="text-sm font-semibold text-ink flex items-center gap-2 border-b border-rule pb-3">
           <KeyRound className="w-4 h-4 text-primary-ink" aria-hidden="true" />
           <span>Změna hesla</span>
         </h3>
@@ -343,7 +343,7 @@ export const SecurityTab: React.FC = () => {
       {/* Karta 3: Dvoufázové ověření (2FA) */}
       <div className="panel form-panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
-          <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
             <Shield className="w-4 h-4 text-primary-ink" aria-hidden="true" />
             <span>Dvoufázové ověření (2FA)</span>
           </h3>
@@ -396,7 +396,7 @@ export const SecurityTab: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              <form noValidate onSubmit={handleDisable} className="bg-surface-subtle border border-rule rounded-control p-4 space-y-3 max-w-md">
+              <form noValidate onSubmit={handleDisable} className="pt-4 border-t border-rule space-y-3 max-w-md">
                 <h4 ref={disableHeading} tabIndex={-1} className="text-sm font-semibold text-ink">
                   Vypnutí dvoufázového ověření (2FA)
                 </h4>
@@ -461,86 +461,83 @@ export const SecurityTab: React.FC = () => {
             )}
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="bg-surface-subtle border border-rule rounded-control p-4 space-y-3">
-              <p className="text-sm text-ink-secondary">
-                Pro zabezpečení přihlášení použijte ověřovací aplikaci (TOTP), například Google Authenticator nebo 1Password.
-              </p>
+          <div className="space-y-3">
+            <p className="text-sm text-ink-secondary">
+              Pro zabezpečení přihlášení použijte ověřovací aplikaci (TOTP), například Google Authenticator nebo 1Password.
+            </p>
 
-              {!qrCode ? (
-                <form onSubmit={startSetup} className="space-y-3">
-                  <div className="space-y-1.5">
-                    <label htmlFor="setup-2fa-password" className="block text-sm font-medium text-ink-secondary">Současné heslo pro ověření</label>
-                    <input
-                      id="setup-2fa-password"
-                      aria-invalid={Boolean(twoFactorError)}
-                      aria-describedby={twoFactorError ? 'setup-2fa-password-error' : undefined}
-                      type="password"
-                      autoComplete="current-password"
-                      value={twoFactorPassword}
-                      onChange={event => { setTwoFactorPassword(event.target.value); setTwoFactorError(''); }}
-                      className={inputClass}
-                    />
-                  </div>
-                  <SecurityFeedback id="setup-2fa-password-error" error={twoFactorError} />
-                  <Button type="submit" disabled={!twoFactorPassword} isLoading={isTwoFactorLoading} loadingText="Připravuji ověření…">
-                    Zabezpečit účet pomocí 2FA
-                  </Button>
-                </form>
-              ) : (
-                <div className="bg-surface border border-rule rounded-control p-5 max-w-md">
-                  <h4 ref={setupHeading} tabIndex={-1} className="text-sm font-semibold text-ink mb-2">1. Naskenujte QR kód</h4>
-                  <p className="text-xs text-muted mb-4">
-                    Klíč pro ruční zadání:<br />
-                    <code className="bg-surface-raised px-1.5 py-0.5 rounded tabular-nums font-semibold text-primary-ink mt-1 inline-block wrap-anywhere">
-                      {secret}
-                    </code>
-                  </p>
-                  <div className="bg-surface p-2 border border-rule rounded-control inline-block max-w-full mb-5">
-                    <img src={qrCode} alt="QR kód pro nastavení dvoufázového ověření" className="aspect-square h-auto w-48 max-w-full" />
-                  </div>
-
-                  <h4 className="text-sm font-semibold text-ink mb-3">2. Zadejte vygenerovaný kód</h4>
-
-                  <form onSubmit={handleEnable} className="space-y-3">
-                    <label htmlFor="setup-2fa-code" className="block text-sm font-medium text-ink-secondary">Ověřovací kód</label>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        id="setup-2fa-code"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        value={code}
-                        aria-invalid={Boolean(twoFactorError) || undefined}
-                        aria-describedby={twoFactorError ? 'setup-2fa-error' : undefined}
-                        onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setTwoFactorError(''); }}
-                        placeholder="000000"
-                        className="min-w-[6rem] flex-1 px-3 py-1.5 bg-surface border border-field-border form-control focus:border-primary tabular-nums text-center text-base"
-                      />
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={isTwoFactorLoading}
-                        onClick={() => {
-                          setQrCode('');
-                          setSecret('');
-                          setCode('');
-                          setTwoFactorError('');
-                        }}
-                      >
-                        Zrušit nastavení
-                      </Button>
-                      <Button type="submit" disabled={code.length !== 6} isLoading={isTwoFactorLoading} loadingText="Ověřuji…">
-                        Potvrdit
-                      </Button>
-                    </div>
-                    <SecurityFeedback id="setup-2fa-error" error={twoFactorError} />
-                  </form>
+            {!qrCode ? (
+              <form onSubmit={startSetup} className="space-y-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="setup-2fa-password" className="block text-sm font-medium text-ink-secondary">Současné heslo pro ověření</label>
+                  <input
+                    id="setup-2fa-password"
+                    aria-invalid={Boolean(twoFactorError)}
+                    aria-describedby={twoFactorError ? 'setup-2fa-password-error' : undefined}
+                    type="password"
+                    autoComplete="current-password"
+                    value={twoFactorPassword}
+                    onChange={event => { setTwoFactorPassword(event.target.value); setTwoFactorError(''); }}
+                    className={inputClass}
+                  />
                 </div>
-              )}
+                <SecurityFeedback id="setup-2fa-password-error" error={twoFactorError} />
+                <Button type="submit" disabled={!twoFactorPassword} isLoading={isTwoFactorLoading} loadingText="Připravuji ověření…">
+                  Zabezpečit účet pomocí 2FA
+                </Button>
+              </form>
+            ) : (
+              <div className="pt-4 border-t border-rule max-w-md">
+                <h4 ref={setupHeading} tabIndex={-1} className="text-sm font-semibold text-ink mb-2">1. Naskenujte QR kód</h4>
+                <p className="text-xs text-muted mb-4">
+                  Klíč pro ruční zadání:<br />
+                  <code className="bg-surface-raised px-1.5 py-0.5 rounded-control tabular-nums font-semibold text-primary-ink mt-1 inline-block wrap-anywhere">
+                    {secret}
+                  </code>
+                </p>
+                <div className="bg-print-paper p-2 border border-rule rounded-control inline-block max-w-full mb-5">
+                  <img src={qrCode} alt="QR kód pro nastavení dvoufázového ověření" className="aspect-square h-auto w-48 max-w-full" />
+                </div>
 
-            </div>
+                <h4 className="text-sm font-semibold text-ink mb-3">2. Zadejte vygenerovaný kód</h4>
+
+                <form onSubmit={handleEnable} className="space-y-3">
+                  <label htmlFor="setup-2fa-code" className="block text-sm font-medium text-ink-secondary">Ověřovací kód</label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      id="setup-2fa-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={code}
+                      aria-invalid={Boolean(twoFactorError) || undefined}
+                      aria-describedby={twoFactorError ? 'setup-2fa-error' : undefined}
+                      onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setTwoFactorError(''); }}
+                      placeholder="000000"
+                      className="min-w-[6rem] flex-1 px-3 py-1.5 bg-surface border border-field-border form-control focus:border-primary tabular-nums text-center text-base"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={isTwoFactorLoading}
+                      onClick={() => {
+                        setQrCode('');
+                        setSecret('');
+                        setCode('');
+                        setTwoFactorError('');
+                      }}
+                    >
+                      Zrušit nastavení
+                    </Button>
+                    <Button type="submit" disabled={code.length !== 6} isLoading={isTwoFactorLoading} loadingText="Ověřuji…">
+                      Potvrdit
+                    </Button>
+                  </div>
+                  <SecurityFeedback id="setup-2fa-error" error={twoFactorError} />
+                </form>
+              </div>
+            )}
           </div>
         )}
       </div>

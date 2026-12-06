@@ -326,6 +326,25 @@ function resolveDocumentCancellationLink(
   return `Storno dokladu ${documentNumber} z ${issueDateText}${reasonSuffix}`;
 }
 
+function matchesExportRefund(refund: CashRefund, month: string, input: PaymentsFilterInput) {
+  return input.activeTab === 'all' && input.filterMethod !== 'bank'
+    && (month === 'all' || refund.date.slice(0, 7) === month)
+    && matchesRefundSearch(refund, input.searchTerm, input.customers);
+}
+
+function matchesCrossMonthCancellation(tx: BankTransaction, month: string, input: PaymentsFilterInput) {
+  return month !== 'all' && input.filterMethod !== 'bank'
+    && (input.activeTab === 'all' || input.activeTab === 'cancelled')
+    && tx.paymentType === 'cash' && tx.status === 'cancelled' && Boolean(storedPaymentDocumentNumber(tx))
+    && tx.date.slice(0, 7) !== month && pragueDateFromTimestamp(tx.cancelledAt).slice(0, 7) === month
+    && matchesTransactionSearch(tx, input.searchTerm, input.customers, input.devices, input.schedules);
+}
+
+export function hasSupplementaryPaymentExportRows(input: PaymentsFilterInput, effectiveMonth: string) {
+  return input.refunds.some(refund => matchesExportRefund(refund, effectiveMonth, input))
+    || input.transactions.some(tx => matchesCrossMonthCancellation(tx, effectiveMonth, input));
+}
+
 export function buildPaymentsExportModel(input: BuildPaymentsWorkbookInput): PaymentsExportModel {
   const {
     transactions,
@@ -354,12 +373,7 @@ export function buildPaymentsExportModel(input: BuildPaymentsWorkbookInput): Pay
     paymentSort,
   });
 
-  const includeRefunds = activeTab === 'all' && filterMethod !== 'bank';
-  const filteredRefunds = includeRefunds
-    ? refunds
-        .filter((refund) => effectiveMonth === 'all' || refund.date.slice(0, 7) === effectiveMonth)
-        .filter((refund) => matchesRefundSearch(refund, searchTerm, customers))
-    : [];
+  const filteredRefunds = refunds.filter(refund => matchesExportRefund(refund, effectiveMonth, input));
 
   const rawMovementEntries: Array<PaymentMovementExportRow & { id: string }> = [];
 
@@ -490,16 +504,8 @@ export function buildPaymentsExportModel(input: BuildPaymentsWorkbookInput): Pay
     registerPpd(tx);
   }
 
-  // Include cross-month cancellations performed in effectiveMonth when month filter is active
-  if (effectiveMonth !== 'all' && filterMethod !== 'bank' && (activeTab === 'all' || activeTab === 'cancelled')) {
-    for (const tx of transactions) {
-      if (tx.paymentType !== 'cash' || tx.status !== 'cancelled') continue;
-      if (tx.date.slice(0, 7) === effectiveMonth) continue;
-      const cancelledDate = pragueDateFromTimestamp(tx.cancelledAt);
-      if (cancelledDate.slice(0, 7) !== effectiveMonth) continue;
-      if (!matchesTransactionSearch(tx, searchTerm, customers, devices, schedules)) continue;
-      registerPpd(tx);
-    }
+  for (const tx of transactions) {
+    if (matchesCrossMonthCancellation(tx, effectiveMonth, input)) registerPpd(tx);
   }
 
   for (const refund of filteredRefunds) {

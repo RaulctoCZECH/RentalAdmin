@@ -111,3 +111,14 @@ export const getDeviceStatusLabel = (status: string) => {
       return status;
   }
 };
+
+export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  contract: 'Smlouva',
+  handover_protocol: 'Předávací protokol',
+  return_protocol: 'Protokol o vrácení',
+  purchase_agreement: 'Kupní smlouva / Odkup',
+  other: 'Ostatní',
+};
+
+export const formatDocumentType = (type?: string): string =>
+  (type && DOCUMENT_TYPE_LABELS[type]) || 'Dokument';

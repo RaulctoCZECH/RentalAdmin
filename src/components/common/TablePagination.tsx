@@ -1,4 +1,4 @@
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { PAGE_SIZES } from '../../utils/pageSize';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -12,6 +12,7 @@ export interface TablePaginationProps {
   className?: string;
   itemLabel?: string;
   variant?: 'full' | 'compact';
+  isLoading?: boolean;
 }
 
 export const TablePagination: React.FC<TablePaginationProps> = ({
@@ -24,6 +25,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   className = '',
   itemLabel = 'záznamů',
   variant = 'compact',
+  isLoading = false,
 }) => {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -50,20 +52,30 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
   const pageNumbers = getPageNumbers();
   const pageSizeLabelId = useId();
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (currentPage > totalPages) onPageChange(totalPages);
-  }, [currentPage, onPageChange, totalPages]);
+    if (!isLoading && currentPage > totalPages) onPageChange(totalPages);
+  }, [currentPage, isLoading, onPageChange, totalPages]);
 
   const compact = variant === 'compact';
-  if (totalItems === 0 && !compact) return null;
+  if (isLoading) return null;
+  const scrollToTable = () => {
+    const table = navRef.current?.parentElement?.querySelector<HTMLElement>('.section-toolbar, .detail-ledger-toolbar, table, .payments-mobile-list');
+    table?.scrollIntoView({ block: 'start', inline: 'nearest' });
+  };
+  const changePage = (page: number) => {
+    if (page === safeCurrentPage) return;
+    onPageChange(page);
+    scrollToTable();
+  };
   const showPageSize = Boolean(onPageSizeChange);
 
   const pageSizeSelector = showPageSize && onPageSizeChange ? (
     <div className="flex items-center gap-1.5 select-none">
       {compact ? null : <span className="text-xs text-muted font-medium" id={pageSizeLabelId}>Zobrazit:</span>}
       <div
-        className="inline-flex items-center bg-surface border border-rule rounded-lg p-0.5 shadow-2xs gap-0.5"
+        className="inline-flex items-center bg-surface border border-rule rounded-control p-0.5 shadow-2xs gap-0.5"
         role="group"
         aria-label={compact ? 'Počet řádků na stránku' : undefined}
         aria-labelledby={compact ? undefined : pageSizeLabelId}
@@ -75,13 +87,15 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
             aria-pressed={pageSize === opt}
             aria-label={`${opt} ${itemLabel} na stránku`}
             onClick={() => {
+              if (opt === pageSize) return;
               onPageSizeChange(opt);
-              onPageChange(1); // reset to page 1 when page size changes
+              if (currentPage !== 1) onPageChange(1);
+              scrollToTable();
             }}
-            className={`transition-colors cursor-pointer tabular-nums min-w-[2.125rem] ${
+            className={`transition-colors cursor-pointer tabular-nums min-w-[2.125rem] rounded-control px-2.5 py-1 text-xs ${
               pageSize === opt
-                ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
-                : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
+                ? 'bg-primary text-on-solid font-semibold shadow-xs'
+                : 'text-ink-secondary hover:text-ink hover:bg-surface-raised'
             }`}
           >
             {opt}
@@ -96,9 +110,9 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
         {/* Previous Page Button */}
         <button
           type="button"
-          onClick={() => onPageChange(safeCurrentPage - 1)}
+          onClick={() => changePage(safeCurrentPage - 1)}
           disabled={safeCurrentPage <= 1}
-          className="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 p-1.5 rounded-lg border border-field-border bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-55 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
+          className="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 p-1.5 rounded-control border border-rule-strong bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-55 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
           title="Předchozí stránka"
           aria-label="Předchozí stránka"
         >
@@ -127,13 +141,13 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
               <button
                 key={pageNum}
                 type="button"
-                onClick={() => onPageChange(pageNum)}
+                onClick={() => changePage(pageNum)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={`Stránka ${pageNum}`}
-                className={`min-h-11 min-w-11 sm:min-h-[1.75rem] sm:min-w-[1.75rem] flex items-center justify-center transition-colors cursor-pointer ${
+                className={`min-h-11 min-w-11 sm:min-h-[1.75rem] sm:min-w-[1.75rem] flex items-center justify-center transition-colors cursor-pointer rounded-control px-2.5 py-1 text-xs ${
                   isActive
-                    ? 'bg-contrast text-on-solid font-medium rounded-lg px-2.5 py-1 text-xs shadow-xs'
-                    : 'text-ink-secondary hover:text-ink hover:bg-surface-raised rounded-lg px-2.5 py-1 text-xs'
+                    ? 'bg-primary text-on-solid font-semibold shadow-xs'
+                    : 'text-ink-secondary hover:text-ink hover:bg-surface-raised'
                 }`}
               >
                 {pageNum}
@@ -145,9 +159,9 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
         {/* Next Page Button */}
         <button
           type="button"
-          onClick={() => onPageChange(safeCurrentPage + 1)}
+          onClick={() => changePage(safeCurrentPage + 1)}
           disabled={safeCurrentPage >= totalPages}
-          className="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 p-1.5 rounded-lg border border-field-border bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-55 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
+          className="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 p-1.5 rounded-control border border-rule-strong bg-surface text-ink-secondary hover:text-ink hover:bg-surface-raised disabled:opacity-55 disabled:pointer-events-none transition-colors shadow-2xs cursor-pointer"
           title="Následující stránka"
           aria-label="Následující stránka"
         >
@@ -157,8 +171,8 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   );
 
   return (
-    <nav aria-label="Stránkování"
-      className={`justify-items-center border-t border-rule-strong px-3.5 py-2.5 bg-surface-subtle/60 grid grid-cols-1 items-center gap-3 text-xs text-ink-secondary sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${className}`}
+    <nav ref={navRef} aria-label="Stránkování"
+      className={`justify-items-center border-t border-rule px-3.5 py-2.5 bg-surface-subtle/60 grid grid-cols-1 items-center gap-3 text-xs text-ink-secondary sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${className}`}
     >
       <div className={`flex flex-wrap justify-center sm:justify-self-start items-center gap-1.5 select-none ${compact ? '' : 'font-medium'}`}>
         {compact ? (
@@ -167,7 +181,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           <>
             <span>Zobrazeno</span>
             <strong className="tabular-nums text-ink">
-              {`${startIndex}–${endIndex}`}
+              {totalItems === 0 ? '0' : `${startIndex}–${endIndex}`}
             </strong>
             <span>z celkem</span>
             <strong className="tabular-nums text-ink">{totalItems}</strong>

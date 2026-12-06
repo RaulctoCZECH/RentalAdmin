@@ -30,8 +30,6 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
   const {
     currentView,
     formatPeriod,
-    globalSearchQuery,
-    setGlobalSearchQuery,
     customers,
     allCustomers,
     devices,
@@ -42,6 +40,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
 
   } = useApp();
 
+  const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileItems = () => Array.from(profileMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
   useEffect(() => {
@@ -69,20 +68,23 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
     if (isSchedulesSubpage) {
       return { title: 'Předpisy za měsíc', subtitle: 'Přehled předpisů za vybrané období' };
     }
-    if (!/^\/(?:(?:devices|customers)(?:\/[^/]+)?|dashboard(?:\/schedules)?|payments|import|settings)?\/?$/.test(pathname)) {
+    if (/^\/settings\/backup-google-callback\/?$/.test(pathname)) {
+      return { title: 'Propojení Google Disku', subtitle: 'Nastavení zálohování a autorizace účtu' };
+    }
+    if (!/^\/(?:(?:devices|customers)(?:\/[^/]+)?|dashboard(?:\/schedules)?|payments|import|settings(?:\/backup-google-callback)?)?\/?$/.test(pathname)) {
       return { title: 'Stránka nenalezena', subtitle: 'Zvolte sekci v navigaci nebo se vraťte na přehled' };
     }
     switch (currentView) {
       case 'dashboard':
-        return { title: 'Přehled a párování', subtitle: 'Aktuální pohledávky a příchozí platby' };
+        return { title: 'Přehled plateb', subtitle: 'Aktuální pohledávky a příchozí platby' };
       case 'devices':
-        return { title: 'Evidence zařízení', subtitle: 'Přehled hardwaru, nájemních smluv a plateb' };
+        return { title: 'Zařízení', subtitle: 'Přehled hardwaru, nájemních smluv a plateb' };
       case 'customers':
-        return { title: 'Zákazníci a účty', subtitle: 'Přehled odběratelů a přidružených bankovních účtů' };
+        return { title: 'Zákazníci', subtitle: 'Přehled odběratelů a přidružených bankovních účtů' };
       case 'payments':
         return { title: 'Platby', subtitle: 'Bankovní převody a hotovostní doklady' };
       case 'bank_import':
-        return { title: 'Import banky', subtitle: 'Nahrání a párování výpisů z banky' };
+        return { title: 'Import bankovního výpisu', subtitle: 'Nahrání a párování výpisů z banky' };
       case 'settings':
         return { title: 'Nastavení systému', subtitle: 'Společnost, doklady a zabezpečení účtu' };
       default:
@@ -220,7 +222,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                   setActiveSearchIndex(-1);
                 }}
                 aria-label="Vymazat hledání"
-                className="absolute right-0 min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 inline-flex items-center justify-center text-xs text-ink-secondary hover:text-ink font-bold"
+                className="absolute right-0 min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 inline-flex items-center justify-center text-xs text-ink-secondary hover:text-ink font-semibold"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -229,7 +231,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
 
           {/* Search Dropdown Overlay */}
           {isSearchOpen && searchResults && (
-            <div className="popover-enter absolute left-0 right-0 lg:left-auto mt-1 max-w-96 lg:w-96 max-h-[min(26.25rem,50dvh)] overflow-y-auto bg-surface border border-rule rounded-sm shadow-lg py-1 z-50" id="global-search-results" role="listbox" aria-label="Výsledky hledání">
+            <div className="popover-enter absolute left-0 right-0 lg:left-auto mt-1 max-w-96 lg:w-96 max-h-[min(26.25rem,50dvh)] overflow-y-auto bg-surface border border-rule rounded-control shadow-popover py-1 z-50" id="global-search-results" role="listbox" aria-label="Výsledky hledání">
               <div className="px-3 py-1 text-xs font-semibold text-ink-secondary border-b border-rule flex items-center justify-between gap-2">
                 <span>Hledání v celé evidenci</span>
                 <span className="tabular-nums text-ink-secondary">{czechCount(searchResults.total, 'výsledek', 'výsledky', 'výsledků')}</span>
@@ -245,8 +247,8 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                   {/* Customers */}
                   {searchResults.customers.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-xs font-bold text-ink-secondary flex items-center gap-1.5">
-                        <Users className="w-3 h-3" /> Zákazníci
+                      <div className="px-2 py-0.5 text-xs font-semibold text-ink-secondary flex items-center gap-1.5">
+                        <Users className="w-3 h-3" aria-hidden="true" /> Zákazníci
                       </div>
                       {searchResults.customers.map((c) => (
                         <button
@@ -263,17 +265,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-control hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
                           <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
                               {c.name}
                             </div>
                             <div className="text-xs text-muted tabular-nums">
-                              {[c.email, c.city].filter(Boolean).join(' · ')}
+                              {[c.email, c.city].filter(Boolean).join(', ')}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" />
+                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" aria-hidden="true" />
                         </button>
                       ))}
                     </div>
@@ -282,8 +284,8 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                   {/* Devices */}
                   {searchResults.devices.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-xs font-bold text-ink-secondary flex items-center gap-1.5">
-                        <HardDrive className="w-3 h-3" /> Zařízení
+                      <div className="px-2 py-0.5 text-xs font-semibold text-ink-secondary flex items-center gap-1.5">
+                        <HardDrive className="w-3 h-3" aria-hidden="true" /> Zařízení
                       </div>
                       {searchResults.devices.map((d) => (
                         <button
@@ -300,7 +302,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-control hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
                           <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
@@ -310,7 +312,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                               {d.vs ? `VS: ${d.vs}` : statusPresentation.device[d.status]?.label}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" />
+                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" aria-hidden="true" />
                         </button>
                       ))}
                     </div>
@@ -319,8 +321,8 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                   {/* Schedules / Invoices */}
                   {searchResults.schedules.length > 0 && (
                     <div className="p-1.5">
-                      <div className="px-2 py-0.5 text-xs font-bold text-ink-secondary flex items-center gap-1.5">
-                        <CalendarDays className="w-3 h-3" /> Předpisy
+                      <div className="px-2 py-0.5 text-xs font-semibold text-ink-secondary flex items-center gap-1.5">
+                        <CalendarDays className="w-3 h-3" aria-hidden="true" /> Předpisy
                       </div>
                       {searchResults.schedules.map((s) => (
                         <button
@@ -337,7 +339,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                             setIsSearchOpen(false);
                             setGlobalSearchQuery('');
                           }}
-                          className="w-full text-left px-2 py-1 rounded-sm hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
+                          className="w-full text-left px-2 py-1 rounded-control hover:bg-surface-subtle aria-selected:bg-primary-soft flex items-center justify-between group"
                         >
                           <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
@@ -347,7 +349,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                               VS: {s.vs}; Částka: {formatCurrency(s.scheduledAmount)}
                             </div>
                           </div>
-                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" />
+                          <ArrowRight className="w-3 h-3 shrink-0 text-ink-secondary group-hover:text-primary-ink" aria-hidden="true" />
                         </button>
                       ))}
                     </div>
@@ -371,12 +373,12 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
             className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 flex items-center justify-center gap-2 px-1.5 py-1 rounded-full hover:bg-surface-raised transition-colors"
           >
-            <div className="w-7 h-7 rounded-full bg-primary-soft border border-primary flex items-center justify-center text-primary-ink font-bold text-xs ">
-              {user ? user.email.substring(0, 2) : 'U'}
+            <div className="w-7 h-7 rounded-full bg-primary-soft border border-primary flex items-center justify-center text-primary-ink font-semibold text-xs">
+              {user ? user.email.substring(0, 2).toUpperCase() : 'U'}
             </div>
             <div className="hidden 2xl:flex items-center gap-1">
               <span className="text-xs font-semibold text-ink">{user?.fullName || user?.email || 'Uživatel'}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-ink-secondary" />
+              <ChevronDown className="w-3.5 h-3.5 text-ink-secondary" aria-hidden="true" />
             </div>
           </button>
 
@@ -394,9 +396,9 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
               const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
                 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
               items[next]?.focus();
-            }} className="popover-enter absolute right-0 mt-2 w-56 bg-surface border border-rule rounded-md shadow-popover py-1 z-50">
+            }} className="popover-enter absolute right-0 mt-2 w-56 bg-surface border border-rule rounded-control shadow-popover py-1 z-50">
               <div className="px-4 py-3 border-b border-rule">
-                <div className="text-sm font-bold text-ink truncate">{user?.email}</div>
+                <div className="text-sm font-semibold text-ink truncate">{user?.email}</div>
                 <div className="text-xs text-muted mt-0.5">{user?.roleName || (user?.role === 'admin' ? 'Správce systému' : 'Uživatel')}</div>
               </div>
               <div className="py-1">
@@ -405,7 +407,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                   onClick={() => { setIsProfileMenuOpen(false); navigate('/settings?tab=security'); }}
                   className="w-full text-left px-4 py-2 text-sm text-ink-secondary hover:bg-surface-subtle flex items-center gap-2"
                 >
-                  <Lock className="w-4 h-4 text-ink-secondary" />
+                  <Lock className="w-4 h-4 text-ink-secondary" aria-hidden="true" />
                   Zabezpečení a heslo
                 </button>
               </div>
@@ -424,7 +426,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; me
                   }}
                   className="w-full text-left px-4 py-2 text-sm text-danger hover:bg-danger-soft flex items-center gap-2 font-medium"
                 >
-                  <LogOut className="w-4 h-4 text-danger" />
+                  <LogOut className="w-4 h-4 text-danger" aria-hidden="true" />
                   Odhlásit se
                 </button>
               </div>

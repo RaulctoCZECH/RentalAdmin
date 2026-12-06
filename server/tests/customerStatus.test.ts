@@ -9,6 +9,8 @@ test('resolveCustomerStatus resolves active, inactive, and archived deterministi
   assert.equal(resolveCustomerStatus({ isArchived: true, activeDevicesCount: 3 }), 'archived');
   assert.equal(resolveCustomerStatus({ isArchived: true }, 2), 'archived');
   assert.equal(resolveCustomerStatus({ isArchived: false, activeDevicesCount: 0 }), 'inactive');
+  assert.equal(resolveCustomerStatus({ activeDevicesCount: 0, hasCurrentDebt: true }), 'active');
+  assert.equal(resolveCustomerStatus({ isArchived: true, hasCurrentDebt: true }), 'archived');
   assert.equal(resolveCustomerStatus({ isArchived: false, activeDevicesCount: 2 }), 'active');
   assert.equal(resolveCustomerStatus({ isArchived: false, activeDevicesCount: 2 }, 0), 'inactive');
   assert.equal(resolveCustomerStatus({ isArchived: false, activeDevicesCount: 0 }, 1), 'active');

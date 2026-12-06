@@ -13,6 +13,7 @@ interface CzechDateInputProps {
   max?: string;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
+  'data-initial-focus'?: boolean;
 }
 
 export function isoToCzechDate(iso?: string): string {
@@ -100,6 +101,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
   max,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
+  'data-initial-focus': dataInitialFocus,
 }) => {
   const generatedErrorId = useId();
   const errorId = id ? `${id}-error` : generatedErrorId;
@@ -252,6 +254,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
           type="text"
           id={id}
           required={required}
+          data-initial-focus={dataInitialFocus ? 'true' : undefined}
           data-date-draft-dirty={isDraftMismatch ? 'true' : undefined}
           aria-invalid={effectiveAriaInvalid}
           aria-describedby={describedBy}
@@ -261,7 +264,7 @@ export const CzechDateInput: React.FC<CzechDateInputProps> = ({
           onChange={handleTextChange}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="w-full py-1.5 pl-3 pr-9 bg-surface border border-field-border rounded focus:ring-1 focus:ring-primary tabular-nums text-xs font-semibold text-ink disabled:bg-surface-raised disabled:text-ink-secondary"
+          className="w-full min-h-[2.125rem] py-1.5 pl-3 pr-9 bg-surface border border-field-border rounded-control tabular-nums text-xs font-semibold text-ink disabled:bg-surface-raised disabled:text-ink-secondary"
         />
 
         {/* Calendar trigger icon button */}

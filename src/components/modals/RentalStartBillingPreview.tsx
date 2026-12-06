@@ -17,11 +17,11 @@ export function FirstMonthBillingOptions({ startDate, mode, onChange }: {
   const mayWaiveFirstMonth = useCan()('rentals.finance');
   if (!startDate || startDate.endsWith('-01')) return null;
   return (
-    <fieldset className="space-y-2.5 p-3.5 bg-surface-subtle border border-rule rounded-lg">
-      <legend className="px-1 text-xs font-semibold text-ink">Účtování prvního měsíce</legend>
+    <fieldset className="space-y-2.5">
+      <legend className="text-xs font-semibold text-ink-secondary mb-1.5">Účtování prvního měsíce</legend>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {monthModes.filter(([value]) => value !== 'free' || mayWaiveFirstMonth).map(([value, label, description]) => (
-          <label key={value} className={`p-3 rounded-lg border cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${mode === value ? 'border-primary bg-primary-soft' : 'border-rule bg-surface hover:border-rule-strong'}`}>
+          <label key={value} className={`p-3 rounded-control border cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${mode === value ? 'border-primary bg-primary-soft' : 'border-rule bg-surface hover:border-rule-strong'}`}>
             <input type="radio" name="firstMonthMode" value={value} className="sr-only" checked={mode === value} onChange={() => onChange(value)} />
             <span className="block font-semibold text-ink">{label}</span>
             <span className="block text-xs text-ink-secondary mt-1">{description}</span>
@@ -49,7 +49,7 @@ export function RentalStartBillingPreview({ preview, footer }: {
   footer?: boolean;
 }) {
   const first = preview?.first;
-  const amount = first ? formatCurrency(Number(first.scheduledAmount)) : '—';
+  const amount = first ? formatCurrency(Number(first.scheduledAmount)) : '-';
   if (footer) return (
     <div className="payment-balance-strip tabular-nums" aria-live="polite">
       <div><span>{preview?.createdCount ? 'První předpis' : 'První plánovaný předpis'}</span><strong>{amount}</strong></div>
@@ -57,7 +57,7 @@ export function RentalStartBillingPreview({ preview, footer }: {
     </div>
   );
   return (
-    <section className="p-3.5 bg-surface-subtle border border-rule rounded-lg text-xs space-y-2">
+    <section className="p-3.5 bg-surface-subtle border border-rule rounded-panel text-xs space-y-2">
       <h3 className="font-semibold text-ink">Náhled prvního předpisu</h3>
       {!preview ? <p className="text-muted">Vyplňte cenu, datum a den splatnosti.</p> : <>
         {preview.firstMonthFree && <p className="text-ink-secondary">První neúplný měsíc je zdarma.</p>}
@@ -65,7 +65,7 @@ export function RentalStartBillingPreview({ preview, footer }: {
         {preview.createdCount > 1 && <p className="text-ink-secondary">Při uložení vzniknou předpisy za {czechCount(preview.createdCount, 'měsíc', 'měsíce', 'měsíců')}.</p>}
         {first ? <dl className="grid grid-cols-2 gap-2 tabular-nums">
           <div><dt className="text-muted">Měsíční nájem</dt><dd>{formatCurrency(preview.monthlyRent)}</dd></div>
-          <div><dt className="text-muted">Období · {formatPeriod(first.period)}</dt><dd>{formatDate(first.periodStartDate)} – {formatDate(first.periodEndDate)}</dd></div>
+          <div><dt className="text-muted">Období ({formatPeriod(first.period)})</dt><dd>{formatDate(first.periodStartDate)} až {formatDate(first.periodEndDate)}</dd></div>
           {first.prorated && <div><dt className="text-muted">Poměrná část</dt><dd>{first.billedDays} z {first.daysInMonth} dní</dd></div>}
           <div><dt className="text-muted">Splatnost</dt><dd>{formatDate(first.dueDate)}</dd></div>
           <div><dt className="text-muted">První předpis</dt><dd className="font-semibold">{amount}</dd></div>

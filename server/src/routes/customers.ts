@@ -14,6 +14,28 @@ import { reserveCashDocument } from '../services/cashDocument.service.js';
 import { todayInPrague } from '../shared/dates.js';
 import { canonicalBankAccount } from '../shared/accounts.js';
 import { resolveCustomerStatus } from '../shared/customerStatus.js';
+import { accountingPeriodSql, currentBillingPeriod } from '../utils/billingHorizon.js';
+
+function customerActivitySelection() {
+  return {
+    ...getTableColumns(customers),
+    activeDevicesCount: sql<number>`(SELECT COUNT(*)::int FROM rentals WHERE rentals.customer_id = customers.id AND rentals.status = 'active')`,
+    hasCurrentDebt: sql<boolean>`EXISTS (
+      SELECT 1 FROM payment_schedules
+      WHERE payment_schedules.customer_id = customers.id
+        AND payment_schedules.status NOT IN ('cancelled', 'paid', 'prepaid')
+        AND payment_schedules.scheduled_amount > 0
+        AND payment_schedules.remaining_amount > 0
+        AND ${accountingPeriodSql} <= ${currentBillingPeriod()}
+    )`,
+  };
+}
+
+function presentCustomerStatus<T extends { isArchived: boolean | null; activeDevicesCount: number; hasCurrentDebt: boolean }>(
+  { hasCurrentDebt, ...customer }: T,
+) {
+  return { ...customer, status: resolveCustomerStatus({ ...customer, hasCurrentDebt }) };
+}
 
 function isCustomerIcoConflict(error: unknown): boolean {
   const cause = error instanceof Error && error.cause ? error.cause : error;
@@ -101,29 +123,15 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
       try {
         const includeArchived = request.query.includeArchived === 'true';
 
-        const allCustomers = includeArchived
-          ? await db.select({
-              ...getTableColumns(customers),
-              activeDevicesCount: sql<number>`(SELECT COUNT(*)::int FROM rentals WHERE rentals.customer_id = customers.id AND rentals.status = 'active')`,
-            }).from(customers)
-          : await db.select({
-              ...getTableColumns(customers),
-              activeDevicesCount: sql<number>`(SELECT COUNT(*)::int FROM rentals WHERE rentals.customer_id = customers.id AND rentals.status = 'active')`,
-            }).from(customers).where(eq(customers.isArchived, false));
+        const allCustomers = await db.select(customerActivitySelection()).from(customers)
+          .where(includeArchived ? undefined : eq(customers.isArchived, false));
 
         const allBankAccounts = await db.select().from(customerBankAccounts);
 
-        const formatted = allCustomers.map((c) => {
-          const activeDevicesCount = Number(c.activeDevicesCount ?? 0);
-          return {
-            ...c,
-            activeDevicesCount,
-            status: resolveCustomerStatus(c, activeDevicesCount),
-            bankAccounts: allBankAccounts.filter((b) => b.customerId === c.id),
-          };
-        });
-
-        return formatted;
+        return allCustomers.map(c => ({
+          ...presentCustomerStatus(c),
+          bankAccounts: allBankAccounts.filter(b => b.customerId === c.id),
+        }));
       } catch (error) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to fetch customers' });
@@ -142,7 +150,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
 
       // Case-insensitive lookup: CUST-010 and cust-010 resolve to the same record.
       const customerResults = await db
-        .select()
+        .select(customerActivitySelection())
         .from(customers)
         .where(sql`LOWER(${customers.id}) = LOWER(${id})`)
         .limit(1);
@@ -169,12 +177,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
         .from(documents)
         .where(and(eq(documents.customerId, canonicalId), documentReadScope(request.access)));
 
-      const activeDevicesCount = customerRentals.filter((r) => r.status === 'active').length;
-
       return {
-        ...customerResults[0],
-        activeDevicesCount,
-        status: resolveCustomerStatus(customerResults[0], activeDevicesCount),
+        ...presentCustomerStatus(customerResults[0]),
         bankAccounts,
         rentals: hasPermission(request.access, 'rentals.read') ? customerRentals.map(row => presentRental(row, request.access)) : [],
         documents: customerDocuments.map(doc => presentDocument(doc, request.access)),
@@ -740,7 +744,7 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             .update(customers)
             .set(updates)
             .where(eq(customers.id, id))
-            .returning();
+            .returning(customerActivitySelection());
 
           if (result.length === 0) return null;
 
@@ -789,12 +793,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
             tx.select().from(documents).where(and(eq(documents.customerId, id), documentReadScope(request.access))),
           ]);
 
-          const activeDevicesCount = customerRentals.filter((r) => r.status === 'active').length;
-
           return {
-            ...result[0],
-            activeDevicesCount,
-            status: resolveCustomerStatus(result[0], activeDevicesCount),
+            ...presentCustomerStatus(result[0]),
             bankAccounts,
             rentals: hasPermission(request.access, 'rentals.read') ? customerRentals.map(row => presentRental(row, request.access)) : [],
             documents: customerDocuments.map(doc => presentDocument(doc, request.access)),
@@ -951,12 +951,8 @@ export default async function customersRoutes(fastify: FastifyInstance): Promise
               updatedAt: new Date(),
             })
             .where(eq(customers.id, id))
-            .returning();
-          return updated[0] ? {
-            ...updated[0],
-            activeDevicesCount,
-            status: resolveCustomerStatus(updated[0], activeDevicesCount),
-          } : null;
+            .returning(customerActivitySelection());
+          return updated[0] ? presentCustomerStatus(updated[0]) : null;
         });
 
         if (!restoredResult) {

@@ -53,7 +53,7 @@ function describeError(error: unknown): ErrorDetails {
       : `${error.name}: ${message}`;
     return {
       title: 'Něco se nepovedlo',
-      description: 'Rozhraní narazilo na neočekávanou chybu. Vaše uložená data jsou v bezpečí — zkuste operaci zopakovat nebo obnovit stránku.',
+      description: 'Rozhraní narazilo na neočekávanou chybu. Vaše uložená data jsou v bezpečí. Zkuste operaci zopakovat nebo obnovit stránku.',
       technicalSummary: stackLines,
     };
   }
@@ -61,7 +61,7 @@ function describeError(error: unknown): ErrorDetails {
   const fallbackText = typeof error === 'string' && error.trim() ? error.trim() : 'Neočekávaná chyba bez upřesnění.';
   return {
     title: 'Něco se nepovedlo',
-    description: 'Rozhraní narazilo na neočekávanou chybu. Vaše uložená data jsou v bezpečí — zkuste stránku obnovit.',
+    description: 'Rozhraní narazilo na neočekávanou chybu. Vaše uložená data jsou v bezpečí. Zkuste stránku obnovit.',
     technicalSummary: fallbackText,
   };
 }
