@@ -629,6 +629,15 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     }
   });
 
+  // GET /api/settings/operational – provozní pravidla pro přihlášené uživatele bez údajů organizace
+  fastify.get('/operational', async () => {
+    const [row] = await db.select().from(appSettings).where(eq(appSettings.id, 1)).limit(1);
+    return {
+      defaultDueDays: row?.defaultDueDays ?? 15,
+      autoPairByName: row?.autoPairByName ?? true,
+    };
+  });
+
   // GET /api/settings – uložené údaje společnosti a pravidla (prázdný objekt, pokud nic uloženo není)
   fastify.get('/', async () => {
     const [row] = await db.select().from(appSettings).where(eq(appSettings.id, 1)).limit(1);
@@ -640,6 +649,14 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
     const parsed = settingsSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Zkontrolujte zadané údaje.' });
+    }
+    const [existing] = await db.select().from(appSettings).where(eq(appSettings.id, 1)).limit(1);
+    if (existing) {
+      const entries = Object.entries(parsed.data) as Array<[keyof typeof parsed.data, unknown]>;
+      const isNoOp = entries.every(([key, value]) => (existing as Record<string, unknown>)[key] === value);
+      if (isNoOp) {
+        return present(existing);
+      }
     }
     const values = { ...parsed.data, updatedAt: new Date() };
     await db.insert(appSettings).values({ id: 1, ...values }).onConflictDoUpdate({ target: appSettings.id, set: values });
