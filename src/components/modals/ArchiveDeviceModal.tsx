@@ -1,3 +1,4 @@
+import { SelectField } from '../ui/SelectField';
 import { getDeviceStatusLabel } from "../../utils/formatters";
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef } from 'react';
@@ -87,7 +88,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
 
           <div>
             <label htmlFor="archive-device-reason" className="block text-ink-secondary font-semibold mb-1.5">Důvod archivace / vyřazení</label>
-            <select
+            <SelectField
               id="archive-device-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -96,7 +97,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
               <option value="scrapped_damage">Sešrotováno - poškozeno</option>
               <option value="lost">Ztráta</option>
               <option value="other">Jiný důvod</option>
-            </select>
+            </SelectField>
           </div>
 
           <div className="flex items-start gap-2.5 px-3.5 py-2.5 bg-warning-soft/50 border border-warning-border rounded-lg text-warning">

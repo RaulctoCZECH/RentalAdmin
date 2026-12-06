@@ -72,14 +72,14 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true }:
           } else if (e.key === 'Enter' && open) { e.preventDefault(); if (optionCount) chooseIndex(active); }
         }} className="w-full min-w-0 pl-3 pr-10 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
       <ChevronsUpDown size="1rem" aria-hidden="true" className="absolute right-3 top-3 pointer-events-none text-muted" />
-      {open && <FloatingDropdown anchorRef={anchorRef} menuRef={menuRef} className="bg-surface border border-rule-strong rounded-lg shadow-popover" maxHeight={280}>
+      {open && <FloatingDropdown anchorRef={anchorRef} menuRef={menuRef} maxHeight={280}>
         <div id={`${id}-options`} role="listbox" aria-label="Kategorie zařízení">
           {filtered.map((type, index) => <div key={type} id={`${id}-option-${index}`} role="option" aria-selected={value === type}
             onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => choose(type)}
-            className={`flex items-center justify-between gap-2 px-3 py-3 cursor-pointer ${active === index ? 'bg-primary-soft text-primary-ink' : 'text-ink hover:bg-surface-subtle'}`}>
+            className={`flex items-center justify-between gap-2 rounded-control px-2 py-2 cursor-pointer ${active === index ? 'bg-primary-soft text-primary-ink' : 'text-ink hover:bg-surface-subtle'}`}>
             {type}{value === type && <Check size="1rem" aria-hidden="true" />}
           </div>)}
-          {canCreate && <div id={`${id}-option-${filtered.length}`} role="option" aria-selected={false} onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(filtered.length)} onClick={() => chooseIndex(filtered.length)} className={`flex items-center gap-2 px-3 py-3 cursor-pointer text-primary-ink border-t border-rule ${active === filtered.length ? 'bg-primary-soft' : 'hover:bg-surface-subtle'}`}><Plus size="1rem" aria-hidden="true" />Vytvořit kategorii „{query.trim()}“</div>}
+          {canCreate && <div id={`${id}-option-${filtered.length}`} role="option" aria-selected={false} onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(filtered.length)} onClick={() => chooseIndex(filtered.length)} className={`flex items-center gap-2 rounded-control px-2 py-2 cursor-pointer text-primary-ink border-t border-rule ${active === filtered.length ? 'bg-primary-soft' : 'hover:bg-surface-subtle'}`}><Plus size="1rem" aria-hidden="true" />Vytvořit kategorii „{query.trim()}“</div>}
           {!optionCount && <p className="px-3 py-3 text-muted">Napište název nové kategorie.</p>}
         </div>
       </FloatingDropdown>}

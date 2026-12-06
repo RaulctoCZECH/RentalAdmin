@@ -1,13 +1,14 @@
+import { SelectField } from '../ui/SelectField';
 import './modal-workspace.css';
 import { ErrorState } from '../ui/AsyncState';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, FileText, Upload, Trash2, Download, AlertTriangle, Link2 } from 'lucide-react';
+import { X, FileText, Upload, Trash2, Download, AlertTriangle } from 'lucide-react';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 import { apiClient, ApiDocument, getDocumentLinkProps } from '../../api/client';
 import { useApp } from '../../context/AppContext';
-import { FileDropzone, AttachedDocument, formatFileSize } from '../common/FileDropzone';
+import { FileDropzone, AttachedDocument, DOCUMENT_CATEGORY_OPTIONS, formatFileSize } from '../common/FileDropzone';
 import { DocumentType, Rental } from '../../types';
 
 export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
@@ -28,6 +29,8 @@ export const describeRental = (rental: Rental): string => {
   const range = ` [${formatDate(rental.startDate)} – ${formatDate(rental.endDate || rental.returnedAt)}]`;
   return `${device}${code}${range}${rental.status === 'active' ? '' : ' – ukončený pronájem'}`;
 };
+
+type QueuedDocument = AttachedDocument & { rentalId: string | null };
 
 interface CustomerDocumentsModalProps {
   customerId: string;
@@ -51,10 +54,10 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
-  const [attachedDocs, setAttachedDocs] = useState<AttachedDocument[]>([]);
-  const [docCategory, setDocCategory] = useState<DocumentType>('contract');
-  const [uploadRentalId, setUploadRentalId] = useState('');
+  const [attachedDocs, setAttachedDocs] = useState<QueuedDocument[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const uploadLock = useRef(false);
+  const [uploadFeedback, setUploadFeedback] = useState<{ message: string; error: boolean } | null>(null);
 
   const [typeFilter, setTypeFilter] = useState('all');
   const [rentalFilter, setRentalFilter] = useState('all');
@@ -64,8 +67,9 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, () => attachedDocs.length > 0);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
+  const requestClose = () => { if (!uploadLock.current) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, isOpen);
+  useOnEscape(requestClose, isOpen);
   useFocusTrap(modalRef, isOpen);
 
   const rentalById = useMemo(() => new Map(rentals.map((r) => [r.id, r])), [rentals]);
@@ -85,8 +89,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setAttachedDocs([]);
-    setDocCategory('contract');
-    setUploadRentalId('');
+    setUploadFeedback(null);
     setTypeFilter('all');
     setRentalFilter('all');
     setDeletingDocId(null);
@@ -106,6 +109,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
   const handleAddFile = (file: File, category: DocumentType) => {
     confirmClose.markDirty();
+    setUploadFeedback(null);
     setAttachedDocs((prev) => [
       ...prev,
       {
@@ -113,6 +117,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
         name: file.name,
         size: formatFileSize(file.size),
         category,
+        rentalId: null,
         file,
       },
     ]);
@@ -132,36 +137,45 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
     });
 
   const handleUpload = async () => {
-    if (attachedDocs.length === 0 || isUploading) return;
+    if (attachedDocs.length === 0 || uploadLock.current) return;
+    uploadLock.current = true;
     setIsUploading(true);
-    let uploaded = 0;
-    const failed: AttachedDocument[] = [];
-    for (const doc of attachedDocs) {
-      if (!doc.file) continue;
-      try {
-        await apiClient.documents.create({
-          customerId,
-          rentalId: uploadRentalId || null,
-          fileName: doc.name,
-          mimeType: doc.file.type,
-          fileSizeBytes: doc.file.size,
-          fileUrl: await readAsDataUrl(doc.file),
-          documentType: doc.category,
-        });
-        uploaded += 1;
-      } catch {
-        failed.push(doc);
+    setUploadFeedback(null);
+    try {
+      let uploaded = 0;
+      const failed: QueuedDocument[] = [];
+      for (const doc of attachedDocs) {
+        if (!doc.file) continue;
+        try {
+          await apiClient.documents.create({
+            customerId,
+            rentalId: doc.rentalId,
+            fileName: doc.name,
+            mimeType: doc.file.type,
+            fileSizeBytes: doc.file.size,
+            fileUrl: await readAsDataUrl(doc.file),
+            documentType: doc.category,
+          });
+          uploaded += 1;
+        } catch {
+          failed.push(doc);
+        }
       }
+      setAttachedDocs(failed);
+      if (failed.length === 0) confirmClose.markClean();
+      const successMessage = uploaded === 1 ? 'Dokument byl nahrán.' : `Nahráno dokumentů: ${uploaded}.`;
+      setUploadFeedback(failed.length ? {
+        error: true,
+        message: `${uploaded ? successMessage + ' ' : ''}Počet souborů k opakování nahrání: ${failed.length}.`,
+      } : { error: false, message: successMessage });
+      if (uploaded > 0) {
+        onChanged?.();
+        await loadDocuments();
+      }
+    } finally {
+      uploadLock.current = false;
+      setIsUploading(false);
     }
-    setAttachedDocs(failed);
-    if (failed.length === 0) confirmClose.markClean();
-    if (uploaded > 0) {
-      addToast(uploaded === 1 ? 'Dokument byl nahrán.' : `Nahráno dokumentů: ${uploaded}.`, 'success');
-      onChanged?.();
-      await loadDocuments();
-    }
-    if (failed.length > 0) addToast(`Nepodařilo se nahrát dokumentů: ${failed.length}.`, 'error');
-    setIsUploading(false);
   };
 
   const confirmDelete = async (id: string) => {
@@ -181,7 +195,17 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const selectClass = 'w-full min-w-0 h-[2.125rem] px-3 bg-surface border border-rule-strong rounded-control text-xs text-ink focus:border-primary focus:outline-hidden';
+  const rentalOptions = rentals.map(rental => ({
+    value: rental.id,
+    label: rental.equipmentName || 'Pronájem',
+  }));
+  const uploadRentalOptions = rentalOptions.map((option, index) => ({
+    ...option,
+    label: rentalOptions.some(other => other.value !== option.value && other.label === option.label)
+      ? describeRental(rentals[index])
+      : option.label,
+  }));
+  const fieldsClass = 'grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2';
 
   return createPortal(
     <div className="workspace-drawer-overlay">
@@ -198,7 +222,7 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={confirmClose}
+            onClick={requestClose} disabled={isUploading}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
@@ -214,25 +238,23 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                 {visibleDocuments.length}{visibleDocuments.length !== documents.length ? ` z ${documents.length}` : ''}
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-no-dirty>
+            <div className={fieldsClass} data-no-dirty>
               <label className="space-y-1">
                 <span className="block text-xs font-medium text-ink-secondary">Kategorie</span>
-                <select aria-label="Filtrovat podle kategorie" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={selectClass}>
+                <SelectField aria-label="Filtrovat podle kategorie" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="h-9">
                   <option value="all">Všechny kategorie</option>
                   {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
-                </select>
+                </SelectField>
               </label>
               <label className="space-y-1">
                 <span className="block text-xs font-medium text-ink-secondary">Pronájem</span>
-                <select aria-label="Filtrovat podle pronájmu" value={rentalFilter} onChange={(e) => setRentalFilter(e.target.value)} className={selectClass}>
+                <SelectField aria-label="Filtrovat podle pronájmu" value={rentalFilter} onChange={(e) => setRentalFilter(e.target.value)} className="h-9">
                   <option value="all">Všechny pronájmy</option>
                   <option value="none">Bez vazby na pronájem</option>
-                  {rentals.map((r) => (
-                    <option key={r.id} value={r.id}>{describeRental(r)}</option>
-                  ))}
-                </select>
+                  {rentalOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </SelectField>
               </label>
             </div>
 
@@ -319,43 +341,67 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
             )}
           </div>
 
-          <section className="space-y-3 pt-4 border-t border-rule" aria-label="Nahrát dokument">
-            <h3 className="font-semibold text-ink text-sm">Nahrát dokument</h3>
-            <label htmlFor="document-upload-rental" className="font-medium text-ink-secondary flex items-center gap-1.5">
-              <Link2 className="w-3.5 h-3.5 text-muted" aria-hidden="true" /> Vazba na pronájem
-            </label>
-            <select
-              id="document-upload-rental"
-              value={uploadRentalId}
-              onChange={(e) => setUploadRentalId(e.target.value)}
-              className={selectClass}
-            >
-              <option value="">Bez vazby na pronájem</option>
-              {rentals.map((r) => (
-                <option key={r.id} value={r.id}>{r.equipmentName || 'Pronájem'}</option>
-              ))}
-            </select>
+          <section className="space-y-3 pt-4 border-t border-rule" aria-label="Nahrát dokumenty">
+            <h3 className="font-semibold text-ink text-sm">Nahrát dokumenty</h3>
             <FileDropzone
               variant="compact"
+              keepPickerVisible
+              renderFileFields={(index) => {
+                const doc = attachedDocs[index];
+                const update = (patch: Partial<QueuedDocument>) => {
+                  setAttachedDocs(previous => previous.map((file, i) => i === index ? { ...file, ...patch } : file));
+                };
+                return (
+                  <div className={fieldsClass}>
+                    <div className="min-w-0 space-y-1">
+                      <span className="block text-xs font-medium text-ink-secondary">Kategorie</span>
+                      <SelectField
+                        aria-label={`Kategorie pro ${doc.name}`}
+                        value={doc.category}
+                        onChange={event => update({ category: event.target.value as DocumentType })}
+                        disabled={isUploading}
+                        className="h-9"
+                      >
+                        {DOCUMENT_CATEGORY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      </SelectField>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <span className="block text-xs font-medium text-ink-secondary">Pronájem</span>
+                      <SelectField
+                        aria-label={`Pronájem pro ${doc.name}`}
+                        value={doc.rentalId ?? ''}
+                        onChange={event => update({ rentalId: event.target.value || null })}
+                        disabled={isUploading}
+                        className="h-9"
+                      >
+                        <option value="">Bez vazby na pronájem</option>
+                        {uploadRentalOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      </SelectField>
+                    </div>
+                  </div>
+                );
+              }}
               files={attachedDocs}
               onAddFile={handleAddFile}
               onRemoveFile={removeAttachedFile}
-              onUpdateCategory={(index, category) =>
-                setAttachedDocs((prev) => prev.map((d, i) => (i === index ? { ...d, category } : d)))
-              }
-              category={docCategory}
-              onCategoryChange={setDocCategory}
+              category="contract"
+              showCategorySelect={false}
               accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
               maxSizeMb={10}
-              label="Nahrát soubor (PDF, obrázky)"
+              label="Vybrat soubory (PDF, obrázky)"
               formatHint="PDF, obrázky (max. 10 MB)"
               disabled={isUploading}
             />
+            {uploadFeedback && (
+              <p role={uploadFeedback.error ? 'alert' : 'status'} className={uploadFeedback.error ? 'text-danger' : 'text-success'}>
+                {uploadFeedback.message}
+              </p>
+            )}
           </section>
         </div>
 
         <div className="dialog-actions flex items-center justify-between gap-3">
-          <button type="button" onClick={confirmClose} className="px-3.5 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-control">
+          <button type="button" onClick={requestClose} disabled={isUploading} className="px-3.5 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-control">
             Zavřít
           </button>
           <button

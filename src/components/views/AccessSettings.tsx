@@ -1,3 +1,4 @@
+import { SelectField } from '../ui/SelectField';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
@@ -369,7 +370,7 @@ function AddAccountDrawer({
                 <label htmlFor="new-account-role" className="block text-sm font-medium text-ink-secondary">
                   Role
                 </label>
-                <select
+                <SelectField
                   id="new-account-role"
                   className={fieldClass}
                   value={roleId}
@@ -378,7 +379,7 @@ function AddAccountDrawer({
                   {roles.map(role => (
                     <option key={role.id} value={role.id}>{role.name}</option>
                   ))}
-                </select>
+                </SelectField>
                 <p className="text-xs text-muted">Výchozí role je Uživatel. Po uložení můžete roli kdykoli změnit v seznamu účtů.</p>
               </div>
             </form>
@@ -504,7 +505,7 @@ function ActivateAccountModal({
             <label htmlFor="activate-account-role" className="block text-sm font-medium text-ink-secondary">
               Role při aktivaci
             </label>
-            <select
+            <SelectField
               id="activate-account-role"
               data-initial-focus="true"
               className={fieldClass}
@@ -515,7 +516,7 @@ function ActivateAccountModal({
               {selectableRoles.map(role => (
                 <option key={role.id} value={role.id}>{role.name}</option>
               ))}
-            </select>
+            </SelectField>
           </div>
         </div>
         <div className="dialog-actions border-t border-rule flex justify-end gap-2">
