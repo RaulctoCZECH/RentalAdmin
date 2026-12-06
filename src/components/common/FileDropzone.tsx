@@ -1,3 +1,4 @@
+import { SelectField } from '../ui/SelectField';
 import { DOCUMENT_ACCEPT, documentValidationError } from '../../../server/src/shared/documentPolicy';
 import { formatFileSize } from '../../utils/formatters';
 export { formatFileSize } from '../../utils/formatters';
@@ -53,6 +54,8 @@ export interface FileDropzoneProps {
   onRemoveFile?: (index: number, doc?: AttachedDocument) => void;
   /** Multi-file mode: callback when a file's category is updated */
   onUpdateCategory?: (index: number, category: DocumentCategory) => void;
+  renderFileFields?: (index: number) => React.ReactNode;
+  keepPickerVisible?: boolean;
   /** Multi-file mode: optional callback to download or view a file */
   onDownloadFile?: (doc: AttachedDocument) => void;
 
@@ -130,6 +133,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   onAddFile,
   onRemoveFile,
   onUpdateCategory,
+  renderFileFields,
+  keepPickerVisible = false,
   onDownloadFile,
   onFileSelect,
   selectedFile,
@@ -303,6 +308,93 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   const isMultiMode = files !== undefined;
   const hasFiles = isMultiMode ? files.length > 0 : Boolean(singleFileInfo);
 
+  const picker = (
+    <div className={`${isCompact ? 'space-y-2' : 'space-y-3'} ${isMultiMode && isAddingMore && !keepPickerVisible ? 'p-3.5 bg-surface-subtle border border-rule rounded-lg' : ''}`}>
+      {/* Záhlaví formuláře při přidávání dalšího dokumentu */}
+      {isMultiMode && isAddingMore && !keepPickerVisible && (
+        <div className="flex items-center justify-between pb-1">
+          <span className="font-semibold text-ink text-xs flex items-center gap-1.5">
+            <Plus className="w-3.5 h-3.5 text-primary-ink" /> Přidat další dokument
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsAddingMore(false)}
+            className="p-1 text-muted hover:text-ink-secondary hover:bg-surface-hover/60 rounded transition-colors cursor-pointer"
+            title="Zrušit přidávání"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Povinná kategorizace dokumentu */}
+      {showCategorySelect && (
+        <div className="space-y-1">
+          <label htmlFor={categoryId} className="flex items-center gap-1.5 text-ink-secondary text-xs font-semibold">
+            <Tag className="w-3.5 h-3.5 text-primary-ink" />
+            <span>{categoryLabel}</span>
+            <span aria-hidden="true" className="text-danger">*</span>
+          </label>
+          <SelectField
+            id={categoryId}
+            aria-required="true"
+            value={activeCategory}
+            onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
+            disabled={disabled}
+            className="w-full px-3 py-2 bg-surface border border-rule-strong rounded text-ink text-xs focus:border-primary transition-colors cursor-pointer shadow-2xs"
+          >
+            {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      )}
+
+      {/* Obdélníková Dropzone */}
+      <div className="space-y-2">
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          onClick={() => !disabled && fileInputRef.current?.click()}
+          role="button"
+          tabIndex={disabled ? -1 : 0}
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          className={`w-full border-dashed rounded-lg cursor-pointer transition-colors ${isCompact ? 'border grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 p-3 text-left' : 'border-2 p-5 text-center flex flex-col items-center justify-center gap-1.5'} ${
+            disabled
+              ? 'border-rule bg-surface-subtle text-muted cursor-not-allowed pointer-events-none'
+              : isDragging
+              ? 'border-primary bg-primary-soft/80 text-primary-ink ring-2 ring-primary/20 shadow-xs'
+              : 'border-rule-strong bg-surface-subtle/60 hover:bg-primary-soft/40 hover:border-primary text-ink-secondary shadow-2xs'
+          }`}
+        >
+          <div className={`${isCompact ? 'p-1.5 row-span-2' : 'p-2.5 mb-0.5'} bg-primary-soft text-primary-ink rounded-full shrink-0 shadow-2xs`}>
+            <FileUp className={isCompact ? 'w-4 h-4' : 'w-5 h-5'} />
+          </div>
+          <div className="text-xs font-semibold text-ink">
+            {label}
+          </div>
+          <div className="text-xs text-muted font-normal">
+            {formatHint}
+          </div>
+        </div>
+
+        {actionButton && !hasFiles && (
+          <div className="w-full flex justify-end">
+            {actionButton}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className={`w-full ${isCompact ? 'space-y-2' : 'space-y-3'} ${className}`}>
       {/* Hidden native file input */}
@@ -317,6 +409,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         className="hidden"
       />
 
+      {keepPickerVisible && picker}
+
       {/* 1. SEZNAM NAHRANÝCH SOUBORŮ (MULTI-UPLOAD REŽIM) */}
       {isMultiMode && hasFiles && (
         <div className="space-y-2">
@@ -330,36 +424,38 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   key={doc.id || `${docName}-${idx}`}
                   className={`${isCompact ? 'p-2 gap-2' : 'p-3 gap-3'} bg-success-soft/80 border border-success-border rounded-lg flex items-center justify-between animate-in fade-in duration-150`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex flex-1 items-start gap-2.5 min-w-0">
                     <div className="p-1.5 bg-success-soft text-success rounded-md shrink-0">
-                      <CheckCircle2 className="w-4 h-4" />
+                      <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="font-semibold text-ink text-xs truncate flex items-center gap-1.5" title={docName}>
-                        <Paperclip className="w-3.5 h-3.5 text-success shrink-0" />
-                        <span className="truncate">{docName}</span>
+                    <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex min-w-0 items-center gap-2 text-xs">
+                        <span className="truncate font-semibold text-ink" title={docName}>{docName}</span>
+                        {renderFileFields && docSize && <span className="shrink-0 text-muted tabular-nums">{docSize}</span>}
                       </div>
+                      {renderFileFields ? renderFileFields(idx) : (
                       <div className="text-xs text-ink-secondary tabular-nums mt-1 flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1">
+                        <div className="flex min-w-0 max-w-full items-center gap-1">
                           <Tag className="w-3 h-3 text-muted shrink-0" />
-                          <select
+                          <SelectField
                             value={doc.category}
                             onChange={(e) => handleUpdateFileCategory(idx, e.target.value as DocumentCategory)}
                             disabled={disabled}
                             aria-label="Kategorie dokumentu"
-                            className="px-2 py-0.5 bg-surface border border-rule-strong hover:border-primary rounded text-ink text-xs font-medium focus:border-primary focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
+                            className="max-w-full min-w-0 px-2 py-0.5 bg-surface border border-rule-strong hover:border-primary rounded text-ink text-xs font-medium focus:border-primary focus:outline-hidden transition-colors cursor-pointer shadow-2xs"
                           >
                             {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
                                 {opt.label}
                               </option>
                             ))}
-                          </select>
+                          </SelectField>
                         </div>
                         {docSize && (
                           <span className="text-muted tabular-nums">• {docSize}</span>
                         )}
                       </div>
+                      )}
                     </div>
                   </div>
 
@@ -386,6 +482,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                     {onRemoveFile && (
                       <button
                         type="button"
+                        disabled={disabled}
                         onClick={() => {
                           setInternalError(null);
                           onRemoveFile(idx, doc);
@@ -403,7 +500,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
           </div>
 
           {/* Aktivní tlačítko „+ Přidat další dokument“ pod seznamem */}
-          {!isAddingMore && (
+          {!keepPickerVisible && !isAddingMore && (
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
@@ -437,7 +534,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
               <div className="text-xs text-ink-secondary tabular-nums mt-1 flex items-center gap-2 flex-wrap">
                 <div className="flex items-center gap-1">
                   <Tag className="w-3 h-3 text-muted shrink-0" />
-                  <select
+                  <SelectField
                     value={activeCategory}
                     onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
                     disabled={disabled}
@@ -449,7 +546,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                         {opt.label}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </div>
                 {singleFileInfo.size && (
                   <span className="text-muted tabular-nums">• {singleFileInfo.size}</span>
@@ -490,93 +587,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         </div>
       )}
 
-      {/* 3. FORMULÁŘ PRO NAHRÁVÁNÍ (ZOBRAZEN KDYŽ NENÍ ŽÁDNÝ SOUBOR NEBO PŘI PŘIDÁVÁNÍ DALŠÍHO) */}
-      {(!hasFiles || (isMultiMode && isAddingMore)) && (
-        <div className={`${isCompact ? 'space-y-2' : 'space-y-3'} ${isMultiMode && isAddingMore ? 'p-3.5 bg-surface-subtle border border-rule rounded-lg' : ''}`}>
-          {/* Záhlaví formuláře při přidávání dalšího dokumentu */}
-          {isMultiMode && isAddingMore && (
-            <div className="flex items-center justify-between pb-1">
-              <span className="font-semibold text-ink text-xs flex items-center gap-1.5">
-                <Plus className="w-3.5 h-3.5 text-primary-ink" /> Přidat další dokument
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsAddingMore(false)}
-                className="p-1 text-muted hover:text-ink-secondary hover:bg-surface-hover/60 rounded transition-colors cursor-pointer"
-                title="Zrušit přidávání"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* Povinná kategorizace dokumentu */}
-          {showCategorySelect && (
-            <div className="space-y-1">
-              <label htmlFor={categoryId} className="flex items-center gap-1.5 text-ink-secondary text-xs font-semibold">
-                <Tag className="w-3.5 h-3.5 text-primary-ink" />
-                <span>{categoryLabel}</span>
-                <span aria-hidden="true" className="text-danger">*</span>
-              </label>
-              <select
-                id={categoryId}
-                aria-required="true"
-                value={activeCategory}
-                onChange={(e) => handleCategorySelect(e.target.value as DocumentCategory)}
-                disabled={disabled}
-                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded text-ink text-xs focus:border-primary transition-colors cursor-pointer shadow-2xs"
-              >
-                {DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Obdélníková Dropzone */}
-          <div className="space-y-2">
-            <div
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onClick={() => !disabled && fileInputRef.current?.click()}
-              role="button"
-              tabIndex={disabled ? -1 : 0}
-              onKeyDown={(e) => {
-                if ((e.key === 'Enter' || e.key === ' ') && !disabled) {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              className={`w-full border-dashed rounded-lg cursor-pointer transition-colors ${isCompact ? 'border grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 p-3 text-left' : 'border-2 p-5 text-center flex flex-col items-center justify-center gap-1.5'} ${
-                disabled
-                  ? 'border-rule bg-surface-subtle text-muted cursor-not-allowed pointer-events-none'
-                  : isDragging
-                  ? 'border-primary bg-primary-soft/80 text-primary-ink ring-2 ring-primary/20 shadow-xs'
-                  : 'border-rule-strong bg-surface-subtle/60 hover:bg-primary-soft/40 hover:border-primary text-ink-secondary shadow-2xs'
-              }`}
-            >
-              <div className={`${isCompact ? 'p-1.5 row-span-2' : 'p-2.5 mb-0.5'} bg-primary-soft text-primary-ink rounded-full shrink-0 shadow-2xs`}>
-                <FileUp className={isCompact ? 'w-4 h-4' : 'w-5 h-5'} />
-              </div>
-              <div className="text-xs font-semibold text-ink">
-                {label}
-              </div>
-              <div className="text-xs text-muted font-normal">
-                {formatHint}
-              </div>
-            </div>
-
-            {actionButton && !hasFiles && (
-              <div className="w-full flex justify-end">
-                {actionButton}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {!keepPickerVisible && (!hasFiles || (isMultiMode && isAddingMore)) && picker}
 
       {/* Zobrazení chybového stavu */}
       {displayError && (
