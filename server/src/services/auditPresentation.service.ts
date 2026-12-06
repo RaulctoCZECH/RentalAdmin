@@ -682,6 +682,101 @@ function presentAccessControl(row: RawAuditRow, lookups: Lookups): ReadableAudit
       targetLabel = displayName;
       break;
     }
+    case 'BACKUP_DELIVERY_UPDATED': {
+      const folder = str(after.googleDriveFolder);
+      const webhookHost = str(after.webhookHost);
+      title = 'Změna nastavení vzdálených záloh a upozornění';
+      subtitle = [
+        after.googleDriveEnabled ? `Google Disk${folder ? ` (${folder})` : ''}` : null,
+        after.webhookEnabled ? `Webhook${webhookHost ? ` (${webhookHost})` : ''}` : null,
+      ].filter(Boolean).join(' · ') || null;
+      badgeLabel = 'Záloha';
+      badgeTone = 'neutral';
+      detailLabel = 'Detail nastavení';
+      detailKind = 'info';
+      details.push({ label: 'Google Disk (automatika)', value: after.googleDriveEnabled ? 'Zapnuto' : 'Vypnuto' });
+      if (folder) details.push({ label: 'Složka na Google Disku', value: folder });
+      details.push({ label: 'Webhook upozornění', value: after.webhookEnabled ? 'Zapnuto' : 'Vypnuto' });
+      if (webhookHost) details.push({ label: 'Cílová doména webhooku', value: webhookHost });
+      summary = `${actorName} upravil nastavení vzdáleného ukládání záloh a webhook upozornění.`;
+      targetLabel = subtitle ?? 'Vzdálené zálohy';
+      break;
+    }
+    case 'BACKUP_GOOGLE_CONNECTED': {
+      const email = str(after.email);
+      const folder = str(after.folderName);
+      title = 'Propojení záloh s Google Diskem';
+      subtitle = email;
+      subjectParts = email ? [{ label: email }] : [];
+      badgeLabel = 'Záloha';
+      badgeTone = 'success';
+      detailLabel = 'Detail propojení';
+      detailKind = 'info';
+      if (email) details.push({ label: 'Účet Google', value: email });
+      if (folder) details.push({ label: 'Cílová složka', value: folder });
+      summary = email
+        ? `${actorName} propojil vzdálené zálohy s účtem Google Disku (${email}).`
+        : `${actorName} propojil vzdálené zálohy s účtem Google Disku.`;
+      targetLabel = email ?? 'Google Disk';
+      break;
+    }
+    case 'BACKUP_GOOGLE_DISCONNECTED': {
+      const email = str(after.email);
+      title = 'Odpojení Google Disku od záloh';
+      subtitle = email;
+      subjectParts = email ? [{ label: email }] : [];
+      badgeLabel = 'Záloha';
+      badgeTone = 'warning';
+      detailLabel = 'Detail odpojení';
+      detailKind = 'info';
+      if (email) details.push({ label: 'Odpojený účet', value: email });
+      summary = `${actorName} odpojil účet Google Disku od vzdálených záloh.`;
+      targetLabel = email ?? 'Google Disk';
+      break;
+    }
+    case 'BACKUP_GOOGLE_SYNC': {
+      const outcome = str(after.outcome) || 'success';
+      const succeeded = outcome === 'success';
+      const filename = str(after.filename);
+      title = succeeded ? 'Nahrání zálohy na Google Disk' : 'Neúspěšné nahrání zálohy na Google Disk';
+      subtitle = filename;
+      subjectParts = filename ? [{ label: filename }] : [];
+      badgeLabel = 'Záloha';
+      badgeTone = succeeded ? 'success' : 'danger';
+      detailLabel = 'Detail přenosu';
+      detailKind = 'info';
+      if (filename) details.push({ label: 'Archiv', value: filename });
+      if (str(after.reason)) {
+        reason = str(after.reason);
+        details.push({ label: 'Důvod', value: reason });
+      }
+      summary = succeeded
+        ? `${actorName} nahrál zálohu${filename ? ` „${filename}“` : ''} na Google Disk.`
+        : `${actorName} spustil nahrání zálohy${filename ? ` „${filename}“` : ''} na Google Disk, které selhalo.`;
+      targetLabel = filename ?? 'Google Disk';
+      break;
+    }
+    case 'BACKUP_WEBHOOK_TEST': {
+      const outcome = str(after.outcome) || 'success';
+      const succeeded = outcome === 'success';
+      const webhookHost = str(after.webhookHost);
+      title = succeeded ? 'Testovací webhook upozornění' : 'Neúspěšný test webhook upozornění';
+      subtitle = webhookHost;
+      badgeLabel = 'Záloha';
+      badgeTone = succeeded ? 'success' : 'danger';
+      detailLabel = 'Detail testu';
+      detailKind = 'info';
+      if (webhookHost) details.push({ label: 'Cílová doména', value: webhookHost });
+      if (str(after.reason)) {
+        reason = str(after.reason);
+        details.push({ label: 'Důvod', value: reason });
+      }
+      summary = succeeded
+        ? `${actorName} úspěšně otestoval odeslání webhook upozornění pro zálohy.`
+        : `${actorName} spustil test webhook upozornění pro zálohy, který selhal.`;
+      targetLabel = webhookHost ?? 'Webhook';
+      break;
+    }
     case 'ACCOUNT_CREATE': {
       title = `Založen účet s rolí ${nextRoleName}`;
       subtitle = accountSubject;

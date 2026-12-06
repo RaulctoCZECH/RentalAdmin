@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, resumeDatabasePool, rootDb, suspendDatabasePool } from '../db/index.js';
@@ -13,12 +13,23 @@ import { logAccess } from '../services/access.service.js';
 import { allowAuthAttempt } from '../services/session.service.js';
 import {
   applyStagedBackupRestoreOp,
+  buildGoogleDriveAuthUrlOp,
   cleanupExpiredStagedBackupsOp,
   discardStagedBackupOp,
+  disconnectGoogleDriveOp,
+  exchangeGoogleDriveCodeOp,
   normalizeBackupStateOp,
+  presentBackupDeliveryConfigOp,
+  readBackupDeliveryConfigOp,
+  resolveGoogleOAuthCredentialsOp,
   runManualBackupOp,
+  saveBackupDeliveryConfigOp,
+  sendTestWebhookAlertOp,
   setLiveRestoreInProgress,
   stageUploadedBackupOp,
+  testGoogleDriveConnectionOp,
+  uploadBackupToGoogleDriveOp,
+  validateWebhookUrlOp,
   verifyStagedBackupRestoreOp,
 } from '../services/backupRuntime.service.js';
 import { inferBackupKind, isValidBackupZipName } from '../shared/backupSchedule.js';
@@ -626,6 +637,417 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
       setLiveRestoreInProgress(false);
       request.log.error({ err: error }, 'Backup restore route failed');
       return reply.code(500).send({ error: 'Obnovu dat ze zálohy se nepodařilo dokončit.' });
+    }
+  });
+
+  const updateDeliverySchema = z.object({
+    googleDrive: z.object({
+      enabled: z.boolean().optional(),
+      clientId: z.string().trim().max(255).optional(),
+      clientSecret: z.string().trim().max(512).optional(),
+      clearClientSecret: z.boolean().optional(),
+      folderId: z.string().trim().max(128).regex(/^[A-Za-z0-9_-]*$/, 'ID složky může obsahovat jen písmena, číslice, pomlčku a podtržítko.').optional(),
+      folderName: z.string().trim().min(1, 'Zadejte název složky pro zálohy.').max(120).optional(),
+      uploadManualBackups: z.boolean().optional(),
+    }).strict().optional(),
+    webhook: z.object({
+      enabled: z.boolean().optional(),
+      url: z.string().trim().max(1024).optional(),
+      token: z.string().trim().max(512).optional(),
+      clearToken: z.boolean().optional(),
+      notifyOnFailure: z.boolean().optional(),
+      notifyOnSuccess: z.boolean().optional(),
+    }).strict().optional(),
+  }).strict();
+
+  const exchangeGoogleSchema = z.object({
+    code: z.string().trim().min(1, 'Chybí autorizační kód od Googlu.').max(2048),
+    state: z.string().trim().min(16, 'Neplatný ověřovací stav OAuth.').max(256),
+  }).strict();
+
+  const pendingGoogleStates = new Map<string, { userId: string; redirectUri: string; expiresAt: number }>();
+
+  const prunePendingGoogleStates = () => {
+    const now = Date.now();
+    for (const [key, item] of pendingGoogleStates.entries()) {
+      if (item.expiresAt <= now) pendingGoogleStates.delete(key);
+    }
+    while (pendingGoogleStates.size > 200) {
+      const oldestKey = pendingGoogleStates.keys().next().value;
+      if (!oldestKey) break;
+      pendingGoogleStates.delete(oldestKey);
+    }
+  };
+
+  const resolveRedirectUri = (request: FastifyRequest): string => {
+    const configured = (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    if (process.env.NODE_ENV !== 'production') {
+      configured.push('https://pay.raulcto.dev');
+    }
+    const isAllowedOrigin = (candidate: string): boolean => {
+      try {
+        const u = new URL(candidate);
+        if (configured.includes(u.origin)) return true;
+        return ['127.0.0.1', 'localhost'].includes(u.hostname) && (u.protocol === 'http:' || u.protocol === 'https:');
+      } catch {
+        return false;
+      }
+    };
+    const rawOrigin = Array.isArray(request.headers.origin) ? request.headers.origin[0] : request.headers.origin;
+    if (rawOrigin && isAllowedOrigin(rawOrigin)) {
+      return `${new URL(rawOrigin).origin}/settings/backup-google-callback`;
+    }
+    const rawHost = Array.isArray(request.headers['x-forwarded-host'])
+      ? request.headers['x-forwarded-host'][0]
+      : (request.headers['x-forwarded-host'] || request.headers.host);
+    const rawProto = Array.isArray(request.headers['x-forwarded-proto'])
+      ? request.headers['x-forwarded-proto'][0]
+      : (request.headers['x-forwarded-proto'] || request.protocol || 'http');
+    if (typeof rawHost === 'string' && rawHost.trim()) {
+      const cleanHost = rawHost.split(',')[0].trim();
+      const cleanProto = String(rawProto).split(',')[0].trim() === 'https' ? 'https' : 'http';
+      const candidate = `${cleanProto}://${cleanHost}`;
+      if (isAllowedOrigin(candidate)) {
+        return `${new URL(candidate).origin}/settings/backup-google-callback`;
+      }
+    }
+    const fallbackOrigin = configured[0] || 'http://localhost:3000';
+    return `${new URL(fallbackOrigin).origin}/settings/backup-google-callback`;
+  };
+
+  const handleDeliveryError = (reply: any, error: unknown, fallback: string) => {
+    if (error && typeof error === 'object' && (error as { name?: string }).name === 'BackupDeliveryError') {
+      const statusCode = Number((error as { statusCode?: number }).statusCode) || 400;
+      return reply.code(statusCode).send({ error: (error as Error).message });
+    }
+    return reply.code(500).send({ error: fallback });
+  };
+
+  fastify.get('/backup-delivery', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Nastavení vzdálených záloh a upozornění může zobrazit pouze Správce.' });
+    }
+    reply.header('Cache-Control', 'no-store');
+    try {
+      const config = await readBackupDeliveryConfigOp(getDirectory());
+      return await presentBackupDeliveryConfigOp(config, resolveRedirectUri(request));
+    } catch (error) {
+      return handleDeliveryError(reply, error, 'Konfiguraci vzdálených záloh se nepodařilo načíst.');
+    }
+  });
+
+  fastify.put('/backup-delivery', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Nastavení vzdálených záloh a upozornění může měnit pouze Správce.' });
+    }
+    const parsed = updateDeliverySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Zkontrolujte zadané údaje pro zálohy a upozornění.' });
+    }
+    const directory = getDirectory();
+    const actorMeta = {
+      actorRole: request.access.roleId,
+      actorName: request.access.actorName,
+      actorRoleName: request.access.roleName,
+    };
+    try {
+      const current = await readBackupDeliveryConfigOp(directory);
+      const next = structuredClone(current);
+      const gd = parsed.data.googleDrive;
+      let changedClientCredentials = false;
+
+      if (gd) {
+        if (gd.clientId !== undefined && gd.clientId !== current.googleDrive.clientId) {
+          next.googleDrive.clientId = gd.clientId;
+          changedClientCredentials = true;
+        }
+        if (gd.clearClientSecret) {
+          next.googleDrive.clientSecret = '';
+          changedClientCredentials = true;
+        } else if (gd.clientSecret !== undefined && gd.clientSecret !== '') {
+          next.googleDrive.clientSecret = gd.clientSecret;
+          changedClientCredentials = true;
+        }
+        if (changedClientCredentials && current.googleDrive.connected && gd.clientId !== undefined && gd.clientId !== current.googleDrive.clientId) {
+          next.googleDrive.connected = false;
+          next.googleDrive.refreshToken = '';
+          next.googleDrive.connectedEmail = null;
+          next.googleDrive.connectedAt = null;
+          next.googleDrive.enabled = false;
+        }
+        if (gd.folderId !== undefined) next.googleDrive.folderId = gd.folderId;
+        if (gd.folderName !== undefined) next.googleDrive.folderName = gd.folderName;
+        if (gd.uploadManualBackups !== undefined) next.googleDrive.uploadManualBackups = gd.uploadManualBackups;
+        if (gd.enabled !== undefined) {
+          if (gd.enabled && !next.googleDrive.connected) {
+            return reply.code(400).send({ error: 'Před zapnutím automatického nahrávání nejprve propojte účet Google Disku.' });
+          }
+          next.googleDrive.enabled = gd.enabled;
+        }
+      }
+
+      const wh = parsed.data.webhook;
+      let changedWebhookToken = false;
+      if (wh) {
+        if (wh.url !== undefined) {
+          next.webhook.url = wh.url ? await validateWebhookUrlOp(wh.url) : '';
+        }
+        if (wh.clearToken) {
+          next.webhook.token = '';
+          changedWebhookToken = true;
+        } else if (wh.token !== undefined && wh.token !== '') {
+          next.webhook.token = wh.token;
+          changedWebhookToken = true;
+        }
+        if (wh.notifyOnFailure !== undefined) next.webhook.notifyOnFailure = wh.notifyOnFailure;
+        if (wh.notifyOnSuccess !== undefined) next.webhook.notifyOnSuccess = wh.notifyOnSuccess;
+        if (wh.enabled !== undefined) next.webhook.enabled = wh.enabled;
+        if (next.webhook.enabled && !next.webhook.url) {
+          return reply.code(400).send({ error: 'Pro aktivní webhook upozornění zadejte platnou HTTPS adresu.' });
+        }
+      }
+
+      const saved = await saveBackupDeliveryConfigOp(directory, next, current);
+      let webhookHost: string | null = null;
+      if (saved.webhook.url) {
+        try {
+          webhookHost = new URL(saved.webhook.url).hostname;
+        } catch {
+          webhookHost = null;
+        }
+      }
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_DELIVERY_UPDATED',
+        null,
+        {
+          googleDriveEnabled: saved.googleDrive.enabled,
+          googleDriveFolder: saved.googleDrive.folderName,
+          webhookEnabled: saved.webhook.enabled,
+          webhookHost,
+          changedClientCredentials,
+          changedWebhookToken,
+        },
+        actorMeta,
+      );
+      return await presentBackupDeliveryConfigOp(saved, resolveRedirectUri(request));
+    } catch (error) {
+      return handleDeliveryError(reply, error, 'Nastavení vzdálených záloh se nepodařilo uložit.');
+    }
+  });
+
+  fastify.post('/backup-delivery/google-drive/auth-url', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Propojit Google Disk může pouze Správce.' });
+    }
+    try {
+      const config = await readBackupDeliveryConfigOp(getDirectory());
+      const creds = await resolveGoogleOAuthCredentialsOp(config);
+      if (!creds) {
+        return reply.code(400).send({ error: 'Nejprve zadejte a uložte OAuth Client ID a Client Secret pro Google Disk.' });
+      }
+      prunePendingGoogleStates();
+      const redirectUri = resolveRedirectUri(request);
+      const state = randomBytes(24).toString('base64url');
+      pendingGoogleStates.set(state, {
+        userId: request.user.userId,
+        redirectUri,
+        expiresAt: Date.now() + 10 * 60_000,
+      });
+      const authUrl = await buildGoogleDriveAuthUrlOp({
+        clientId: creds.clientId,
+        redirectUri,
+        state,
+      });
+      return { authUrl, redirectUri };
+    } catch (error) {
+      return handleDeliveryError(reply, error, 'Nepodařilo se připravit odkaz pro propojení s Google Diskem.');
+    }
+  });
+
+  fastify.post('/backup-delivery/google-drive/exchange', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Dokončit propojení Google Disku může pouze Správce.' });
+    }
+    const parsed = exchangeGoogleSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Chybí autorizační údaje od Googlu.' });
+    }
+    const pending = pendingGoogleStates.get(parsed.data.state);
+    pendingGoogleStates.delete(parsed.data.state);
+    if (!pending || pending.expiresAt <= Date.now() || pending.userId !== request.user.userId) {
+      return reply.code(400).send({ error: 'Platnost autorizace vypršela nebo nesouhlasí ověřovací stav. Spusťte propojení znovu.' });
+    }
+    try {
+      const saved = await exchangeGoogleDriveCodeOp({
+        directory: getDirectory(),
+        code: parsed.data.code,
+        redirectUri: pending.redirectUri,
+      });
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_GOOGLE_CONNECTED',
+        null,
+        {
+          email: saved.googleDrive.connectedEmail,
+          folderName: saved.googleDrive.folderName,
+        },
+        {
+          actorRole: request.access.roleId,
+          actorName: request.access.actorName,
+          actorRoleName: request.access.roleName,
+        },
+      );
+      return await presentBackupDeliveryConfigOp(saved, pending.redirectUri);
+    } catch (error) {
+      return handleDeliveryError(reply, error, 'Propojení s Google Diskem se nepodařilo dokončit.');
+    }
+  });
+
+  fastify.post('/backup-delivery/google-drive/test', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Ověřit připojení Google Disku může pouze Správce.' });
+    }
+    try {
+      const res = await testGoogleDriveConnectionOp(getDirectory());
+      return {
+        ok: res.ok,
+        email: res.email,
+        folderId: res.folderId,
+        folderName: res.folderName,
+        testedAt: res.testedAt,
+        config: await presentBackupDeliveryConfigOp(res.config, resolveRedirectUri(request)),
+      };
+    } catch (error) {
+      return handleDeliveryError(reply, error, 'Připojení ke Google Disku se nepodařilo ověřit.');
+    }
+  });
+
+  fastify.post('/backup-delivery/google-drive/sync', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Nahrát zálohu na Google Disk může pouze Správce.' });
+    }
+    const directory = getDirectory();
+    const actorMeta = {
+      actorRole: request.access.roleId,
+      actorName: request.access.actorName,
+      actorRoleName: request.access.roleName,
+    };
+    let targetFilename: string | null = null;
+    try {
+      const status = await normalizeBackupStateOp(await readState().catch(() => null));
+      targetFilename = status.filename ?? status.history.find((item) => item.kind === 'automatic' || item.kind === 'manual')?.filename ?? null;
+      if (!targetFilename || !isValidBackupZipName(targetFilename) || inferBackupKind(targetFilename) === 'uploaded') {
+        return reply.code(404).send({ error: 'Zatím není dostupná žádná záloha k nahrání na Google Disk.' });
+      }
+      const root = path.resolve(directory);
+      const targetPath = path.resolve(root, targetFilename);
+      if (!targetPath.startsWith(root + path.sep)) {
+        return reply.code(404).send({ error: 'Soubor zálohy není dostupný.' });
+      }
+      const matched = status.history.find((item) => item.filename === targetFilename);
+      const uploaded = await uploadBackupToGoogleDriveOp({
+        directory,
+        filePath: targetPath,
+        filename: targetFilename,
+        expectedSha256: matched?.sha256 ?? undefined,
+      });
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_GOOGLE_SYNC',
+        null,
+        { outcome: 'success', filename: uploaded.name },
+        actorMeta,
+      );
+      return {
+        ok: true,
+        filename: uploaded.name,
+        fileId: uploaded.id,
+        uploadedAt: uploaded.uploadedAt,
+        config: await presentBackupDeliveryConfigOp(uploaded.config, resolveRedirectUri(request)),
+      };
+    } catch (error) {
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_GOOGLE_SYNC',
+        null,
+        { outcome: 'failed', filename: targetFilename, reason: error instanceof Error ? error.message.slice(0, 240) : 'Chyba nahrávání' },
+        actorMeta,
+      ).catch(() => {});
+      return handleDeliveryError(reply, error, 'Nahrání zálohy na Google Disk se nepodařilo.');
+    }
+  });
+
+  fastify.post('/backup-delivery/google-drive/disconnect', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Odpojit Google Disk může pouze Správce.' });
+    }
+    try {
+      const current = await readBackupDeliveryConfigOp(getDirectory());
+      const saved = await disconnectGoogleDriveOp(getDirectory());
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_GOOGLE_DISCONNECTED',
+        null,
+        { email: current.googleDrive.connectedEmail },
+        {
+          actorRole: request.access.roleId,
+          actorName: request.access.actorName,
+          actorRoleName: request.access.roleName,
+        },
+      );
+      return await presentBackupDeliveryConfigOp(saved, resolveRedirectUri(request));
+    } catch (error) {
+      return handleDeliveryError(reply, error, 'Odpojení Google Disku se nepodařilo.');
+    }
+  });
+
+  fastify.post('/backup-delivery/webhook/test', async (request, reply) => {
+    if (request.access?.roleId !== 'admin') {
+      return reply.code(403).send({ error: 'Odeslat testovací webhook může pouze Správce.' });
+    }
+    const actorMeta = {
+      actorRole: request.access.roleId,
+      actorName: request.access.actorName,
+      actorRoleName: request.access.roleName,
+    };
+    try {
+      const res = await sendTestWebhookAlertOp(getDirectory());
+      let webhookHost: string | null = null;
+      if (res.config.webhook.url) {
+        try { webhookHost = new URL(res.config.webhook.url).hostname; } catch { webhookHost = null; }
+      }
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_WEBHOOK_TEST',
+        null,
+        { outcome: 'success', webhookHost },
+        actorMeta,
+      );
+      return {
+        ok: true,
+        sentAt: res.sentAt,
+        config: await presentBackupDeliveryConfigOp(res.config, resolveRedirectUri(request)),
+      };
+    } catch (error) {
+      await logAccess(
+        rootDb,
+        request.user.userId,
+        'BACKUP_WEBHOOK_TEST',
+        null,
+        { outcome: 'failed', reason: error instanceof Error ? error.message.slice(0, 240) : 'Chyba webhooku' },
+        actorMeta,
+      ).catch(() => {});
+      return handleDeliveryError(reply, error, 'Testovací upozornění se nepodařilo odeslat.');
     }
   });
 

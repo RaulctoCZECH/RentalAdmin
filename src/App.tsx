@@ -24,6 +24,7 @@ const CustomersView = lazy(() => import('./components/views/CustomersView').then
 const PaymentsView = lazy(() => import('./components/views/PaymentsView').then((module) => ({ default: module.PaymentsView })));
 const BankImportView = lazy(() => import('./components/views/BankImportView').then((module) => ({ default: module.BankImportView })));
 const SettingsView = lazy(() => import('./components/views/SettingsView').then((module) => ({ default: module.SettingsView })));
+const GoogleDriveCallbackView = lazy(() => import('./components/views/BackupDeliverySettings').then((module) => ({ default: module.GoogleDriveCallbackView })));
 
 const ManualPairingModal = lazy(() => import('./components/modals/ManualPairingModal').then((module) => ({ default: module.ManualPairingModal })));
 const ScheduleDetailModal = lazy(() => import('./components/modals/ScheduleDetailModal').then((module) => ({ default: module.ScheduleDetailModal })));
@@ -220,6 +221,7 @@ const MainLayout: React.FC = () => {
                     <Route path="/payments" element={<RequirePermission permission="payments.read"><PaymentsView /></RequirePermission>} />
                     <Route path="/import" element={<RequirePermission permission="gpc.preview"><BankImportView /></RequirePermission>} />
                     <Route path="/settings" element={<SettingsView />} />
+                    <Route path="/settings/backup-google-callback" element={<GoogleDriveCallbackView />} />
                     {/* Preserve the unknown URL and offer an explicit way back. */}
                     <Route path="*" element={
                       <div className="workspace-page items-center justify-center py-12">

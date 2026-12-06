@@ -32,7 +32,7 @@ import {
   readBackupState,
   weeklyBackupDue,
 } from './backup-status.mjs';
-import { sendBackupAlert, verifyRemoteBackup } from './backup-delivery.mjs';
+import { sendBackupAlert, sendBackupSuccessAlert, uploadBackupToGoogleDrive, verifyRemoteBackup, readBackupDeliveryConfig } from './backup-delivery.mjs';
 
 export const BACKUP_RUN_LOCK_KEY = 73190424;
 export const STAGING_DIR_NAME = '.verify-staging';
@@ -220,6 +220,7 @@ export async function runBackupCycle({
   skipRestoreVerify = false,
   skipRemoteVerify = false,
   onAttachmentsStaged,
+  fetchImpl,
 } = {}) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const effectiveNow = now ? new Date(now) : new Date();
@@ -374,13 +375,24 @@ export async function runBackupCycle({
 
     if (!skipRemoteVerify) {
       failure = 'remote';
-      const remoteVerifiedAt = await verifyRemoteBackup(backup, verifyRestoreTarget);
+      const remoteVerifiedAt = await verifyRemoteBackup(
+        backup,
+        verifyRestoreTarget,
+        { directory, ...(fetchImpl ? { fetchImpl } : {}) },
+      );
       if (remoteVerifiedAt !== rawState.remoteVerifiedAt) {
         rawState.remoteVerifiedAt = remoteVerifiedAt;
         await writeStatusAtomic(directory, rawState);
         state = normalizeBackupState(rawState, effectiveNow.getTime());
       }
     }
+
+    await sendBackupSuccessAlert(
+      { filename, size: zipSize, createdAt: backup.createdAt, remoteVerifiedAt: state.remoteVerifiedAt },
+      { directory, ...(fetchImpl ? { fetchImpl } : {}) },
+    ).catch(() => {
+      console.error('Backup success alert delivery failed.');
+    });
 
     return { ok: true, state, backup };
   } catch (error) {
@@ -422,7 +434,7 @@ export async function runBackupCycle({
       console.error('Missing managed attachments:', missingAttachments.join(', '));
     }
     try {
-      await sendBackupAlert(failure, { message, missingAttachments });
+      await sendBackupAlert(failure, { message, missingAttachments }, { directory, ...(fetchImpl ? { fetchImpl } : {}) });
     } catch {
       console.error('Backup alert delivery failed.');
     }
@@ -524,6 +536,7 @@ export async function runManualBackup({
   now,
   retainManual = RETAIN_MANUAL_ZIPS,
   onAttachmentsStaged,
+  fetchImpl,
 } = {}) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const effectiveNow = now ? new Date(now) : new Date();
@@ -563,10 +576,34 @@ export async function runManualBackup({
         nowMs: effectiveNow.getTime(),
       });
 
+      let googleDriveUpload = null;
+      let googleDriveWarning = null;
+      try {
+        const deliveryCfg = await readBackupDeliveryConfig(directory).catch(() => null);
+        if (deliveryCfg?.googleDrive?.enabled && deliveryCfg.googleDrive.connected && deliveryCfg.googleDrive.uploadManualBackups) {
+          googleDriveUpload = await uploadBackupToGoogleDrive({
+            directory,
+            filePath: created.file,
+            filename: published.backup.filename,
+            expectedSha256: created.sha256,
+            ...(fetchImpl ? { fetchImpl } : {}),
+          });
+        }
+      } catch (uploadErr) {
+        googleDriveWarning = uploadErr instanceof Error ? uploadErr.message : 'Nahrání ruční zálohy na Google Disk selhalo.';
+      }
+
+      await sendBackupSuccessAlert(
+        { kind: 'manual', filename: published.backup.filename, size: published.backup.size, createdAt: published.backup.createdAt },
+        { directory, ...(fetchImpl ? { fetchImpl } : {}) },
+      ).catch(() => {});
+
       return {
         ok: true,
         backup: published.backup,
         state: published.state,
+        ...(googleDriveUpload ? { googleDriveUpload } : {}),
+        ...(googleDriveWarning ? { googleDriveWarning } : {}),
       };
     } catch (error) {
       if (createdFile) {
@@ -588,6 +625,7 @@ export async function runManualBackup({
         },
       };
       await writeStatusAtomic(directory, failedRaw).catch(() => {});
+      await sendBackupAlert(stage, { message, missingAttachments }, { directory, ...(fetchImpl ? { fetchImpl } : {}) }).catch(() => {});
       return {
         ok: false,
         stage,

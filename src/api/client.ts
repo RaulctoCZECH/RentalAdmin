@@ -770,6 +770,30 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ uploadToken, password }),
     }),
+    backupDelivery: () => fetchApi<BackupDeliveryConfig>('/settings/backup-delivery'),
+    updateBackupDelivery: (data: BackupDeliveryUpdateInput) => fetchApi<BackupDeliveryConfig>('/settings/backup-delivery', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+    startGoogleDriveAuth: () => fetchApi<GoogleDriveAuthUrlResponse>('/settings/backup-delivery/google-drive/auth-url', {
+      method: 'POST',
+    }),
+    completeGoogleDriveAuth: (code: string, state: string) => fetchApi<BackupDeliveryConfig>('/settings/backup-delivery/google-drive/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code, state }),
+    }),
+    testGoogleDrive: () => fetchApi<GoogleDriveTestResponse>('/settings/backup-delivery/google-drive/test', {
+      method: 'POST',
+    }),
+    syncGoogleDrive: () => fetchApi<GoogleDriveSyncResponse>('/settings/backup-delivery/google-drive/sync', {
+      method: 'POST',
+    }),
+    disconnectGoogleDrive: () => fetchApi<BackupDeliveryConfig>('/settings/backup-delivery/google-drive/disconnect', {
+      method: 'POST',
+    }),
+    testBackupWebhook: () => fetchApi<WebhookTestResponse>('/settings/backup-delivery/webhook/test', {
+      method: 'POST',
+    }),
     get: () => fetchApi<Partial<AppSettings>>('/settings'),
     getOperational: () => fetchApi<Pick<Partial<AppSettings>, 'defaultDueDays' | 'autoPairByName'>>('/settings/operational'),
     update: (data: Partial<AppSettings>) => fetchApi<Partial<AppSettings>>('/settings', { method: 'PUT', body: JSON.stringify(data) }),
@@ -1079,4 +1103,87 @@ export interface BackupRestoreResponse {
     schedules?: number;
     documents?: number;
   } | null;
+}
+
+export interface BackupDeliveryConfig {
+  redirectUri: string;
+  googleDrive: {
+    enabled: boolean;
+    clientId: string;
+    hasClientSecret: boolean;
+    usingEnvOAuthCredentials: boolean;
+    folderId: string;
+    folderName: string;
+    uploadManualBackups: boolean;
+    connected: boolean;
+    hasRefreshToken: boolean;
+    connectedEmail: string | null;
+    connectedAt: string | null;
+    lastUploadAt: string | null;
+    lastUploadFilename: string | null;
+    lastUploadFileId: string | null;
+    lastError: string | null;
+  };
+  webhook: {
+    enabled: boolean;
+    url: string;
+    hasToken: boolean;
+    notifyOnFailure: boolean;
+    notifyOnSuccess: boolean;
+    lastSentAt: string | null;
+    lastStatus: 'ok' | 'failed' | null;
+    lastError: string | null;
+  };
+  envOverrides: {
+    hasEnvRclone: boolean;
+    hasEnvWebhook: boolean;
+  };
+}
+
+export interface BackupDeliveryUpdateInput {
+  googleDrive?: {
+    enabled?: boolean;
+    clientId?: string;
+    clientSecret?: string;
+    clearClientSecret?: boolean;
+    folderId?: string;
+    folderName?: string;
+    uploadManualBackups?: boolean;
+  };
+  webhook?: {
+    enabled?: boolean;
+    url?: string;
+    token?: string;
+    clearToken?: boolean;
+    notifyOnFailure?: boolean;
+    notifyOnSuccess?: boolean;
+  };
+}
+
+export interface GoogleDriveAuthUrlResponse {
+  authUrl: string;
+  redirectUri: string;
+}
+
+export interface GoogleDriveTestResponse {
+  ok: boolean;
+  email: string | null;
+  folderId: string;
+  folderName: string;
+  testedAt: string;
+  config: BackupDeliveryConfig;
+}
+
+export interface GoogleDriveSyncResponse {
+  ok: boolean;
+  filename: string;
+  fileId: string;
+  uploadedAt: string;
+  config: BackupDeliveryConfig;
+}
+
+export interface WebhookTestResponse {
+  ok: boolean;
+  sentAt: string;
+  config: BackupDeliveryConfig;
 }
