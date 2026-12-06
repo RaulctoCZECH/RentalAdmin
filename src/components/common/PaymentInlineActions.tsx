@@ -23,7 +23,7 @@ export function PaymentInlineActions({ transaction, onDone, onSavingChange, disa
     <div className="space-y-2.5 border-t border-rule pt-2.5">
       {!confirming && (
         <div className="flex flex-wrap items-center gap-2">
-          <PaymentReceiptButton transaction={transaction} onOpen={onDone} disabled={disabled} />
+          <PaymentReceiptButton transaction={transaction} disabled={disabled} />
           {canManage && !confirming && (
             <Button type="button" variant="ghost" size="sm" disabled={disabled} className="ml-auto gap-1.5" onClick={() => setConfirming(true)}>
               <Unlink className="size-3.5 shrink-0" aria-hidden="true" />

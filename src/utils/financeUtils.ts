@@ -1,8 +1,7 @@
-import { todayInPrague } from '../../server/src/shared/dates';
+import { scheduleAccountingPeriod, todayInPrague } from '../../server/src/shared/dates';
 import type { PaymentSchedule, ScheduleStatus } from '../types';
 
-export const getScheduleAccountingPeriod = (schedule: PaymentSchedule): string =>
-  schedule.period === 'ODKUP' ? schedule.dueDate.slice(0, 7) : schedule.period;
+export const getScheduleAccountingPeriod = scheduleAccountingPeriod;
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 

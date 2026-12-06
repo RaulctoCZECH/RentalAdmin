@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { rentalBillingPreview, type FirstMonthMode } from '../../../server/src/shared/rentalBillingPreview';
 import { dateOnlySchema, equipmentSchema } from '../../../server/src/shared/contracts';
 import { czechCount, formatCurrency, formatDate, formatPeriod } from '../../utils/formatters';
@@ -13,12 +14,13 @@ export function FirstMonthBillingOptions({ startDate, mode, onChange }: {
   mode: FirstMonthMode;
   onChange: (mode: FirstMonthMode) => void;
 }) {
+  const mayWaiveFirstMonth = useCan()('rentals.finance');
   if (!startDate || startDate.endsWith('-01')) return null;
   return (
     <fieldset className="space-y-2.5 p-3.5 bg-surface-subtle border border-rule rounded-lg">
       <legend className="px-1 text-xs font-semibold text-ink">Účtování prvního měsíce</legend>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        {monthModes.map(([value, label, description]) => (
+        {monthModes.filter(([value]) => value !== 'free' || mayWaiveFirstMonth).map(([value, label, description]) => (
           <label key={value} className={`p-3 rounded-lg border cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${mode === value ? 'border-primary bg-primary-soft' : 'border-rule bg-surface hover:border-rule-strong'}`}>
             <input type="radio" name="firstMonthMode" value={value} className="sr-only" checked={mode === value} onChange={() => onChange(value)} />
             <span className="block font-semibold text-ink">{label}</span>

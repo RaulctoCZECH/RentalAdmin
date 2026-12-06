@@ -239,23 +239,23 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
               </span>
             </div>
             <div className={fieldsClass} data-no-dirty>
-              <label className="space-y-1">
-                <span className="block text-xs font-medium text-ink-secondary">Kategorie</span>
-                <SelectField aria-label="Filtrovat podle kategorie" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="h-9">
+              <div className="space-y-1">
+                <label htmlFor="customer-docs-filter-type" className="block text-xs font-medium text-ink-secondary">Kategorie</label>
+                <SelectField id="customer-docs-filter-type" aria-label="Filtrovat podle kategorie" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="h-9">
                   <option value="all">Všechny kategorie</option>
                   {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
                 </SelectField>
-              </label>
-              <label className="space-y-1">
-                <span className="block text-xs font-medium text-ink-secondary">Pronájem</span>
-                <SelectField aria-label="Filtrovat podle pronájmu" value={rentalFilter} onChange={(e) => setRentalFilter(e.target.value)} className="h-9">
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="customer-docs-filter-rental" className="block text-xs font-medium text-ink-secondary">Pronájem</label>
+                <SelectField id="customer-docs-filter-rental" aria-label="Filtrovat podle pronájmu" value={rentalFilter} onChange={(e) => setRentalFilter(e.target.value)} className="h-9">
                   <option value="all">Všechny pronájmy</option>
                   <option value="none">Bez vazby na pronájem</option>
                   {rentalOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </SelectField>
-              </label>
+              </div>
             </div>
 
             {loadError ? <ErrorState message="Dokumenty se nepodařilo načíst." onRetry={() => void loadDocuments()} /> : isLoading ? (
@@ -319,17 +319,19 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                             <a
                               {...getDocumentLinkProps(doc)}
                               className="p-1.5 text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md transition-colors"
+                              aria-label="Stáhnout dokument"
                               title="Stáhnout dokument"
                             >
-                              <Download className="w-4 h-4" />
+                              <Download className="w-4 h-4" aria-hidden="true" />
                             </a>
                             <button
                               type="button"
                               onClick={() => setDeletingDocId(doc.id)}
                               className="p-1.5 text-muted hover:text-danger hover:bg-danger-soft rounded-md transition-colors cursor-pointer"
+                              aria-label="Smazat dokument"
                               title="Smazat dokument"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
                           </div>
                         </>
@@ -354,8 +356,9 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                 return (
                   <div className={fieldsClass}>
                     <div className="min-w-0 space-y-1">
-                      <span className="block text-xs font-medium text-ink-secondary">Kategorie</span>
+                      <label htmlFor={`customer-doc-upload-type-${index}`} className="block text-xs font-medium text-ink-secondary">Kategorie</label>
                       <SelectField
+                        id={`customer-doc-upload-type-${index}`}
                         aria-label={`Kategorie pro ${doc.name}`}
                         value={doc.category}
                         onChange={event => update({ category: event.target.value as DocumentType })}
@@ -366,8 +369,9 @@ export const CustomerDocumentsModal: React.FC<CustomerDocumentsModalProps> = ({
                       </SelectField>
                     </div>
                     <div className="min-w-0 space-y-1">
-                      <span className="block text-xs font-medium text-ink-secondary">Pronájem</span>
+                      <label htmlFor={`customer-doc-upload-rental-${index}`} className="block text-xs font-medium text-ink-secondary">Pronájem</label>
                       <SelectField
+                        id={`customer-doc-upload-rental-${index}`}
                         aria-label={`Pronájem pro ${doc.name}`}
                         value={doc.rentalId ?? ''}
                         onChange={event => update({ rentalId: event.target.value || null })}

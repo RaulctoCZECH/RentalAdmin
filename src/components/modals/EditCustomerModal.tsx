@@ -1,6 +1,7 @@
 import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { canonicalBankAccount } from '../../../server/src/shared/accounts';
+import { todayInPrague } from '../../../server/src/shared/dates';
 import { resolveCustomerStatus } from '../../../server/src/shared/customerStatus';
 import { StatusBadge } from '../common/StatusBadge';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
@@ -46,6 +47,13 @@ interface CustomerDraft {
   variableSymbol: string; address: string; relationshipStartDate: string; note: string; accounts: AccountEntry[];
 }
 
+const isSameBankAccount = (a: string, b: string): boolean => {
+  const canonicalA = canonicalBankAccount(a);
+  const canonicalB = canonicalBankAccount(b);
+  if (canonicalA && canonicalB) return canonicalA === canonicalB;
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+};
+
 function initialDraft(customer?: Customer | null): CustomerDraft {
   const rawName = [customer?.firstName, customer?.lastName].filter(Boolean).join(' ').trim() || customer?.name?.trim() || '';
   const parts = rawName.split(/\s+/);
@@ -53,7 +61,7 @@ function initialDraft(customer?: Customer | null): CustomerDraft {
   const firstName = customer?.firstName || customer?.lastName ? customer.firstName || '' : parts.join(' ');
   const accounts: AccountEntry[] = [];
   const add = (accountNumber: string, payerName: string, id: string, primary = false) => {
-    if (!accountNumber.trim() || accounts.some(a => a.accountNumber.trim() === accountNumber.trim())) return;
+    if (!accountNumber.trim() || accounts.some(a => isSameBankAccount(a.accountNumber, accountNumber))) return;
     const entry = { id, accountNumber, payerName };
     if (primary) accounts.unshift(entry); else accounts.push(entry);
   };
@@ -62,7 +70,7 @@ function initialDraft(customer?: Customer | null): CustomerDraft {
   customer?.bankAccounts?.forEach((a, index) => add(typeof a === 'string' ? a : a.account || '', typeof a === 'string' ? rawName : a.note || rawName, typeof a === 'string' ? `acc-leg-${index}` : a.id || `acc-leg-${index}`));
   return { firstName, lastName, phone: customer?.phone || '', email: customer?.email || '', variableSymbol: customer?.variableSymbol || '',
     address: [customer?.street, customer?.city, customer?.zip].filter(Boolean).join(', ') || customer?.address || '',
-    relationshipStartDate: customer?.createdDate || customer?.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10), note: customer?.note || '', accounts };
+    relationshipStartDate: customer?.createdDate || customer?.createdAt?.slice(0, 10) || todayInPrague(), note: customer?.note || '', accounts };
 }
 
 function draftSignature(draft: CustomerDraft): string {
@@ -93,7 +101,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const can = useCan();
-  const mayEditMatching = can('customers.matching') || isNew;
+  const mayEditMatching = can('customers.matching');
   const canReadDevicesAndRentals = can('devices.read') && can('rentals.read');
   const [variableSymbol, setVariableSymbol] = useState('');
   const [address, setAddress] = useState('');
@@ -192,7 +200,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
     const fullAccountNumber = `${rawAccNum}/${rawBankCode}`;
 
-    if (accounts.some((a) => a.accountNumber.trim().toLowerCase() === fullAccountNumber.toLowerCase())) {
+    if (accounts.some((a) => isSameBankAccount(a.accountNumber, fullAccountNumber))) {
       setErrorField('customerAccountNumber');
       setErrorMsg('Tento bankovní účet již v seznamu existuje.');
       return;
@@ -242,7 +250,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       return;
     }
     const fullAccountNumber = `${editAccNumber.trim()}/${editBankCode.trim()}`;
-    if (accounts.some((account) => account.id !== editingAccountId && account.accountNumber.trim().toLowerCase() === fullAccountNumber.toLowerCase())) {
+    if (accounts.some((account) => account.id !== editingAccountId && isSameBankAccount(account.accountNumber, fullAccountNumber))) {
       setErrorField('editAccountNumber');
       setErrorMsg('Tento bankovní účet již v seznamu existuje.');
       return;
@@ -268,7 +276,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       onClose();
       return;
     }
-    if (variableSymbol && (!/^\d{1,10}$/.test(variableSymbol) || /^0+$/.test(variableSymbol))) { setErrorField('customerVs');setErrorMsg('VS musí obsahovat 1 až 10 číslic a nesmí být nulový.');return; }
+    const trimmedVs = variableSymbol.trim();
+    if (trimmedVs && (!/^\d{1,10}$/.test(trimmedVs) || /^0+$/.test(trimmedVs))) { setErrorField('customerVs');setErrorMsg('VS musí obsahovat 1 až 10 číslic a nesmí být nulový.');return; }
     const trimmedFirstName = firstName.trim();
     const trimmedLastName = lastName.trim();
     const fullName = [trimmedFirstName, trimmedLastName].filter(Boolean).join(' ');
@@ -276,19 +285,18 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
     if (!trimmedFirstName) {
       setErrorField('customerFirstName');
-      setErrorMsg('Vyplňte jméno zákazníka.');
-      return;
-    }
-
-    if (!trimmedLastName) {
-      setErrorField('customerLastName');
-      setErrorMsg('Vyplňte příjmení zákazníka.');
+      setErrorMsg('Vyplňte jméno nebo název zákazníka.');
       return;
     }
 
     if (!trimmedPhone) {
       setErrorField('customerPhone');
       setErrorMsg('Vyplňte kontaktní telefon zákazníka.');
+      return;
+    }
+    if (/[A-Za-zÀ-ž]/.test(trimmedPhone)) {
+      setErrorField('customerPhone');
+      setErrorMsg('Telefon nesmí obsahovat písmena.');
       return;
     }
     const phoneDigits = trimmedPhone.replace(/\D/g, '');
@@ -317,11 +325,11 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       id: a.id || `acc-${Date.now()}-${idx}`,
       accountNumber: a.accountNumber.trim(),
       payerName: a.payerName.trim() || fullName,
-      addedAt: new Date().toISOString().slice(0, 10),
+      addedAt: todayInPrague(),
     }));
 
-    const now = new Date().toISOString().slice(0, 10);
-    const generatedVs = variableSymbol.trim() || customer?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
+    const now = todayInPrague();
+    const generatedVs = trimmedVs || customer?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
 
     submitLock.current = true;
     setIsSubmitting(true);
@@ -333,8 +341,10 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           name: fullName,
           phone: trimmedPhone,
           email: email.trim() || '',
-          street: address.trim() || '',
-          address: address.trim() || '',
+          street: '',
+          city: '',
+          zip: '',
+          address: address.trim(),
           ico: '',
           dic: '',
           note: note.trim() || '',
@@ -358,8 +368,10 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           name: fullName,
           phone: trimmedPhone,
           email: email.trim() || '',
-          street: address.trim() || '',
-          address: address.trim() || customer.address || '',
+          street: '',
+          city: '',
+          zip: '',
+          address: address.trim(),
           ico: customer.ico || customer.ic || '',
           dic: customer.dic || '',
           note: note.trim() || '',
@@ -465,24 +477,23 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   aria-describedby={errorMsg && errorField === "customerFirstName" ? "customer-form-error" : undefined}
                   value={firstName}
                   onChange={(e) => handleFirstNameChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink font-semibold text-xs"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink font-semibold text-xs"
                 />
               </div>
 
               <div>
                 <label htmlFor="customerLastName" className="block text-ink-secondary font-semibold mb-1">
-                  Příjmení <span className="text-danger font-bold">*</span>
+                  Příjmení <span className="text-muted font-normal text-xs">(u firmy nepovinné)</span>
                 </label>
                 <input
                   type="text"
-                  required
                   placeholder="např. Novák"
                   id="customerLastName"
                   aria-invalid={!!errorMsg && errorField === "customerLastName"}
                   aria-describedby={errorMsg && errorField === "customerLastName" ? "customer-form-error" : undefined}
                   value={lastName}
                   onChange={(e) => handleLastNameChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink font-semibold text-xs"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink font-semibold text-xs"
                 />
               </div>
             </div>
@@ -502,7 +513,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   aria-describedby={errorMsg && errorField === "customerPhone" ? "customer-form-error" : undefined}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink tabular-nums text-xs font-semibold"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink tabular-nums text-xs font-semibold"
                 />
               </div>
 
@@ -518,7 +529,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   aria-describedby={errorMsg && errorField === "customerEmail" ? "customer-form-error" : undefined}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink tabular-nums text-xs"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink tabular-nums text-xs"
                 />
               </div>
             </div>
@@ -536,9 +547,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   value={variableSymbol}
                   onChange={event=>setVariableSymbol(event.target.value)}
                   aria-invalid={errorField==='customerVs'}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink tabular-nums font-semibold text-xs"
+                  aria-describedby={[ 'customer-vs-hint', errorMsg && errorField === 'customerVs' ? 'customer-form-error' : undefined ].filter(Boolean).join(' ')}
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink tabular-nums font-semibold text-xs"
                   placeholder="Přidělí se při vytvoření"
                 />
+                <p id="customer-vs-hint" className="text-xs text-muted mt-1">
+                  Společný pro nové předpisy a doklady zákazníka; vystavené doklady zůstávají beze změny.
+                </p>
               </div>
 
               <div>
@@ -553,9 +568,6 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 />
               </div>
             </div>
-            <p className="text-xs text-muted -mt-2">
-              Společný pro nové předpisy a doklady zákazníka; vystavené doklady zůstávají beze změny.
-            </p>
 
             {/* Řádek 4: Adresa */}
             <div>
@@ -570,7 +582,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                 aria-describedby={errorMsg && errorField === "customerAddress" ? "customer-form-error" : undefined}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs"
+                className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs"
               />
             </div>
           </div>
@@ -602,7 +614,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                         handleAddAccount();
                       }
                     }}
-                    className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs focus:border-primary focus:outline-hidden"
+                    className="w-full px-2.5 py-1.5 bg-surface border border-field-border rounded-md tabular-nums text-xs focus:border-primary focus:outline-hidden"
                   />
                 </div>
 
@@ -627,7 +639,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                         handleAddAccount();
                       }
                     }}
-                    className="w-full px-2 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs text-center focus:border-primary focus:outline-hidden"
+                    className="w-full px-2 py-1.5 bg-surface border border-field-border rounded-md tabular-nums text-xs text-center focus:border-primary focus:outline-hidden"
                   />
                 </div>
 
@@ -648,7 +660,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                         handleAddAccount();
                       }
                     }}
-                    className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-md text-xs focus:border-primary focus:outline-hidden"
+                    className="w-full px-2.5 py-1.5 bg-surface border border-field-border rounded-md text-xs focus:border-primary focus:outline-hidden"
                     title="Jméno majitele účtu z bankovního výpisu (automaticky předvyplněno ze jména a příjmení)"
                   />
                 </div>
@@ -692,7 +704,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                           }}
                           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
                           aria-invalid={!!errorMsg && errorField === 'editAccountNumber'}
-                          className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs focus:border-primary focus:outline-hidden"
+                          className="w-full px-2.5 py-1.5 bg-surface border border-field-border rounded-md tabular-nums text-xs focus:border-primary focus:outline-hidden"
                         />
                       </div>
                       <span className="text-muted font-semibold text-sm select-none">/</span>
@@ -707,7 +719,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                           onChange={(event) => setEditBankCode(event.target.value.replace(/\D/g, '').slice(0, 4))}
                           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
                           aria-invalid={!!errorMsg && errorField === 'editBankCode'}
-                          className="w-full px-2 py-1.5 bg-surface border border-rule-strong rounded-md tabular-nums text-xs text-center focus:border-primary focus:outline-hidden"
+                          className="w-full px-2 py-1.5 bg-surface border border-field-border rounded-md tabular-nums text-xs text-center focus:border-primary focus:outline-hidden"
                         />
                       </div>
                       <div className="flex-[5] min-w-[8.75rem]">
@@ -718,11 +730,11 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                           value={editPayerName}
                           onChange={(event) => setEditPayerName(event.target.value)}
                           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleConfirmAccountEdit(); } }}
-                          className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-md text-xs focus:border-primary focus:outline-hidden"
+                          className="w-full px-2.5 py-1.5 bg-surface border border-field-border rounded-md text-xs focus:border-primary focus:outline-hidden"
                         />
                       </div>
-                      <button type="button" onClick={() => { setEditingAccountId(null); setErrorMsg(null); setErrorField(''); }} className="p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md shrink-0 cursor-pointer" title="Zrušit úpravu">
-                        <X className="w-3.5 h-3.5" />
+                      <button type="button" onClick={() => { setEditingAccountId(null); setErrorMsg(null); setErrorField(''); }} className="p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md shrink-0 cursor-pointer" aria-label="Zrušit úpravu" title="Zrušit úpravu">
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <button type="button" onClick={handleConfirmAccountEdit} className="px-3 py-1.5 bg-surface hover:bg-surface-hover text-ink border border-rule-strong rounded-md font-semibold text-xs shrink-0 cursor-pointer">Potvrdit</button>
                     </div>
@@ -745,17 +757,19 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                         type="button"
                         onClick={() => startAccountEdit(acc)}
                         className="p-1 text-muted hover:text-ink hover:bg-surface-subtle rounded transition-colors cursor-pointer"
+                        aria-label="Upravit účet"
                         title="Upravit účet"
                       >
-                        <Edit className="w-3.5 h-3.5" />
+                        <Edit className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRemoveAccount(acc.id)}
                         className="p-1 text-muted hover:text-danger hover:bg-danger-soft/40 rounded transition-colors cursor-pointer"
+                        aria-label="Odebrat účet"
                         title="Odebrat účet"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -780,7 +794,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               aria-describedby={errorMsg && errorField === "customerNote" ? "customer-form-error" : undefined}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs resize-none"
+              className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs resize-none"
             />
           </div>
 

@@ -42,7 +42,7 @@ export const ScheduleDetailModal: React.FC = () => {
     selectedScheduleId,
     setSelectedScheduleId,
     schedules,
-    customers,
+    allCustomers,
     devices,
     allocations,
     transactions,
@@ -60,6 +60,7 @@ export const ScheduleDetailModal: React.FC = () => {
   const [isConfirmingCredit, setIsConfirmingCredit] = useState(false);
   const [isApplyingCredit, setIsApplyingCredit] = useState(false);
   const modalRef = useRef<HTMLDivElement>(null);
+  const creditLock = useRef(false);
   const cashTriggerRef = useRef<HTMLButtonElement>(null);
   const adjustmentTriggerRef = useRef<HTMLButtonElement>(null);
   const pageOpenerRef = useRef<HTMLElement | null>(null);
@@ -91,8 +92,16 @@ export const ScheduleDetailModal: React.FC = () => {
     }
   }, [selectedScheduleId]);
 
+  useEffect(() => () => {
+    const opener = pageOpenerRef.current;
+    pageOpenerRef.current = null;
+    if (opener && document.body.contains(opener) && opener.getClientRects().length > 0 && !opener.closest('[inert]')) {
+      requestAnimationFrame(() => opener.focus({ preventScroll: true }));
+    }
+  }, []);
+
   const schedule = schedules.find((s) => s.id === selectedScheduleId);
-  const customer = schedule ? customers.find((c) => c.id === schedule.customerId) : null;
+  const customer = schedule ? allCustomers.find((c) => c.id === schedule.customerId) : null;
   const device = schedule ? devices.find((d) => d.id === schedule.deviceId) : null;
   const linkedAllocations = schedule ? validScheduleAllocations(schedule, allocations, transactions) : [];
 
@@ -111,7 +120,8 @@ export const ScheduleDetailModal: React.FC = () => {
 
   const today = todayInPrague();
   const isOverdue = schedule.dueDate < today && isPayableSchedule(schedule);
-  const canCashPay = can('payments.cash') && isPayableSchedule(schedule);
+  const isArchivedCustomer = Boolean(customer?.isArchived || schedule.customerIsArchived);
+  const canCashPay = can('payments.cash') && !isArchivedCustomer && isPayableSchedule(schedule);
   const canWriteOff = can('schedules.adjust') && schedule.status !== 'paid' && schedule.status !== 'cancelled' && schedule.remainingAmount > 0;
   const availableCredit = Number(customer?.creditBalance) || 0;
   const canApplyCredit = Boolean(
@@ -341,7 +351,8 @@ export const ScheduleDetailModal: React.FC = () => {
                           isLoading={isApplyingCredit}
                           loadingText="Započítávám…"
                           onClick={async () => {
-                            if (busy) return;
+                            if (creditLock.current || busy) return;
+                            creditLock.current = true;
                             setIsApplyingCredit(true);
                             try {
                               await batchMarkSchedulesPaid([schedule.id], 'Zápočet kreditu na předpis', true);
@@ -349,6 +360,7 @@ export const ScheduleDetailModal: React.FC = () => {
                             } catch {
                               /* Error toast is handled by batchMarkSchedulesPaid. */
                             } finally {
+                              creditLock.current = false;
                               setIsApplyingCredit(false);
                             }
                           }}

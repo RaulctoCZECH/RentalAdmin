@@ -320,9 +320,10 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
             type="button"
             onClick={() => setIsAddingMore(false)}
             className="p-1 text-muted hover:text-ink-secondary hover:bg-surface-hover/60 rounded transition-colors cursor-pointer"
+            aria-label="Zrušit přidávání"
             title="Zrušit přidávání"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -467,16 +468,27 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                           if (onDownloadFile) {
                             onDownloadFile(doc);
                           } else if (doc.fileDataUrl) {
+                            const match = /^data:(application\/pdf|image\/(?:jpeg|png|gif|webp|avif));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(doc.fileDataUrl);
+                            if (!match) {
+                              setInternalError('Nepodporovaný nebo poškozený obsah dokumentu.');
+                              return;
+                            }
+                            const binary = atob(match[2]);
+                            const bytes = new Uint8Array(binary.length);
+                            for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+                            const objectUrl = URL.createObjectURL(new Blob([bytes], { type: match[1].toLowerCase() }));
                             const a = document.createElement('a');
-                            a.href = doc.fileDataUrl;
+                            a.href = objectUrl;
                             a.download = docName;
                             a.click();
+                            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
                           }
                         }}
                         className="p-1.5 text-muted hover:text-primary-ink hover:bg-success-soft/60 rounded transition-colors cursor-pointer"
+                        aria-label="Stáhnout / Náhled"
                         title="Stáhnout / Náhled"
                       >
-                        <Download className="w-4 h-4" />
+                        <Download className="w-4 h-4" aria-hidden="true" />
                       </button>
                     )}
                     {onRemoveFile && (
@@ -488,9 +500,10 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                           onRemoveFile(idx, doc);
                         }}
                         className="p-1.5 text-muted hover:text-danger hover:bg-danger-soft rounded transition-colors cursor-pointer"
+                        aria-label="Smazat soubor"
                         title="Smazat soubor"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -564,9 +577,10 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   onDownload();
                 }}
                 className="p-1.5 text-ink-secondary hover:text-primary-ink hover:bg-success-soft/60 rounded transition-colors cursor-pointer"
+                aria-label="Stáhnout / Náhled"
                 title="Stáhnout / Náhled"
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
             {onClear && (
@@ -578,9 +592,10 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
                   onClear();
                 }}
                 className="p-1.5 text-ink-secondary hover:text-danger hover:bg-danger-soft rounded transition-colors cursor-pointer"
+                aria-label="Smazat soubor"
                 title="Smazat soubor"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -591,7 +606,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
 
       {/* Zobrazení chybového stavu */}
       {displayError && (
-        <div className="p-2.5 bg-danger-soft border border-danger-border rounded-md flex items-center gap-1.5 text-xs text-danger font-medium animate-in fade-in duration-150">
+        <div role="alert" className="p-2.5 bg-danger-soft border border-danger-border rounded-md flex items-center gap-1.5 text-xs text-danger font-medium animate-in fade-in duration-150">
           <AlertCircle className="w-4 h-4 text-danger shrink-0" />
           <span>{displayError}</span>
         </div>

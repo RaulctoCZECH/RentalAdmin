@@ -1,4 +1,5 @@
 import { czechCount } from '../../utils/formatters';
+import { formatRealIco } from '../../../server/src/shared/ico';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import { createPortal } from 'react-dom';
 import { useCan } from '../../context/AuthContext';
@@ -31,7 +32,7 @@ export const TransactionDetailModal: React.FC = () => {
     setSelectedScheduleId,
     setGlobalReceiptData,
     transactions,
-    customers,
+    allCustomers,
     devices,
     schedules,
     formatCurrency,
@@ -108,10 +109,10 @@ export const TransactionDetailModal: React.FC = () => {
 
   // Printable receipt metadata
   const firstAlloc = transaction.allocations[0];
-  const primaryCustomer = customers.find(c => c.id === (transaction.customerId || firstAlloc?.customerId));
+  const primaryCustomer = allCustomers.find(c => c.id === (transaction.customerId || firstAlloc?.customerId));
   const receiptItems = transaction.allocations.filter(Boolean).map((alloc) => {
     const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
-    const cust = customers.find((c) => c.id === alloc.customerId);
+    const cust = allCustomers.find((c) => c.id === alloc.customerId);
     const dev = devices.find((d) => d.id === alloc.deviceId);
     return {
       scheduleId: alloc.paymentScheduleId,
@@ -120,19 +121,19 @@ export const TransactionDetailModal: React.FC = () => {
       deviceName: dev?.name || 'Zařízení',
       deviceCode: dev?.code,
       vs: sch ? sch.vs : transaction.vs || '',
-      amount: alloc.amount,
+      amount: alloc.originalAmount ?? alloc.amount,
     };
   });
 
   const receiptData = {
     receiptNumber: receiptNumber || '',
-    date: transaction.date,
+    date: transaction.receiptSnapshot?.date || transaction.date,
     totalAmount: transaction.amount,
     cashierName: transaction.receivedByUsername || 'Neznámý uživatel',
     payerName: primaryCustomer?.name || transaction.payerDisplayName || transaction.counterAccountName || 'Plátce',
-    payerIc: primaryCustomer?.ic,
-    payerAddress: [primaryCustomer?.street, primaryCustomer?.city, primaryCustomer?.zip].filter(Boolean).join(', '),
-    purpose: displayNote !== '—' ? displayNote : (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet'),
+    payerIc: formatRealIco(primaryCustomer?.ic || primaryCustomer?.ico),
+    payerAddress: [primaryCustomer?.street, primaryCustomer?.city, primaryCustomer?.zip].filter(Boolean).join(', ') || primaryCustomer?.address || '',
+    purpose: transaction.receiptSnapshot?.purpose || (displayNote !== '—' ? displayNote : (isCash ? 'Příjmový pokladní doklad za pronájem zařízení' : 'Úhrada nájemného převodem na bankovní účet')),
     paymentType: (isCash ? 'cash' : 'bank') as 'cash' | 'bank',
     bankTransactionId: transaction.id,
     items: receiptItems,
@@ -197,15 +198,15 @@ export const TransactionDetailModal: React.FC = () => {
                 </strong>
               </div>
               <div>
-                {hasCreditHistory ? (
-                  <>
-                    <span className="text-muted text-xs font-medium">Do kreditu</span>
-                    <strong className="text-base font-semibold text-success">{formatCurrency(creditAmount)}</strong>
-                  </>
-                ) : transaction.status === 'cancelled' ? (
+                {transaction.status === 'cancelled' ? (
                   <>
                     <span className="text-muted text-xs font-medium">Stornováno</span>
                     <strong className="text-base font-semibold text-danger">{formatCurrency(transaction.amount)}</strong>
+                  </>
+                ) : hasCreditHistory ? (
+                  <>
+                    <span className="text-muted text-xs font-medium">Do kreditu</span>
+                    <strong className="text-base font-semibold text-success">{formatCurrency(creditAmount)}</strong>
                   </>
                 ) : (
                   <>
@@ -290,7 +291,7 @@ export const TransactionDetailModal: React.FC = () => {
                 {transaction.cancellationNote && (
                   <div className="pt-2 text-xs text-ink-secondary">
                     <div className="font-medium">Poznámka ke stornu</div>
-                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{transaction.cancellationNote}</p>
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{hideInternalIds(transaction.cancellationNote)}</p>
                   </div>
                 )}
               </div>
@@ -329,15 +330,17 @@ export const TransactionDetailModal: React.FC = () => {
             {transaction.allocations.length === 0 ? (
               <div className="py-5 px-4 rounded-[var(--radius-control)] border border-dashed border-rule-strong text-center bg-surface-subtle/35 space-y-1">
                 <div className="font-medium text-ink-secondary">
-                  {hasCreditHistory
-                    ? `Převedeno do volného kreditu (${formatCurrency(creditAmount)})`
-                    : 'Bez přiřazených předpisů'}
+                  {transaction.status === 'cancelled'
+                    ? 'Bez přiřazených předpisů'
+                    : hasCreditHistory
+                      ? `Převedeno do volného kreditu (${formatCurrency(creditAmount)})`
+                      : 'Bez přiřazených předpisů'}
                 </div>
-                {(hasCreditHistory || transaction.status === 'cancelled') && (
+                {(transaction.status === 'cancelled' || hasCreditHistory) && (
                   <p className="text-muted">
-                    {hasCreditHistory
-                      ? 'Platba navýšila kredit klienta a lze ji započítat v detailu neuhrazeného předpisu.'
-                      : 'Úhrady z této platby byly stornem zrušeny.'}
+                    {transaction.status === 'cancelled'
+                      ? 'Úhrady z této platby byly stornem zrušeny.'
+                      : 'Platba navýšila kredit klienta a lze ji započítat v detailu neuhrazeného předpisu.'}
                   </p>
                 )}
               </div>
@@ -444,7 +447,7 @@ export const TransactionDetailModal: React.FC = () => {
                 <button
                   type="button"
                   disabled={isConfirmingUnpair}
-                  onClick={() => { setGlobalReceiptData(receiptData); setSelectedTransactionId(null); }}
+                  onClick={() => setGlobalReceiptData(receiptData)}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-control transition-colors flex items-center gap-1.5 cursor-pointer border shrink-0 ${
                     isCash
                       ? 'text-success bg-success-soft hover:bg-success-soft/80 border-success-border'

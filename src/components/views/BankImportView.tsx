@@ -5,12 +5,14 @@ import {
   AlertCircle,
   CheckCircle2, Copy,
   FileText,
+  Info,
   LoaderCircle,
   RotateCcw,
   Upload,
 } from 'lucide-react';
-import { apiClient } from '../../api/client';
+import { ApiError, apiClient } from '../../api/client';
 import { useApp } from '../../context/AppContext';
+import { setFormDirty } from '../../hooks/dirtyRegistry';
 import { useFocusTrap, useOnEscape } from '../../hooks/useDismiss';
 import type { GpcCommitResult, GpcPreviewTransaction, GpcStatementPreview } from '../../types';
 import { czechCount, formatDate } from '../../utils/formatters';
@@ -29,15 +31,10 @@ function formatPaymentCount(value: number): string {
 
 function readGpcFile(file: File): Promise<string> {
   return file.arrayBuffer().then((buffer) => {
-    // ABO/GPC soubory bývají v CP1250; sledovaná pevná pole jsou ASCII.
-    const bytes = new Uint8Array(buffer);
-    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
-      return new TextDecoder('utf-8').decode(buffer);
-    }
     try {
-      return new TextDecoder('windows-1250').decode(buffer);
+      return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
     } catch {
-      return new TextDecoder('utf-8').decode(buffer);
+      return new TextDecoder('windows-1250').decode(buffer);
     }
   });
 }
@@ -56,9 +53,28 @@ export const BankImportView: React.FC = () => {
   const [isCommitting, setIsCommitting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stalePreviewError, setStalePreviewError] = useState(false);
   const [importOutcome, setImportOutcome] = useState<ImportOutcome | null>(null);
   const [statementInfo, setStatementInfo] = useState<GpcStatementPreview | null>(null);
+  const rawContentRef = useRef<string | null>(null);
+  const dirtyFormId = useRef(Symbol('bank-import'));
+  const hasUnsavedImportWork = (transactions.length > 0 && !importOutcome) || isCommitting;
   useFocusTrap(dialogRef, Boolean(importOutcome));
+
+  useEffect(() => {
+    setFormDirty(dirtyFormId.current, hasUnsavedImportWork);
+    if (!hasUnsavedImportWork) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedImportWork]);
+
+  useEffect(() => () => {
+    setFormDirty(dirtyFormId.current, false);
+  }, []);
 
   useEffect(() => {
     if (transactions.length > 0) previewRef.current?.focus();
@@ -89,10 +105,32 @@ export const BankImportView: React.FC = () => {
     setTransactions([]);
     setActiveFilter('all');
     setError(null);
+    setStalePreviewError(false);
     setImportOutcome(null);
     setStatementInfo(null);
+    rawContentRef.current = null;
     if (inputRef.current) inputRef.current.value = '';
     requestAnimationFrame(() => pickerRef.current?.focus());
+  };
+
+  const runPreview = async (content: string) => {
+    setIsParsing(true);
+    setError(null);
+    setStalePreviewError(false);
+    setActiveFilter('all');
+    setImportOutcome(null);
+    try {
+      const response = await apiClient.bank.previewGpc(content);
+      setStatementInfo(response);
+      setTransactions(response.payments);
+      if (response.payments.length === 0) {
+        setError('Výpis neobsahuje žádné příchozí platby k zaúčtování.');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Soubor se nepodařilo načíst.');
+    } finally {
+      setIsParsing(false);
+    }
   };
 
   const handleFile = async (file: File) => {
@@ -103,34 +141,54 @@ export const BankImportView: React.FC = () => {
       return;
     }
 
-    setIsParsing(true);
-    setError(null);
     setTransactions([]);
-    setActiveFilter('all');
     setFileName(file.name);
-    setImportOutcome(null);
     setStatementInfo(null);
+    rawContentRef.current = null;
     try {
-      const response = await apiClient.bank.previewGpc(await readGpcFile(file));
-      setStatementInfo(response);
-      setTransactions(response.payments);
-      if (response.payments.length === 0) {
-        setError('Výpis neobsahuje žádné příchozí platby. Výdajové záznamy byly ignorovány.');
-      }
+      const content = await readGpcFile(file);
+      rawContentRef.current = content;
+      await runPreview(content);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Soubor se nepodařilo načíst.');
-    } finally {
       setIsParsing(false);
+    } finally {
       requestAnimationFrame(() => pickerRef.current?.focus());
     }
   };
 
+  const refreshPreviewFromRaw = async () => {
+    if (!rawContentRef.current || isParsing || isCommitting) return;
+    await runPreview(rawContentRef.current);
+  };
+
+  const newTransactionsCount = useMemo(
+    () => transactions.filter(row => !row.isDuplicate).length,
+    [transactions],
+  );
+
   const commitStatement = async () => {
-    if (!mayCommit || transactions.length === 0 || isCommitting || importOutcome || transactions.every(row=>row.isDuplicate)) return;
+    if (!mayCommit || transactions.length === 0 || isCommitting || importOutcome || newTransactionsCount === 0) return;
     setIsCommitting(true);
     setError(null);
+    setStalePreviewError(false);
     try {
-      const result = await apiClient.bank.commitGpc(transactions);
+      const aggregated = {
+        committed: 0,
+        matched: 0,
+        unmatched: 0,
+        duplicates: 0,
+        results: [] as ImportOutcome['results'],
+      };
+      for (let offset = 0; offset < transactions.length; offset += 500) {
+        const chunkResult = await apiClient.bank.commitGpc(transactions.slice(offset, offset + 500));
+        aggregated.committed += chunkResult.committed;
+        aggregated.matched += chunkResult.matched;
+        aggregated.unmatched += chunkResult.unmatched;
+        aggregated.duplicates += chunkResult.duplicates;
+        aggregated.results.push(...chunkResult.results);
+      }
+      const result = aggregated;
       let refreshFailed = false;
       try {
         await refreshFinanceData();
@@ -146,6 +204,7 @@ export const BankImportView: React.FC = () => {
       });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Platby se nepodařilo zaúčtovat.';
+      setStalePreviewError(cause instanceof ApiError && cause.status === 409 && Boolean(rawContentRef.current));
       setError(message);
     } finally {
       setIsCommitting(false);
@@ -285,16 +344,35 @@ export const BankImportView: React.FC = () => {
                 {mayCommit && <button
                   type="button"
                   onClick={() => void commitStatement()}
-                  disabled={isCommitting || Boolean(importOutcome) || transactions.every(row=>row.isDuplicate)}
+                  disabled={isCommitting || Boolean(importOutcome) || newTransactionsCount === 0}
                   className="inline-flex h-8 min-h-8 items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 text-xs font-semibold text-on-solid hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   {isCommitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                  {isCommitting ? 'Zaúčtovávám výpis…' : `Zaúčtovat výpis (${formatPaymentCount(transactions.length)})`}
+                  {isCommitting ? 'Zaúčtovávám výpis…' : `Zaúčtovat výpis (${formatPaymentCount(newTransactionsCount)})`}
                 </button>}
               </div>
             </div>
+            {!mayCommit && (
+              <p role="status" className="mt-3 flex items-center gap-2 rounded-control border border-rule bg-surface-subtle px-3 py-2 text-xs text-ink-secondary">
+                <Info className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                <span>Vaše role má oprávnění pouze k náhledu GPC. Pro zaúčtování plateb je nutné oprávnění „Zaúčtovat GPC“.</span>
+              </p>
+            )}
             {error && (
-              <p role="alert" className="mt-3 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
+              <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger">
+                <span>{error}</span>
+                {stalePreviewError && rawContentRef.current && (
+                  <button
+                    type="button"
+                    disabled={isParsing || isCommitting}
+                    onClick={() => void refreshPreviewFromRaw()}
+                    className="inline-flex items-center gap-1.5 rounded-control border border-danger-border bg-surface px-2.5 py-1 text-xs font-semibold text-danger hover:bg-surface-subtle disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Obnovit náhled
+                  </button>
+                )}
+              </div>
             )}
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3">
@@ -387,7 +465,7 @@ export const BankImportView: React.FC = () => {
       )}
 
       {importOutcome && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-xs">
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="bank-import-result-title" className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-rule bg-surface shadow-popover">
             <div className="flex shrink-0 items-center gap-3 border-b border-rule p-4">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-success">

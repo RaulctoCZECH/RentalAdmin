@@ -10,7 +10,8 @@ import { useApp } from '../../context/AppContext';
 import { readPageSize, writePageSize } from '../../utils/pageSize';
 import { czechCount } from '../../utils/formatters';
 import { matchesSearch } from '../../utils/search';
-import { getScheduleAccountingPeriod, getScheduleEffectiveStatus, isPayableSchedule } from '../../utils/financeUtils';
+import { getScheduleAccountingPeriod, getScheduleEffectiveStatus, isActuallyPaidSchedule, isPayableSchedule } from '../../utils/financeUtils';
+import { statusPresentation } from '../../utils/statusPresentation';
 import { useConfirmation } from '../common/ConfirmDialog';
 import { StatusBadge } from '../common/StatusBadge';
 import { TablePagination } from '../common/TablePagination';
@@ -28,7 +29,8 @@ function shiftYearMonth(ym: string, delta: number): string {
 }
 
 export default function MonthlySchedulesView() {
-  const mayGenerate = useCan()('schedules.generate');
+  const can = useCan();
+  const mayGenerate = can('schedules.generate');
   const { schedules, allCustomers, devices, currentBillingPeriod, formatCurrency, formatDate, formatPeriod,
     setSelectedScheduleId, refreshFinanceData, addToast } = useApp();
   const confirm = useConfirmation();
@@ -89,16 +91,34 @@ export default function MonthlySchedulesView() {
       sum.scheduled += cents(schedule.scheduledAmount);
       sum.paid += cents(schedule.paidAmount);
       sum.remaining += cents(schedule.remainingAmount);
+      if (isPayableSchedule(schedule) && getScheduleEffectiveStatus(schedule) === 'overdue') {
+        sum.hasOverdue = true;
+      }
     }
     return sum;
-  }, { scheduled: 0n, paid: 0n, remaining: 0n });
+  }, { scheduled: 0n, paid: 0n, remaining: 0n, hasOverdue: false });
+  const statusSortRank: Record<string, number> = {
+    overdue: 0,
+    partially_paid: 1,
+    unpaid: 2,
+    pending: 2,
+    future: 3,
+    prepaid: 4,
+    paid: 5,
+    waived: 6,
+    cancelled: 7,
+  };
+  const getScheduleSortKey = (schedule: (typeof rows)[number]['schedule']) => {
+    const effective = getScheduleEffectiveStatus(schedule);
+    return schedule.status !== 'cancelled' && schedule.scheduledAmount === 0 ? 'waived' : effective;
+  };
   const filtered = rows.filter(({ schedule, customer, device }) => {
     if (!matchesSearch(search, customer, device?.name, device?.code, schedule.invoiceNumber, schedule.vs)) {
       return false;
     }
     if (statusFilter === 'unpaid') return isPayableSchedule(schedule);
     if (statusFilter === 'overdue') return getScheduleEffectiveStatus(schedule) === 'overdue';
-    if (statusFilter === 'paid') return schedule.status === 'paid';
+    if (statusFilter === 'paid') return isActuallyPaidSchedule(schedule);
     return true;
   });
   const sorted = sortRows(filtered, sort, {
@@ -107,7 +127,11 @@ export default function MonthlySchedulesView() {
     dueDate: row => row.schedule.dueDate,
     scheduled: row => row.schedule.scheduledAmount,
     remaining: row => row.schedule.status === 'cancelled' ? null : row.schedule.remainingAmount,
-    status: row => getScheduleEffectiveStatus(row.schedule),
+    status: row => {
+      const key = getScheduleSortKey(row.schedule);
+      const rank = statusSortRank[key] ?? 99;
+      return `${String(rank).padStart(2, '0')}-${statusPresentation.schedule[key]?.label ?? key}`;
+    },
   });
   const offset = (Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize))) - 1) * pageSize;
 
@@ -155,7 +179,9 @@ export default function MonthlySchedulesView() {
 
   return (
     <div className="workspace-page monthly-schedules">
-      <Link className="record-back-link lg:hidden" to="/dashboard"><ArrowLeft size={14} aria-hidden="true" />Zpět na přehled</Link>
+      {can('overview') && (
+        <Link className="record-back-link lg:hidden" to="/dashboard"><ArrowLeft size={14} aria-hidden="true" />Zpět na přehled</Link>
+      )}
       <div className="page-heading">
         <h2 className="page-title">Předpisy za měsíc</h2>
         <div className="record-actions">
@@ -165,7 +191,7 @@ export default function MonthlySchedulesView() {
               aria-label="Předchozí měsíc"
               disabled={preparing}
               onClick={() => filter('month', shiftYearMonth(month, -1))}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-rule-strong bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-50"
+              className="inline-flex size-11 sm:size-8 items-center justify-center rounded-control border border-field-border bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-55"
             >
               <ChevronLeft size={15} aria-hidden="true" />
             </button>
@@ -184,7 +210,7 @@ export default function MonthlySchedulesView() {
               aria-label="Následující měsíc"
               disabled={preparing || month >= currentBillingPeriod}
               onClick={() => filter('month', shiftYearMonth(month, 1))}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-rule-strong bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-40"
+              className="inline-flex size-11 sm:size-8 items-center justify-center rounded-control border border-field-border bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink disabled:opacity-55"
             >
               <ChevronRight size={15} aria-hidden="true" />
             </button>
@@ -200,7 +226,7 @@ export default function MonthlySchedulesView() {
         {([
           ['Předepsáno', totals.scheduled, 'text-ink'],
           ['Uhrazeno dosud', totals.paid, totals.paid > 0n ? 'text-success' : 'text-ink'],
-          ['Zbývá k úhradě', totals.remaining, totals.remaining > 0n ? 'text-danger' : 'text-ink'],
+          ['Zbývá k úhradě', totals.remaining, totals.remaining > 0n && totals.hasOverdue ? 'text-danger' : 'text-ink'],
         ] as const).map(([label, amount, tone]) => (
           <div key={label}>
             <dt className="text-xs text-muted">{label}</dt>

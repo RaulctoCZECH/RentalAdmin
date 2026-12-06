@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { SelectField } from '../ui/SelectField';
 import { FirstMonthBillingOptions, getRentalStartPreview, RentalStartBillingPreview } from './RentalStartBillingPreview';
 import './modal-workspace.css';
@@ -54,6 +55,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
     ''
   );
+  const hasVisibleSelectedDevice = Boolean(selectedDeviceId && matchingDevices.some(d => d.id === selectedDeviceId));
 
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId);
 
@@ -67,6 +69,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   const [monthlyRent, setMonthlyRent] = useState<number | string>('');
   const [dueDay, setDueDay] = useState<number | string>(selectedDevice?.dueDay ? Math.min(28, Math.max(1, selectedDevice.dueDay)) : defaultDueDay);
   const [location, setLocation] = useState('');
+  const mayBackfill = useCan()('rentals.finance');
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
   const billingPreview = getRentalStartPreview(startDate, endDate, monthlyRent, dueDay, firstMonthMode);
 
@@ -124,6 +127,18 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     }
   };
 
+  const handleDeviceQueryChange = (val: string) => {
+    setDeviceQuery(val);
+    if (selectedDeviceId) {
+      const stillVisible = stockDevices.some(
+        (d) => d.id === selectedDeviceId && matchesSearch(val, d.name, d.code, d.serialNumber, d.type),
+      );
+      if (!stillVisible) {
+        setSelectedDeviceId('');
+      }
+    }
+  };
+
   if (!isOpen) return null;
 
   const handleAddFile = (file: File, category: DocumentType) => {
@@ -172,9 +187,11 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
       setSubmitError(startDate ? 'Konec pronájmu nesmí předcházet začátku.' : 'Zadejte datum začátku pronájmu.');
       return;
     }
-    if (monthsBack > 12 && !confirmBackfill) {
+    if (monthsBack > 12 && (!mayBackfill || !confirmBackfill)) {
       setErrorField('startDate');
-      setSubmitError('Potvrďte zpětné doúčtování, nebo opravte datum začátku.');
+      setSubmitError(mayBackfill
+        ? 'Potvrďte zpětné doúčtování, nebo opravte datum začátku.'
+        : 'Zpětné doúčtování starší než 12 měsíců může potvrdit Správce.');
       return;
     }
 
@@ -266,13 +283,13 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                 <label htmlFor="assign-to-cust-device-select" className="block text-ink-secondary font-semibold mb-1.5">
                   Výběr volného zařízení ze skladu <span className="text-danger">*</span>
                 </label>
-                <input id="assign-to-cust-device-query" data-no-dirty aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => setDeviceQuery(e.target.value)} className="w-full px-3 py-2 mb-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink" />
+                <input id="assign-to-cust-device-query" data-no-dirty aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => handleDeviceQueryChange(e.target.value)} className="w-full px-3 py-2 mb-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink" />
                 <SelectField
                   id="assign-to-cust-device-select"
                   required
-                  value={selectedDeviceId ?? ''}
+                  value={hasVisibleSelectedDevice ? selectedDeviceId : ''}
                   onChange={(e) => handleDeviceChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink text-xs font-semibold cursor-pointer"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:outline-hidden text-ink text-xs font-semibold cursor-pointer"
                 >
                   <option value="">Vyberte zařízení ze skladu</option>
                   {matchingDevices.map((d) => (
@@ -300,7 +317,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   />
                   {monthsBack > 1 && <div role="status" className="mt-1.5 p-2.5 bg-warning-soft/60 border border-warning-border rounded-md text-xs text-warning">
                     Začátek je o {monthsBack} měsíců v minulosti. Vznikne až {monthsBack + 1} předpisů po {formatCurrency(Number(monthlyRent) || 0)} podle režimu prvního měsíce a data konce.
-                    {monthsBack > 12 && <label className="mt-1.5 flex items-start gap-1.5 font-semibold cursor-pointer">
+                    {mayBackfill && monthsBack > 12 && <label className="mt-1.5 flex items-start gap-1.5 font-semibold cursor-pointer">
                       <input type="checkbox" checked={confirmBackfill} onChange={(event) => setConfirmBackfill(event.target.checked)} />
                       <span>Potvrzuji zpětné doúčtování.</span>
                     </label>}
@@ -336,7 +353,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                       step="1"
                       value={monthlyRent ?? ''}
                       onChange={handleMonthlyRentChange}
-                      className="w-full pl-3 pr-8 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink tabular-nums text-xs font-semibold"
+                      className="w-full pl-3 pr-8 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:outline-hidden text-ink tabular-nums text-xs font-semibold"
                     />
                     <span className="absolute right-3 top-2 text-ink-secondary font-medium">Kč</span>
                   </div>
@@ -358,7 +375,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                       value={dueDay ?? ''}
                       onChange={handleDueDayChange}
                       onBlur={handleDueDayBlur}
-                      className="w-full pl-3 pr-14 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink tabular-nums text-xs font-semibold"
+                      className="w-full pl-3 pr-14 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:outline-hidden text-ink tabular-nums text-xs font-semibold"
                     />
                     <span className="absolute right-3 top-2 text-ink-secondary font-medium text-xs">. den</span>
                   </div>
@@ -388,7 +405,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   placeholder={`např. ${[customer.street, customer.city].filter(Boolean).join(', ') || customer.address || 'Kancelář, Pobočka...'}`}
                   value={location ?? ''}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink text-xs"
+                  className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:outline-hidden text-ink text-xs"
                 />
               </div>
 
@@ -435,7 +452,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || stockDevices.length === 0 || !selectedDeviceId}
+              disabled={isSubmitting || stockDevices.length === 0 || !hasVisibleSelectedDevice}
               className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded-control transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />

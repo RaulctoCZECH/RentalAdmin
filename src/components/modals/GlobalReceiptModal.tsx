@@ -1,4 +1,5 @@
 import { hideInternalIds } from '../../utils/paymentPresentation';
+import { formatRealIco } from '../../../server/src/shared/ico';
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ReceiptModal } from './ReceiptModal';
@@ -30,8 +31,11 @@ export const GlobalReceiptModal: React.FC = () => {
         ...(cash && {
           providerDetails: transaction.receiptSnapshot?.providerDetails ?? {},
           payerName: transaction.receiptSnapshot?.payerName ?? 'Neuvedeno',
-          payerIc: transaction.receiptSnapshot?.payerIc,
+          payerIc: formatRealIco(transaction.receiptSnapshot?.payerIc),
           payerAddress: transaction.receiptSnapshot?.payerAddress,
+        }),
+        ...(!cash && {
+          payerIc: formatRealIco(transaction?.receiptSnapshot?.payerIc ?? globalReceiptData.payerIc),
         }),
         cashierName:
           transaction?.receiptSnapshot?.cashierName ||
@@ -39,9 +43,10 @@ export const GlobalReceiptModal: React.FC = () => {
         historicalDetailsUnverified:
           Boolean(globalReceiptData.historicalDetailsUnverified || (cash && !transaction.receiptSnapshot?.items)),
         totalAmount: transaction?.amount ?? globalReceiptData.totalAmount,
+        date: (cash && transaction?.receiptSnapshot?.date) ? transaction.receiptSnapshot.date : globalReceiptData.date,
         items: cash ? (transaction.receiptSnapshot?.items ?? items ?? []) : items?.length ? items : globalReceiptData.items,
         cancelled: transaction?.status === 'cancelled',
-        purpose: hideInternalIds(globalReceiptData.purpose),
+        purpose: hideInternalIds((cash && transaction?.receiptSnapshot?.purpose) ? transaction.receiptSnapshot.purpose : globalReceiptData.purpose),
         cancellationNote: [
           transaction?.status === 'cancelled'
             ? `Stornoval: ${transaction.cancelledByUsername || 'Neznámý uživatel'}`

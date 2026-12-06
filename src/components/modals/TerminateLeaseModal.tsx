@@ -8,11 +8,11 @@ import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { readFileDataUrl } from '../../utils/readFileDataUrl';
-import { czechCount, formatFileSize } from '../../utils/formatters';
+import { czechCount, formatFileSize, wholeCrownsError } from '../../utils/formatters';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { dateOnlySchema, moneySchema } from '../../../server/src/shared/contracts';
 import { terminationRentCents } from '../../../server/src/shared/terminationSettlement';
-import { cents, maxCents, minCents } from '../../../server/src/shared/money';
+import { cents, decimal, maxCents, minCents } from '../../../server/src/shared/money';
 import { getErrorMessage } from '../../utils/errors';
 import './modal-workspace.css';
 
@@ -26,7 +26,7 @@ interface TerminateLeaseModalProps {
   onSuccess?: (isBuyout: boolean) => void;
 }
 
-const calculateProratedAmount = (monthlyRent: number, returnDateStr: string, rentStartDateStr: string | null) => {
+const calculateProratedAmount = (monthlyRent: number, quantity: number, returnDateStr: string, rentStartDateStr: string | null) => {
   if (!returnDateStr || !monthlyRent) return { amount: 0, days: 0, totalDays: 30, formattedDate: '' };
   const d = new Date(`${returnDateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return { amount: 0, days: 0, totalDays: 30, formattedDate: '' };
@@ -43,7 +43,7 @@ const calculateProratedAmount = (monthlyRent: number, returnDateStr: string, ren
   const numerator = Math.max(0, day - startDay + 1);
 
   const amount = !rentStartDateStr || returnDateStr >= rentStartDateStr
-    ? Number(terminationRentCents(monthlyRent, 1, 'prorated', d, rentStartDateStr || undefined)) / 100
+    ? Number(terminationRentCents(monthlyRent, quantity, 'prorated', d, rentStartDateStr || undefined)) / 100
     : 0;
   const formattedDate = `${day}. ${month + 1}. ${year}`;
 
@@ -68,8 +68,25 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
   const [isBuyout, setIsBuyout] = useState(false);
   const [buyoutPrice, setBuyoutPrice] = useState<string>('');
   const [buyoutPaymentMethod, setBuyoutPaymentMethod] = useState<'cash' | 'bank'>('cash');
-  const parsedBuyoutPrice = moneySchema.safeParse(buyoutPrice || '0');
-  const buyoutAmount = parsedBuyoutPrice.success ? Number(parsedBuyoutPrice.data) : 0;
+  const [buyoutTouched, setBuyoutTouched] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const trimmedBuyoutPrice = buyoutPrice.trim();
+  const buyoutCrownErr = isBuyout ? wholeCrownsError(trimmedBuyoutPrice) : null;
+  const parsedBuyoutPrice = isBuyout && !buyoutCrownErr && trimmedBuyoutPrice ? moneySchema.safeParse(trimmedBuyoutPrice) : null;
+  const buyoutCents = parsedBuyoutPrice?.success ? cents(parsedBuyoutPrice.data) : 0n;
+  const buyoutAmount = Number(buyoutCents) / 100;
+  const buyoutPriceError = !isBuyout
+    ? null
+    : !trimmedBuyoutPrice
+      ? 'Zadejte kupní cenu.'
+      : buyoutCrownErr
+        ? buyoutCrownErr
+        : !parsedBuyoutPrice?.success
+          ? 'Zadejte platnou kupní cenu v celých korunách.'
+          : buyoutCents <= 0n
+            ? 'Kupní cena musí být vyšší než 0 Kč.'
+            : null;
+  const showBuyoutError = Boolean(buyoutPriceError && (buyoutTouched || submitAttempted || trimmedBuyoutPrice !== ''));
 
   // Documents to attach to termination (multi-upload)
   const targetRentalId = device.rentalId || device.id;
@@ -82,9 +99,14 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
   useEffect(() => {
     setUploadDocType(isBuyout ? 'purchase_agreement' : 'return_protocol');
-  }, [isBuyout]);
+    setBuyoutTouched(false);
+    setSubmitAttempted(false);
+  }, [isBuyout, isOpen]);
 
-  const proratedInfo = calculateProratedAmount(device.monthlyRent || 0, returnDate, device.rentStartDate || device.startDate);
+  const monthlyRent = device.monthlyRent ?? 0;
+  const quantity = device.rentalQuantity ?? 1;
+  const rentStartIso = device.rentStartDate || device.startDate || '';
+  const proratedInfo = calculateProratedAmount(monthlyRent, quantity, returnDate, rentStartIso);
 
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
@@ -104,11 +126,11 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
     schedule.rentalId === targetRentalId &&
     (schedule.period === 'ODKUP' || schedule.period < returnPeriod)
   );
-  const unpaidTotal = unpaidSchedules.reduce((sum, schedule) => sum + schedule.remainingAmount, 0);
+  const unpaidCents = unpaidSchedules.reduce((sum, schedule) => sum + cents(schedule.remainingAmount), 0n);
+  const unpaidTotal = Number(unpaidCents) / 100;
 
   // Validace data: ne v budoucnu a až po začátku pronájmu (shodně se serverem).
   const todayIso = todayInPrague();
-  const rentStartIso = device.rentStartDate || device.startDate || '';
   const returnDateError = !dateOnlySchema.safeParse(returnDate).success
     ? 'Zadejte platné datum ukončení pronájmu.'
     : returnDate > todayIso
@@ -118,20 +140,25 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
     : null;
   // Již zaplacená část vyúčtovávaného měsíce se z doplatku odečítá.
   const returnPeriodSchedule = schedules.find((schedule) =>
-    schedule.rentalId === targetRentalId && schedule.period === returnPeriod && schedule.status !== 'cancelled'
+    schedule.rentalId === targetRentalId && schedule.period === returnPeriod
   );
-  const alreadyPaidThisPeriod = returnPeriodSchedule?.paidAmount ?? 0;
+  const writtenOff = returnPeriodSchedule?.status === 'cancelled';
+  const alreadyPaidThisPeriod = writtenOff ? 0 : returnPeriodSchedule?.paidAmount ?? 0;
   const agreedReduction = (returnPeriodSchedule?.adjustments ?? []).reduce((sum, adjustment) => sum + cents(adjustment.amount), 0n);
-  const discountedTarget = returnDateError ? 0n : maxCents(0n, terminationRentCents(
-    device.monthlyRent || 0, 1, settlementMode, new Date(`${returnDate}T00:00:00Z`), rentStartIso || undefined,
+  const discountedTarget = returnDateError || writtenOff ? 0n : maxCents(0n, terminationRentCents(
+    monthlyRent, quantity, settlementMode, new Date(`${returnDate}T00:00:00Z`), rentStartIso || undefined, device.firstMonthMode ?? 'prorated',
   ) - agreedReduction);
   const settlementTarget = agreedReduction > 0n && returnPeriodSchedule ? minCents(discountedTarget, cents(returnPeriodSchedule.scheduledAmount)) : discountedTarget;
-  const settlementAmount = Number(maxCents(0n, settlementTarget - cents(alreadyPaidThisPeriod))) / 100;
+  const settlementCents = maxCents(0n, settlementTarget - cents(alreadyPaidThisPeriod));
+  const settlementAmount = Number(settlementCents) / 100;
   const futurePaid = schedules.filter(schedule => schedule.rentalId === targetRentalId && schedule.status !== 'cancelled' && /^\d{4}-\d{2}$/.test(schedule.period) && schedule.period > returnPeriod).reduce((sum, schedule) => sum + cents(schedule.paidAmount), 0n);
   const creditAmount = Number(maxCents(0n, cents(alreadyPaidThisPeriod) - settlementTarget) + futurePaid) / 100;
-  const buyoutAmt = isBuyout ? buyoutAmount : 0;
-  const totalDue = Number(cents(settlementAmount) + cents(buyoutAmt.toFixed(2))) / 100;
-  const totalCustomerDue = Number(cents(totalDue) + cents(unpaidTotal)) / 100;
+  const effectiveBuyoutCents = isBuyout && !buyoutPriceError ? buyoutCents : 0n;
+  const buyoutAmt = Number(effectiveBuyoutCents) / 100;
+  const totalDueCents = settlementCents + effectiveBuyoutCents;
+  const totalDue = Number(totalDueCents) / 100;
+  const totalCustomerDueCents = totalDueCents + unpaidCents;
+  const totalCustomerDue = Number(totalCustomerDueCents) / 100;
 
   const handleAddFile = (file: File, category: DocumentType) => {
     confirmClose.markDirty();
@@ -150,7 +177,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitLock.current || returnDateError || attachmentError || (isBuyout && buyoutAmount <= 0)) return;
+    setSubmitAttempted(true);
+    if (submitLock.current || returnDateError || attachmentError || (isBuyout && Boolean(buyoutPriceError))) return;
     submitLock.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
@@ -171,7 +199,8 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
         isBuyout ? buyoutAmount : undefined,
         isBuyout ? buyoutPaymentMethod : undefined,
         isBuyout && customer ? customer.id : undefined,
-        attachments
+        attachments,
+        { scheduled: decimal(settlementTarget), remaining: decimal(maxCents(0n, settlementTarget - cents(alreadyPaidThisPeriod))) },
       );
 
       if (isBuyout && customer) {
@@ -187,6 +216,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
       onSuccess?.(isBuyout);
       onClose();
     } catch (error) {
+      await refreshFinanceData().catch(() => undefined);
       setSubmitError(getErrorMessage(error));
     } finally {
       submitLock.current = false;
@@ -225,7 +255,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
         </div>
 
         {/* Content Form */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="dialog-body space-y-5 text-xs overflow-y-auto min-h-0 flex-1 bg-surface">
             {/* Section A — Rental context & Section B — Termination date */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
@@ -253,6 +283,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   required
                   value={returnDate}
                   onChange={setReturnDate}
+                  min={rentStartIso || undefined}
                   max={todayIso}
                   aria-invalid={Boolean(returnDateError)}
                   aria-describedby={returnDateError ? 'return-date-error' : undefined}
@@ -284,7 +315,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                   type="checkbox"
                   checked={isBuyout}
                   onChange={(e) => setIsBuyout(e.target.checked)}
-                  className="w-4 h-4 text-primary border-rule-strong rounded focus:ring-primary cursor-pointer"
+                  className="w-4 h-4 text-primary border-field-border rounded focus:ring-primary cursor-pointer"
                 />
                 <span className="font-semibold text-ink">
                   Ukončit formou odkupu zařízení zákazníkem
@@ -303,9 +334,17 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                       step="1"
                       value={buyoutPrice}
                       onChange={(e) => setBuyoutPrice(e.target.value)}
+                      onBlur={() => setBuyoutTouched(true)}
+                      aria-invalid={showBuyoutError}
+                      aria-describedby={showBuyoutError ? 'terminate-buyout-price-error' : undefined}
                       placeholder="např. 5000"
-                      className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden tabular-nums font-semibold text-ink text-xs"
+                      className={`w-full px-3 py-2 bg-surface border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden tabular-nums font-semibold text-ink text-xs ${showBuyoutError ? 'border-danger-border ring-danger-border' : 'border-field-border'}`}
                     />
+                    {showBuyoutError && (
+                      <p id="terminate-buyout-price-error" role="alert" className="text-danger text-xs font-medium mt-1">
+                        {buyoutPriceError}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <span className="block text-ink-secondary font-semibold mb-1.5">Způsob úhrady odkupu</span>
@@ -457,7 +496,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                 placeholder={isBuyout ? "např. Zákazník se rozhodl zařízení odkoupit po skončení nájmu." : "např. Řádné ukončení smlouvy, zařízení v pořádku převzato do centrálního skladu."}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs resize-none"
+                className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs resize-none"
               />
             </div>
 
@@ -497,9 +536,13 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
                     onCategoryChange={(cat) => setUploadDocType(cat)}
                     label="Nahrát podepsaný soubor (PDF, obrázky)"
                     formatHint="PDF, obrázky (max. 10 MB na soubor, 18 MB celkem)"
-                    error={attachmentError || undefined}
                   />
                 </div>
+              )}
+              {attachmentError && (
+                <p role="alert" className="px-3.5 py-2 border-t border-danger-border bg-danger-soft text-xs font-medium text-danger">
+                  {attachmentError}
+                </p>
               )}
             </div>
 
@@ -536,7 +579,7 @@ export const TerminateLeaseModal: React.FC<TerminateLeaseModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !!returnDateError || !!attachmentError || (isBuyout && (!parsedBuyoutPrice.success || buyoutAmount <= 0))}
+                disabled={isSubmitting || !!returnDateError || !!attachmentError || (isBuyout && trimmedBuyoutPrice !== '' && Boolean(buyoutPriceError))}
                 className="px-4 py-1.5 text-xs font-semibold text-on-solid rounded-control transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-primary hover:bg-primary-hover"
               >
                 {isBuyout ? <ShoppingBag className="w-4 h-4" /> : <Archive className="w-4 h-4" />}

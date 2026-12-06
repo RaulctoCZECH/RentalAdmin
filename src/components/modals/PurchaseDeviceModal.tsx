@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { X, ShoppingBag, CheckCircle2, Search, User, MapPin, Phone, Mail } from 'lucide-react';
 import { Device, Customer, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useCan } from '../../context/AuthContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
@@ -28,6 +29,8 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
   onSuccess,
 }) => {
   const { customers, sellDevice, addCustomer, addToast, refreshFinanceData, refreshDevices } = useApp();
+  const can = useCan();
+  const canCreateCustomer = can('customers.create');
 
   const modalRef = useRef<HTMLDivElement>(null);
   const submitLock = useRef(false);
@@ -44,8 +47,6 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
     name: '',
     email: '',
     phone: '',
-    ic: '',
-    dic: '',
     address: ''
   });
 
@@ -180,7 +181,21 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
       return;
     }
     if (!soldAt) { setSubmitError('Vyplňte datum prodeje.'); return; }
-    if (isCreatingNewCustomer && !newCustomer.name.trim()) { setSubmitError('Vyplňte jméno kupujícího.'); return; }
+    if (isCreatingNewCustomer) {
+      if (!newCustomer.name.trim()) { setSubmitError('Vyplňte jméno kupujícího.'); return; }
+      const trimmedEmail = newCustomer.email.trim();
+      if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        setSubmitError('Zadejte platnou e-mailovou adresu kupujícího.');
+        return;
+      }
+      const trimmedPhone = newCustomer.phone.trim();
+      if (trimmedPhone) {
+        if (/[A-Za-zÀ-ž]/.test(trimmedPhone) || trimmedPhone.replace(/\D/g, '').length < 9) {
+          setSubmitError('Telefon kupujícího musí obsahovat alespoň 9 číslic a nesmí obsahovat písmena.');
+          return;
+        }
+      }
+    }
 
     submitLock.current = true;
     setIsSubmitting(true);
@@ -191,13 +206,12 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
         if (!newCustomer.name.trim()) throw new Error('Zadejte jméno zákazníka.');
         const createdCust = await addCustomer({
           name: newCustomer.name.trim(),
-          email: newCustomer.email,
-          phone: newCustomer.phone,
-          ic: newCustomer.ic,
-          ico: newCustomer.ic,
-          dic: newCustomer.dic,
-          address: newCustomer.address,
-          createdDate: new Date().toISOString().slice(0, 10),
+          email: newCustomer.email.trim(),
+          phone: newCustomer.phone.trim(),
+          address: newCustomer.address.trim(),
+          ico: '',
+          dic: '',
+          createdDate: todayInPrague(),
           note: '',
           variableSymbol: '',
           bankAccounts: [],
@@ -297,14 +311,14 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   >
                     Existující zákazník
                   </button>
-                  <button
+                  {canCreateCustomer && <button
                     type="button"
                     aria-pressed={isCreatingNewCustomer}
                     onClick={() => setIsCreatingNewCustomer(true)}
                     className={`px-3 py-1 rounded-sm text-xs font-semibold transition-colors cursor-pointer ${isCreatingNewCustomer ? 'bg-surface shadow-2xs text-ink' : 'text-muted hover:text-ink-secondary'}`}
                   >
                     + Vytvořit nového
-                  </button>
+                  </button>}
                 </div>
               </div>
 
@@ -331,17 +345,18 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                       className={`w-full py-2 pl-9 pr-9 bg-surface border rounded-md focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
                         customerId
                           ? 'border-primary bg-primary-soft/20 text-ink font-semibold'
-                          : 'border-rule-strong text-ink'
+                          : 'border-field-border text-ink'
                       }`}
                     />
                     {(customerSearchInput || customerId) && (
                       <button
                         type="button"
                         onClick={handleClearCustomer}
+                        aria-label="Vymazat výběr"
                         title="Vymazat výběr"
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink hover:bg-surface-raised rounded-full transition-colors"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     )}
 
@@ -393,7 +408,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                         name="buyerName"
                         value={newCustomer.name}
                         onChange={e => setNewCustomer({...newCustomer, name: e.target.value})}
-                        className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
+                        className="w-full pl-9 pr-3 py-2 border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
                         placeholder="Jan Novák"
                       />
                     </div>
@@ -408,7 +423,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                         name="buyerEmail"
                         value={newCustomer.email}
                         onChange={e => setNewCustomer({...newCustomer, email: e.target.value})}
-                        className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
+                        className="w-full pl-9 pr-3 py-2 border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
                         placeholder="email@domena.cz"
                       />
                     </div>
@@ -422,7 +437,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                         name="buyerPhone"
                         value={newCustomer.phone}
                         onChange={e => setNewCustomer({...newCustomer, phone: e.target.value})}
-                        className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink tabular-nums"
+                        className="w-full pl-9 pr-3 py-2 border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink tabular-nums"
                         placeholder="+420 123 456 789"
                       />
                     </div>
@@ -436,7 +451,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                         name="buyerAddress"
                         value={newCustomer.address}
                         onChange={e => setNewCustomer({...newCustomer, address: e.target.value})}
-                        className="w-full pl-9 pr-3 py-2 border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
+                        className="w-full pl-9 pr-3 py-2 border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary bg-surface text-ink"
                         placeholder="Ulice, Město, PSČ"
                       />
                     </div>
@@ -464,7 +479,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                     value={buyoutPrice}
                     onChange={(e) => setBuyoutPrice(e.target.value)}
                     placeholder="např. 15000"
-                    className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden tabular-nums font-semibold text-ink text-xs"
+                    className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden tabular-nums font-semibold text-ink text-xs"
                   />
                 </div>
                 <div>
@@ -474,6 +489,7 @@ export const PurchaseDeviceModal: React.FC<PurchaseDeviceModalProps> = ({
                   <CzechDateInput
                     id="purchase-sale-date"
                     required
+                    max={todayInPrague()}
                     value={soldAt}
                     onChange={setSoldAt}
                   />

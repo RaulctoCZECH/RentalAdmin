@@ -1,10 +1,11 @@
 import { Printer } from 'lucide-react';
+import { formatRealIco } from '../../../server/src/shared/ico';
 import { useApp } from '../../context/AppContext';
 import type { BankTransaction } from '../../types';
 import { paymentConfirmationNumber } from '../../utils/paymentPresentation';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 
-export function PaymentReceiptButton({ transaction, onOpen, disabled }: { transaction: BankTransaction; onOpen: () => void; disabled?: boolean }) {
+export function PaymentReceiptButton({ transaction, onOpen, disabled }: { transaction: BankTransaction; onOpen?: () => void; disabled?: boolean }) {
   const { setGlobalReceiptData, customers, devices, schedules } = useApp();
   const receiptNumber = paymentConfirmationNumber(transaction);
   if (!receiptNumber) return null;
@@ -19,12 +20,12 @@ export function PaymentReceiptButton({ transaction, onOpen, disabled }: { transa
     }`}
     onClick={() => {
       const customer = customers.find(c => c.id === (transaction.customerId || transaction.allocations[0]?.customerId));
-      onOpen();
+      onOpen?.();
       setGlobalReceiptData({
         receiptNumber, date: transaction.date, totalAmount: transaction.amount,
         paymentType: isCash ? 'cash' : 'bank', bankTransactionId: transaction.id,
         cashierName: transaction.receivedByUsername || 'Neznámý uživatel', payerName: customer?.name || transaction.counterAccountName || 'Plátce',
-        payerIc: customer?.ic, payerAddress: [customer?.street, customer?.city, customer?.zip].filter(Boolean).join(', '),
+        payerIc: formatRealIco(customer?.ic || customer?.ico), payerAddress: [customer?.street, customer?.city, customer?.zip].filter(Boolean).join(', ') || customer?.address || '',
         purpose: getPaymentDisplayNote(transaction),
         items: transaction.allocations.map(a => {
           const schedule = schedules.find(s => s.id === a.paymentScheduleId);

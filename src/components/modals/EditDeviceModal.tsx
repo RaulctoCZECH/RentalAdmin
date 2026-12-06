@@ -1,3 +1,4 @@
+import { todayInPrague } from '../../../server/src/shared/dates';
 import { useCan } from '../../context/AuthContext';
 import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
@@ -36,7 +37,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   onSuccess,
 }) => {
   const can = useCan();
-  const { updateDevice, customers, addToast } = useApp();
+  const { updateDevice, allCustomers, addToast } = useApp();
 
   // Basic device fields
   const [name, setName] = useState(device.name);
@@ -47,15 +48,15 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   // Lease-specific fields (when device is assigned to a customer)
   const isAssigned = Boolean(device.customerId);
   const assignedCustomer = useMemo(
-    () => customers.find((c) => c.id === device.customerId),
-    [customers, device.customerId]
+    () => allCustomers.find((c) => c.id === device.customerId),
+    [allCustomers, device.customerId]
   );
 
   const [monthlyRent, setMonthlyRent] = useState<number | string>(device.monthlyRent || 0);
   const [dueDay, setDueDay] = useState<number | string>(
     device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15
   );
-  const [startDate, setStartDate] = useState(device.startDate || new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(device.startDate || todayInPrague());
   const [endDate, setEndDate] = useState(device.endDate || '');
   const [location, setLocation] = useState(device.location || '');
 
@@ -81,49 +82,52 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const saveLock = useRef(false);
+  const initializedDeviceIdRef = useRef<string | null>(null);
   const hasDeviceChanges = () => name.trim() !== device.name.trim()
     || type !== device.type
     || (can('rentals.finance') && attachedDocs.some(doc => Boolean(doc.file)))
     || (isAssigned && (
       Number(monthlyRent) !== Number(device.monthlyRent || 0)
       || Number(dueDay) !== (device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15)
-      || startDate !== (device.startDate || new Date().toISOString().slice(0, 10))
       || endDate !== (device.endDate || '')
       || location.trim() !== (device.location || '').trim()
     ));
   const confirmClose = useDirtyForm(modalRef, () => { if (!saveLock.current) onClose(); }, isOpen, hasDeviceChanges);
 
-  // Sync state when device prop changes
+  // Sync state only when drawer opens or device ID changes (ignore background refreshes)
   useEffect(() => {
-    if (device) {
-      setName(device.name);
-      setType(device.type);
-
-      setCode(device.code || '');
-      setSerialNumber(device.serialNumber || '');
-      setMonthlyRent(device.monthlyRent || 0);
-      setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
-      setStartDate(device.startDate || new Date().toISOString().slice(0, 10));
-      setEndDate(device.endDate || '');
-      setLocation(device.location || '');
-      if (device.handoverProtocol) {
-        setAttachedDocs([
-          {
-            id: device.handoverProtocol.id || 'initial-protocol',
-            name: device.handoverProtocol.fileName,
-            size: device.handoverProtocol.fileSize || '150 kB',
-            category: device.handoverProtocol.category || 'handover_protocol',
-            fileDataUrl: device.handoverProtocol.fileDataUrl,
-            uploadedAt: device.handoverProtocol.uploadedAt,
-          },
-        ]);
-      } else {
-        setAttachedDocs([]);
-      }
-      setUploadError(null);
-      setDocCategory('handover_protocol');
-
+    if (!isOpen) {
+      initializedDeviceIdRef.current = null;
+      return;
     }
+    if (initializedDeviceIdRef.current === device.id) return;
+    initializedDeviceIdRef.current = device.id;
+    setName(device.name);
+    setType(device.type);
+
+    setCode(device.code || '');
+    setSerialNumber(device.serialNumber || '');
+    setMonthlyRent(device.monthlyRent || 0);
+    setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15);
+    setStartDate(device.startDate || todayInPrague());
+    setEndDate(device.endDate || '');
+    setLocation(device.location || '');
+    if (device.handoverProtocol) {
+      setAttachedDocs([
+        {
+          id: device.handoverProtocol.id || 'initial-protocol',
+          name: device.handoverProtocol.fileName,
+          size: device.handoverProtocol.fileSize || '150 kB',
+          category: device.handoverProtocol.category || 'handover_protocol',
+          fileDataUrl: device.handoverProtocol.fileDataUrl,
+          uploadedAt: device.handoverProtocol.uploadedAt,
+        },
+      ]);
+    } else {
+      setAttachedDocs([]);
+    }
+    setUploadError(null);
+    setDocCategory('handover_protocol');
   }, [device, isOpen]);
 
   useOnClickOutside(modalRef, () => { if (!saveLock.current) void confirmClose(); }, isOpen);
@@ -186,7 +190,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           category,
           file,
           fileDataUrl: typeof reader.result === 'string' ? reader.result : undefined,
-          uploadedAt: new Date().toISOString().slice(0, 10),
+          uploadedAt: todayInPrague(),
         },
       ]);
     };
@@ -248,7 +252,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
           id: attachedDocs[0].id,
           fileName: attachedDocs[0].name,
           fileSize: typeof attachedDocs[0].size === 'string' ? attachedDocs[0].size : undefined,
-          uploadedAt: attachedDocs[0].uploadedAt || new Date().toISOString().slice(0, 10),
+          uploadedAt: attachedDocs[0].uploadedAt || todayInPrague(),
           fileType: attachedDocs[0].name.endsWith('.pdf') ? 'pdf' as const : (attachedDocs[0].name.endsWith('.docx') || attachedDocs[0].name.endsWith('.doc')) ? 'docx' as const : 'image' as const,
           fileDataUrl: attachedDocs[0].fileDataUrl,
           category: attachedDocs[0].category,
@@ -339,7 +343,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               name="name" aria-invalid={!!validation.errors.name || formError === 'Zadejte název zařízení.'} value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
-              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs font-semibold"
+              className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs font-semibold"
             />
           </div>
 
@@ -382,7 +386,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       name="monthlyPrice" disabled={!can('rentals.finance')} aria-invalid={!!validation.errors.monthlyPrice} value={monthlyRent}
                       onChange={handleMonthlyRentChange}
 
-                      className="w-full pl-3 pr-8 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink tabular-nums text-xs font-semibold"
+                      className="w-full pl-3 pr-8 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink tabular-nums text-xs font-semibold"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-secondary font-medium select-none">
                       Kč
@@ -394,7 +398,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <label htmlFor="edit-device-due-day" className="block text-ink-secondary font-semibold mb-1">
                     Den splatnosti v měsíci (1–28) <span className="text-danger">*</span>
                   </label>
-                  <div className="relative flex rounded-md border border-rule-strong bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
+                  <div className="relative flex rounded-md border border-field-border bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
                     <input
                       id="edit-device-due-day"
                       type="number"
@@ -402,10 +406,11 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                       min={1}
                       max={28}
                       step="1"
+                      disabled={!can('rentals.finance')}
                       value={dueDay}
                       onChange={handleDueDayChange}
                       onBlur={handleDueDayBlur}
-                      className="flex-1 pl-3 pr-2 py-2 bg-transparent border-0 focus:outline-hidden tabular-nums font-semibold text-ink min-w-0"
+                      className="flex-1 pl-3 pr-2 py-2 bg-transparent border-0 focus:outline-hidden tabular-nums font-semibold text-ink min-w-0 disabled:opacity-60 disabled:cursor-not-allowed"
                     />
                     <span className="inline-flex items-center px-3 bg-surface-subtle border-l border-rule text-ink-secondary text-xs font-medium select-none">
                       . den
@@ -428,9 +433,14 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   <CzechDateInput
                     id="edit-device-start-date"
                     required
+                    disabled
+                    aria-describedby="edit-device-start-date-hint"
                     value={startDate}
                     onChange={setStartDate}
                   />
+                  <p id="edit-device-start-date-hint" className="text-xs text-muted mt-1">
+                    Datum zahájení aktivního pronájmu nelze měnit.
+                  </p>
                 </div>
 
                 <div>
@@ -439,6 +449,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                   </label>
                   <CzechDateInput
                     id="edit-device-end-date"
+                    disabled={!can('rentals.finance')}
                     value={endDate}
                     onChange={setEndDate}
                     placeholder="DD. MM. RRRR"
@@ -464,7 +475,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
-                    className="w-full py-2 pl-9 pr-3 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs"
+                    className="w-full py-2 pl-9 pr-3 bg-surface border border-field-border rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink text-xs"
                   />
                 </div>
               </div>
