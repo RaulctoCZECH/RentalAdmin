@@ -1,7 +1,8 @@
-import { SelectField } from '../ui/SelectField';
 import { useCan } from '../../context/AuthContext';
 import './modal-workspace.css';
 import { canonicalBankAccount } from '../../../server/src/shared/accounts';
+import { resolveCustomerStatus } from '../../../server/src/shared/customerStatus';
+import { StatusBadge } from '../common/StatusBadge';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,12 +18,12 @@ import {
   User,
   FileText
 } from 'lucide-react';
-import { Customer, CustomerStatus, AssociatedBankAccount } from '../../types';
+import { Customer, AssociatedBankAccount } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { getErrorMessage } from '../../utils/errors';
 import { Button } from '../ui/Button';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface AccountEntry {
   id: string;
@@ -41,7 +42,7 @@ function bankAccountDraftError(accountNumber: string, bankCode: string, fields: 
 }
 
 interface CustomerDraft {
-  firstName: string; lastName: string; status: CustomerStatus; phone: string; email: string;
+  firstName: string; lastName: string; phone: string; email: string;
   variableSymbol: string; address: string; relationshipStartDate: string; note: string; accounts: AccountEntry[];
 }
 
@@ -59,7 +60,7 @@ function initialDraft(customer?: Customer | null): CustomerDraft {
   customer?.associatedAccounts?.forEach((a, index) => add(a.accountNumber, a.payerName || rawName, a.id || `acc-${index}`));
   if (customer?.bankAccount) add(customer.bankAccount.trim(), rawName, 'acc-primary', true);
   customer?.bankAccounts?.forEach((a, index) => add(typeof a === 'string' ? a : a.account || '', typeof a === 'string' ? rawName : a.note || rawName, typeof a === 'string' ? `acc-leg-${index}` : a.id || `acc-leg-${index}`));
-  return { firstName, lastName, status: customer?.status || 'active', phone: customer?.phone || '', email: customer?.email || '', variableSymbol: customer?.variableSymbol || '',
+  return { firstName, lastName, phone: customer?.phone || '', email: customer?.email || '', variableSymbol: customer?.variableSymbol || '',
     address: [customer?.street, customer?.city, customer?.zip].filter(Boolean).join(', ') || customer?.address || '',
     relationshipStartDate: customer?.createdDate || customer?.createdAt?.slice(0, 10) || new Date().toISOString().slice(0, 10), note: customer?.note || '', accounts };
 }
@@ -83,16 +84,17 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { addCustomer, updateCustomer } = useApp();
+  const { addCustomer, updateCustomer, devices } = useApp();
   const isNew = !customer;
 
   // Sekce 1: Základní & kontaktní údaje
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [status, setStatus] = useState<CustomerStatus>('active');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const mayEditMatching = useCan()('customers.matching') || isNew;
+  const can = useCan();
+  const mayEditMatching = can('customers.matching') || isNew;
+  const canReadDevicesAndRentals = can('devices.read') && can('rentals.read');
   const [variableSymbol, setVariableSymbol] = useState('');
   const [address, setAddress] = useState('');
   const [relationshipStartDate, setRelationshipStartDate] = useState('');
@@ -114,12 +116,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [errorField, setErrorField] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   const baselineSignature = useRef('');
   useLayoutEffect(() => {
     if (!isOpen) return;
     const draft = initialDraft(customer);
-    setFirstName(draft.firstName); setLastName(draft.lastName); setStatus(draft.status);
+    setFirstName(draft.firstName); setLastName(draft.lastName);
     setPhone(draft.phone); setEmail(draft.email); setVariableSymbol(draft.variableSymbol);
     setAddress(draft.address); setRelationshipStartDate(draft.relationshipStartDate); setNote(draft.note);
     setAccounts(draft.accounts); setNewPayerName([draft.firstName, draft.lastName].filter(Boolean).join(' '));
@@ -129,15 +132,15 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     baselineSignature.current = draftSignature(draft);
   }, [customer, isOpen]);
 
-  const currentSignature = draftSignature({ firstName, lastName, status, phone, email, variableSymbol, address, relationshipStartDate, note, accounts });
+  const currentSignature = draftSignature({ firstName, lastName, phone, email, variableSymbol, address, relationshipStartDate, note, accounts });
   const hasUnsavedChanges = () => currentSignature !== baselineSignature.current || Boolean(newAccNumber.trim() || newBankCode.trim()) || editingAccountId !== null ||
     (isPayerNameManuallyEdited && newPayerName.trim() !== [firstName.trim(), lastName.trim()].filter(Boolean).join(' '));
 
   const modalRef = useRef<HTMLDivElement>(null);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen, hasUnsavedChanges);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
+  const requestClose = () => { if (!submitLock.current) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, isOpen);
+  useOnEscape(requestClose, isOpen);
 
   if (!isOpen) return null;
 
@@ -257,7 +260,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (isSubmitting) return;
+    if (submitLock.current || isSubmitting) return;
     if (editingAccountId) { setErrorMsg('Rozepsanou úpravu účtu nejprve potvrďte, nebo ji zrušte.'); return; }
     if (newAccNumber.trim() || newBankCode.trim()) { setErrorMsg('Rozepsaný bankovní účet nejprve potvrďte tlačítkem Přidat účet, nebo jeho pole vyprázdněte.'); return; }
     if (!isNew && currentSignature === baselineSignature.current) {
@@ -320,6 +323,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
     const now = new Date().toISOString().slice(0, 10);
     const generatedVs = variableSymbol.trim() || customer?.variableSymbol || String(Math.floor(1000000000 + Math.random() * 9000000000));
 
+    submitLock.current = true;
     setIsSubmitting(true);
     try {
       if (isNew) {
@@ -327,7 +331,6 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           firstName: trimmedFirstName,
           lastName: trimmedLastName,
           name: fullName,
-          status,
           phone: trimmedPhone,
           email: email.trim() || '',
           street: address.trim() || '',
@@ -353,7 +356,6 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
           firstName: trimmedFirstName,
           lastName: trimmedLastName,
           name: fullName,
-          status,
           phone: trimmedPhone,
           email: email.trim() || '',
           street: address.trim() || '',
@@ -379,6 +381,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
       setErrorField('');
       setErrorMsg(getErrorMessage(error, 'Nepodařilo se uložit zákazníka.'));
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -402,16 +405,26 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               <h3 id="modal-title" className="text-base font-semibold text-ink tracking-tight">
                 {isNew ? 'Přidat nového zákazníka' : 'Úprava údajů zákazníka'}
               </h3>
-              {!isNew && customer && (
-                <p className="text-xs text-muted mt-0.5 truncate">
-                  {customer.name}
-                </p>
-              )}
+              {!isNew && customer && (() => {
+                const liveActiveCount = canReadDevicesAndRentals
+                  ? devices.filter((d) => d.customerId === customer.id && d.status === 'rented').length
+                  : customer.activeDevicesCount;
+                const effectiveStatus = resolveCustomerStatus(customer, liveActiveCount);
+                return (
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                    <p className="text-xs text-muted truncate">
+                      {customer.name}
+                    </p>
+                    <StatusBadge type="customer" status={effectiveStatus} />
+                  </div>
+                );
+              })()}
             </div>
           </div>
           <button
             type="button"
-            onClick={confirmClose}
+            onClick={requestClose}
+            disabled={isSubmitting}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
@@ -513,24 +526,6 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             {/* Řádek 3: Stav klienta | Variabilní symbol | Zákazníkem od */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
-                <label htmlFor="customerStatus" className="block text-ink-secondary font-semibold mb-1">
-                  Stav klienta
-                </label>
-                <SelectField
-                  id="customerStatus"
-                  aria-invalid={!!errorMsg && errorField === "customerStatus"}
-                  aria-describedby={errorMsg && errorField === "customerStatus" ? "customer-form-error" : undefined}
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as CustomerStatus)}
-                  className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden text-ink text-xs font-semibold"
-                >
-                  <option value="active">Aktivní</option>
-                  <option value="paused">Pozastaveno</option>
-                  <option value="inactive">Neaktivní</option>
-                </SelectField>
-              </div>
-
-              <div>
                 <label htmlFor="customerVs" className="block text-ink-secondary font-semibold mb-1">
                   Variabilní symbol zákazníka
                 </label>
@@ -554,7 +549,7 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
                   id="customerSince"
                   value={relationshipStartDate}
                   onChange={setRelationshipStartDate}
-                  placeholder="DD. MM. YYYY"
+                  placeholder="DD. MM. RRRR"
                 />
               </div>
             </div>
@@ -796,7 +791,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             <Button size="sm"
               type="button"
               variant="secondary"
-              onClick={confirmClose}
+              onClick={requestClose}
+              disabled={isSubmitting}
               className="text-xs cursor-pointer"
             >
               Zrušit

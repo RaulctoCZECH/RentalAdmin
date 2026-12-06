@@ -1,5 +1,14 @@
 import type { BankTransaction, PaymentAllocation, PaymentSchedule } from '../types';
 
+export const unassignedPaymentAmount = (tx: BankTransaction): number => {
+  const allocated = (tx.allocations ?? []).reduce((total, allocation) => total + (!allocation.cancelledAt ? allocation.amount : 0), 0);
+  return Math.max(0, tx.amount - allocated - (tx.creditAmount ?? 0));
+};
+
+export const canPairPayment = (tx: BankTransaction): boolean =>
+  (tx.creditAmount ?? 0) <= 0 && unassignedPaymentAmount(tx) > 0 &&
+  (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated');
+
 const INTERNAL_ID = /(?:[A-Z]+(?:-[A-Z]+)*-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:[A-Z]+(?:-[A-Z]+)*-)[0-9a-f]{20,}(?:-\d+)?|[0-9a-f]{32,}/gi;
 export const hideInternalIds = (value?: string | null): string => (value || '').replace(INTERNAL_ID, 'interní záznam');
 export const paymentDocumentLabel = (value?: string | null, fallback = 'Platba'): string => {

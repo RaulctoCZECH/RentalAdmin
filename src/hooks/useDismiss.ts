@@ -125,7 +125,7 @@ export function useFocusTrap<T extends HTMLElement>(
       if (!container) return;
 
       const scopes = [container, ...Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-owner]')).filter(menu => container.id && menu.dataset.dialogOwner === container.id)];
-      const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+      const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && el.tabIndex >= 0 && !el.closest('[inert]') && getComputedStyle(el).visibility !== 'hidden');
 
       const autoFocusEl = container.querySelector<HTMLElement>('[autofocus], [data-initial-focus="true"]');
       if (autoFocusEl && (autoFocusEl.offsetParent !== null || getComputedStyle(autoFocusEl).display !== 'none')) {
@@ -152,7 +152,7 @@ export function useFocusTrap<T extends HTMLElement>(
       if (container.hasAttribute('inert') || container.closest('[inert]')) return;
 
       const scopes = [container, ...Array.from(document.querySelectorAll<HTMLElement>('[data-dialog-owner]')).filter(menu => container.id && menu.dataset.dialogOwner === container.id)];
-      const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
+      const focusable = scopes.flatMap(scope => Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))).filter(el => el.getClientRects().length > 0 && el.tabIndex >= 0 && !el.closest('[inert]') && getComputedStyle(el).visibility !== 'hidden');
 
       if (focusable.length === 0) {
         e.preventDefault();

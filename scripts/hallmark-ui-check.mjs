@@ -111,13 +111,13 @@ const ready = async () => {
   await page.waitForFunction(() => !document.body.textContent.includes('Data se nepodařilo načíst.'));
 };
 const shot = async name => {
-  await page.locator('#main-content').getByText('Ukázková', { exact: false }).first().waitFor();
+  await page.locator('#main-content').getByText('Ukázková', { exact: false }).filter({ visible: true }).first().waitFor();
   await page.waitForLoadState('networkidle'); await page.evaluate(() => document.fonts.ready);
   const path = `${output}/${name}.png`;
   await page.screenshot({ path, fullPage: true, animations: 'disabled' }); report.screenshots.push(path);
 };
 const expandedShot = async name => {
-  await page.locator('#main-content').getByText('Ukázková', { exact: false }).first().waitFor();
+  await page.locator('#main-content').getByText('Ukázková', { exact: false }).filter({ visible: true }).first().waitFor();
   await page.waitForLoadState('networkidle'); await page.evaluate(() => document.fonts.ready);
   const dimensions = await page.evaluate(() => {
     const main = document.querySelector('#main-content');
@@ -176,7 +176,7 @@ try {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${baseURL}/dashboard`, { waitUntil: 'domcontentloaded' }); await ready();
       await check(`dashboard ${width}px density and filter visibility`, async () => {
-        await page.locator('.dashboard-page table tbody tr').first().getByText('Ukázková', { exact: false }).first().waitFor();
+        await page.locator('.dashboard-page table tbody tr').first().getByText('Ukázková', { exact: false }).filter({ visible: true }).first().waitFor();
         const metrics = await page.evaluate(() => {
           const filters = [...document.querySelectorAll('.dashboard-page .filter-bar > button')].map(element => { const r = element.getBoundingClientRect(); return { text: element.textContent.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom, visible: getComputedStyle(element).display !== 'none' && r.height > 0 }; });
           const firstRow = document.querySelector('.dashboard-page table tbody tr').getBoundingClientRect();
@@ -239,12 +239,12 @@ try {
   } else if (process.env.HALLMARK_CAPTURE_ONLY === '1') {
     for (const [path, name] of [['/dashboard', 'dashboard'], ['/devices', 'devices'], ['/customers/hallmark-customer-1', 'customer-detail']]) {
       await page.goto(`${baseURL}${path}`, { waitUntil: 'domcontentloaded' }); await ready();
-      await page.locator('#main-content').getByText('Ukázková', { exact: false }).first().waitFor();
+      await page.locator('#main-content').getByText('Ukázková', { exact: false }).filter({ visible: true }).first().waitFor();
       await page.evaluate(() => document.fonts.ready); await shot(`${name}-desktop`);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${baseURL}/dashboard`, { waitUntil: 'domcontentloaded' }); await ready();
-    await page.locator('#main-content').getByText('Ukázková', { exact: false }).first().waitFor();
+    await page.locator('#main-content').getByText('Ukázková', { exact: false }).filter({ visible: true }).first().waitFor();
     await shot('dashboard-mobile');
     console.log(`CAPTURE ${report.screenshots.length} synthetic screenshots`);
   } else if (process.env.HALLMARK_CHECK_MODE === 'theme-prepaint') {
@@ -287,7 +287,7 @@ try {
   for (const [path, content] of [['/dashboard', 'Ukázková firma Alfa'], ['/devices', 'Ukázková multifunkční tiskárna'], ['/customers', 'Ukázková firma Alfa'], ['/payments', 'Platby'], ['/import', 'GPC'], ['/settings', 'Nastavení systému'], ['/devices/hallmark-device-1', 'Ukázková multifunkční tiskárna'], ['/customers/hallmark-customer-1', 'Ukázková firma Alfa']]) {
     await check(`desktop route ${path}`, async () => {
       await page.goto(`${baseURL}${path}`, { waitUntil: 'domcontentloaded' }); await ready();
-      await page.locator('#main-content').getByText(content, { exact: false }).first().waitFor({ timeout: 12000 });
+      await page.locator('#main-content').getByText(content, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 12000 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
       assert(!overflow, 'page horizontal overflow');
     });
@@ -295,9 +295,10 @@ try {
   await page.goto(`${baseURL}/dashboard`, { waitUntil: 'domcontentloaded' }); await ready();
   await check('global search and customer navigation', async () => {
     await page.locator('#global-search-input').fill('Alfa');
-    const result = page.getByRole('button').filter({ hasText: 'Ukázková firma Alfa' }).first(); await result.waitFor(); await result.click();
-    await page.waitForURL('**/customers/hallmark-customer-1');
-    assert.equal(await page.locator('#global-search-input').inputValue(), '');
+    const result = page.getByRole('listbox', { name: 'Výsledky hledání' }).getByRole('option', { name: /Ukázková firma Alfa/ });
+    await result.click();
+    await page.waitForURL(url => url.pathname === '/customers/hallmark-customer-1');
+    await page.waitForFunction(() => document.getElementById('global-search-input')?.value === '');
   });
   await page.goto(`${baseURL}/dashboard`, { waitUntil: 'domcontentloaded' }); await ready();
   await check('theme light/dark/system and reload persistence', async () => {
@@ -351,12 +352,18 @@ try {
     await dialog.getByRole('button', { name: 'Zavřít dialog', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
   });
-  await check('short viewport native category selection and portaled customer menu', async () => {
+  await check('short viewport category selection and portaled customer menu', async () => {
     await page.setViewportSize({ width: 1280, height: 560 });
     await page.getByRole('button', { name: 'Přidat zařízení', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Přidat zařízení', exact: true }); await dialog.waitFor();
-    const category = dialog.locator('select[name="deviceType"]');
-    assert(await category.locator('option').count() > 1, 'All native category choices must be available');
+    const category = dialog.getByRole('combobox', { name: /Typ zařízení/ });
+    await category.click();
+    const options = page.getByRole('listbox', { name: 'Kategorie zařízení' });
+    await options.waitFor();
+    assert(await options.getByRole('option').count() > 1, 'All category choices must be available');
+    await category.press('Escape');
+    await options.waitFor({ state: 'hidden' });
+    await dialog.getByRole('button', { name: 'Rovnou přiřadit zákazníkovi' }).click();
     await dialog.getByPlaceholder(/Začněte psát jméno nebo telefon zákazníka/).click();
     const menu = page.locator('[data-floating-dropdown]'); await menu.waitFor();
     const result = await menu.evaluate(element => {
@@ -366,8 +373,11 @@ try {
     });
     assert(result.portal && result.unobscured && result.top >= 0 && result.bottom <= result.height, JSON.stringify(result));
     await shot('dialog-dark-short-viewport');
-    await page.locator('#main-content').click({ position: { x: 2, y: 2 }, force: true });
-    if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Zavřít dialog', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    await dialog.getByRole('button', { name: 'Zavřít dialog', exact: true }).click();
+    const discard = page.getByRole('alertdialog').getByRole('button', { name: /Zahodit/ });
+    if (await discard.isVisible()) await discard.click();
     await dialog.waitFor({ state: 'hidden' });
     return result;
   });

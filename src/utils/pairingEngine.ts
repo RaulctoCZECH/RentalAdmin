@@ -106,7 +106,8 @@ export function evaluateTransactionPairing(
   tx: BankTransaction,
   customers: Customer[],
   devices: Device[],
-  schedules: PaymentSchedule[]
+  schedules: PaymentSchedule[],
+  options?: { autoPairByName?: boolean }
 ): {
   status: BankTransactionStatus;
   pairingReason?: string;
@@ -127,6 +128,7 @@ export function evaluateTransactionPairing(
   const normTxMsg = normalizeText(tx.message);
   const normTxSender = normalizeText(tx.counterAccountName);
   const txAmount = tx.amount;
+  const allowNameMatching = options?.autoPairByName ?? true;
 
   // 1. Evaluate every customer with unpaid schedules
   customers.forEach((customer) => {
@@ -148,12 +150,14 @@ export function evaluateTransactionPairing(
       .filter((t) => t.length >= 3 && !['s.r.o', 'a.s', 'spol', 'ing', 'mgr', 'bc', 'pan', 'pani'].includes(t));
 
     const hasNameInMessage =
-      normTxMsg.includes(normCustName) ||
-      (nameTokens.length > 0 && nameTokens.some((t) => normTxMsg.includes(t)));
+      allowNameMatching &&
+      (normTxMsg.includes(normCustName) ||
+        (nameTokens.length > 0 && nameTokens.some((t) => normTxMsg.includes(t))));
 
     const hasSenderNameMatch =
-      normTxSender.includes(normCustName) ||
-      (nameTokens.length > 0 && nameTokens.some((t) => normTxSender.includes(t)));
+      allowNameMatching &&
+      (normTxSender.includes(normCustName) ||
+        (nameTokens.length > 0 && nameTokens.some((t) => normTxSender.includes(t))));
 
     // VS match
     const vsMatchingSchedule = normTxVs && !ambiguousVs ? custSchedules.find((s) => normalizeVs(s.vs) === normalizeVs(normTxVs)) : undefined;

@@ -7,7 +7,7 @@ export function PaymentCancellationNote({ value, onChange, disabled, unpair = fa
   return (
     <label className="block text-xs font-medium text-ink-secondary">
       {unpair ? 'Důvod odpárování' : 'Důvod storna'} *
-      <textarea
+      <textarea data-payment-cancellation
         className="form-control mt-1 block w-full min-w-0 resize-none border border-rule-strong bg-surface px-2.5 py-1.5 text-ink focus:border-primary focus:outline-hidden"
         rows={2}
         maxLength={1000}

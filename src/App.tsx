@@ -37,39 +37,89 @@ function RequirePermission({ permission, children }: {permission: Permission; ch
 
 const ViewFallback = LoadingState;
 
+const TOAST_DURATION_MS = 5000;
+
+const ToastItem: React.FC<{
+  toast: ReturnType<typeof useApp>['toasts'][number];
+  onRemove: (id: string) => void;
+}> = ({ toast, onRemove }) => {
+  const Icon = toast.type === 'success' ? CheckCircle2 : toast.type === 'error' ? AlertCircle : Info;
+  const tone = toast.type === 'success' ? 'border-success-border text-success' : toast.type === 'error' ? 'border-danger-border text-danger' : 'border-info-border text-info';
+  const remainingRef = useRef(TOAST_DURATION_MS);
+  const startedAtRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const pausedRef = useRef(false);
+  const hoveringRef = useRef(false);
+  const focusingRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const startTimer = () => {
+    if (toast.type === 'error' || pausedRef.current) return;
+    clearTimer();
+    startedAtRef.current = Date.now();
+    timerRef.current = window.setTimeout(() => {
+      onRemove(toast.id);
+    }, Math.max(0, remainingRef.current));
+  };
+
+  const syncPause = () => {
+    if (toast.type === 'error') return;
+    const shouldPause = hoveringRef.current || focusingRef.current;
+    if (shouldPause && !pausedRef.current) {
+      pausedRef.current = true;
+      if (startedAtRef.current !== null) {
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+        startedAtRef.current = null;
+      }
+      clearTimer();
+    } else if (!shouldPause && pausedRef.current) {
+      pausedRef.current = false;
+      startTimer();
+    }
+  };
+
+  useEffect(() => {
+    if (toast.type === 'error') return;
+    startTimer();
+    return () => {
+      clearTimer();
+    };
+  }, [toast.id, toast.type, onRemove]);
+
+  return (
+    <div
+      onMouseEnter={() => { hoveringRef.current = true; syncPause(); }}
+      onMouseLeave={() => { hoveringRef.current = false; syncPause(); }}
+      onFocus={() => { focusingRef.current = true; syncPause(); }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          focusingRef.current = false;
+          syncPause();
+        }
+      }}
+      className={`toast-enter pointer-events-auto flex w-80 max-w-full items-start gap-3 rounded-lg border bg-surface p-4 shadow-lg ${tone}`}
+    >
+      <Icon className="size-5 shrink-0" aria-hidden="true" />
+      <p role={toast.type === 'error' ? 'alert' : undefined} className="min-w-0 flex-1 text-sm font-medium leading-tight text-ink [overflow-wrap:anywhere]">{toast.message}</p>
+      <button type="button" aria-label="Zavřít oznámení" onClick={() => onRemove(toast.id)} className="shrink-0 rounded-md p-1 text-muted hover:bg-surface-raised hover:text-ink">
+        <X className="size-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+};
+
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useApp();
-  
-  if (toasts.length === 0) return null;
-  
+
   return (
     <div aria-live="polite" aria-atomic="false" className="fixed top-14 left-3 right-3 sm:left-auto sm:top-auto sm:bottom-20 sm:right-6 z-[110] flex flex-col items-end gap-2.5 pointer-events-none">
-      {toasts.map((toast) => (
-        <div 
-          key={toast.id}
-          className={`pointer-events-auto toast-enter flex items-start gap-3 p-4 shadow-lg w-full sm:w-80 max-w-full sm:max-w-[calc(100vw_-_3rem)] transition-colors duration-300 ease-out ${
-            toast.type === 'success' ? 'bg-surface border border-success-border text-ink rounded-xl' :
-            toast.type === 'error' ? 'bg-slate-900 border border-rose-400/40 text-slate-50 rounded-lg' :
-            'bg-slate-900 border border-blue-400/40 text-slate-50 rounded-lg'
-          }`}
-        >
-          <div className="shrink-0 mt-0.5">
-            {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-success" />}
-            {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-300" />}
-            {toast.type === 'info' && <Info className="w-5 h-5 text-blue-300" />}
-          </div>
-          <div className={`flex-1 text-sm font-medium leading-tight ${toast.type === 'success' ? 'text-ink' : 'text-slate-50'}`}>
-            {toast.message}
-          </div>
-          <button 
-            aria-label="Zavřít oznámení"
-            onClick={() => removeToast(toast.id)} 
-            className={`shrink-0 p-1 -mr-1 -mt-1 rounded-md transition-colors ${toast.type === 'success' ? 'text-muted hover:text-ink-secondary hover:bg-surface-raised' : 'text-slate-300 hover:text-white hover:bg-slate-800'}`}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      ))}
+      {toasts.map(toast => <ToastItem key={toast.id} toast={toast} onRemove={removeToast} />)}
     </div>
   );
 };
@@ -86,12 +136,18 @@ const MainLayout: React.FC = () => {
     return () => query.removeEventListener('change', close);
   }, []);
   const {
-    isLoading, loadError, retryLoad,
+    isLoading, loadErrors, retryLoad,
     globalReceiptData,
     pairingTransaction,
     selectedScheduleId,
     selectedTransactionId,
   } = useApp();
+
+  const root = location.pathname.split('/')[1];
+  const isOrgSettings = root === 'settings' && new URLSearchParams(location.search).get('tab') === 'general';
+  const displayAppData = ['dashboard', 'devices', 'customers', 'payments', 'import'].includes(root);
+  const hasDataError = isOrgSettings ? loadErrors.includes('settings') || loadErrors.includes('application')
+    : displayAppData && loadErrors.some(source => source !== 'settings' && (root !== 'import' || source === 'payments' || source === 'application'));
 
   return (
     <div className="app-shell flex h-dvh w-full overflow-hidden font-sans text-ink antialiased">
@@ -103,7 +159,8 @@ const MainLayout: React.FC = () => {
         <Header menuOpen={menuOpen} onMenuClick={() => setMenuOpen(true)} />
 
         <main id="main-content" tabIndex={-1} className="workspace-main flex-1 overflow-y-auto bg-transparent">
-          {loadError ? <ErrorState message={loadError} onRetry={retryLoad} /> : isLoading ? <LoadingState /> : (
+          {hasDataError && <ErrorState message="Některá data se nepodařilo načíst." onRetry={retryLoad} />}
+          {((displayAppData || isOrgSettings) && isLoading) ? <LoadingState /> : hasDataError && !isOrgSettings ? null : (
             <ViewErrorBoundary
               resetKey={`${location.pathname}${location.search}`}
               onNavigateDashboard={() => navigate('/dashboard')}
@@ -116,11 +173,11 @@ const MainLayout: React.FC = () => {
                     <Route path="/login" element={<Navigate to={can('overview') ? "/dashboard" : can('payments.read') ? "/payments" : "/settings"} replace />} />
                     <Route path="/dashboard" element={<RequirePermission permission="overview"><DashboardView /></RequirePermission>} />
                     <Route path="/dashboard/schedules" element={<RequirePermission permission="schedules.read"><MonthlySchedulesView /></RequirePermission>} />
-                    <Route path="/devices" element={<RequirePermission permission="devices.read"><DevicesView /></RequirePermission>} />
-                    <Route path="/devices/:deviceId" element={<RequirePermission permission="devices.read"><DevicesView /></RequirePermission>} />
+                    <Route path="/devices" element={<RequirePermission permission="devices.read"><DevicesView key="device-list" /></RequirePermission>} />
+                    <Route path="/devices/:deviceId" element={<RequirePermission permission="devices.read"><DevicesView key={location.pathname} /></RequirePermission>} />
                     {/* /customers lists all customers; /customers/:id shows detail – both handled inside CustomersView via useParams */}
-                    <Route path="/customers" element={<RequirePermission permission="customers.read"><CustomersView /></RequirePermission>} />
-                    <Route path="/customers/:customerId" element={<RequirePermission permission="customers.read"><CustomersView /></RequirePermission>} />
+                    <Route path="/customers" element={<RequirePermission permission="customers.read"><CustomersView key="customer-list" /></RequirePermission>} />
+                    <Route path="/customers/:customerId" element={<RequirePermission permission="customers.read"><CustomersView key={location.pathname} /></RequirePermission>} />
                     <Route path="/payments" element={<RequirePermission permission="payments.read"><PaymentsView /></RequirePermission>} />
                     <Route path="/import" element={<RequirePermission permission="gpc.preview"><BankImportView /></RequirePermission>} />
                     <Route path="/settings" element={<SettingsView />} />

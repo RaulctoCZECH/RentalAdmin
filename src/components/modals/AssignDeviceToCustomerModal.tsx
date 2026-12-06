@@ -1,7 +1,9 @@
 import { SelectField } from '../ui/SelectField';
+import { FirstMonthBillingOptions, getRentalStartPreview, RentalStartBillingPreview } from './RentalStartBillingPreview';
 import './modal-workspace.css';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import { todayInPrague, monthsBetween } from '../../../server/src/shared/dates';
+import { wholeCrownsError } from "../../utils/formatters";
 import { getErrorMessage } from '../../utils/errors';
 import React, { useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,14 +13,12 @@ import {
   FileText,
   CheckCircle2,
   AlertCircle,
-  Calculator,
-  Info
 } from 'lucide-react';
 import { Customer, HandoverProtocol, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { matchesSearch } from '../../utils/search';
 
 interface AssignDeviceToCustomerModalProps {
@@ -34,12 +34,15 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   onClose,
   onSuccess,
 }) => {
-  const { devices, assignDeviceToCustomer, formatCurrency } = useApp();
+  const { devices, assignDeviceToCustomer, formatCurrency, settings } = useApp();
+  const defaultDueDay = Math.min(28, Math.max(1, settings.defaultDueDays || 15));
   const modalRef = useRef<HTMLDivElement>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLock = useRef(false);
   const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
-  useFocusTrap(modalRef, isOpen);
+  const requestClose = () => { if (!submitLock.current) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, isOpen);
+  useOnEscape(requestClose, isOpen);
 
   // Stock devices available for assignment
   const stockDevices = devices.filter((d) => d.status === 'available' || d.status === 'Skladem' || d.status === 'in_stock');
@@ -57,58 +60,21 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
   const [startDate, setStartDate] = useState(todayInPrague);
   const [confirmBackfill, setConfirmBackfill] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorField, setErrorField] = useState('');
+  const alertFor = (field: string) => Boolean(submitError && errorField === field);
   const monthsBack = startDate ? monthsBetween(startDate, todayInPrague()) : 0;
   const [endDate, setEndDate] = useState('');
   const [monthlyRent, setMonthlyRent] = useState<number | string>('');
-  const [dueDay, setDueDay] = useState<number | string>(selectedDevice?.dueDay ? Math.min(28, Math.max(1, selectedDevice.dueDay)) : 15);
+  const [dueDay, setDueDay] = useState<number | string>(selectedDevice?.dueDay ? Math.min(28, Math.max(1, selectedDevice.dueDay)) : defaultDueDay);
   const [location, setLocation] = useState('');
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
+  const billingPreview = getRentalStartPreview(startDate, endDate, monthlyRent, dueDay, firstMonthMode);
 
   const isProratedNeeded = useMemo(() => {
     if (!startDate) return false;
     const parts = startDate.split('-').map(Number);
     return parts[2] > 1;
   }, [startDate]);
-
-  const previewFirstInvoice = useMemo(() => {
-    if (!isProratedNeeded) return null;
-    const [sy, sm, sd] = startDate.split('-').map(Number);
-    const totalDays = new Date(sy, sm, 0).getDate();
-    const remainingDays = totalDays - sd + 1;
-    const rent = parseFloat(String(monthlyRent)) || 0;
-    const dDay = Number(dueDay) || 15;
-    const pad = (n: number) => String(n).padStart(2, '0');
-
-    if (firstMonthMode === 'free') {
-      const nextMonth = sm === 12 ? 1 : sm + 1;
-      const nextYear = sm === 12 ? sy + 1 : sy;
-      const calcDueDay = Math.min(dDay, new Date(nextYear, nextMonth, 0).getDate());
-      return {
-        amount: rent,
-        dueDate: `${pad(calcDueDay)}. ${pad(nextMonth)}. ${nextYear}`,
-        isFree: true,
-        isProrated: false,
-      };
-    } else if (firstMonthMode === 'full') {
-      const calcDueDay = Math.max(sd, Math.min(dDay, totalDays));
-      return {
-        amount: rent,
-        dueDate: `${pad(calcDueDay)}. ${pad(sm)}. ${sy}`,
-        isFree: false,
-        isProrated: false,
-      };
-    } else {
-      const proratedAmount = Math.round(rent * remainingDays / totalDays);
-      const calcDueDay = Math.max(sd, Math.min(dDay, totalDays));
-      return {
-        amount: proratedAmount,
-        dueDate: `${pad(calcDueDay)}. ${pad(sm)}. ${sy}`,
-        isFree: false,
-        isProrated: true,
-      };
-    }
-  }, [startDate, isProratedNeeded, firstMonthMode, monthlyRent, dueDay]);
 
   const handleMonthlyRentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -119,12 +85,6 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     const num = Number(val);
     if (!isNaN(num)) {
       setMonthlyRent(num);
-    }
-  };
-
-  const handleMonthlyRentBlur = () => {
-    if (monthlyRent === '' || isNaN(Number(monthlyRent)) || Number(monthlyRent) < 0) {
-      setMonthlyRent(0);
     }
   };
 
@@ -155,17 +115,19 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
   // When selected device changes, update default rent and dueDay
   const handleDeviceChange = (devId: string) => {
+    if (devId !== selectedDeviceId) confirmClose.markDirty();
     setSelectedDeviceId(devId);
     const dev = devices.find((d) => d.id === devId);
     if (dev) {
       setMonthlyRent(dev.monthlyRent ?? '');
-      if (dev.dueDay !== undefined) setDueDay(Math.min(28, Math.max(1, dev.dueDay)));
+      setDueDay(dev.dueDay !== undefined ? Math.min(28, Math.max(1, dev.dueDay)) : defaultDueDay);
     }
   };
 
   if (!isOpen) return null;
 
   const handleAddFile = (file: File, category: DocumentType) => {
+    confirmClose.markDirty();
     const reader = new FileReader();
     reader.onload = () => {
       setAttachedDocs((prev) => [
@@ -180,6 +142,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
         },
       ]);
     };
+    reader.onerror = () => setSubmitError('Nepodařilo se přečíst soubor.');
     reader.readAsDataURL(file);
   };
 
@@ -195,9 +158,22 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedDeviceId || isSubmitting) return;
+    if (!selectedDeviceId || submitLock.current) return;
     setSubmitError(null);
+    setErrorField('');
+    const rentError = wholeCrownsError(String(monthlyRent));
+    if (monthlyRent === '' || rentError) {
+      setErrorField('monthlyPrice');
+      setSubmitError(rentError || 'Zadejte měsíční nájem v celých korunách.');
+      return;
+    }
+    if (!startDate || (endDate && endDate < startDate)) {
+      setErrorField(startDate ? 'endDate' : 'startDate');
+      setSubmitError(startDate ? 'Konec pronájmu nesmí předcházet začátku.' : 'Zadejte datum začátku pronájmu.');
+      return;
+    }
     if (monthsBack > 12 && !confirmBackfill) {
+      setErrorField('startDate');
       setSubmitError('Potvrďte zpětné doúčtování, nebo opravte datum začátku.');
       return;
     }
@@ -215,6 +191,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     const cleanLocation = location && location.trim() !== '' ? location.trim() : undefined;
     const cleanEndDate = endDate && endDate.trim() !== '' ? endDate.trim() : undefined;
 
+    submitLock.current = true;
     setIsSubmitting(true);
     try {
       await assignDeviceToCustomer(selectedDeviceId, {
@@ -222,7 +199,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
         startDate: startDate || todayInPrague(),
         endDate: cleanEndDate,
         monthlyRent: Math.max(0, Number(monthlyRent) || 0),
-        dueDay: Math.min(28, Math.max(1, Number(dueDay) || 15)),
+        dueDay: Math.min(28, Math.max(1, Number(dueDay) || defaultDueDay)),
         vs: customerVs,
         location: cleanLocation,
         protocol: protocols[0],
@@ -237,6 +214,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
     } catch (error) {
       setSubmitError(getErrorMessage(error));
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -261,7 +239,8 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
           </div>
           <button
             type="button"
-            onClick={confirmClose}
+            onClick={requestClose}
+            disabled={isSubmitting}
             aria-label="Zavřít dialog"
             className="p-1.5 rounded-md text-muted hover:text-ink hover:bg-surface-hover transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
           >
@@ -270,7 +249,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
         </div>
 
         {/* Form body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <form noValidate onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="dialog-body flex-1 overflow-y-auto px-5 py-5 space-y-5 bg-surface text-xs min-h-0">
           {stockDevices.length === 0 ? (
             <div className="p-4 text-center space-y-2 bg-warning-soft/50 border border-warning-border rounded-lg text-warning">
@@ -287,7 +266,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                 <label htmlFor="assign-to-cust-device-select" className="block text-ink-secondary font-semibold mb-1.5">
                   Výběr volného zařízení ze skladu <span className="text-danger">*</span>
                 </label>
-                <input id="assign-to-cust-device-query" aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => setDeviceQuery(e.target.value)} className="w-full px-3 py-2 mb-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink" />
+                <input id="assign-to-cust-device-query" data-no-dirty aria-label="Hledat zařízení ve skladu" placeholder="Název, kód nebo sériové číslo" value={deviceQuery} onChange={e => setDeviceQuery(e.target.value)} className="w-full px-3 py-2 mb-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink" />
                 <SelectField
                   id="assign-to-cust-device-select"
                   required
@@ -302,6 +281,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                     </option>
                   ))}
                 </SelectField>
+                {matchingDevices.length === 0 && <p role="status" className="mt-1 text-xs text-muted">Hledání neodpovídá žádné zařízení ze skladu.</p>}
               </div>
 
               {/* Contract parameters */}
@@ -313,6 +293,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   </label>
                   <CzechDateInput
                     id="assign-to-cust-start-date"
+                    aria-invalid={alertFor('startDate')} aria-describedby={alertFor('startDate') ? 'assign-to-cust-error' : undefined}
                     required
                     value={startDate ?? ''}
                     onChange={(value) => { if (value !== startDate) setConfirmBackfill(false); setStartDate(value); }}
@@ -333,9 +314,10 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   </label>
                   <CzechDateInput
                     id="assign-to-cust-end-date"
+                    aria-invalid={alertFor('endDate')} aria-describedby={alertFor('endDate') ? 'assign-to-cust-error' : undefined}
                     value={endDate ?? ''}
                     onChange={setEndDate}
-                    placeholder="DD. MM. YYYY (neurčito)"
+                    placeholder="DD. MM. RRRR (neurčito)"
                   />
                 </div>
 
@@ -347,13 +329,13 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
                   <div className="relative">
                     <input
                       id="assign-to-cust-monthly-rent"
+                      name="monthlyPrice" aria-invalid={alertFor('monthlyPrice')} aria-describedby={alertFor('monthlyPrice') ? 'assign-to-cust-error' : undefined}
                       type="number"
                       required
                       min={0}
                       step="1"
                       value={monthlyRent ?? ''}
                       onChange={handleMonthlyRentChange}
-                      onBlur={handleMonthlyRentBlur}
                       className="w-full pl-3 pr-8 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink tabular-nums text-xs font-semibold"
                     />
                     <span className="absolute right-3 top-2 text-ink-secondary font-medium">Kč</span>
@@ -392,133 +374,8 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
               {/* ---------------------------------------------------------- */}
               {/* Způsob účtování prvního (neúplného) měsíce                  */}
               {/* ---------------------------------------------------------- */}
-              {isProratedNeeded && (() => {
-                const [sy, sm, sd] = (startDate || '').split('-').map(Number);
-                const totalDays = new Date(sy, sm, 0).getDate();
-                const remainingDays = totalDays - sd + 1;
-                const parsedRent = Number(monthlyRent);
-
-                return (
-                  <div className="border border-rule rounded-lg p-3.5 bg-surface-subtle space-y-2.5">
-                    <div className="flex items-center gap-2">
-                      <Calculator className="w-4 h-4 text-primary-ink shrink-0" />
-                      <span className="font-semibold text-ink text-xs">
-                        Účtování prvního měsíce (pronájem začíná {sd}. den v měsíci)
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      {/* Poměrná část */}
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
-                        firstMonthMode === 'prorated'
-                          ? 'border-primary bg-primary-soft/50 shadow-2xs'
-                          : 'border-rule bg-surface hover:border-rule-strong'
-                      }`}>
-                        <div>
-                          <input
-                            type="radio"
-                            name="firstMonthMode"
-                            value="prorated"
-                            checked={firstMonthMode === 'prorated'}
-                            onChange={() => setFirstMonthMode('prorated')}
-                            className="sr-only"
-                          />
-                          <span className="block font-semibold text-ink leading-tight">
-                            Poměrná část
-                          </span>
-                          <span className="block text-xs text-ink-secondary mt-1">
-                            {remainingDays} z {totalDays} dní
-                            {parsedRent > 0 && (
-                              <span className="block font-semibold tabular-nums text-ink mt-1">
-                                {(Math.round(parsedRent * remainingDays / totalDays)).toLocaleString('cs-CZ')} Kč
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      </label>
-
-                      {/* Celý první měsíc */}
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
-                        firstMonthMode === 'full'
-                          ? 'border-primary bg-primary-soft/50 shadow-2xs'
-                          : 'border-rule bg-surface hover:border-rule-strong'
-                      }`}>
-                        <div>
-                          <input
-                            type="radio"
-                            name="firstMonthMode"
-                            value="full"
-                            checked={firstMonthMode === 'full'}
-                            onChange={() => setFirstMonthMode('full')}
-                            className="sr-only"
-                          />
-                          <span className="block font-semibold text-ink leading-tight">
-                            Celý první měsíc
-                          </span>
-                          <span className="block text-xs text-ink-secondary mt-1">
-                            Plná měsíční částka
-                            {parsedRent > 0 && (
-                              <span className="block font-semibold tabular-nums text-ink mt-1">
-                                {formatCurrency(parsedRent)}
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      </label>
-
-                      {/* První měsíc zdarma */}
-                      <label className={`p-3 rounded-lg border cursor-pointer transition-colors flex flex-col justify-between has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
-                        firstMonthMode === 'free'
-                          ? 'border-primary bg-primary-soft/50 shadow-2xs'
-                          : 'border-rule bg-surface hover:border-rule-strong'
-                      }`}>
-                        <div>
-                          <input
-                            type="radio"
-                            name="firstMonthMode"
-                            value="free"
-                            checked={firstMonthMode === 'free'}
-                            onChange={() => setFirstMonthMode('free')}
-                            className="sr-only"
-                          />
-                          <span className="block font-semibold text-ink leading-tight">
-                            První měsíc zdarma
-                          </span>
-                          <span className="block text-xs text-ink-secondary mt-1">
-                            Fakturace začíná až 1. dnem následujícího měsíce
-                          </span>
-                        </div>
-                      </label>
-                    </div>
-
-                    {/* Náhled prvního předpisu */}
-                    {previewFirstInvoice && (
-                      <div className="p-2.5 rounded-md border border-rule bg-surface text-xs text-ink-secondary flex items-start gap-2">
-                        <Info className="w-3.5 h-3.5 text-primary-ink shrink-0 mt-0.5" />
-                        <div>
-                          {previewFirstInvoice.isFree ? (
-                            <span>
-                              <strong className="text-ink">Žádný předpis</strong> pro {sm}/{sy}. První předpis (plný:{' '}
-                              {parsedRent > 0 && <><strong className="text-ink tabular-nums">{formatCurrency(parsedRent)}</strong>, </>}
-                              splatnost: <strong className="text-ink tabular-nums">{previewFirstInvoice.dueDate}</strong>) bude vystaven na {
-                                sm === 12 ? 1 : sm + 1}/{sm === 12 ? sy + 1 : sy}.
-                            </span>
-                          ) : (
-                            <span>
-                              První předpis:{' '}
-                              {parsedRent > 0 && <><strong className="text-ink tabular-nums">{formatCurrency(previewFirstInvoice.amount)}</strong>, </>}
-                              splatnost: <strong className="text-ink tabular-nums">{previewFirstInvoice.dueDate}</strong>
-                              {previewFirstInvoice.isProrated && (
-                                <> ({remainingDays} z {totalDays} dní = {Math.round((remainingDays / totalDays) * 100)} %)</>
-                              )}.
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
+              <FirstMonthBillingOptions startDate={startDate} mode={firstMonthMode} onChange={setFirstMonthMode} />
+              <RentalStartBillingPreview preview={billingPreview} />
 
               {/* Location */}
               <div>
@@ -563,17 +420,15 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
           </div>
 
           {/* Footer */}
-          {submitError && <p role="alert" className="px-5 py-2 text-xs text-danger bg-danger-soft border-t border-danger-border">{submitError}</p>}
+          {submitError && <p id="assign-to-cust-error" role="alert" className="px-5 py-2 text-xs text-danger bg-danger-soft border-t border-danger-border">{submitError}</p>}
           {stockDevices.length > 0 && (
-            <div className="payment-balance-strip tabular-nums">
-              <div><span>Měsíční nájem</span><strong>{formatCurrency(Number(monthlyRent) || 0)}</strong></div>
-              {isProratedNeeded && <div><span>První měsíc</span><strong>{firstMonthMode === 'free' ? 'Zdarma' : firstMonthMode === 'full' ? 'Celý měsíc' : 'Poměrná část'}</strong></div>}
-            </div>
+            <RentalStartBillingPreview preview={billingPreview} footer />
           )}
           <div className="dialog-actions px-5 py-3.5 border-t border-rule bg-surface flex items-center justify-between shrink-0">
             <button
               type="button"
-              onClick={confirmClose}
+              onClick={requestClose}
+              disabled={isSubmitting}
               className="px-3.5 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded-control hover:bg-surface-hover transition-colors cursor-pointer"
             >
               Zrušit
@@ -584,7 +439,7 @@ export const AssignDeviceToCustomerModal: React.FC<AssignDeviceToCustomerModalPr
               className="px-4 py-1.5 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 disabled:pointer-events-none rounded-control transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Aktivovat pronájem a přiřadit</span>
+              <span>{isSubmitting ? 'Ukládám…' : 'Aktivovat pronájem a přiřadit'}</span>
             </button>
           </div>
         </form>

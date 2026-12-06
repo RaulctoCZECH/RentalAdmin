@@ -30,10 +30,11 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
   const {
     schedules,
     transactions,
-    loadError,
+    loadErrors,
     isLoading,
   } = useApp();
 
+  const hasLoadErrors = loadErrors.length > 0;
   const location = useLocation();
   const overdueCount = schedules.filter(s => isCurrentDebtSchedule(s) && getScheduleEffectiveStatus(s) === 'overdue').length;
   const pendingCount = transactions.filter(t => ['unassigned', 'requires_confirmation', 'partially_allocated'].includes(t.status)).length;
@@ -111,19 +112,20 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
               {item.badge !== undefined && item.badge > 0 && (
                 <span
                   title={item.badgeLabel}
-                  aria-label={item.badgeLabel}
-                  className={`text-xs px-1.5 py-0.2 rounded-full tabular-nums font-semibold ${
+                  className={`text-xs px-1.5 rounded-full tabular-nums font-semibold ${
                     item.badgeType === 'rose'
                       ? 'bg-danger-soft text-danger border border-danger-border'
                       : 'bg-warning-soft text-warning border border-warning-border'
                   }`}
                 >
-                  {item.badge}
+                  <span aria-hidden="true">{item.badge}</span>
+                  <span className="sr-only">{item.badgeLabel}</span>
                 </span>
               )}
               {item.path === '/dashboard' && overdueCount > 0 && (
-                <span className="shrink-0 text-xs leading-none text-danger tabular-nums" title={czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')} aria-label={czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
-                  <span className="font-semibold">{overdueCount}</span>
+                <span className="shrink-0 text-xs leading-none text-danger tabular-nums" title={czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}>
+                  <span aria-hidden="true" className="font-semibold">{overdueCount}</span>
+                  <span className="sr-only">{czechCount(overdueCount, 'předpis po splatnosti', 'předpisy po splatnosti', 'předpisů po splatnosti')}</span>
                 </span>
               )}
             </Link>
@@ -145,11 +147,11 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
         </Link>
 
         <ThemeSwitcher compact />
-        {(loadError || isLoading) && (
+        {(hasLoadErrors || isLoading) && (
           <div className="px-2.5 pt-2 pb-1 text-xs text-muted">
             <span className="flex items-center gap-1.5 text-muted">
-              {loadError ? <AlertCircle className="w-3.5 h-3.5 text-danger" aria-hidden="true" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-              {loadError ? 'Data nejsou dostupná' : 'Načítání dat…'}
+              {hasLoadErrors ? <AlertCircle className="w-3.5 h-3.5 text-danger" aria-hidden="true" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+              {hasLoadErrors ? 'Některá data nejsou dostupná' : 'Načítání dat…'}
             </span>
           </div>
         )}

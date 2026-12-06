@@ -1,15 +1,19 @@
 .monthly-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .monthly-totals > div { min-width: 0; min-height: var(--kpi-min-height, 5.125rem); padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; justify-content: center; }
 .monthly-totals > div + div { border-inline-start: 1px solid var(--color-rule); }
-.monthly-totals dd { overflow-wrap: anywhere; }
-.monthly-schedules-table { min-width: 52rem; }
+.monthly-totals dd { white-space: nowrap; }
+.monthly-schedules-table { min-width: 52rem; table-layout: fixed; }
 .monthly-schedules-table :is(th, td):is(:nth-child(4), :nth-child(5)) { text-align: center; white-space: nowrap; }
 .monthly-schedules-table :is(td, th):last-child { text-align: center; }
+.monthly-schedules-table .ui-status-pill { min-width: 0; max-width: 100%; }
 @media (max-width: 767px) {
-  .monthly-totals > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; padding: var(--space-xs); }
+  .monthly-totals { grid-template-columns: minmax(0, 1fr); }
+  .monthly-totals > div { min-height: auto; display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--space-xs); }
+  .monthly-totals > div + div { border-inline-start: 0; border-top: 1px solid var(--color-rule); }
+  .monthly-schedules-table tbody tr .monthly-empty { text-align: center; }
   .monthly-schedules .record-actions { width: 100%; }
   .monthly-schedules-table, .monthly-schedules-table tbody { display: block; width: 100%; min-width: 0; }
-  .monthly-schedules-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .monthly-schedules-table :is(thead, colgroup) { display: none; }
   .monthly-schedules-table tbody tr { display: grid; height: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-sm); gap: var(--space-xs) var(--space-sm); }
   .monthly-schedules-table tbody tr td { display: block; padding: 0; text-align: left; overflow-wrap: anywhere; }
   .monthly-schedules-table td:first-child, .monthly-schedules-table td:last-child { grid-column: 1 / -1; }

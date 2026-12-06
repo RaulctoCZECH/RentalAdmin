@@ -234,6 +234,7 @@ function AddAccountDrawer({
   const [email, setEmail] = useState('');
   const [roleId, setRoleId] = useState('user');
   const [error, setError] = useState('');
+  const [invalidField, setInvalidField] = useState('');
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<OneTimePasswordState | null>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -254,19 +255,23 @@ function AddAccountDrawer({
     isOpen,
     () => Boolean(issued) || Boolean(fullName.trim() || email.trim() || roleId !== 'user'),
   );
-  useOnClickOutside(drawerRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
+  const requestClose = () => { if (!busy) void confirmClose(); };
+  useOnClickOutside(drawerRef, requestClose, isOpen && !busy);
+  useOnEscape(requestClose, isOpen && !busy);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) return;
+    setInvalidField('');
     if (fullName.trim().length < 2) {
+      setInvalidField('name');
       setError('Zadejte jméno alespoň o 2 znacích.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setInvalidField('email');
       setError('Zadejte platnou e-mailovou adresu.');
       return;
     }
@@ -319,8 +324,9 @@ function AddAccountDrawer({
           <button
             type="button"
             aria-label="Zavřít panel"
-            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-subtle"
-            onClick={() => void confirmClose()}
+            disabled={busy}
+            className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-surface-subtle disabled:opacity-50"
+            onClick={requestClose}
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -332,7 +338,7 @@ function AddAccountDrawer({
           ) : (
             <form id="add-account-form" noValidate onSubmit={handleSubmit} className="space-y-4">
               {error && (
-                <p role="alert" className="p-3 rounded-control border border-danger-border bg-danger-soft text-sm text-danger">
+                <p id="add-account-error" role="alert" className="p-3 rounded-control border border-danger-border bg-danger-soft text-sm text-danger">
                   {error}
                 </p>
               )}
@@ -342,6 +348,8 @@ function AddAccountDrawer({
                 </label>
                 <input
                   id="new-account-name"
+                  aria-invalid={Boolean(error && invalidField === 'name')}
+                  aria-describedby={error && invalidField === 'name' ? 'add-account-error' : undefined}
                   data-initial-focus="true"
                   className={fieldClass}
                   value={fullName}
@@ -358,6 +366,8 @@ function AddAccountDrawer({
                 </label>
                 <input
                   id="new-account-email"
+                  aria-invalid={Boolean(error && invalidField === 'email')}
+                  aria-describedby={error && invalidField === 'email' ? 'add-account-error' : undefined}
                   type="email"
                   className={fieldClass}
                   value={email}
@@ -371,7 +381,7 @@ function AddAccountDrawer({
                   Role
                 </label>
                 <SelectField
-                  id="new-account-role"
+                  id="new-account-role" aria-describedby="new-account-role-description"
                   className={fieldClass}
                   value={roleId}
                   onChange={e => setRoleId(e.target.value)}
@@ -380,7 +390,7 @@ function AddAccountDrawer({
                     <option key={role.id} value={role.id}>{role.name}</option>
                   ))}
                 </SelectField>
-                <p className="text-xs text-muted">Výchozí role je Uživatel. Po uložení můžete roli kdykoli změnit v seznamu účtů.</p>
+                <p id="new-account-role-description" className="text-xs text-muted">Výchozí role je Uživatel. Po uložení můžete roli kdykoli změnit v seznamu účtů.</p>
               </div>
             </form>
           )}
@@ -426,7 +436,7 @@ function OneTimePasswordModal({
         aria-labelledby="otp-modal-title"
         className="w-full max-w-lg rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter"
       >
-        <div className="dialog-heading border-b border-rule flex items-center justify-between">
+        <div className="dialog-heading shrink-0 border-b border-rule flex items-center justify-between">
           <h3 id="otp-modal-title" className="font-semibold text-ink">{state.title}</h3>
           <button
             type="button"
@@ -489,7 +499,7 @@ function ActivateAccountModal({
         aria-labelledby="activate-modal-title"
         className="w-full max-w-md rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter"
       >
-        <div className="dialog-heading border-b border-rule">
+        <div className="dialog-heading shrink-0 border-b border-rule">
           <h3 id="activate-modal-title" className="font-semibold text-ink">Aktivovat účet</h3>
         </div>
         <div className="dialog-body space-y-4">
@@ -540,7 +550,7 @@ function UsedRoleModal({
   role: AccessRole | null;
   accounts: AccessAccount[];
   onClose: () => void;
-  onGoToAccounts: (roleId: string) => void;
+  onGoToAccounts: (roleId: string) => void | Promise<void>;
 }) {
   const modalRef = useRef<HTMLDivElement>(null);
   useFocusTrap(modalRef, Boolean(role));
@@ -559,7 +569,7 @@ function UsedRoleModal({
         aria-labelledby="used-role-title"
         className="w-full max-w-lg rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter"
       >
-        <div className="dialog-heading border-b border-rule">
+        <div className="dialog-heading shrink-0 border-b border-rule">
           <h3 id="used-role-title" className="font-semibold text-ink">
             Roli „{role.name}“ nelze smazat, dokud ji používají účty
           </h3>
@@ -600,6 +610,7 @@ export function AccessSettings() {
   const [subView, setSubView] = useState<SubView>('accounts');
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
+  const [roleNameError, setRoleNameError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -928,10 +939,11 @@ export function AccessSettings() {
   const handleSaveRole = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!roleDraft || roleDraft.id === 'admin' || busy) return;
-    if (!roleDraft.id && roleDraft.name.trim().length < 2) {
-      setError('Zadejte název role alespoň o 2 znacích.');
+    if (!roleDraft.builtIn && (roleDraft.name.trim().length < 2 || roleDraft.name.trim().length > 80)) {
+      setRoleNameError('Název role musí obsahovat 2 až 80 znaků.');
       return;
     }
+    setRoleNameError('');
 
     const baseline = roleDraft.id ? directory?.roles.find(r => r.id === roleDraft.id) : undefined;
     const diff = baseline
@@ -991,6 +1003,7 @@ export function AccessSettings() {
       setUsedRoleModal(role);
       return;
     }
+    if (isRoleDirty && !await confirm(unsavedChangesConfirmation)) return;
     const ok = await confirm({
       title: `Smazat roli „${role.name}“?`,
       message: 'Role zmizí z nabídky. Historie změn zůstane zachována.',
@@ -1402,6 +1415,7 @@ export function AccessSettings() {
           {roleDraft && (
             <form
               className={`panel overflow-hidden ${mobileRoleEditorOpen ? 'block' : 'hidden lg:block'}`}
+              noValidate
               onSubmit={handleSaveRole}
               aria-label="Editor role"
             >
@@ -1436,14 +1450,17 @@ export function AccessSettings() {
                       </label>
                       <input
                         id="role-editor-name"
+                        aria-invalid={Boolean(roleNameError)}
+                        aria-describedby={roleNameError ? 'role-editor-name-error' : undefined}
                         className={fieldClass}
                         value={roleDraft.name}
-                        onChange={e => setRoleDraft({ ...roleDraft, name: e.target.value })}
+                        onChange={e => { setRoleNameError(''); setRoleDraft({ ...roleDraft, name: e.target.value }); }}
                         required
                         minLength={2}
                         maxLength={80}
                         placeholder="Např. Obsluha plateb"
                       />
+                      {roleNameError && <p id="role-editor-name-error" role="alert" className="text-xs text-danger">{roleNameError}</p>}
                     </div>
                   )}
                 </div>
@@ -1562,6 +1579,8 @@ export function AccessSettings() {
                                 ? dependentPermissionsFor(id).filter(dep => roleDraft.permissions.includes(dep))
                                 : [];
                               const labelId = `perm-label-${id}`;
+                              const requirementsId = required.length > 0 ? `perm-requirements-${id}` : undefined;
+                              const dependentsId = activeDependents.length > 0 ? `perm-dependents-${id}` : undefined;
                               const rowClasses = [
                                 'access-perm-row',
                                 locked ? 'access-perm-row--locked' : '',
@@ -1589,12 +1608,12 @@ export function AccessSettings() {
                                       {isRemoved && <Badge variant="warning">− Odebráno</Badge>}
                                     </div>
                                     {required.length > 0 && (
-                                      <p className="text-xs text-muted mt-0.5">
+                                      <p id={requirementsId} className="text-xs text-muted mt-0.5">
                                         Vyžaduje: {required.map(req => permissionLabel(req)).join(', ')}
                                       </p>
                                     )}
                                     {activeDependents.length > 0 && (
-                                      <p className="text-xs text-muted mt-0.5">
+                                      <p id={dependentsId} className="text-xs text-muted mt-0.5">
                                         Potřebné pro: {activeDependents.map(dep => permissionLabel(dep)).join(', ')}
                                       </p>
                                     )}
@@ -1605,6 +1624,7 @@ export function AccessSettings() {
                                     role="switch"
                                     aria-checked={checked}
                                     aria-labelledby={labelId}
+                                    aria-describedby={[requirementsId, dependentsId].filter(Boolean).join(' ') || undefined}
                                     disabled={locked || busy}
                                     className="access-switch"
                                     onClick={() => void togglePermission(id, !checked)}
@@ -1647,7 +1667,8 @@ export function AccessSettings() {
         role={usedRoleModal}
         accounts={usedRoleModal ? inUse(usedRoleModal.id) : []}
         onClose={() => setUsedRoleModal(null)}
-        onGoToAccounts={rId => {
+        onGoToAccounts={async (rId) => {
+          if (isRoleDirty && !await confirm(unsavedChangesConfirmation)) return;
           setUsedRoleModal(null);
           setAccountRoleFilter(rId);
           setAccountSearch('');

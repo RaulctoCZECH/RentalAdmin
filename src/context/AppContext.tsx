@@ -4,7 +4,7 @@ import type { RentalAttachment } from '../../server/src/shared/contracts';
 import type { ApiDocument } from '../api/client';
 import { formatCurrency as currencyText, formatDate, formatPeriod, formatFileSize } from '../utils/formatters';
 import React, { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
+import { useNavigate, useLocation, useMatch, useNavigationType } from 'react-router-dom';
 import { useAuth, useCan } from './AuthContext';
 import {
   Customer,
@@ -24,6 +24,35 @@ import {
 
 function payerVariableSymbol(customer: { variableSymbol?: string | null } | undefined, rentalSymbol?: string | null): string {
   return customer?.variableSymbol || rentalSymbol || '';
+}
+
+function equipmentlessDevices(rentals: Awaited<ReturnType<typeof apiClient.rentals.getAll>>, customersById: ReadonlyMap<string, Customer>): Device[] {
+  return rentals.filter((rental) => !rental.equipmentId && rental.status === 'active').map((rental) => {
+    const payerVs = payerVariableSymbol(customersById.get(rental.customerId), rental.variableSymbol);
+    return {
+      id: rental.id,
+      name: rental.note || 'Služba',
+      type: 'Služba',
+      code: `R-${rental.id.substring(0, 6)}`,
+      status: 'rented',
+      rentalId: rental.id,
+      customerId: rental.customerId,
+      customerName: rental.customerName ?? null,
+      variableSymbol: payerVs || null,
+      monthlyPrice: rental.monthlyPrice,
+      monthlyRent: rental.monthlyPrice,
+      paymentDay: rental.billingDayInMonth,
+      dueDay: rental.billingDayInMonth,
+      rentStartDate: rental.startDate,
+      startDate: rental.startDate,
+      rentEndDate: rental.endDate,
+      endDate: rental.endDate ?? undefined,
+      installationAddress: rental.installationAddress,
+      location: rental.installationAddress ?? undefined,
+      protocolFile: null,
+      vs: payerVs,
+    };
+  });
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -74,6 +103,7 @@ type CreateDeviceInput = Pick<
 export interface AppContextType {
   isLoading: boolean;
   customers: Customer[];
+  allCustomers: Customer[];
   devices: Device[];
   deviceTypes: string[];
   addDeviceType: (newType: string) => void;
@@ -117,7 +147,7 @@ export interface AppContextType {
   archiveDevice: (deviceId: string, reason: string) => Promise<void>;
   sellDevice: (deviceId: string, data: { salePrice: number; soldToCustomerId?: string; soldAt?: string; paymentMethod?: 'cash' | 'bank' }) => Promise<void>;
   restoreDevice: (deviceId: string) => Promise<void>;
-  terminateLease: (deviceId: string, returnDate?: string, note?: string, settlementMode?: 'end_of_month' | 'prorated' | 'none', paymentMethod?: 'cash' | 'bank', isBuyout?: boolean, buyoutPrice?: number, buyoutPaymentMethod?: 'cash' | 'bank', soldToCustomerId?: string) => Promise<void>;
+  terminateLease: (deviceId: string, returnDate?: string, note?: string, settlementMode?: 'end_of_month' | 'prorated' | 'none', paymentMethod?: 'cash' | 'bank', isBuyout?: boolean, buyoutPrice?: number, buyoutPaymentMethod?: 'cash' | 'bank', soldToCustomerId?: string, attachments?: RentalAttachment[]) => Promise<void>;
   assignDeviceToCustomer: (deviceId: string, data: { customerId: string; startDate: string; endDate?: string; monthlyRent: number; dueDay: number; vs: string; location?: string; protocol?: import('../types').HandoverProtocol; protocols?: import('../types').HandoverProtocol[]; firstMonthMode?: 'prorated' | 'full' | 'free'; allowBackfill?: boolean }) => Promise<void>;
   recordBatchCashPayment: (data: {
     items: Array<{ scheduleId: string; amount: number }>;
@@ -168,7 +198,6 @@ export interface AppContextType {
   refreshDevices: () => Promise<void>;
   navigateToDevice: (deviceId: string) => void;
   navigateToCustomer: (customerId: string, scheduleFilter?: 'all' | 'unpaid' | 'paid') => void;
-  customerScheduleFilter: 'all' | 'unpaid' | 'paid';
   navigateToSchedule: (scheduleId: string) => void;
 
   // Computeds & Helpers
@@ -191,7 +220,7 @@ export interface AppContextType {
   addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   removeToast: (id: string) => void;
   setIsLoading: (loading: boolean) => void;
-  loadError: string | null;
+  loadErrors: string[];
   retryLoad: () => void;
 }
 
@@ -199,13 +228,14 @@ const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [allCustomers, setCustomers] = useState<Customer[]>([]);
+  const customers = useMemo(() => allCustomers.filter(customer => !customer.isArchived), [allCustomers]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const { user, reauthenticationRequired } = useAuth();
   const can = useCan();
-  const loadCustomers = () => can('customers.read') ? apiClient.customers.getAll() : Promise.resolve([]);
+  const loadCustomers = () => can('customers.read') ? apiClient.customers.getAll({ includeArchived: true }) : Promise.resolve([]);
   const loadEquipment = () => can('devices.read') ? apiClient.equipment.getAll({ includeArchived: true }) : Promise.resolve([]);
   const loadRentals = () => can('rentals.read') ? apiClient.rentals.getAll() : Promise.resolve([]);
   const loadSchedules = () => can('schedules.read') ? apiClient.finance.getSchedules() : Promise.resolve([]);
@@ -254,7 +284,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCurrentUser({
         id: user.id,
         login: user.email,
-        fullName: user.fullName || 'Správce',
+        fullName: user.fullName?.trim() || user.email,
         role: user.role,
         isActive: true,
         email: user.email,
@@ -361,13 +391,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [allocations, setAllocations] = useState<PaymentAllocation[]>([]);
 
   // Selection states
-  const selectedDeviceId = location.pathname.startsWith('/devices/') ? decodeURIComponent(location.pathname.slice('/devices/'.length)) : null;
+  const selectedDeviceId = useMatch('/devices/:deviceId')?.params.deviceId ?? null;
   const setSelectedDeviceId = (id: string | null) => {
     if (id) navigate(`/devices/${encodeURIComponent(id)}`, { state: recordOrigin });
     else if (location.pathname.startsWith('/devices/')) navigate('/devices');
   };
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
-  const [customerScheduleFilter, setCustomerScheduleFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [selectedScheduleId, _setSelectedScheduleId] = useState<string | null>(null);
   const [selectedTransactionId, _setSelectedTransactionId] = useState<string | null>(null);
   const [pairingTransaction, _setPairingTransaction] = useState<BankTransaction | null>(null);
@@ -430,11 +459,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (navigationType === 'POP' || handledNavKeyRef.current === location.key) return;
     const navState = location.state as {
+      closeOverlays?: boolean;
       openScheduleId?: string;
       openTransactionId?: string;
       openPairingTransactionId?: string;
     } | null;
     if (!navState) return;
+    if (navState.closeOverlays) closeGlobalOverlays();
     if (navState.openScheduleId) {
       handledNavKeyRef.current = location.key;
       _setSelectedScheduleId(navState.openScheduleId);
@@ -449,7 +480,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [location.pathname, location.key, location.state, navigationType, closeGlobalOverlays]);
 
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const retryLoad = () => setLoadAttempt(value => value + 1);
 
@@ -458,20 +489,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let cancelled = false;
     async function loadData() {
       setIsLoading(true);
-      setLoadError(null);
+      setLoadErrors([]);
+      const failed: string[] = [];
+      const readSource = async <T,>(source: string, load: () => Promise<T>, fallback: T) => {
+        try {
+          return await load();
+        } catch {
+          failed.push(source);
+          return fallback;
+        }
+      };
       try {
         const [apiCustomers, apiEquipment, apiRentals, apiSchedules, apiTransactions, apiRefunds, apiAllocations, storedSettings] = await Promise.all([
-          loadCustomers(),
-          loadEquipment(),
-          loadRentals(),
-          loadSchedules(),
-          loadTransactions(),
-          loadRefunds(),
-          loadAllocations(),
-          loadSettings(),
+          readSource('customers', loadCustomers, []),
+          readSource('devices', loadEquipment, []),
+          readSource('rentals', loadRentals, []),
+          readSource('schedules', loadSchedules, []),
+          readSource('payments', loadTransactions, []),
+          readSource('payments', loadRefunds, []),
+          readSource('allocations', loadAllocations, []),
+          readSource('settings', loadSettings, {}),
         ]);
 
         if (cancelled) return;
+        setLoadErrors(failed);
         setSettings((previous) => ({ ...previous, ...storedSettings }));
         const customersById = new Map((apiCustomers || []).map((customer) => [customer.id, customer]));
         // Merge equipment and rentals to match frontend Device interface
@@ -511,35 +552,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         });
 
-        const equipmentlessRentals: Device[] = apiRentals.filter((rental) => !rental.equipmentId && rental.status === 'active').map((rental) => {
-          const payerVs = payerVariableSymbol(customersById.get(rental.customerId), rental.variableSymbol);
-          return {
-          id: rental.id,
-          name: rental.note || 'Služba',
-          type: 'Služba',
-          code: `R-${rental.id.substring(0, 6)}`,
-          status: 'rented',
-          rentalId: rental.id,
-          customerId: rental.customerId,
-          customerName: rental.customerName ?? null,
-          variableSymbol: payerVs || null,
-          monthlyPrice: rental.monthlyPrice,
-          monthlyRent: rental.monthlyPrice,
-          paymentDay: rental.billingDayInMonth,
-          dueDay: rental.billingDayInMonth,
-          rentStartDate: rental.startDate,
-          startDate: rental.startDate,
-          rentEndDate: rental.endDate,
-          endDate: rental.endDate ?? undefined,
-          installationAddress: rental.installationAddress,
-          location: rental.installationAddress ?? undefined,
-          protocolFile: null,
-          vs: payerVs,
-        };
-        });
+
 
         setCustomers(apiCustomers || []);
-        setDevices([...mergedDevices, ...equipmentlessRentals]);
+        setDevices([...mergedDevices, ...equipmentlessDevices(apiRentals, customersById)]);
         setSchedules(apiSchedules || []);
 
         // Ensure allocations is always an array to prevent "Cannot read properties of undefined (reading 'length')"
@@ -566,7 +582,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         setAllocations(loadedAllocations);
       } catch {
-        if (!cancelled) setLoadError('Data se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.');
+        if (!cancelled) setLoadErrors(['application']);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -724,16 +740,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const removeToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   // CRUD Actions
-  const addToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+  const addToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
     const id = Math.random().toString(36).substr(2, 9);
     setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => removeToast(id), 5000);
-  };
-
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, []);
 
 
   const addUser = (userData: Omit<AppUser, 'id'>) => {
@@ -815,9 +830,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         vs: newDeviceFromApi.initialRental?.rental.variableSymbol || deviceData.vs,
       };
       setDevices((prev) => [newDevice, ...prev]);
-      if (newDeviceFromApi.initialRental) setSchedules(previous => [...previous, ...newDeviceFromApi.initialRental!.schedules]);
-
-      if (newDeviceFromApi.initialRental && newDevice.customerId) mergeRentalDocuments(newDevice.customerId, newDeviceFromApi.initialRental.documents);
+      if (newDeviceFromApi.initialRental) {
+        setSchedules(previous => [...previous, ...newDeviceFromApi.initialRental!.schedules]);
+        if (newDevice.customerId) {
+          setCustomers((prev) => prev.map((c) => (c.id === newDevice.customerId
+            ? { ...c, status: 'active', activeDevicesCount: (c.activeDevicesCount ?? 0) + 1 }
+            : c)));
+          mergeRentalDocuments(newDevice.customerId, newDeviceFromApi.initialRental.documents);
+        }
+      }
 
       return newDevice;
     } catch (error: unknown) {
@@ -885,14 +906,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updated } : d)));
       
       try {
-        const [freshTransactions, freshSchedules, freshAllocations] = await Promise.all([
+        const [freshTransactions, freshSchedules, freshAllocations, freshCustomers] = await Promise.all([
           loadTransactions(),
           loadSchedules(),
           loadAllocations(),
+          loadCustomers(),
         ]);
         setTransactions(freshTransactions);
         setSchedules(freshSchedules);
         setAllocations(freshAllocations);
+        setCustomers(freshCustomers);
       } catch {
         // non-blocking
       }
@@ -906,6 +929,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const updated = await apiClient.equipment.restore(deviceId);
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updated } : d)));
+      addToast('Zařízení bylo obnoveno na sklad.', 'success');
     } catch (error: unknown) {
       addToast(`Nepodařilo se obnovit zařízení: ${getErrorMessage(error)}`, 'error');
       throw error;
@@ -921,7 +945,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isBuyout?: boolean,
     buyoutPrice?: number,
     buyoutPaymentMethod?: 'cash' | 'bank',
-    soldToCustomerId?: string
+    soldToCustomerId?: string,
+    attachments: RentalAttachment[] = []
   ): Promise<void> => {
     try {
       const device = devices.find(d => d.id === deviceId);
@@ -936,7 +961,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isBuyout,
         buyoutPrice,
         buyoutPaymentMethod,
-        soldToCustomerId
+        soldToCustomerId,
+        attachments: attachments.length > 0 ? attachments : undefined,
       });
 
       try {
@@ -1071,6 +1097,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
 
+      setCustomers((prev) => prev.map((c) => (c.id === data.customerId
+        ? { ...c, status: 'active', activeDevicesCount: (c.activeDevicesCount ?? 0) + 1 }
+        : c)));
+
       mergeRentalDocuments(data.customerId, result.documents);
     } catch (error: unknown) {
       addToast(`Nepodařilo se přiřadit zařízení: ${getErrorMessage(error)}`, 'error');
@@ -1125,11 +1155,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateCustomer = async (updatedCustomer: Customer): Promise<void> => {
     try {
-      const { variableSymbol, vs, bankAccount, bankAccounts, associatedAccounts, ...contact } = updatedCustomer;
+      const { status: _ignoredStatus, ...payload } = updatedCustomer;
+      const { variableSymbol, vs, bankAccount, bankAccounts, associatedAccounts, ...contact } = payload;
       const saved = await apiClient.customers.update(updatedCustomer.id,
-        can('customers.matching') ? updatedCustomer : contact);
+        can('customers.matching') ? payload : contact);
       setCustomers((prev) => prev.map((c) => (c.id === updatedCustomer.id
-        ? { ...updatedCustomer, bankAccount: saved.bankAccount, bankAccounts: saved.bankAccounts }
+        ? {
+            ...updatedCustomer,
+            bankAccount: saved.bankAccount,
+            bankAccounts: saved.bankAccounts,
+            status: saved.status ?? c.status,
+            activeDevicesCount: saved.activeDevicesCount ?? c.activeDevicesCount,
+          }
         : c)));
 
       setDevices((prev) =>
@@ -1340,7 +1377,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
 
-    setDevices(mergedDevices);
+    setDevices([...mergedDevices, ...equipmentlessDevices(freshRentals, customersById)]);
   };
 
   const navigateToDevice = (deviceId: string) => {
@@ -1350,8 +1387,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const navigateToCustomer = (customerId: string, scheduleFilter: 'all' | 'unpaid' | 'paid' = 'all') => {
-    setCustomerScheduleFilter(scheduleFilter);
-    closeGlobalOverlays();
     // Navigate to the customer detail URL – CustomersView will read :customerId from useParams.
     const params = scheduleFilter !== 'all' ? `?tab=schedules&filter=${scheduleFilter}` : '';
     navigate(`/customers/${encodeURIComponent(customerId)}${params}`, { state: recordOrigin });
@@ -1366,9 +1401,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       value={{
         isLoading,
         setIsLoading,
-      loadError,
+      loadErrors,
       retryLoad,
         customers,
+        allCustomers,
         devices,
         deviceTypes,
         addDeviceType,
@@ -1385,7 +1421,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedDeviceId,
         selectedCustomerId,
         setSelectedCustomerId,
-        customerScheduleFilter,
         selectedScheduleId,
         setSelectedScheduleId,
         selectedTransactionId,

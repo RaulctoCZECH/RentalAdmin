@@ -15,6 +15,8 @@ export const Button: React.FC<ButtonProps> = ({
   size = 'md',
   className = '',
   disabled,
+  type = 'button',
+  'aria-busy': ariaBusy,
   ...props
 }) => {
   const baseClasses = 'inline-flex items-center justify-center font-medium transition-colors shadow-2xs rounded-md whitespace-nowrap focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed';
@@ -36,6 +38,8 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
+      type={type}
+      aria-busy={isLoading || ariaBusy || undefined}
       className={classes}
       disabled={isLoading || disabled}
       {...props}

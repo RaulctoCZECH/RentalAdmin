@@ -3,7 +3,7 @@ import './device-workspace.css';
 import { DeviceTypeSelect } from '../common/DeviceTypeSelect';
 import { useBlurValidation } from '../../hooks/useBlurValidation';
 import { equipmentSchema } from '../../../server/src/shared/contracts';
-import { formatFileSize, getDeviceStatusLabel, wholeCrownsError } from '../../utils/formatters';
+import { czechCount, formatFileSize, getDeviceStatusLabel, wholeCrownsError } from '../../utils/formatters';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,7 +20,7 @@ import { Device, DeviceType, DocumentType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
 import { FileDropzone, AttachedDocument } from '../common/FileDropzone';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 interface EditDeviceModalProps {
   device: Device;
@@ -83,7 +83,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
   const saveLock = useRef(false);
   const hasDeviceChanges = () => name.trim() !== device.name.trim()
     || type !== device.type
-    || attachedDocs.some(doc => Boolean(doc.file))
+    || (can('rentals.finance') && attachedDocs.some(doc => Boolean(doc.file)))
     || (isAssigned && (
       Number(monthlyRent) !== Number(device.monthlyRent || 0)
       || Number(dueDay) !== (device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : 15)
@@ -128,7 +128,6 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
 
   useOnClickOutside(modalRef, () => { if (!saveLock.current) void confirmClose(); }, isOpen);
   useOnEscape(() => { if (!saveLock.current) void confirmClose(); }, isOpen);
-  useFocusTrap(modalRef, isOpen);
 
   const handleDueDayChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -175,6 +174,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
       return;
     }
 
+    confirmClose.markDirty();
     const reader = new FileReader();
     reader.onload = () => {
       setAttachedDocs((prev) => [
@@ -190,6 +190,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
         },
       ]);
     };
+    reader.onerror = () => setUploadError('Nepodařilo se přečíst soubor.');
     reader.readAsDataURL(file);
   };
 
@@ -440,7 +441,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
                     id="edit-device-end-date"
                     value={endDate}
                     onChange={setEndDate}
-                    placeholder="DD. MM. YYYY"
+                    placeholder="DD. MM. RRRR"
                   />
                   <p className="text-xs text-muted mt-1">
                     Nevyplněno = na dobu neurčitou. Pro vrácení použijte Ukončit pronájem.
@@ -469,31 +470,33 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               </div>
 
               {/* Řádek Předávací protokol / Dokumenty */}
-              <div>
-                <label className="block text-ink-secondary font-semibold mb-1.5 flex items-center justify-between">
-                  <span>Předávací protokol / Dokumenty</span>
-                  {attachedDocs.length > 0 && (
-                    <span className="text-xs text-success font-medium flex items-center gap-1">
-                      <Check className="w-3 h-3" /> Připraveno {attachedDocs.length} {attachedDocs.length === 1 ? 'dokument' : attachedDocs.length < 5 ? 'dokumenty' : 'dokumentů'}
-                    </span>
-                  )}
-                </label>
+              {can('rentals.finance') && (
+                <div>
+                  <div className="block text-ink-secondary font-semibold mb-1.5 flex items-center justify-between">
+                    <span>Předávací protokol / Dokumenty</span>
+                    {attachedDocs.length > 0 && (
+                      <span className="text-xs text-success font-medium flex items-center gap-1">
+                        <Check className="w-3 h-3" aria-hidden="true" /> Připraveno {czechCount(attachedDocs.length, 'dokument', 'dokumenty', 'dokumentů')}
+                      </span>
+                    )}
+                  </div>
 
-                <FileDropzone
-                  variant="compact"
-                  files={attachedDocs}
-                  onAddFile={handleAddFile}
-                  onRemoveFile={handleRemoveDoc}
-                  onUpdateCategory={handleUpdateDocCategory}
-                  category={docCategory}
-                  onCategoryChange={(cat) => setDocCategory(cat)}
-                  error={uploadError}
-                  accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
-                  maxSizeMb={10}
-                  label="Nahrát podepsaný soubor (PDF, obrázky)"
-                  formatHint="PDF, obrázky (max. 10 MB)"
-                />
-              </div>
+                  <FileDropzone
+                    variant="compact"
+                    files={attachedDocs}
+                    onAddFile={handleAddFile}
+                    onRemoveFile={handleRemoveDoc}
+                    onUpdateCategory={handleUpdateDocCategory}
+                    category={docCategory}
+                    onCategoryChange={(cat) => setDocCategory(cat)}
+                    error={uploadError}
+                    accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.avif"
+                    maxSizeMb={10}
+                    label="Nahrát podepsaný soubor (PDF, obrázky)"
+                    formatHint="PDF, obrázky (max. 10 MB)"
+                  />
+                </div>
+              )}
             </div>
           ) : (
             /* Zařízení je na skladě */
@@ -525,7 +528,7 @@ export const EditDeviceModal: React.FC<EditDeviceModalProps> = ({
               className="px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover rounded-md transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              <span>Uložit změny</span>
+              <span>{isSaving ? 'Ukládám…' : 'Uložit změny'}</span>
             </button>
           </div>
         </form>

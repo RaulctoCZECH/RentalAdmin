@@ -16,13 +16,14 @@ import {
   Menu
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, useCan } from '../../context/AuthContext';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 
 export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> = ({ onMenuClick, menuOpen }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const can = useCan();
   const {
     currentView,
     formatPeriod,
@@ -38,6 +39,10 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
   } = useApp();
 
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileItems = () => Array.from(profileMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+  useEffect(() => {
+    if (isProfileMenuOpen) profileItems()[0]?.focus();
+  }, [isProfileMenuOpen]);
 
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
@@ -90,23 +95,27 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
 
   // Search filtered results
   const query = normalizeSearch(globalSearchQuery);
+  const compactQuery = query.replace(/\s/g, '');
+  const canSearchCustomers = can('customers.read');
+  const canSearchDevices = can('devices.read');
+  const canSearchSchedules = can('schedules.read');
+  const canSearch = canSearchCustomers || canSearchDevices || canSearchSchedules;
   const searchResults = React.useMemo(() => {
     if (!query || query.length < 2) return null;
 
-    const matchedCustomers = customers
+    const matchesIdentifier = (value?: string | null) => normalizeSearch(value || '').replace(/\s/g, '').includes(compactQuery);
+    const matchedCustomers = (canSearchCustomers ? customers : [])
       .filter((c) => normalizeSearch([c.name, c.ic, c.contactPerson, c.email, c.variableSymbol, c.vs].filter(Boolean).join(' ')).includes(query) || (query.replace(/\D/g, '').length >= 3 && c.phone?.replace(/\D/g, '').includes(query.replace(/\D/g, ''))));
 
-    const matchedDevices = devices
+    const matchedDevices = (canSearchDevices ? devices : [])
       .filter(
         (d) =>
           normalizeSearch(d.name).includes(query) ||
-          (d.code && d.code.toLowerCase().includes(query)) ||
-          (d.serialNumber && d.serialNumber.toLowerCase().includes(query)) ||
-          (d.vs && d.vs.includes(query))
+          [d.code, d.serialNumber, d.vs].some(matchesIdentifier)
       );
 
-    const matchedSchedules = schedules
-      .filter((s) => s.vs.includes(query) || (s.invoiceNumber && s.invoiceNumber.toLowerCase().includes(query)));
+    const matchedSchedules = (canSearchSchedules ? schedules : [])
+      .filter(s => [s.vs, s.invoiceNumber].some(matchesIdentifier));
 
     const total = matchedCustomers.length + matchedDevices.length + matchedSchedules.length;
     const customersShown = matchedCustomers.slice(0, 4);
@@ -120,7 +129,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       total,
       truncated: total > shown,
     };
-  }, [query, customers, devices, schedules]);
+  }, [query, compactQuery, canSearchCustomers, canSearchDevices, canSearchSchedules, customers, devices, schedules]);
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
   const searchOptionIds = searchResults ? [...searchResults.customers.map(c => `global-customer-${c.id}`), ...searchResults.devices.map(d => `global-device-${d.id}`), ...searchResults.schedules.map(s => `global-schedule-${s.id}`)] : [];
   const activeSearchId = isSearchOpen ? searchOptionIds[activeSearchIndex] : undefined;
@@ -166,7 +175,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
       {/* Center / Right controls */}
       <div className="relative flex items-center gap-2 sm:gap-3 w-full lg:w-auto min-w-0">
         {/* Global Search with Live Dropdown */}
-        <div ref={searchRef} onBlur={event => {
+        {canSearch && <div ref={searchRef} onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) {
             setIsSearchOpen(false);
             setActiveSearchIndex(-1);
@@ -206,7 +215,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   setActiveSearchIndex(-1);
                 }}
                 aria-label="Vymazat hledání"
-                className="absolute right-2 text-xs text-ink-secondary hover:text-ink-secondary font-bold px-1"
+                className="absolute right-2 text-xs text-ink-secondary hover:text-ink font-bold px-1"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -327,7 +336,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                         >
                           <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs font-semibold text-ink group-hover:text-primary-ink">
-                              {s.invoiceNumber || s.id} ({formatPeriod(s.period)})
+                              {s.invoiceNumber || 'Předpis'} ({formatPeriod(s.period)})
                             </div>
                             <div className="text-xs text-muted tabular-nums">
                               VS: {s.vs}; Částka: {formatCurrency(s.scheduledAmount)}
@@ -342,7 +351,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
               )}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* User Badge */}
         <div className="relative shrink-0 pl-2.5 border-l border-rule" ref={profileMenuRef}>
@@ -351,6 +360,9 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
             type="button"
             aria-label="Uživatelský účet"
             aria-expanded={isProfileMenuOpen}
+            aria-haspopup="menu"
+            aria-controls={isProfileMenuOpen ? 'profile-menu' : undefined}
+            onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setIsProfileMenuOpen(true); } }}
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
             className="flex items-center gap-2 px-1.5 py-1 rounded-full hover:bg-surface-raised transition-colors"
           >
@@ -364,13 +376,27 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
           </button>
 
           {isProfileMenuOpen && (
-            <div className="popover-enter absolute right-0 mt-2 w-56 bg-surface border border-rule rounded-md shadow-popover py-1 z-50">
+            <div id="profile-menu" role="menu" aria-label="Uživatelský účet" onKeyDown={event => {
+              if (event.key === 'Tab') {
+                profileButtonRef.current?.focus();
+                setIsProfileMenuOpen(false);
+                return;
+              }
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+              event.preventDefault();
+              const items = profileItems();
+              const index = items.indexOf(document.activeElement as HTMLButtonElement);
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+                : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+              items[next]?.focus();
+            }} className="popover-enter absolute right-0 mt-2 w-56 bg-surface border border-rule rounded-md shadow-popover py-1 z-50">
               <div className="px-4 py-3 border-b border-rule">
                 <div className="text-sm font-bold text-ink truncate">{user?.email}</div>
-                <div className="text-xs text-muted mt-0.5">{user?.role === 'admin' ? 'Správce systému' : 'Uživatel'}</div>
+                <div className="text-xs text-muted mt-0.5">{user?.roleName || (user?.role === 'admin' ? 'Správce systému' : 'Uživatel')}</div>
               </div>
               <div className="py-1">
                 <button
+                  type="button" role="menuitem" tabIndex={-1}
                   onClick={() => { setIsProfileMenuOpen(false); navigate('/settings?tab=security'); }}
                   className="w-full text-left px-4 py-2 text-sm text-ink-secondary hover:bg-surface-subtle flex items-center gap-2"
                 >
@@ -380,6 +406,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
               </div>
               <div className="border-t border-rule py-1">
                 <button
+                  type="button" role="menuitem" tabIndex={-1}
                   onClick={async () => {
                     setIsProfileMenuOpen(false);
                     await logout();

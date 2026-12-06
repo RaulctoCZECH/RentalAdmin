@@ -4,13 +4,14 @@ import type { BankTransaction } from '../../types';
 import { paymentConfirmationNumber } from '../../utils/paymentPresentation';
 import { getPaymentDisplayNote } from '../../utils/paymentUtils';
 
-export function PaymentReceiptButton({ transaction, onOpen }: { transaction: BankTransaction; onOpen: () => void }) {
+export function PaymentReceiptButton({ transaction, onOpen, disabled }: { transaction: BankTransaction; onOpen: () => void; disabled?: boolean }) {
   const { setGlobalReceiptData, customers, devices, schedules } = useApp();
   const receiptNumber = paymentConfirmationNumber(transaction);
   if (!receiptNumber) return null;
   const isCash = transaction.paymentType === 'cash';
   return <button
     type="button"
+    disabled={disabled}
     className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
       isCash
         ? 'text-success bg-success-soft/80 hover:bg-success-soft border-success-border'

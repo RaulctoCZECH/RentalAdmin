@@ -1,3 +1,4 @@
+import { useListSearchParams } from '../../hooks/useListSearchParams';
 import { useCan } from '../../context/AuthContext';
 import { PaymentCancellationNote } from '../common/PaymentCancellationNote';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
@@ -54,21 +55,21 @@ import { Button } from '../ui/Button';
 import { FilterSelect } from '../ui/FilterSelect';
 import { ApiError, apiClient, ApiDocument, getDocumentLinkProps } from '../../api/client';
 import { calculateCustomerDebt, isCurrentDebtSchedule, getScheduleAccountingPeriod } from '../../utils/financeUtils';
+import { resolveCustomerStatus } from '../../../server/src/shared/customerStatus';
 import { todayInPrague } from '../../../server/src/shared/dates';
 import { readLedgerPageSize, readPageSize, writeLedgerPageSize, writePageSize } from '../../utils/pageSize';
 import { Skeleton } from '../ui/Skeleton';
 import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 import { SortableHeader, SortDirection } from '../common/SortableHeader';
-import { useTableSort, sortRows } from '../../hooks/useTableSort';
+import { sortRows } from '../../hooks/useTableSort';
 import { isCashAllocation, matchesScheduleMethod, PaymentMethodFilter } from '../../utils/historyFilters';
 import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
 
 const customerStatusLabels = {
-  '': 'Všechny stavy',
+  all: 'Všechny stavy',
   active: 'Aktivní',
   inactive: 'Neaktivní',
-  paused: 'Pozastaveno',
-  archived: 'Archiv',
+  archived: 'Archivovaní',
 };
 const debtorExportLabel = 'Stáhnout dlužníky do Excelu';
 type CustomerDebtFilter = 'overdue' | 'inTerm' | 'all' | 'paid';
@@ -85,11 +86,11 @@ export const CustomersView: React.FC = () => {
   const {
     isLoading,
     customers,
+    allCustomers,
     devices,
     schedules,
     allocations,
     transactions,
-    customerScheduleFilter,
     setSelectedScheduleId,
     setSelectedTransactionId,
     navigateToDevice,
@@ -112,14 +113,13 @@ export const CustomersView: React.FC = () => {
   const selectedCustomerId = urlCustomerId || null;
 
   // ── Case-insensitive search in the in-memory store ──────────────────────────
-  // Customers loaded without includeArchived won't include archived records.
   // We also normalise case so /customers/CUST-010 and /customers/cust-010 work.
   const selectedCustomerInStore = useMemo(
     () =>
       selectedCustomerId
-        ? customers.find((c) => c.id.toLowerCase() === selectedCustomerId.toLowerCase())
+        ? allCustomers.find((c) => c.id.toLowerCase() === selectedCustomerId.toLowerCase())
         : undefined,
-    [customers, selectedCustomerId],
+    [allCustomers, selectedCustomerId],
   );
 
   // ── Fallback: fetch the individual record when not in store ─────────────────
@@ -186,7 +186,11 @@ export const CustomersView: React.FC = () => {
   const legacyDebtors = !selectedCustomerId && searchParams.get('tab') === 'debtors';
   const customerDebtFilter = requestedDebt === 'overdue' || requestedDebt === 'inTerm' || requestedDebt === 'all' || requestedDebt === 'paid'
     ? requestedDebt : legacyDebtors ? 'overdue' : '';
-  const [filterStatus, setFilterStatus] = useState<keyof typeof customerStatusLabels>('');
+  const requestedStatus = searchParams.get('status');
+  const defaultStatus = customerDebtFilter ? 'all' : 'active';
+  const filterStatus = requestedStatus === 'active' || requestedStatus === 'inactive' || requestedStatus === 'archived' || requestedStatus === 'all'
+    ? requestedStatus : defaultStatus;
+  const setFilterStatus = (status: keyof typeof customerStatusLabels) => list.update({ status });
   const canExportDebtors = can('debtors.export');
   const [exportingDebtors, setExportingDebtors] = useState(false);
 
@@ -199,28 +203,8 @@ export const CustomersView: React.FC = () => {
   }, [legacyDebtors, customerDebtFilter, searchParams, setSearchParams]);
 
   function setCustomerDebtFilter(filter: CustomerDebtFilter | '') {
-    const next = new URLSearchParams(searchParams);
-    if (filter) next.set('debt', filter);
-    else next.delete('debt');
-    setSearchParams(next, { replace: true });
+    list.update({ debt: filter, ...(!requestedStatus && filter ? { status: filterStatus } : {}) });
   }
-
-  // Archivovaní zákazníci se v globálním stavu nenačítají; načtou se při otevření záložky Archiv.
-  const [archivedCustomers, setArchivedCustomers] = useState<Customer[]>([]);
-  const [archiveVersion, setArchiveVersion] = useState(0);
-  const [archiveLoading, setArchiveLoading] = useState(false);
-  const [archiveError, setArchiveError] = useState(false);
-  useEffect(() => {
-    if (filterStatus !== 'archived') return;
-    let active = true;
-    setArchiveLoading(true);
-    setArchiveError(false);
-    apiClient.customers.getAll({ includeArchived: true })
-      .then((rows) => { if (active) setArchivedCustomers(rows.filter((row) => row.isArchived)); })
-      .catch(() => { if (active) setArchiveError(true); })
-      .finally(() => { if (active) setArchiveLoading(false); });
-    return () => { active = false; };
-  }, [filterStatus, archiveVersion]);
 
   const archiveCustomer = async (customer: Customer) => {
     const confirmed = await confirm({
@@ -232,7 +216,6 @@ export const CustomersView: React.FC = () => {
     try {
       await apiClient.customers.archive(customer.id);
       await refreshFinanceData();
-      setArchiveVersion((value) => value + 1);
       detailRequest.current += 1;
       setFetchedCustomer(null);
       setDetailState('idle');
@@ -247,7 +230,6 @@ export const CustomersView: React.FC = () => {
     try {
       await apiClient.customers.restore(customer.id);
       await refreshFinanceData();
-      setArchiveVersion((value) => value + 1);
       setFetchedCustomer(null);
       addToast(`Zákazník ${customer.name} byl obnoven.`, 'success');
       navigate(`/customers/${customer.id}`);
@@ -256,19 +238,16 @@ export const CustomersView: React.FC = () => {
     }
   };
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const hasListFilters = Boolean(searchTerm || filterStatus || customerDebtFilter);
-  const isFirstCustomer = customers.length === 0 && !hasListFilters;
+  const list = useListSearchParams(['name', 'devices', 'debt'] as const, !selectedCustomerId);
+  const searchTerm = list.get('q');
+  const setSearchTerm = (value: string) => list.update({ q: value });
+  const hasListFilters = Boolean(searchTerm || filterStatus !== 'active' || customerDebtFilter);
+  const isFirstCustomer = allCustomers.length === 0 && !hasListFilters;
 
   // List view pagination
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const { page: currentPage, setPage: setCurrentPage } = list;
   const [pageSize, setPageSizeState] = useState<number>(readPageSize);
   const setPageSize = (value: number) => setPageSizeState(writePageSize(value));
-
-  // Reset list pagination on filter change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, filterStatus, customerDebtFilter]);
 
   // Detail view modals
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -391,8 +370,8 @@ export const CustomersView: React.FC = () => {
     // Read schedule filter from URL param (set by navigateToCustomer) or from context
     const urlFilter = searchParams.get('filter');
     const filterFromUrl = urlFilter === 'all' || urlFilter === 'unpaid' || urlFilter === 'overdue' || urlFilter === 'inTerm' || urlFilter === 'paid' ? urlFilter : null;
-    setHistoryStatusFilter(filterFromUrl || customerScheduleFilter);
-  }, [selectedCustomerId, customerScheduleFilter, searchParams]);
+    setHistoryStatusFilter(filterFromUrl || 'all');
+  }, [selectedCustomerId, searchParams]);
 
   // Reset history pagination on filter or customer change
   useEffect(() => {
@@ -419,25 +398,20 @@ export const CustomersView: React.FC = () => {
     return groups;
   }, [schedules]);
 
-  // The cards describe the search and status scope. The selected card then narrows the list and Excel.
-  const customersInScope = useMemo(() => {
-    const source = filterStatus === 'archived'
-      ? [...customers, ...archivedCustomers.filter((archived) => !customers.some((c) => c.id === archived.id))]
-      : customers;
-    const matching = source.filter((c) => {
-      if (searchTerm) {
-        if (!matchesSearch(searchTerm, c.name, c.address, c.street, c.city, c.phone, c.email, c.variableSymbol, c.bankAccount,
-          ...c.bankAccounts.map(account => typeof account === 'string' ? account : account.account))) return false;
-      }
-
-      if (filterStatus === 'archived') return Boolean(c.isArchived);
-      return !c.isArchived && (!filterStatus || (c.status || 'active') === filterStatus);
-    });
-    return matching.map(customer => ({
-      customer,
-      debtInfo: calculateCustomerDebt(customer.id, schedulesByCustomer.get(customer.id) ?? [], currentBillingPeriod),
-    }));
-  }, [customers, archivedCustomers, schedulesByCustomer, searchTerm, filterStatus, currentBillingPeriod]);
+  const matchingCustomers = useMemo(() => allCustomers.filter(c => !searchTerm || matchesSearch(
+    searchTerm, c.name, c.address, c.street, c.city, c.phone, c.email, c.variableSymbol, c.bankAccount,
+    ...c.bankAccounts.map(account => typeof account === 'string' ? account : account.account),
+  )).map(customer => ({
+    customer,
+    status: resolveCustomerStatus(customer),
+    debtInfo: calculateCustomerDebt(customer.id, schedulesByCustomer.get(customer.id) ?? [], currentBillingPeriod),
+  })), [allCustomers, schedulesByCustomer, searchTerm, currentBillingPeriod]);
+  const customersInScope = matchingCustomers.filter(row => filterStatus === 'all' || row.status === filterStatus);
+  const inactiveDebtorsCount = allCustomers.filter(customer => resolveCustomerStatus(customer) === 'inactive' &&
+    calculateCustomerDebt(customer.id, schedulesByCustomer.get(customer.id) ?? [], currentBillingPeriod).totalDebtAmount > 0).length;
+  const scopeTitle = {
+    all: 'Všichni zákazníci', active: 'Aktivní zákazníci', inactive: 'Neaktivní zákazníci', archived: 'Archivovaní zákazníci',
+  }[filterStatus];
 
   const summary = useMemo(() => {
     const totals = { debt: 0, overdue: 0, inTerm: 0, paid: 0, totalAmount: 0, overdueAmount: 0, inTermAmount: 0 };
@@ -453,15 +427,18 @@ export const CustomersView: React.FC = () => {
     return totals;
   }, [customersInScope]);
 
-  const filteredCustomers = useMemo(() => customersInScope.filter(({ debtInfo }) => {
+  function matchesDebtFilter({ debtInfo }: typeof customersInScope[number]) {
     if (customerDebtFilter === 'overdue') return debtInfo.overdueDebtAmount > 0;
     if (customerDebtFilter === 'inTerm') return debtInfo.inTermDebtAmount > 0;
     if (customerDebtFilter === 'all') return debtInfo.totalDebtAmount > 0;
     if (customerDebtFilter === 'paid') return debtInfo.totalDebtAmount === 0;
     return true;
-  }), [customersInScope, customerDebtFilter]);
+  }
+  const filteredCustomers = customersInScope.filter(matchesDebtFilter);
+  const alternativeCount = filterStatus === 'all' || filteredCustomers.length ? 0
+    : matchingCustomers.filter(row => row.status !== filterStatus && matchesDebtFilter(row)).length;
 
-  const { sort: customerSort, toggle: toggleCustomerSort } = useTableSort<'name' | 'devices' | 'debt'>();
+  const { sort: customerSort, toggleSort: toggleCustomerSort } = list;
 
   const customerActiveDeviceCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -480,7 +457,7 @@ export const CustomersView: React.FC = () => {
   }), [filteredCustomers, customerSort, customerActiveDeviceCounts]);
 
   const exportableCustomers = sortedCustomers.filter(({ debtInfo }) => debtInfo.totalDebtAmount > 0);
-  const exportUnavailable = isLoading || (filterStatus === 'archived' && (archiveLoading || archiveError));
+  const exportUnavailable = isLoading;
   const exportDisabled = exportingDebtors || exportUnavailable || exportableCustomers.length === 0;
 
   async function downloadDebtors() {
@@ -506,10 +483,6 @@ export const CustomersView: React.FC = () => {
       setExportingDebtors(false);
     }
   }
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [customerSort]);
 
   const paginatedCustomers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -1998,7 +1971,7 @@ export const CustomersView: React.FC = () => {
       <section className="panel overflow-hidden" aria-label="Rychlé finanční filtry">
         <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat zákazníky podle pohledávek">
           {([
-            ['', filterStatus === 'archived' ? 'Archivovaní zákazníci' : 'Zákazníci mimo archiv', customersInScope.length, '', 'text-ink'],
+            ['', scopeTitle, customersInScope.length, '', 'text-ink'],
             ['overdue', 'Po splatnosti', summary.overdue, `${formatCurrency(summary.overdueAmount)} k úhradě`, summary.overdue > 0 ? 'text-danger' : 'text-ink'],
             ['inTerm', 'V termínu', summary.inTerm, `${formatCurrency(summary.inTermAmount)} k úhradě`, 'text-ink'],
             ['paid', 'Bez dluhu', summary.paid, '', summary.paid > 0 ? 'text-success' : 'text-ink'],
@@ -2011,20 +1984,27 @@ export const CustomersView: React.FC = () => {
         </div>
       </section>
 
+      {filterStatus === 'active' && inactiveDebtorsCount > 0 && (
+        <div className="panel flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+          <span>Mezi neaktivními zákazníky je {czechCount(inactiveDebtorsCount, 'dlužník', 'dlužníci', 'dlužníků')}.</span>
+          <button type="button" className="page-action" onClick={() => {
+            list.update({ q: '', status: 'inactive', debt: 'all' });
+          }}>Zobrazit neaktivní dlužníky</button>
+        </div>
+      )}
+
       {/* Main Customers Panel: Unified Filter Toolbar + Table + Pagination */}
       <div className="panel customer-ledger-panel workspace-main-list-panel customer-list-panel overflow-hidden">
         <WorkspaceTableToolbar
-          title={filterStatus === 'archived' ? 'Archiv zákazníků' : 'Přehled zákazníků'}
+          title={scopeTitle}
           count={filteredCustomers.length}
           onReset={hasListFilters ? () => {
-            setSearchTerm('');
-            setFilterStatus('');
-            setCustomerDebtFilter('');
+            list.update({ q: '', status: '', debt: '' });
           } : undefined}
         >
           <WorkspaceTableSearch id="filter-customer-search" label="Hledat zákazníka, telefon nebo variabilní symbol" placeholder="Jméno, telefon nebo variabilní symbol…" value={searchTerm} onChange={setSearchTerm} />
           <FilterSelect id="filter-customer-status" aria-label="Filtrovat podle stavu zákazníka" value={filterStatus} onChange={event => setFilterStatus(event.target.value as keyof typeof customerStatusLabels)}>
-            {Object.entries(customerStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(customerStatusLabels).map(([value, label]) => <option key={value} value={value}>{label} ({value === 'all' ? allCustomers.length : allCustomers.filter(customer => resolveCustomerStatus(customer) === value).length})</option>)}
           </FilterSelect>
           {canExportDebtors && (
             <button
@@ -2055,9 +2035,7 @@ export const CustomersView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-rule text-ink">
-              {filterStatus === 'archived' && archiveError ? (
-                <tr><td colSpan={6}><ErrorState message="Archivované zákazníky se nepodařilo načíst." onRetry={() => setArchiveVersion((value) => value + 1)} /></td></tr>
-              ) : isLoading || (filterStatus === 'archived' && archiveLoading) ? (
+              {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`skel-${i}`} className="hover:bg-surface-subtle transition-colors">
                     <td className="py-3 px-4 align-middle">
@@ -2092,7 +2070,11 @@ export const CustomersView: React.FC = () => {
               ) : filteredCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted font-sans align-middle">
-                    <EmptyState onCreate={isFirstCustomer ? () => { setCustomerToEdit(null); setIsEditModalOpen(true); } : undefined}>
+                    <EmptyState
+                      onCreate={isFirstCustomer && can('customers.create') ? () => { setCustomerToEdit(null); setIsEditModalOpen(true); } : undefined}
+                      description={alternativeCount ? `V ostatních stavech zákazníků odpovídá ${czechCount(alternativeCount, 'záznam', 'záznamy', 'záznamů')}.` : undefined}
+                      action={alternativeCount ? <button type="button" className="page-action" onClick={() => setFilterStatus('all')}>Zobrazit všechny stavy</button> : undefined}
+                    >
                       {isFirstCustomer ? 'Zatím nejsou evidováni žádní zákazníci.' : 'Zadaným filtrům neodpovídá žádný zákazník.'}
                     </EmptyState>
                   </td>
@@ -2149,7 +2131,7 @@ export const CustomersView: React.FC = () => {
 
                       {/* 4. Stav: Aktivní / Neaktivní dle výběru ve formuláři */}
                       <td className="py-1.5 px-2.5 align-middle text-center">
-                        <StatusBadge type="customer" status={c.status || 'active'} />
+                        <StatusBadge type="customer" status={resolveCustomerStatus(c)} />
                       </td>
 
                       {/* 5. Pohledávky: Srovnaný stavový štítek */}

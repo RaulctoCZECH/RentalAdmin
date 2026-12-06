@@ -7,10 +7,10 @@ Platí pro `src/`. Aktualizováno 9. 11. 2026 při uživatelem schváleném rede
 - Používej sémantické tokeny, nikoli pevné barvy nebo Tailwind palety `slate`, `blue`, `emerald` apod. Povrchy, text, akce a stavy mají vlastní role v `tokens.css`.
 - Stejná obrazovka musí fungovat ve světlém i tmavém režimu. `ThemeProvider` a `ThemeSwitcher` podporují také systémovou volbu, synchronizaci mezi záložkami a uložení preference. Inicializace v `index.html` čte volbu před prvním vykreslením.
 - Stav není sdělen jen barvou: používej český text a významovou ikonu přes `StatusBadge`/`statusPresentation`. Zelená znamená uhrazeno/aktivní, červená dluh/storno/chybu, jantarová čekání/částečné plnění, neutrální sklad/archivaci/odpuštění.
-- Písmo IBM Plex Sans je lokálně v `public/fonts/` včetně licence a českých znaků. Částky a identifikátory používají `tabular-nums`; pro štítky nepoužívej monospace, verzálky ani prostrkání.
-- Stránky skládají `workspace-page`, `page-heading`, `page-title`, `page-description`, `panel`, `section-heading`, `filter-bar`, `data-table`, případně `stat-grid` a `stat-item`. Jejich pravidla jsou v `src/index.css`.
+- Písmo IBM Plex Sans je lokálně v `public/fonts/` včetně licence a českých znaků. Částky v tabulkách jsou na střed s `tabular-nums`, na tiskových dokladech vpravo. Identifikátory také používají tabulkové číslice; pro štítky nepoužívej monospace, verzálky ani prostrkání.
+- Stránky skládají `workspace-page`, `page-heading`, `page-title`, `page-description`, `panel`, `section-heading`, `filter-bar`, `data-table` a souhrny `kpi-strip`. Jejich pravidla jsou v `src/index.css`.
 - Akce a pole mají společné velikosti, rozeznatelné okraje a okamžitý `focus-visible`. Nepoužívej `transition-all` nebo animace rozměrů; vstupní/přechodové mikro-animace (`page-enter`, `panel-enter`, `drawer-slide-in`, `dialog-pop-in`, `popover-enter`) používají krátké `transform`/`opacity` bez změny geometrie a respektují `prefers-reduced-motion: reduce`.
-- KPI pásy přehledových stránek (`.kpi-strip` i `.monthly-totals`) sdílejí jednotnou minimální výšku `--kpi-min-height: 5.125rem` (`82 px`) bez prázdného výplňového textu.
+- KPI pásy přehledových stránek (`.kpi-strip` i `.monthly-totals`) sdílejí na desktopu minimální výšku `--kpi-min-height: 5.125rem` (`82 px`). Na mobilu se měsíční souhrn skládá po řádcích a částky se nezalamují.
 - Upravuj rozvržení uvnitř vlastníka komponenty. Zachovej routy, handlery, identifikátory, test hooky, formulářová pole, API a doménové výpočty.
 
 ## Komponenty a formuláře
@@ -75,4 +75,4 @@ Rozhraní používá dvoustupňový systém překryvů podle charakteru úkolu (
 
 - `DeviceTypeSelect` sdílí přidání i úprava zařízení. Vyhledávatelný combobox nabízí inline vytvoření; samostatná správa zůstává pouze v úpravě zařízení. Přidání je explicitní a odebrání viditelné s potvrzením a ochranou použitých typů. Kategorie se ukládají ihned v daném prohlížeči.
 - Hotovost a párování mají jednu pracovní oblast předpisů, srozumitelný souhrn a jednu jasně pojmenovanou potvrzovací akci. Automatické rozdělení pouze vyplňuje částky; jeho popisek to musí odlišovat od uložení platby.
-- Shell a navigace drží hrany viewportu; `workspace-page` a `app-header-inner` sdílejí limit `--workspace-width` (1760 px). QHD kontroluj skutečně v 2560×1440. Velkou tabulku ani její řádky neroztahuj do výšky jen kvůli malé sadě dat.
+- Shell a navigace drží hrany viewportu; `workspace-page` a `app-header-inner` sdílejí limit `--workspace-width` (`102rem`, 1 632 px). QHD kontroluj skutečně v 2560×1440. Velkou tabulku ani její řádky neroztahuj do výšky jen kvůli malé sadě dat.

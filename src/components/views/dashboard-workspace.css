@@ -115,11 +115,11 @@
 .dashboard-customer-columns col:nth-child(7) { width: 10rem; }
 .dashboard-queue-table { table-layout: fixed; min-width: 68rem; }
 .dashboard-queue-table tbody td:nth-child(4) { padding-block: 0.125rem; }
-.dashboard-queue-columns col:nth-child(1) { width: 6.75rem; }
-.dashboard-queue-columns col:nth-child(2) { width: 6.25rem; }
-.dashboard-queue-columns col:nth-child(3) { width: 14.5rem; }
-.dashboard-queue-columns col:nth-child(5) { width: 14.5rem; }
-.dashboard-queue-columns col:nth-child(6) { width: 13rem; }
+.dashboard-queue-columns col:nth-child(1) { width: 6.25rem; }
+.dashboard-queue-columns col:nth-child(2) { width: 7.25rem; }
+.dashboard-queue-columns col:nth-child(3) { width: 12.5rem; }
+.dashboard-queue-columns col:nth-child(5) { width: 12.5rem; }
+.dashboard-queue-columns col:nth-child(6) { width: 12.75rem; }
 @media (min-width: 768px) {
   @container (width < 68rem) {
     .dashboard-table-panel .dashboard-queue-scroll-hint { display: block; }
