@@ -87,6 +87,7 @@ interface OneTimePasswordState extends OneTimePasswordResult {
   fullName: string;
   email: string;
   roleName: string;
+  refreshWarning?: string;
 }
 
 function formatDateTimeCs(iso: string | null | undefined): string {
@@ -198,13 +199,18 @@ function OneTimePasswordBox({
             <dd>
               <code
                 data-testid="one-time-initial-password"
-                className="block w-full select-all rounded-control border border-rule-strong bg-surface-subtle px-3 py-2 text-center text-base font-semibold tracking-wider text-ink tabular-nums"
+                className="block w-full select-all rounded-control border border-field-border bg-surface-subtle px-3 py-2 text-center text-base font-semibold tracking-wider text-ink tabular-nums"
               >
                 {state.initialPassword}
               </code>
             </dd>
           </div>
         </dl>
+        {state.refreshWarning && (
+          <p role="status" className="p-2.5 rounded-control border border-warning-border bg-warning-soft text-xs text-warning">
+            {state.refreshWarning}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" size="sm" onClick={() => void handleCopy()}>
             {copied ? <Check className="w-3.5 h-3.5 mr-1.5 text-success" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />}
@@ -284,7 +290,6 @@ function AddAccountDrawer({
         roleId,
       });
       const rName = roles.find(r => r.id === roleId)?.name ?? roleId;
-      await onCreated(result, rName);
       setIssued({
         title: 'Účet byl založen',
         fullName: result.account.fullName,
@@ -293,6 +298,14 @@ function AddAccountDrawer({
         initialPassword: result.initialPassword,
         expiresAt: result.expiresAt,
       });
+      try {
+        await onCreated(result, rName);
+      } catch {
+        setIssued(prev => (prev ? {
+          ...prev,
+          refreshWarning: 'Účet byl založen, ale seznam účtů se nepodařilo automaticky obnovit. Po předání hesla seznam obnovte.',
+        } : prev));
+      }
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
@@ -420,13 +433,29 @@ function OneTimePasswordModal({
   onClose: () => void;
 }) {
   const modalRef = useRef<HTMLDivElement>(null);
+  const confirm = useConfirmation();
+  const confirmRef = useRef(false);
+  const requestClose = useCallback(() => {
+    if (confirmRef.current) return;
+    confirmRef.current = true;
+    void confirm({
+      title: 'Zavřít jednorázové heslo?',
+      message: 'Počáteční heslo se po zavření už znovu nezobrazí. Opravdu ho máte bezpečně uložené?',
+      confirmLabel: 'Zavřít heslo',
+      cancelLabel: 'Zůstat a zkopírovat',
+    }).then(ok => {
+      confirmRef.current = false;
+      if (ok) onClose();
+    });
+  }, [confirm, onClose]);
+
   useFocusTrap(modalRef, Boolean(state));
-  useOnEscape(onClose, Boolean(state));
+  useOnEscape(requestClose, Boolean(state));
 
   if (!state) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
       onMouseDown={e => { e.stopPropagation(); }}
     >
       <div
@@ -441,8 +470,8 @@ function OneTimePasswordModal({
           <button
             type="button"
             aria-label="Zavřít okno"
-            className="p-1 rounded-control text-muted hover:text-ink"
-            onClick={onClose}
+            className="size-11 sm:size-8 inline-flex items-center justify-center -mr-2 rounded-control text-muted hover:text-ink"
+            onClick={requestClose}
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -460,18 +489,22 @@ function ActivateAccountModal({
   account,
   roles,
   busy,
+  error,
+  onClearError,
   onCancel,
   onConfirm,
 }: {
   account: AccessAccount | null;
   roles: AccessRole[];
   busy: boolean;
+  error?: string;
+  onClearError?: () => void;
   onCancel: () => void;
   onConfirm: (account: AccessAccount, roleId: string) => void;
 }) {
   const modalRef = useRef<HTMLDivElement>(null);
   const selectableRoles = useMemo(
-    () => (account?.isHistoricalCashier ? roles.filter(r => r.id !== 'admin') : roles),
+    () => (account?.roleId !== 'admin' ? roles.filter(r => r.id !== 'admin') : roles),
     [account, roles],
   );
   const [roleId, setRoleId] = useState('user');
@@ -483,14 +516,14 @@ function ActivateAccountModal({
   }, [account, selectableRoles]);
 
   useFocusTrap(modalRef, Boolean(account));
+  useOnClickOutside(modalRef, () => { if (!busy) onCancel(); }, Boolean(account));
   useOnEscape(() => { if (!busy) onCancel(); }, Boolean(account));
 
   if (!account) return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
-      onMouseDown={e => { e.stopPropagation(); if (!busy && e.target === e.currentTarget) onCancel(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
     >
       <div
         ref={modalRef}
@@ -503,6 +536,11 @@ function ActivateAccountModal({
           <h3 id="activate-modal-title" className="font-semibold text-ink">Aktivovat účet</h3>
         </div>
         <div className="dialog-body space-y-4">
+          {error && (
+            <p role="alert" className="p-3 rounded-control border border-danger-border bg-danger-soft text-sm text-danger">
+              {error}
+            </p>
+          )}
           <p className="text-sm text-ink-secondary">
             Účet <strong className="text-ink">{account.fullName || account.email}</strong> ({account.email}) bude aktivován a získá nové jednorázové počáteční heslo s platností 24 hodin.
           </p>
@@ -521,7 +559,7 @@ function ActivateAccountModal({
               className={fieldClass}
               value={roleId}
               disabled={busy}
-              onChange={e => setRoleId(e.target.value)}
+              onChange={e => { setRoleId(e.target.value); onClearError?.(); }}
             >
               {selectableRoles.map(role => (
                 <option key={role.id} value={role.id}>{role.name}</option>
@@ -559,7 +597,7 @@ function UsedRoleModal({
   if (!role) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter"
       onMouseDown={e => { e.stopPropagation(); }}
     >
       <div
@@ -623,6 +661,7 @@ export function AccessSettings() {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [otpModal, setOtpModal] = useState<OneTimePasswordState | null>(null);
   const [activateTarget, setActivateTarget] = useState<AccessAccount | null>(null);
+  const [activateError, setActivateError] = useState('');
 
   // Roles state
   const [selectedRoleId, setSelectedRoleId] = useState<string>('user');
@@ -656,7 +695,7 @@ export function AccessSettings() {
   );
 
   const inUse = useCallback(
-    (id: string) => directory?.accounts.filter(account => account.roleId === id) ?? [],
+    (id: string) => directory?.accounts.filter(account => account.roleId === id && account.state !== 'inactive') ?? [],
     [directory],
   );
 
@@ -713,11 +752,12 @@ export function AccessSettings() {
   const hasAccountFilters = Boolean(accountSearch || accountRoleFilter || accountStateFilter);
 
   const switchSubView = async (target: SubView) => {
-    if (target === subView) return;
+    if (busy || target === subView) return;
     const hasUnsaved = target === 'roles' ? dirtyAccountChanges.length > 0 : isRoleDirty;
     if (hasUnsaved && !await confirm(unsavedChangesConfirmation)) return;
     setError('');
     setMessage('');
+    setRoleNameError('');
     if (target === 'roles') {
       setRoleDrafts({});
       setBatchErrors({});
@@ -760,16 +800,27 @@ export function AccessSettings() {
     setMessage('');
     setBatchErrors({});
     try {
+      const plannedChanges = dirtyAccountChanges.map(account => ({
+        accountId: account.id,
+        roleId: roleDrafts[account.id],
+        expectedRoleId: account.roleId,
+      }));
       await api.patch('/access/accounts/roles', {
-        changes: dirtyAccountChanges.map(account => ({
-          accountId: account.id,
-          roleId: roleDrafts[account.id],
-          expectedRoleId: account.roleId,
-        })),
+        changes: plannedChanges,
       });
-      await loadDirectory();
+      const updatedMap = new Map(plannedChanges.map(item => [item.accountId, item.roleId]));
       setRoleDrafts({});
+      setBatchErrors({});
+      setDirectory(prev => prev ? {
+        ...prev,
+        accounts: prev.accounts.map(account => updatedMap.has(account.id) ? { ...account, roleId: updatedMap.get(account.id)! } : account),
+      } : prev);
       setMessage('Změny rolí byly uloženy. Dotčené účty byly odhlášeny.');
+      try {
+        await loadDirectory();
+      } catch {
+        setError('Změny rolí byly uloženy, ale seznam účtů se nepodařilo automaticky obnovit.');
+      }
     } catch (cause) {
       if (cause instanceof ApiError && cause.fieldErrors) {
         setBatchErrors(cause.fieldErrors);
@@ -800,7 +851,6 @@ export function AccessSettings() {
     setMessage('');
     try {
       const res = await api.post<ResetAccessPasswordResponse>(`/access/accounts/${account.id}/reset-password`);
-      await loadDirectory();
       setOtpModal({
         title: 'Nové počáteční heslo připraveno',
         fullName: account.fullName,
@@ -809,6 +859,11 @@ export function AccessSettings() {
         initialPassword: res.initialPassword,
         expiresAt: res.expiresAt,
       });
+      try {
+        await loadDirectory();
+      } catch {
+        setError('Počáteční heslo bylo vydáno, ale seznam účtů se nepodařilo automaticky obnovit.');
+      }
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
@@ -829,12 +884,17 @@ export function AccessSettings() {
     setMessage('');
     try {
       await api.patch(`/access/accounts/${account.id}`, { deactivate: true });
-      await loadDirectory();
       setRoleDrafts(prev => {
         const next = { ...prev };
         delete next[account.id];
         return next;
       });
+      setBatchErrors(prev => {
+        const next = { ...prev };
+        delete next[account.id];
+        return next;
+      });
+      await loadDirectory();
       setMessage(`Účet ${account.fullName || account.email} byl deaktivován.`);
     } catch (cause) {
       setError(getErrorMessage(cause));
@@ -846,13 +906,23 @@ export function AccessSettings() {
   const handleActivateConfirm = async (account: AccessAccount, targetRoleId: string) => {
     if (busy) return;
     setBusy(true);
+    setActivateError('');
     setError('');
     setMessage('');
     try {
       const res = await api.post<ActivateAccessAccountResponse>(`/access/accounts/${account.id}/activate`, {
         roleId: targetRoleId,
       });
-      await loadDirectory();
+      setRoleDrafts(prev => {
+        const next = { ...prev };
+        delete next[account.id];
+        return next;
+      });
+      setBatchErrors(prev => {
+        const next = { ...prev };
+        delete next[account.id];
+        return next;
+      });
       setActivateTarget(null);
       setOtpModal({
         title: 'Účet byl aktivován',
@@ -862,9 +932,17 @@ export function AccessSettings() {
         initialPassword: res.initialPassword,
         expiresAt: res.expiresAt,
       });
+      try {
+        const nextDir = await loadDirectory();
+        const refreshedRoleName = nextDir.roles.find(r => r.id === res.roleId)?.name;
+        if (refreshedRoleName) {
+          setOtpModal(prev => (prev ? { ...prev, roleName: refreshedRoleName } : prev));
+        }
+      } catch {
+        setError('Účet byl aktivován, ale seznam účtů se nepodařilo automaticky obnovit.');
+      }
     } catch (cause) {
-      setError(getErrorMessage(cause));
-      setActivateTarget(null);
+      setActivateError(getErrorMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -872,12 +950,14 @@ export function AccessSettings() {
 
   // Role editor actions
   const selectRole = async (role: AccessRole) => {
+    if (busy) return;
     if (roleDraft?.id === role.id) {
       setMobileRoleEditorOpen(true);
       return;
     }
     if (isRoleDirty && !await confirm(unsavedChangesConfirmation)) return;
     setError('');
+    setRoleNameError('');
     setMessage('');
     setDependencyNotice('');
     setAutoHighlight([]);
@@ -887,9 +967,11 @@ export function AccessSettings() {
   };
 
   const startNewRole = async () => {
+    if (busy) return;
     if (isRoleDirty && !await confirm(unsavedChangesConfirmation)) return;
     const liveUser = directory?.roles.find(r => r.id === 'user');
     setError('');
+    setRoleNameError('');
     setMessage('');
     setDependencyNotice('');
     setAutoHighlight([]);
@@ -984,11 +1066,24 @@ export function AccessSettings() {
           permissions: roleDraft.permissions,
         });
       }
-      await loadDirectory();
+      setDirectory(prev => {
+        if (!prev) return prev;
+        const exists = prev.roles.some(r => r.id === saved.id);
+        return {
+          ...prev,
+          roles: exists ? prev.roles.map(r => (r.id === saved.id ? saved : r)) : [...prev.roles, saved],
+        };
+      });
       setSelectedRoleId(saved.id);
       setRoleDraft(roleToDraft(saved));
+      setRoleNameError('');
       setDependencyNotice('');
       setMessage(baseline ? `Role „${saved.name}“ byla uložena.` : `Role „${saved.name}“ byla vytvořena.`);
+      try {
+        await loadDirectory();
+      } catch {
+        setError('Role byla uložena, ale seznam rolí se nepodařilo automaticky obnovit.');
+      }
     } catch (cause) {
       setError(getErrorMessage(cause));
     } finally {
@@ -1003,35 +1098,73 @@ export function AccessSettings() {
       setUsedRoleModal(role);
       return;
     }
-    if (isRoleDirty && !await confirm(unsavedChangesConfirmation)) return;
     const ok = await confirm({
       title: `Smazat roli „${role.name}“?`,
-      message: 'Role zmizí z nabídky. Historie změn zůstane zachována.',
+      message: isRoleDirty
+        ? 'Role zmizí z nabídky a rozpracované neuložené úpravy se zahodí. Historie změn zůstane zachována.'
+        : 'Role zmizí z nabídky. Historie změn zůstane zachována.',
       confirmLabel: 'Smazat roli',
     });
     if (!ok) return;
     setBusy(true);
     setError('');
+    setRoleNameError('');
     setMessage('');
     try {
       await api.delete(`/access/roles/${role.id}`);
       if (accountRoleFilter === role.id) setAccountRoleFilter('');
-      const nextDir = await loadDirectory();
-      const nextRole = nextDir.roles.find(r => r.id === 'user') ?? nextDir.roles[0];
-      if (nextRole) {
-        setSelectedRoleId(nextRole.id);
-        setRoleDraft(roleToDraft(nextRole));
+      const remaining = directory?.roles.filter(r => r.id !== role.id) ?? [];
+      setDirectory(prev => (prev ? { ...prev, roles: prev.roles.filter(r => r.id !== role.id) } : prev));
+      const localNext = remaining.find(r => r.id === 'user') ?? remaining[0];
+      if (localNext) {
+        setSelectedRoleId(localNext.id);
+        setRoleDraft(roleToDraft(localNext));
       }
+      setDependencyNotice('');
       setMobileRoleEditorOpen(false);
       setMessage(`Role „${role.name}“ byla smazána.`);
+      try {
+        const nextDir = await loadDirectory();
+        const nextRole = nextDir.roles.find(r => r.id === 'user') ?? nextDir.roles[0];
+        if (nextRole) {
+          setSelectedRoleId(nextRole.id);
+          setRoleDraft(roleToDraft(nextRole));
+        }
+      } catch {
+        setError('Role byla smazána, ale seznam rolí se nepodařilo automaticky obnovit.');
+      }
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        try {
+          const fresh = await loadDirectory();
+          if (fresh.accounts.some(account => account.roleId === role.id && account.state !== 'inactive')) {
+            setUsedRoleModal(role);
+            return;
+          }
+        } catch {
+          // Fall back to standard error display below.
+        }
+      }
       setError(getErrorMessage(cause));
     } finally {
       setBusy(false);
     }
   };
 
-  if (loadError) return <ErrorState message={loadError} onRetry={() => void loadDirectory().catch(c => setLoadError(getErrorMessage(c)))} />;
+  if (loadError) return <ErrorState message={loadError} onRetry={() => {
+    setLoadError('');
+    void loadDirectory()
+      .then(data => {
+        if (!roleDraft) {
+          const defaultRole = data.roles.find(r => r.id === 'user') ?? data.roles[0];
+          if (defaultRole) {
+            setSelectedRoleId(defaultRole.id);
+            setRoleDraft(roleToDraft(defaultRole));
+          }
+        }
+      })
+      .catch(c => setLoadError(getErrorMessage(c)));
+  }} />;
   if (!directory) return <LoadingState />;
 
   const roleDiff = roleDraft && savedRoleBaseline
@@ -1326,7 +1459,7 @@ export function AccessSettings() {
                                   variant="secondary"
                                   size="sm"
                                   disabled={busy}
-                                  onClick={() => setActivateTarget(account)}
+                                  onClick={() => { setActivateError(''); setActivateTarget(account); }}
                                 >
                                   Aktivovat účet
                                 </Button>
@@ -1504,6 +1637,7 @@ export function AccessSettings() {
                           const fallback = directory.roles.find(r => r.id === 'user');
                           if (fallback) { setSelectedRoleId(fallback.id); setRoleDraft(roleToDraft(fallback)); }
                         }
+                        setRoleNameError('');
                         setDependencyNotice('');
                       }}
                     >
@@ -1591,8 +1725,8 @@ export function AccessSettings() {
                               return (
                                 <div key={id} className={rowClasses}>
                                   <div
-                                    className={`min-w-0 flex-1 ${!locked ? 'cursor-pointer' : ''}`}
-                                    onClick={() => { if (!locked) void togglePermission(id, !checked); }}
+                                    className={`min-w-0 flex-1 ${!locked && !busy ? 'cursor-pointer' : ''}`}
+                                    onClick={() => { if (!locked && !busy) void togglePermission(id, !checked); }}
                                   >
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <span id={labelId} className={`text-sm font-medium ${locked && !checked ? 'text-ink-secondary' : 'text-ink'}`}>
@@ -1659,7 +1793,9 @@ export function AccessSettings() {
         account={activateTarget}
         roles={directory.roles}
         busy={busy}
-        onCancel={() => setActivateTarget(null)}
+        error={activateError}
+        onClearError={() => setActivateError('')}
+        onCancel={() => { setActivateTarget(null); setActivateError(''); }}
         onConfirm={(account, rId) => void handleActivateConfirm(account, rId)}
       />
 
@@ -1669,6 +1805,13 @@ export function AccessSettings() {
         onClose={() => setUsedRoleModal(null)}
         onGoToAccounts={async (rId) => {
           if (isRoleDirty && !await confirm(unsavedChangesConfirmation)) return;
+          if (savedRoleBaseline) setRoleDraft(roleToDraft(savedRoleBaseline));
+          else {
+            const fallback = directory.roles.find(r => r.id === 'user');
+            if (fallback) { setSelectedRoleId(fallback.id); setRoleDraft(roleToDraft(fallback)); }
+          }
+          setRoleNameError('');
+          setDependencyNotice('');
           setUsedRoleModal(null);
           setAccountRoleFilter(rId);
           setAccountSearch('');
@@ -1716,8 +1859,13 @@ export function AccessAudit() {
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState('');
+  const [loadMoreError, setLoadMoreError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
+  const feedAbortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
+  const lastFilterSignatureRef = useRef(`${category}|${urlQuery}`);
 
   const openEventNumbersRef = useRef<Set<number>>(new Set());
   const detailsNodesRef = useRef<Map<number, HTMLDetailsElement>>(new Map());
@@ -1770,7 +1918,7 @@ export function AccessAudit() {
     return () => window.clearTimeout(timer);
   }, [searchInput, urlQuery, updateQueryParams]);
 
-  const fetchFeed = useCallback(async (opts?: { cursor?: number; append?: boolean; cat?: AuditCategory | ''; q?: string; minCount?: number }) => {
+  const fetchFeed = useCallback(async (opts?: { cursor?: number; append?: boolean; cat?: AuditCategory | ''; q?: string; minCount?: number; signal?: AbortSignal; seq?: number }) => {
     const requestedLimit = opts?.minCount && !opts.append ? Math.min(Math.max(opts.minCount, 30), 100) : 30;
     const qs = new URLSearchParams();
     qs.set('limit', String(requestedLimit));
@@ -1778,19 +1926,23 @@ export function AccessAudit() {
     if (opts?.cat) qs.set('category', opts.cat);
     if (opts?.q?.trim()) qs.set('q', opts.q.trim());
 
-    let response = await api.get<AuditFeedResponse>(`/access/audit?${qs.toString()}`);
+    let response = await api.get<AuditFeedResponse>(`/access/audit?${qs.toString()}`, opts?.signal ? { signal: opts.signal } : undefined);
+    if (opts?.signal?.aborted || (opts?.seq !== undefined && opts.seq !== requestSeqRef.current)) return;
+
     if (!opts?.append && opts?.minCount && response.items.length < opts.minCount && response.hasMore && response.nextCursor) {
       let accumulated = [...response.items];
       let curCursor: number | null = response.nextCursor;
       let curHasMore: boolean = response.hasMore;
       while (accumulated.length < opts.minCount && curHasMore && curCursor) {
+        if (opts?.signal?.aborted || (opts?.seq !== undefined && opts.seq !== requestSeqRef.current)) return;
         const pageQs = new URLSearchParams();
         pageQs.set('limit', String(Math.min(opts.minCount - accumulated.length, 100)));
         pageQs.set('cursor', String(curCursor));
         if (opts?.cat) pageQs.set('category', opts.cat);
         if (opts?.q?.trim()) pageQs.set('q', opts.q.trim());
-        const nextPage = await api.get<AuditFeedResponse>(`/access/audit?${pageQs.toString()}`);
-        accumulated = [...accumulated, ...nextPage.items];
+        const nextPage = await api.get<AuditFeedResponse>(`/access/audit?${pageQs.toString()}`, opts?.signal ? { signal: opts.signal } : undefined);
+        const seenIds = new Set(accumulated.map(item => item.id));
+        accumulated = [...accumulated, ...nextPage.items.filter(item => !seenIds.has(item.id))];
         curCursor = nextPage.nextCursor;
         curHasMore = nextPage.hasMore;
         if (!nextPage.items.length) break;
@@ -1798,17 +1950,42 @@ export function AccessAudit() {
       response = { items: accumulated, nextCursor: curCursor, hasMore: curHasMore };
     }
 
-    setItems(prev => (opts?.append && prev ? [...prev, ...response.items] : response.items));
+    if (opts?.signal?.aborted || (opts?.seq !== undefined && opts.seq !== requestSeqRef.current)) return;
+    setItems(prev => {
+      if (opts?.append && prev) {
+        const seen = new Set(prev.map(item => item.id));
+        return [...prev, ...response.items.filter(item => !seen.has(item.id))];
+      }
+      return response.items;
+    });
     setNextCursor(response.nextCursor);
     setHasMore(response.hasMore);
   }, []);
 
   useEffect(() => {
-    let active = true;
+    const signature = `${category}|${urlQuery}`;
+    if (lastFilterSignatureRef.current !== signature) {
+      lastFilterSignatureRef.current = signature;
+      pendingRestoreRef.current = null;
+    }
+    feedAbortRef.current?.abort();
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
+    const controller = new AbortController();
+    feedAbortRef.current = controller;
+    const seq = ++requestSeqRef.current;
+    setError('');
+    setLoadMoreError('');
+    setLoadingMore(false);
     const minCount = pendingRestoreRef.current?.count;
-    void fetchFeed({ cat: category, q: urlQuery, minCount })
-      .catch(cause => { if (active) setError(getErrorMessage(cause)); });
-    return () => { active = false; };
+    void fetchFeed({ cat: category, q: urlQuery, minCount, signal: controller.signal, seq })
+      .catch(cause => {
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        setError(getErrorMessage(cause));
+      });
+    return () => {
+      controller.abort();
+    };
   }, [fetchFeed, category, urlQuery]);
 
   useEffect(() => {
@@ -1842,8 +2019,9 @@ export function AccessAudit() {
   };
 
   const handleOpenTarget = async (event: ReadableAuditEvent, part: AuditSubjectPart, idx: number) => {
-    if (!part.targetKind) return;
+    if (!part.targetKind || resolvingKey) return;
     const key = `${event.eventNumber}:${part.targetKind}:${idx}`;
+    const recordOrigin = location.pathname + location.search;
     setResolvingKey(key);
     try {
       try {
@@ -1865,13 +2043,18 @@ export function AccessAudit() {
       );
 
       if (target.kind === 'payment') {
-        const existingTx = transactions.find(t => t.id === target.transactionId);
-        if (!existingTx) await refreshFinanceData();
+        let txList = transactions;
+        let existingTx = txList.find(t => t.id === target.transactionId);
+        if (!existingTx) {
+          const fresh = await refreshFinanceData();
+          txList = fresh.transactions;
+          existingTx = txList.find(t => t.id === target.transactionId);
+        }
         const url = `/payments?tab=all${target.searchQuery ? `&q=${encodeURIComponent(target.searchQuery)}` : ''}`;
         if (existingTx && !hasPaymentDetail(existingTx) && existingTx.status !== 'cancelled' && can('payments.pair')) {
-          navigate(url, { state: { openPairingTransactionId: existingTx.id } });
+          navigate(url, { state: { openPairingTransactionId: existingTx.id, recordOrigin } });
         } else {
-          navigate(url, { state: { openTransactionId: target.transactionId } });
+          navigate(url, { state: { openTransactionId: target.transactionId, recordOrigin } });
         }
         return;
       }
@@ -1879,13 +2062,15 @@ export function AccessAudit() {
       if (target.kind === 'schedule') {
         if (!schedules.some(s => s.id === target.scheduleId)) await refreshFinanceData();
         navigate(`/customers/${encodeURIComponent(target.customerId)}?tab=schedules`, {
-          state: { openScheduleId: target.scheduleId },
+          state: { openScheduleId: target.scheduleId, recordOrigin },
         });
         return;
       }
 
       if (target.kind === 'customer') {
-        navigate(`/customers/${encodeURIComponent(target.customerId)}${target.tab ? `?tab=${target.tab}` : ''}`);
+        navigate(`/customers/${encodeURIComponent(target.customerId)}${target.tab ? `?tab=${target.tab}` : ''}`, {
+          state: { recordOrigin },
+        });
         return;
       }
 
@@ -1895,14 +2080,39 @@ export function AccessAudit() {
       }
 
       navigate('/settings?tab=general');
-    } catch {
-      addToast('Cílový záznam již není dostupný.', 'info');
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) {
+        addToast('K cílovému záznamu nemáte oprávnění.', 'error');
+      } else if (cause instanceof ApiError && cause.status === 404) {
+        addToast('Cílový záznam již není dostupný.', 'info');
+      } else {
+        addToast(getErrorMessage(cause), 'error');
+      }
     } finally {
       setResolvingKey(null);
     }
   };
 
-  if (error) return <ErrorState message={error} onRetry={() => { setError(''); void fetchFeed({ cat: category, q: urlQuery }).catch(c => setError(getErrorMessage(c))); }} />;
+  if (error) return (
+    <ErrorState
+      message={error}
+      onRetry={() => {
+        feedAbortRef.current?.abort();
+        loadMoreAbortRef.current?.abort();
+        const controller = new AbortController();
+        feedAbortRef.current = controller;
+        const seq = ++requestSeqRef.current;
+        setError('');
+        setLoadMoreError('');
+        void fetchFeed({ cat: category, q: urlQuery, signal: controller.signal, seq })
+          .catch(c => {
+            if (!controller.signal.aborted && seq === requestSeqRef.current) {
+              setError(getErrorMessage(c));
+            }
+          });
+      }}
+    />
+  );
   if (!items) return <LoadingState />;
 
   const hasFilters = Boolean(category || searchInput.trim() || urlQuery.trim());
@@ -1972,7 +2182,7 @@ export function AccessAudit() {
                                 <button
                                   type="button"
                                   className="access-audit-link"
-                                  disabled={resolvingKey === `${event.eventNumber}:${part.targetKind}:${idx}`}
+                                  disabled={Boolean(resolvingKey)}
                                   onClick={() => void handleOpenTarget(event, part, idx)}
                                 >
                                   {part.label}
@@ -2049,17 +2259,35 @@ export function AccessAudit() {
       )}
 
       {hasMore && nextCursor && (
-        <div className="p-3 border-t border-rule flex justify-center bg-surface-subtle">
+        <div className="p-3 border-t border-rule flex flex-col items-center gap-2 bg-surface-subtle">
+          {loadMoreError && (
+            <p role="alert" className="text-xs text-danger text-center">
+              {loadMoreError}
+            </p>
+          )}
           <Button
             type="button"
             variant="secondary"
             size="sm"
             isLoading={loadingMore}
             onClick={() => {
+              if (loadingMore || !nextCursor) return;
+              loadMoreAbortRef.current?.abort();
+              const controller = new AbortController();
+              loadMoreAbortRef.current = controller;
+              const seq = requestSeqRef.current;
+              setLoadMoreError('');
               setLoadingMore(true);
-              void fetchFeed({ cursor: nextCursor, append: true, cat: category, q: urlQuery })
-                .catch(cause => setError(getErrorMessage(cause)))
-                .finally(() => setLoadingMore(false));
+              void fetchFeed({ cursor: nextCursor, append: true, cat: category, q: urlQuery, signal: controller.signal, seq })
+                .catch(cause => {
+                  if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+                  setLoadMoreError(getErrorMessage(cause));
+                })
+                .finally(() => {
+                  if (loadMoreAbortRef.current === controller) {
+                    setLoadingMore(false);
+                  }
+                });
             }}
           >
             Načíst starší události

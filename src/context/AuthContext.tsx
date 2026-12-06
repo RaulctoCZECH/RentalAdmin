@@ -1,6 +1,7 @@
 import type { Permission } from '../../server/src/shared/access';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { api } from '../api/client';
+import { api, clearPendingIdempotencyKeys } from '../api/client';
+import { clearAllDirtyForms } from '../hooks/dirtyRegistry';
 import type { AuthMeResponse } from '../api/client';
 import type { UserRole } from '../types';
 
@@ -53,14 +54,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = (newUser: AuthUser) => {
+    const switchedUser = Boolean(userRef.current && userRef.current.id !== newUser.id);
+    if (switchedUser) {
+      clearAllDirtyForms();
+    }
     setUser(newUser);
     setReauthenticationRequired(false);
+    if (switchedUser) {
+      window.dispatchEvent(new CustomEvent('rental:user-switched'));
+    }
   };
 
   const logout = async () => {
     try {
       await api.post('/auth/logout');
+    } catch {
+      /* Relace již mohla vypršet nebo klient je offline. */
     } finally {
+      clearAllDirtyForms();
+      clearPendingIdempotencyKeys();
+      window.dispatchEvent(new Event('rental:logout'));
       setUser(null);
       setReauthenticationRequired(false);
     }

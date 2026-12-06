@@ -35,6 +35,7 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
     const previous = document.activeElement as HTMLElement | null;
     cancel.current?.focus();
     const keydown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-reauth-dialog]')) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); settle(false); }
       if (event.key === 'Tab') {
         const buttons = panel.current?.querySelectorAll<HTMLButtonElement>('button');
@@ -44,24 +45,49 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
         if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }
     };
-    const focusin = (event: FocusEvent) => { if (event.target instanceof Node && !panel.current?.contains(event.target)) cancel.current?.focus(); };
+    const focusin = (event: FocusEvent) => {
+      if (document.querySelector('[data-reauth-dialog]')) return;
+      if (event.target instanceof Node && !panel.current?.contains(event.target)) cancel.current?.focus();
+    };
     document.addEventListener('keydown', keydown, true);
     document.addEventListener('focusin', focusin);
     return () => {
       document.removeEventListener('keydown', keydown, true);
       document.removeEventListener('focusin', focusin);
-      if (previous?.isConnected) previous.focus();
+      if (previous?.isConnected && previous.getClientRects().length > 0 && !previous.closest('[inert]')) {
+        previous.focus({ preventScroll: true });
+      } else if (!document.querySelector('[data-reauth-dialog]')) {
+        const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]:not([data-reauth-dialog])'))
+          .filter((el) => el.getClientRects().length > 0 && !el.closest('[inert]'));
+        const topDialog = dialogs.at(-1);
+        if (topDialog) {
+          const focusable = topDialog.querySelector<HTMLElement>(
+            'button:not([disabled]):not([aria-hidden="true"]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])',
+          );
+          if (focusable) {
+            focusable.focus({ preventScroll: true });
+          } else {
+            if (!topDialog.hasAttribute('tabindex')) topDialog.setAttribute('tabindex', '-1');
+            topDialog.focus({ preventScroll: true });
+          }
+        }
+      }
     };
   }, [options, settle]);
   useEffect(() => () => { pending.current?.resolve(false); pending.current = null; }, []);
+  useEffect(() => {
+    const cancelOnLogout = () => settle(false);
+    window.addEventListener('rental:logout', cancelOnLogout);
+    return () => window.removeEventListener('rental:logout', cancelOnLogout);
+  }, [settle]);
   return <ConfirmationContext.Provider value={request}>
     {children}
     {options && createPortal(
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-overlay/60 p-4 backdrop-blur-sm modal-overlay-enter" onMouseDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) settle(false); }}>
-        <div ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" className="w-full max-w-lg rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter">
-          <div className="flex items-start gap-3 p-4">
+        <div ref={panel} role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" className="w-full max-w-lg max-h-[calc(var(--viewport-h)-2rem)] flex flex-col overflow-hidden rounded-xl border border-rule bg-surface shadow-popover modal-dialog-enter">
+          <div className="flex items-start gap-3 p-4 overflow-y-auto min-h-0 flex-1">
             <div className="shrink-0 rounded-full bg-warning-soft p-2 text-warning"><AlertTriangle className="h-4 w-4" aria-hidden="true" /></div>
-            <div><h2 id="confirmation-title" className="text-sm font-semibold text-ink">{options.title}</h2><p id="confirmation-description" className="mt-1 text-xs leading-relaxed text-ink-secondary">{options.message}</p></div>
+            <div className="min-w-0"><h2 id="confirmation-title" className="text-sm font-semibold text-ink">{options.title}</h2><p id="confirmation-description" className="mt-1 text-xs leading-relaxed text-ink-secondary">{options.message}</p></div>
           </div>
           <div className="dialog-actions shrink-0 flex flex-col-reverse gap-2 rounded-b-xl border-t border-rule bg-surface px-3 py-2 sm:flex-row sm:justify-end">
             <button ref={cancel} type="button" className="rounded-lg border border-rule-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-raised" onClick={() => settle(false)}>{options.cancelLabel || 'Zrušit'}</button>

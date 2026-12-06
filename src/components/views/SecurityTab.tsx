@@ -26,7 +26,7 @@ function SecurityFeedback({ error, message, id }: { error?: string; message?: st
 }
 
 export const SecurityTab: React.FC = () => {
-  const { user, setUser } = useAuth();
+  const { user, setUser, reauthenticationRequired } = useAuth();
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isTwoFactorLoading, setIsTwoFactorLoading] = useState(false);
@@ -49,7 +49,57 @@ export const SecurityTab: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-  useSettingsDraftGuard(fullName !== (user?.fullName || '') || Boolean(newPassword || confirmPassword || qrCode || recoveryCodes.length || disableTwoFactorPassword || disableTwoFactorCode));
+  const prevFullNameRef = useRef(user?.fullName || '');
+  const wasReauthRef = useRef(reauthenticationRequired);
+  const prevTwoFactorRef = useRef(Boolean(user?.twoFactorEnabled));
+
+  useSettingsDraftGuard(
+    fullName !== (user?.fullName || '')
+    || Boolean(password || newPassword || confirmPassword || twoFactorPassword || qrCode || recoveryCodes.length || disableTwoFactorPassword || disableTwoFactorCode),
+  );
+
+  useEffect(() => {
+    const serverName = user?.fullName || '';
+    const wasPristine = fullName === prevFullNameRef.current;
+    prevFullNameRef.current = serverName;
+    if (wasPristine && fullName !== serverName) {
+      setFullName(serverName);
+    }
+  }, [user?.fullName, fullName]);
+
+  useEffect(() => {
+    const enabled = Boolean(user?.twoFactorEnabled);
+    if (prevTwoFactorRef.current !== enabled) {
+      prevTwoFactorRef.current = enabled;
+      setShowDisableTwoFactor(false);
+      setDisableTwoFactorPassword('');
+      setDisableTwoFactorCode('');
+      setTwoFactorError('');
+      if (enabled) {
+        setQrCode('');
+        setSecret('');
+        setCode('');
+        setTwoFactorPassword('');
+      }
+    }
+  }, [user?.twoFactorEnabled]);
+
+  useEffect(() => {
+    if (wasReauthRef.current && !reauthenticationRequired) {
+      setProfileError('');
+      setPasswordError('');
+      setPasswordErrorField('');
+      setTwoFactorError('');
+      if (qrCode) {
+        setQrCode('');
+        setSecret('');
+        setCode('');
+        setTwoFactorMessage('Relace byla obnovena. Pro dokončení zapnutí 2FA spusťte nastavení znovu a naskenujte nový QR kód.');
+      }
+    }
+    wasReauthRef.current = reauthenticationRequired;
+  }, [reauthenticationRequired, qrCode]);
+
   const setupHeading = useRef<HTMLHeadingElement>(null);
   const recoveryHeading = useRef<HTMLParagraphElement>(null);
   const disableHeading = useRef<HTMLHeadingElement>(null);
@@ -126,7 +176,7 @@ export const SecurityTab: React.FC = () => {
   };
 
   const inputClass =
-    'w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm';
+    'w-full px-3 py-1.5 bg-surface border border-field-border form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm';
 
   return (
     <div id="account-security" className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
@@ -466,8 +516,21 @@ export const SecurityTab: React.FC = () => {
                         aria-describedby={twoFactorError ? 'setup-2fa-error' : undefined}
                         onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setTwoFactorError(''); }}
                         placeholder="000000"
-                        className="min-w-[6rem] flex-1 px-3 py-1.5 bg-surface border border-rule-strong form-control focus:border-primary tabular-nums text-center text-base"
+                        className="min-w-[6rem] flex-1 px-3 py-1.5 bg-surface border border-field-border form-control focus:border-primary tabular-nums text-center text-base"
                       />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={isTwoFactorLoading}
+                        onClick={() => {
+                          setQrCode('');
+                          setSecret('');
+                          setCode('');
+                          setTwoFactorError('');
+                        }}
+                      >
+                        Zrušit nastavení
+                      </Button>
                       <Button type="submit" disabled={code.length !== 6} isLoading={isTwoFactorLoading} loadingText="Ověřuji…">
                         Potvrdit
                       </Button>

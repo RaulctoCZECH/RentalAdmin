@@ -18,18 +18,22 @@ import {
 import { useApp } from '../../context/AppContext';
 import { useAuth, useCan } from '../../context/AuthContext';
 import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
+import { useConfirmation, unsavedChangesConfirmation } from '../common/ConfirmDialog';
+import { hasDirtyForms, clearAllDirtyForms } from '../../hooks/dirtyRegistry';
 
-export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> = ({ onMenuClick, menuOpen }) => {
+export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean; menuButtonRef?: React.RefObject<HTMLButtonElement | null> }> = ({ onMenuClick, menuOpen, menuButtonRef }) => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const can = useCan();
+  const confirm = useConfirmation();
   const {
     currentView,
     formatPeriod,
     globalSearchQuery,
     setGlobalSearchQuery,
     customers,
+    allCustomers,
     devices,
     schedules,
     navigateToDevice,
@@ -89,7 +93,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
   const { title, subtitle } = getSectionTitle();
   const customerMatch = pathname.match(/^\/customers\/([^/]+)\/?$/);
   const deviceMatch = pathname.match(/^\/devices\/([^/]+)\/?$/);
-  const activeCustomerName = customerMatch ? customers.find(c => c.id === customerMatch[1])?.name : undefined;
+  const activeCustomerName = customerMatch ? allCustomers.find(c => c.id === customerMatch[1])?.name : undefined;
   const activeDeviceName = deviceMatch ? devices.find(d => d.id === deviceMatch[1])?.name : undefined;
   const documentPageTitle = activeCustomerName || activeDeviceName || title;
 
@@ -155,16 +159,17 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
     <div className="app-header-inner flex flex-wrap lg:flex-nowrap gap-2 items-center justify-between">
       {/* Title & Desktop Breadcrumbs */}
       <div className="flex items-center gap-3 min-w-0">
-        <button type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden size-11 inline-grid place-items-center shrink-0 rounded border border-rule-strong"><Menu className="w-4 h-4" aria-hidden="true" /></button>
+        <button ref={menuButtonRef} type="button" onClick={onMenuClick} aria-label="Otevřít hlavní navigaci" aria-controls="app-sidebar" aria-expanded={menuOpen} className="lg:hidden size-11 inline-grid place-items-center shrink-0 rounded border border-field-border"><Menu className="w-4 h-4" aria-hidden="true" /></button>
         <h1 title={subtitle} className="text-base font-semibold text-ink tracking-tight leading-tight truncate lg:sr-only">
           {title}
         </h1>
         {(isSchedulesSubpage || customerMatch || deviceMatch) && (
           <nav aria-label="Drobečková navigace" className="hidden lg:flex items-center gap-1.5 text-xs min-w-0">
             {isSchedulesSubpage
-              ? <Link to="/dashboard" className="text-muted hover:text-ink font-medium transition-colors shrink-0">Přehled</Link>
-              : <RecordBackLink list={customerMatch ? '/customers' : '/devices'} desktop />}
-            <ChevronRight className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+              ? (can('overview')
+                  ? <><Link to="/dashboard" className="text-muted hover:text-ink font-medium transition-colors shrink-0">Přehled</Link><ChevronRight className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" /></>
+                  : null)
+              : <><RecordBackLink list={customerMatch ? '/customers' : '/devices'} desktop /><ChevronRight className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" /></>}
             <span className="font-semibold text-ink truncate">
               {isSchedulesSubpage ? 'Předpisy za měsíc' : customerMatch ? (activeCustomerName || 'Detail zákazníka') : (activeDeviceName || 'Detail zařízení')}
             </span>
@@ -203,7 +208,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
               }}
               onFocus={() => setIsSearchOpen(true)}
               onClick={() => setIsSearchOpen(true)}
-              className="w-full lg:w-56 xl:w-72 2xl:w-80 pl-8 pr-7 py-1.5 text-xs bg-surface-subtle border border-rule rounded-md focus:bg-surface focus:border-rule-strong transition-colors placeholder:text-ink-secondary"
+              className={`w-full lg:w-56 xl:w-72 2xl:w-80 pl-8 ${globalSearchQuery ? 'pr-11 sm:pr-8' : 'pr-3'} py-1.5 text-xs bg-surface-subtle border border-field-border rounded-md focus:bg-surface focus:border-primary transition-colors placeholder:text-ink-secondary`}
             />
             {globalSearchQuery && (
               <button
@@ -215,7 +220,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   setActiveSearchIndex(-1);
                 }}
                 aria-label="Vymazat hledání"
-                className="absolute right-2 text-xs text-ink-secondary hover:text-ink font-bold px-1"
+                className="absolute right-0 min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 inline-flex items-center justify-center text-xs text-ink-secondary hover:text-ink font-bold"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -364,7 +369,7 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
             aria-controls={isProfileMenuOpen ? 'profile-menu' : undefined}
             onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setIsProfileMenuOpen(true); } }}
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-            className="flex items-center gap-2 px-1.5 py-1 rounded-full hover:bg-surface-raised transition-colors"
+            className="min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 flex items-center justify-center gap-2 px-1.5 py-1 rounded-full hover:bg-surface-raised transition-colors"
           >
             <div className="w-7 h-7 rounded-full bg-primary-soft border border-primary flex items-center justify-center text-primary-ink font-bold text-xs ">
               {user ? user.email.substring(0, 2) : 'U'}
@@ -409,7 +414,13 @@ export const Header: React.FC<{ onMenuClick?: () => void; menuOpen?: boolean }> 
                   type="button" role="menuitem" tabIndex={-1}
                   onClick={async () => {
                     setIsProfileMenuOpen(false);
+                    if (hasDirtyForms()) {
+                      const ok = await confirm(unsavedChangesConfirmation);
+                      if (!ok) return;
+                      clearAllDirtyForms();
+                    }
                     await logout();
+                    navigate('/login', { replace: true });
                   }}
                   className="w-full text-left px-4 py-2 text-sm text-danger hover:bg-danger-soft flex items-center gap-2 font-medium"
                 >

@@ -35,6 +35,7 @@ export function SelectField({
   const trigger = useRef<HTMLButtonElement>(null);
   const native = useRef<HTMLSelectElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const pointerInMenu = useRef(false);
   const search = useRef({ query: '', time: 0 });
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue == null ? undefined : String(defaultValue));
   const [open, setOpen] = useState(false);
@@ -50,6 +51,26 @@ export function SelectField({
   const close = () => setOpen(false);
   useOnClickOutside(anchor, close, expanded, [menu]);
   useOnEscape(close, expanded);
+  useEffect(() => {
+    const container = menu.current;
+    if (!expanded || !container) return;
+    const onMenuMouseDown = () => {
+      pointerInMenu.current = true;
+      const clearPointer = () => {
+        pointerInMenu.current = false;
+        window.removeEventListener('mouseup', clearPointer, true);
+        if (trigger.current && menu.current && document.activeElement !== trigger.current) {
+          trigger.current.focus({ preventScroll: true });
+        }
+      };
+      window.addEventListener('mouseup', clearPointer, true);
+    };
+    container.addEventListener('mousedown', onMenuMouseDown, true);
+    return () => {
+      pointerInMenu.current = false;
+      container.removeEventListener('mousedown', onMenuMouseDown, true);
+    };
+  }, [expanded]);
   useEffect(() => {
     const container = menu.current;
     const option = document.getElementById(`${menuId}-${active}`);
@@ -73,25 +94,6 @@ export function SelectField({
 
   return (
     <div ref={anchor} className="select-field relative min-w-0 w-full">
-      <select
-        {...nativeProps}
-        ref={native}
-        hidden
-        aria-hidden="true"
-        tabIndex={-1}
-        disabled={disabled}
-        required={required}
-        value={currentValue ?? ''}
-        onChange={event => {
-          if (value == null) setUncontrolledValue(event.target.value);
-          onChange?.(event);
-        }}
-        onInvalid={event => {
-          onInvalid?.(event);
-          event.preventDefault();
-          trigger.current?.focus();
-        }}
-      >{children}</select>
       <button
         ref={trigger}
         id={id}
@@ -112,7 +114,10 @@ export function SelectField({
         title={title ?? selected?.label}
         tabIndex={tabIndex}
         autoFocus={autoFocus}
-        onBlur={close}
+        onBlur={(event) => {
+          if (pointerInMenu.current || menu.current?.contains(event.relatedTarget as Node)) return;
+          close();
+        }}
         onClick={() => {
           trigger.current?.focus();
           setActive(Math.max(0, selectedIndex));
@@ -151,6 +156,25 @@ export function SelectField({
         <span className="min-w-0 truncate">{selected?.label || 'Vyberte možnost'}</span>
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
       </button>
+      <select
+        {...nativeProps}
+        ref={native}
+        hidden
+        aria-hidden="true"
+        tabIndex={-1}
+        disabled={disabled}
+        required={required}
+        value={currentValue ?? ''}
+        onChange={event => {
+          if (value == null) setUncontrolledValue(event.target.value);
+          onChange?.(event);
+        }}
+        onInvalid={event => {
+          onInvalid?.(event);
+          event.preventDefault();
+          trigger.current?.focus();
+        }}
+      >{children}</select>
       {expanded && (
         <FloatingDropdown anchorRef={anchor} menuRef={menu}>
           <div id={menuId} role="listbox" aria-label={label || 'Možnosti výběru'}>

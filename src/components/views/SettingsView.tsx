@@ -171,7 +171,7 @@ function GeneralSettings() {
 
     setIsSaving(true);
     try {
-      await updateSettings({
+      const saved = await updateSettings({
         companyName,
         ico,
         dic,
@@ -183,6 +183,17 @@ function GeneralSettings() {
         defaultDueDays: parsedDueDays,
         autoPairByName,
       });
+      prevSettingsRef.current = saved;
+      setCompanyName(saved.companyName || '');
+      setIco(saved.ico || '');
+      setDic(saved.dic || '');
+      setAddress(saved.address || '');
+      setContactEmail(saved.contactEmail || '');
+      setContactPhone(saved.contactPhone || '');
+      setBankAccount(saved.bankAccount || '');
+      setBankCode(saved.bankCode || '');
+      setDefaultDueDaysInput(String(saved.defaultDueDays ?? 15));
+      setAutoPairByName(saved.autoPairByName ?? true);
       setSavedSuccess(true);
     } catch (error) {
       setSaveError(getErrorMessage(error));
@@ -207,7 +218,7 @@ function GeneralSettings() {
   );
 
   const inputClass =
-    'w-full px-3 py-1.5 bg-surface border border-rule-strong form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm disabled:opacity-70 disabled:bg-surface-subtle';
+    'w-full px-3 py-1.5 bg-surface border border-field-border form-control focus:ring-2 focus:ring-primary/20 focus:border-primary text-sm disabled:opacity-70 disabled:bg-surface-subtle';
 
   return (
     <div>
