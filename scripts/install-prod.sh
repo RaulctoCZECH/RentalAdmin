@@ -19,6 +19,48 @@ require_cmd() {
   command -v "$1" >/dev/null 2>&1 || err "Missing required command: $1"
 }
 
+run_root() {
+  if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+    "$@"
+  else
+    require_cmd sudo
+    sudo "$@"
+  fi
+}
+
+install_dependencies() {
+  local need_apt=0
+  for cmd in git openssl curl; do
+    command -v "$cmd" >/dev/null 2>&1 || need_apt=1
+  done
+
+  if [[ "$need_apt" -eq 1 ]]; then
+    if command -v apt-get >/dev/null 2>&1; then
+      info "Installing base dependencies (git, openssl, curl, ca-certificates)"
+      run_root apt-get update -qq
+      run_root apt-get install -y -qq git openssl curl ca-certificates
+    else
+      err "Automatic dependency installation is supported on Debian/Ubuntu (apt-get). Please install git, openssl, curl, and Docker Compose v2 manually."
+    fi
+  fi
+
+  if ! command -v docker >/dev/null 2>&1; then
+    info "Installing Docker Engine and Docker Compose v2 plugin"
+    curl -fsSL https://get.docker.com | run_root sh
+    if command -v systemctl >/dev/null 2>&1; then
+      run_root systemctl enable --now docker >/dev/null 2>&1 || true
+    fi
+  elif ! docker compose version >/dev/null 2>&1; then
+    info "Installing Docker Compose v2 plugin"
+    if command -v apt-get >/dev/null 2>&1; then
+      run_root apt-get update -qq
+      run_root apt-get install -y -qq docker-compose-plugin || curl -fsSL https://get.docker.com | run_root sh
+    else
+      err "Docker Compose v2 plugin is missing and apt-get is unavailable."
+    fi
+  fi
+}
+
 prompt() {
   local var_name="$1" label="$2" default_val="${3:-}" val=""
   if [[ -n "$default_val" ]]; then
@@ -44,7 +86,8 @@ prompt_secret() {
 rand_hex() { openssl rand -hex 24; }
 rand_b64_32() { openssl rand -base64 32; }
 
-info "Checking prerequisites"
+info "Checking and installing prerequisites"
+install_dependencies
 require_cmd git
 require_cmd docker
 require_cmd openssl
