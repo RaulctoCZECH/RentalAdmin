@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { useComboboxOptions } from '../../hooks/useComboboxOptions';
 import { FirstMonthBillingOptions, getRentalStartPreview, RentalStartBillingPreview } from './RentalStartBillingPreview';
 import './device-workspace.css';
@@ -10,7 +11,7 @@ import { equipmentSchema } from '../../../server/src/shared/contracts';
 import { czechCount, formatFileSize, formatPhone, wholeCrownsError } from '../../utils/formatters';
 import { getErrorMessage } from '../../utils/errors';
 import { useDirtyForm } from '../../hooks/useDirtyForm';
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -34,11 +35,14 @@ interface AddDeviceModalProps {
 }
 
 export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose }) => {
+  const can = useCan();
+  const canCreateRental = can('rentals.create');
   const { customers, addDevice, navigateToDevice, settings } = useApp();
   const defaultDueDay = Math.min(28, Math.max(1, settings.defaultDueDays || 15));
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const submitLock = useRef(false);
+  const wasOpenRef = useRef(false);
   const confirmClose = useDirtyForm(modalRef, () => { if (!submitLock.current) { resetForm(); onClose(); } }, isOpen);
 
   const [name, setName] = useState('');
@@ -57,6 +61,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   const [dueDay, setDueDay] = useState<number | string>(defaultDueDay);
   const [startDate, setStartDate] = useState(todayInPrague);
   const [endDate, setEndDate] = useState('');
+  const mayBackfill = can('rentals.finance');
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
   const billingPreview = getRentalStartPreview(startDate, endDate, monthlyRent, dueDay, firstMonthMode);
   const [allowBackfill, setAllowBackfill] = useState(false);
@@ -72,7 +77,20 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
   };
   const errorFor = (field: string) => formError && errorField === field ? formError : undefined;
   const describedBy = (field: 'name' | 'monthlyPrice' | 'customer' | 'type' | 'startDate' | 'endDate', hint?: string) =>
-    [hint, errorFor(field) && 'device-form-error', (field === 'name' || field === 'monthlyPrice') && validation.errors[field] && `device-${field}-error`].filter(Boolean).join(' ') || undefined;
+    [hint, (errorFor(field) || ((field === 'name' || field === 'monthlyPrice') && validation.errors[field])) && `device-${field}-error`].filter(Boolean).join(' ') || undefined;
+
+  useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setDueDay(defaultDueDay);
+      setStartDate(todayInPrague());
+      if (!canCreateRental) setAssignmentMode('stock');
+    }
+  }, [isOpen, defaultDueDay, canCreateRental]);
 
   const handleMonthlyRentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -274,12 +292,12 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
       return;
     }
 
-    if (assignmentMode === 'customer' && !customerId) {
+    if (canCreateRental && assignmentMode === 'customer' && !customerId) {
       reportFieldError('customer', 'Vyberte zákazníka pro přímé přiřazení zařízení.');
       return;
     }
 
-    const isAssignedPreview = Boolean(customerId && customerId.trim() !== '');
+    const isAssignedPreview = canCreateRental && Boolean(customerId && customerId.trim() !== '');
     if (isAssignedPreview) {
       const rentError = wholeCrownsError(String(monthlyRent));
       if (monthlyRent === '' || rentError) {
@@ -294,15 +312,17 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
         reportFieldError('endDate', 'Plánovaný konec pronájmu nemůže předcházet jeho začátku.');
         return;
       }
-      if (monthsBetween(startDate, todayInPrague()) > 12 && !allowBackfill) {
-        reportFieldError('startDate', 'Zaškrtněte potvrzení zpětného doúčtování, nebo opravte datum začátku.');
+      if (monthsBetween(startDate, todayInPrague()) > 12 && (!mayBackfill || !allowBackfill)) {
+        reportFieldError('startDate', mayBackfill
+          ? 'Zaškrtněte potvrzení zpětného doúčtování, nebo opravte datum začátku.'
+          : 'Zpětné doúčtování starší než 12 měsíců může potvrdit Správce.');
         return;
       }
     }
 
     const finalType = type.trim();
 
-    const isAssigned = Boolean(customerId && customerId.trim() !== '');
+    const isAssigned = canCreateRental && Boolean(customerId && customerId.trim() !== '');
     const finalVs = isAssigned ? selectedCustomerVs : '';
 
     const firstProtocol = attachedDocs[0]
@@ -310,7 +330,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
           id: attachedDocs[0].id,
           fileName: attachedDocs[0].name,
           fileSize: typeof attachedDocs[0].size === 'string' ? attachedDocs[0].size : undefined,
-          uploadedAt: new Date().toISOString().slice(0, 10),
+          uploadedAt: todayInPrague(),
           fileType: attachedDocs[0].name.endsWith('.pdf') ? 'pdf' as const : (attachedDocs[0].name.endsWith('.docx') || attachedDocs[0].name.endsWith('.doc')) ? 'docx' as const : 'image' as const,
           fileDataUrl: attachedDocs[0].fileDataUrl,
           category: attachedDocs[0].category,
@@ -380,8 +400,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
 
         {/* Form */}
         <form noValidate onBlurCapture={validation.onBlur} onChangeCapture={validation.onChange} onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          {formError && <p id="device-form-error" role="alert" className="px-5 pt-2 text-xs text-danger">{formError}</p>}
-          {Object.entries(validation.errors).filter(([, message]) => Boolean(message)).map(([field, message]) => <p key={field} id={`device-${field}-error`} role="alert" className="px-5 pt-2 text-xs text-danger">{message}</p>)}
+          {formError && !errorField && <p id="device-form-error" role="alert" className="px-5 pt-2 text-xs text-danger">{formError}</p>}
           <div className="dialog-body device-create-body flex-1 overflow-y-auto space-y-2 text-xs min-h-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {/* Název a typ zařízení */}
@@ -396,30 +415,40 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
               placeholder="Např. Canon imageRUNNER ADVANCE DX C5860i"
               name="name" aria-invalid={Boolean(validation.errors.name || errorFor('name'))} aria-describedby={describedBy('name')} value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary font-medium text-ink"
+              className="w-full py-1.5 px-3 bg-surface border border-field-border rounded focus:ring-1 focus:ring-primary font-medium text-ink"
             />
+            {(validation.errors.name || errorFor('name')) && (
+              <p id="device-name-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('name') || validation.errors.name}</p>
+            )}
           </div>
 
+          <div>
             <DeviceTypeSelect showManagement={false} id="device-type-input" ariaInvalid={Boolean(errorFor('type'))} ariaDescribedBy={describedBy('type')} value={type} onChange={value => { setType(value); confirmClose.markDirty(); }} />
+            {errorFor('type') && (
+              <p id="device-type-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('type')}</p>
+            )}
+          </div>
 
 
 
 
             {/* 5. Zákazník (chytrý vyhledávač / autocomplete) */}
             <div className="col-span-full">
-              <fieldset className="mb-2">
-                <legend className="font-semibold text-ink-secondary mb-2">Kam zařízení zařadit?</legend>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 rounded-lg border border-rule bg-surface-subtle p-1">
-                  {([{ value: 'stock', label: 'Naskladnit na centrální sklad', icon: Warehouse }, { value: 'customer', label: 'Rovnou přiřadit zákazníkovi', icon: User }] as const).map(option => (
-                    <button key={option.value} type="button" aria-pressed={assignmentMode === option.value}
-                      onClick={() => { setAssignmentMode(option.value); if (option.value === 'stock') handleClearCustomer(); confirmClose.markDirty(); }}
-                      className={`flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium ${assignmentMode === option.value ? 'bg-primary-soft text-primary-ink shadow-sm' : 'text-ink-secondary hover:bg-surface-hover'}`}>
-                      <option.icon className="w-4 h-4 shrink-0" />{option.label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              {assignmentMode === 'customer' && <>
+              {canCreateRental ? (
+                <fieldset className="mb-2">
+                  <legend className="font-semibold text-ink-secondary mb-2">Kam zařízení zařadit?</legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 rounded-lg border border-rule bg-surface-subtle p-1">
+                    {([{ value: 'stock', label: 'Naskladnit na centrální sklad', icon: Warehouse }, { value: 'customer', label: 'Rovnou přiřadit zákazníkovi', icon: User }] as const).map(option => (
+                      <button key={option.value} type="button" aria-pressed={assignmentMode === option.value}
+                        onClick={() => { setAssignmentMode(option.value); if (option.value === 'stock') handleClearCustomer(); confirmClose.markDirty(); }}
+                        className={`flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium ${assignmentMode === option.value ? 'bg-primary-soft text-primary-ink shadow-sm' : 'text-ink-secondary hover:bg-surface-hover'}`}>
+                        <option.icon className="w-4 h-4 shrink-0" />{option.label}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
+              {canCreateRental && assignmentMode === 'customer' && <>
               <label htmlFor="add-device-customer" className="block font-semibold text-ink-secondary mb-1">Zákazník *</label>
               {/* Kontejner pole pro vyhledání zákazníka jako relative s refem pro outside click */}
               <div className="relative" ref={customerDropdownRef} data-no-dirty>
@@ -438,17 +467,18 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   className={`w-full py-2 pl-9 pr-9 bg-surface border rounded focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
                     customerId
                       ? 'border-success-border bg-success-soft/15 text-ink font-semibold'
-                      : 'border-rule-strong text-ink'
+                      : 'border-field-border text-ink'
                   }`}
                 />
                 {(customerSearchInput || customerId) && (
                   <button
                     type="button"
                     onClick={handleClearCustomer}
+                    aria-label="Zrušit výběr zákazníka"
                     title="Zrušit výběr zákazníka"
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-secondary hover:text-ink-secondary hover:bg-surface-raised rounded-full transition-colors"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 )}
 
@@ -500,10 +530,13 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   </FloatingDropdown>
                 )}
               </div>
+              {errorFor('customer') && (
+                <p id="device-customer-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('customer')}</p>
+              )}
 
               </>}
 
-              {assignmentMode === 'stock' && (
+              {(!canCreateRental || assignmentMode === 'stock') && (
                 <div className="text-xs text-ink-secondary mt-2 bg-surface-subtle px-3 py-2 rounded border border-rule flex items-center gap-2">
                   <Warehouse className="w-4 h-4 text-muted shrink-0" />
                   <p>Zařízení bude uloženo do centrálního skladu.</p>
@@ -512,7 +545,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </div>
 
             {/* Smluvní a platební parametry - pouze pokud je vybrán zákazník */}
-            {customerId && (
+            {canCreateRental && customerId && (
               <>
                 <div className="col-span-full flex items-center justify-between gap-2 rounded-md border border-rule bg-surface-subtle px-3 py-2">
                   <span className="text-xs font-medium text-muted">VS zákazníka</span>
@@ -534,8 +567,11 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     name="monthlyPrice" aria-invalid={Boolean(validation.errors.monthlyPrice || errorFor('monthlyPrice'))} aria-describedby={describedBy('monthlyPrice')} value={monthlyRent}
                     onChange={handleMonthlyRentChange}
 
-                    className="w-full py-1.5 px-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary tabular-nums font-bold text-ink"
+                    className="w-full py-1.5 px-3 bg-surface border border-field-border rounded focus:ring-1 focus:ring-primary tabular-nums font-bold text-ink"
                   />
+                  {(validation.errors.monthlyPrice || errorFor('monthlyPrice')) && (
+                    <p id="device-monthlyPrice-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('monthlyPrice') || validation.errors.monthlyPrice}</p>
+                  )}
                 </div>
 
                 {/* Den splatnosti v měsíci */}
@@ -543,7 +579,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   <label htmlFor="add-device-due-day" className="block font-semibold text-ink-secondary mb-1">
                     Den splatnosti v měsíci (1–28) *
                   </label>
-                  <div className="flex rounded border border-rule-strong bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
+                  <div className="flex rounded border border-field-border bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden">
                     <input
                       id="add-device-due-day"
                       type="number"
@@ -576,7 +612,10 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                     onChange={value=>{setStartDate(value);setAllowBackfill(false);}}
                   />
                   <p id="add-device-start-date-hint" className="text-xs text-ink-secondary mt-1">Zpětné datum vytvoří předpisy od začátku pronájmu; vzniklé dluhy mohou být po splatnosti.</p>
-                  {startDate && monthsBetween(startDate, todayInPrague()) > 12 && (
+                  {errorFor('startDate') && (
+                    <p id="device-startDate-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('startDate')}</p>
+                  )}
+                  {mayBackfill && startDate && monthsBetween(startDate, todayInPrague()) > 12 && (
                     <label className="flex items-center gap-2 mt-2 text-warning font-medium">
                       <input type="checkbox" checked={allowBackfill} onChange={event=>setAllowBackfill(event.target.checked)}/>
                       Potvrzuji zpětné doúčtování při začátku starším než 12 měsíců
@@ -592,14 +631,17 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                   <CzechDateInput
                     id="add-device-end-date"
                     aria-invalid={Boolean(errorFor('endDate'))}
-                    aria-describedby={describedBy('endDate')}
+                    aria-describedby={describedBy('endDate', 'add-device-end-date-hint')}
                     value={endDate}
                     onChange={setEndDate}
                     placeholder="DD. MM. RRRR"
                   />
-                  <p className="text-xs text-muted mt-1">
+                  <p id="add-device-end-date-hint" className="text-xs text-muted mt-1">
                     Nevyplněno = na dobu neurčitou
                   </p>
+                  {errorFor('endDate') && (
+                    <p id="device-endDate-error" role="alert" className="mt-1 text-xs text-danger">{errorFor('endDate')}</p>
+                  )}
                 </div>
 
                 <div className="col-span-full space-y-3">
@@ -622,7 +664,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
                       placeholder="Např. Kancelář 2. patro, Sklad hala B, Pobočka Brno..."
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
-                      className="w-full py-2 pl-9 pr-3 bg-surface border border-rule-strong rounded focus:ring-1 focus:ring-primary text-ink text-xs"
+                      className="w-full py-2 pl-9 pr-3 bg-surface border border-field-border rounded focus:ring-1 focus:ring-primary text-ink text-xs"
                     />
                   </div>
                 </div>
@@ -660,7 +702,7 @@ export const AddDeviceModal: React.FC<AddDeviceModalProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          {customerId && <RentalStartBillingPreview preview={billingPreview} footer />}
+          {canCreateRental && customerId && <RentalStartBillingPreview preview={billingPreview} footer />}
           <div className="dialog-actions   border-t border-rule bg-surface flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"

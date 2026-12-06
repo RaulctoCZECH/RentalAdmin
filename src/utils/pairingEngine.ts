@@ -1,6 +1,7 @@
 import { canonicalBankAccount } from '../../server/src/shared/accounts';
 import { formatCurrency } from './formatters';
 import { isPayableSchedule } from './financeUtils';
+import { unassignedPaymentAmount } from './paymentPresentation';
 import {
   Customer,
   Device,
@@ -116,19 +117,31 @@ export function evaluateTransactionPairing(
   candidates: MatchCandidate[];
 } {
   if (tx.status === 'cancelled') return { status: 'cancelled', candidates: [] };
+  const txAmount = unassignedPaymentAmount(tx);
+  if (txAmount <= 0) return { status: tx.status, candidates: [] };
   const unpaidSchedules = schedules.filter((s) => isPayableSchedule(s) && !isBeyondBillingHorizon(s));
   const candidates: MatchCandidate[] = [];
 
   const normTxVs = tx.vs ? tx.vs.trim() : '';
-  const normalizeVs = (value?: string) => value?.trim().replace(/^0+(?=\d)/, '') || '';
-  const vsOwners = new Set(customers.filter(customer => normalizeVs(customer.variableSymbol) === normalizeVs(normTxVs)).map(customer => customer.id));
-  for (const schedule of unpaidSchedules) if (normalizeVs(schedule.vs) === normalizeVs(normTxVs)) vsOwners.add(schedule.customerId);
-  const ambiguousVs = Boolean(normTxVs) && vsOwners.size > 1;
+  const normalizeVs = (value?: string) => value?.trim().replace(/^0+/, '') || '';
+  const normTxVsKey = normalizeVs(normTxVs);
+  const vsOwners = new Set<string>();
+  if (normTxVsKey) {
+    for (const customer of customers) {
+      if (normalizeVs(customer.variableSymbol) === normTxVsKey) vsOwners.add(customer.id);
+    }
+    for (const schedule of unpaidSchedules) {
+      if (normalizeVs(schedule.vs) === normTxVsKey) vsOwners.add(schedule.customerId);
+    }
+  }
+  const ambiguousVs = Boolean(normTxVsKey) && vsOwners.size > 1;
   const accountOwners = customers.filter(customer => getCustomerAllAccounts(customer).some(account => isAccountMatch(account.accountNumber, tx.counterAccount)));
   const normTxMsg = normalizeText(tx.message);
   const normTxSender = normalizeText(tx.counterAccountName);
-  const txAmount = tx.amount;
   const allowNameMatching = options?.autoPairByName ?? true;
+  const exactAmountCustomerIds = new Set<string>();
+  const stripLegalForms = (value: string) =>
+    value.replace(/\b(?:spol\.\s*s\s*r\.\s*o\.?|s\.\s*r\.\s*o\.?|a\.\s*s\.?|v\.\s*o\.\s*s\.?|k\.\s*s\.?|o\.\s*p\.\s*s\.?|z\.\s*s\.?)\b/gi, ' ');
 
   // 1. Evaluate every customer with unpaid schedules
   customers.forEach((customer) => {
@@ -143,24 +156,24 @@ export function evaluateTransactionPairing(
 
     // Name match checks
     const normCustName = normalizeText(customer.name);
-    // Extract key name tokens (surnames or major words > 3 chars)
-    const nameTokens = `${customer.name} ${customer.contactPerson}`
+    // Extract key name tokens (surnames or major words >= 3 chars, ignoring legal forms/titles)
+    const nameTokens = `${stripLegalForms(customer.name || '')} ${stripLegalForms(customer.contactPerson ?? '')}`
       .split(/[\s,.-]+/)
       .map(normalizeText)
-      .filter((t) => t.length >= 3 && !['s.r.o', 'a.s', 'spol', 'ing', 'mgr', 'bc', 'pan', 'pani'].includes(t));
+      .filter((t) => t.length >= 3 && !['spol', 'sro', 'ing', 'mgr', 'bc', 'mudr', 'judr', 'phdr', 'rndr', 'pan', 'pani'].includes(t));
 
     const hasNameInMessage =
       allowNameMatching &&
-      (normTxMsg.includes(normCustName) ||
+      ((normCustName.length >= 2 && normTxMsg.includes(normCustName)) ||
         (nameTokens.length > 0 && nameTokens.some((t) => normTxMsg.includes(t))));
 
     const hasSenderNameMatch =
       allowNameMatching &&
-      (normTxSender.includes(normCustName) ||
+      ((normCustName.length >= 2 && normTxSender.includes(normCustName)) ||
         (nameTokens.length > 0 && nameTokens.some((t) => normTxSender.includes(t))));
 
     // VS match
-    const vsMatchingSchedule = normTxVs && !ambiguousVs ? custSchedules.find((s) => normalizeVs(s.vs) === normalizeVs(normTxVs)) : undefined;
+    const vsMatchingSchedule = normTxVsKey && !ambiguousVs ? custSchedules.find((s) => normalizeVs(s.vs) === normTxVsKey) : undefined;
     const hasExactVs = Boolean(vsMatchingSchedule);
 
     // Exact single schedule amount match
@@ -316,6 +329,9 @@ export function evaluateTransactionPairing(
 
     // Only include candidate if there is at least one non-trivial piece of evidence
     if (hasExactVs || matchedAccount || hasNameInMessage || hasSenderNameMatch || hasAmountMatch || isMultiScheduleExact) {
+      if (hasAmountMatch || isMultiScheduleExact) {
+        exactAmountCustomerIds.add(customer.id);
+      }
       candidates.push({
         customerId: customer.id,
         customerName: customer.name,
@@ -345,8 +361,17 @@ export function evaluateTransactionPairing(
 
   // Rule: Check if multiple top candidates have equal score/ambiguity
   // PRIORITA 1 — VARIABILNÍ SYMBOL
-  if (normTxVs) {
-    const schedulesWithVs = unpaidSchedules.filter((s) => s.vs === normTxVs);
+  if (normTxVsKey) {
+    if (ambiguousVs) {
+      return {
+        status: 'requires_confirmation',
+        pairingReason: `Konflikt VS: Variabilní symbol ${normTxVs} patří více zákazníkům`,
+        pairingPriority: 1,
+        topCandidate,
+        candidates,
+      };
+    }
+    const schedulesWithVs = unpaidSchedules.filter((s) => normalizeVs(s.vs) === normTxVsKey);
     if (schedulesWithVs.length === 1 && topCandidate && topCandidate.matchedSchedules.length > 0) {
       const sch = schedulesWithVs[0];
       const isPartial = txAmount < sch.remainingAmount;
@@ -370,7 +395,7 @@ export function evaluateTransactionPairing(
   }
 
   // PRIORITA 2 — ZNÁMÝ BANKOVNÍ ÚČET + ČÁSTKA
-  if (topCandidate && topCandidate.matchedAccount && (topCandidate.score >= 80 || topCandidate.isMultiSchedule)) {
+  if (topCandidate && topCandidate.matchedAccount && exactAmountCustomerIds.has(topCandidate.customerId)) {
     // Check if another customer also has this account
     const accountsMatching = candidates.filter((c) => c.matchedAccount);
     if (accountsMatching.length === 1) {

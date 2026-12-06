@@ -1,4 +1,3 @@
-import { SelectField } from '../ui/SelectField';
 import { getDeviceStatusLabel } from "../../utils/formatters";
 import { useDirtyForm } from '../../hooks/useDirtyForm';
 import React, { useState, useRef } from 'react';
@@ -22,7 +21,6 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
   onSuccess,
 }) => {
   const { archiveDevice } = useApp();
-  const [reason, setReason] = useState<string>('other');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLock = useRef(false);
 
@@ -39,7 +37,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
     try {
       submitLock.current = true;
       setIsSubmitting(true);
-      await archiveDevice(device.id, reason);
+      await archiveDevice(device.id);
       if (onSuccess) onSuccess();
       confirmClose.markClean();
       onClose();
@@ -53,7 +51,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="archive-device-title" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="archive-device-title" className="bg-surface rounded-lg shadow-popover border border-rule w-full max-w-md max-h-[calc(var(--viewport-h)-2rem)] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="dialog-heading border-b border-rule flex items-center justify-between bg-surface shrink-0">
           <div className="flex items-center gap-2.5">
@@ -81,7 +79,7 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="dialog-body  space-y-4 text-xs">
+        <div className="dialog-body flex-1 overflow-y-auto min-h-0 space-y-4 text-xs">
           <div className="px-3.5 py-2.5 bg-surface-subtle border border-rule rounded-lg space-y-1">
             <div className="font-semibold text-ink text-sm">{device.name}</div>
             <div className="text-ink-secondary tabular-nums text-xs">
@@ -90,20 +88,6 @@ export const ArchiveDeviceModal: React.FC<ArchiveDeviceModalProps> = ({
             <div className="text-muted text-xs">
               Stav: <span className="font-semibold text-ink">{getDeviceStatusLabel(device.status)}</span>
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="archive-device-reason" className="block text-ink-secondary font-semibold mb-1.5">Důvod archivace / vyřazení</label>
-            <SelectField
-              id="archive-device-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:ring-1 focus:ring-primary text-ink font-medium"
-            >
-              <option value="scrapped_damage">Sešrotováno - poškozeno</option>
-              <option value="lost">Ztráta</option>
-              <option value="other">Jiný důvod</option>
-            </SelectField>
           </div>
 
           <div className="flex items-start gap-2.5 px-3.5 py-2.5 bg-warning-soft/50 border border-warning-border rounded-lg text-warning">

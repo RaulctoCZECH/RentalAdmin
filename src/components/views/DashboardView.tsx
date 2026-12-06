@@ -56,7 +56,6 @@ export const DashboardView: React.FC = () => {
     currentBillingPeriod,
     schedules,
     transactions,
-    customers,
     devices,
     formatCurrency,
     formatDate,
@@ -160,11 +159,15 @@ export const DashboardView: React.FC = () => {
       const debtInfo = calculateCustomerDebt(r.customerId, schedules, currentBillingPeriod);
       const currentScheduledAmount = r.currentSchedules.reduce((sum, schedule) => sum + schedule.scheduledAmount, 0);
       const currentDeviceCount = new Set(r.currentSchedules.map((schedule) => schedule.deviceId)).size;
+      const earliestUnpaidDueDate = [...r.pastSchedules, ...r.currentSchedules]
+        .filter(isPayableSchedule)
+        .reduce<string | null>((min, s) => (!min || s.dueDate < min ? s.dueDate : min), null);
 
       return {
         ...r,
         deviceNames: Array.from(r.deviceNames),
         ...debtInfo,
+        earliestUnpaidDueDate,
         badgeType: debtInfo.totalDebtAmount <= 0 && ![...r.currentSchedules, ...r.pastSchedules].some(schedule => schedule.paidAmount > 0) ? 'waived' as const : debtInfo.badgeType,
         currentScheduledAmount,
         currentDeviceCount,
@@ -181,7 +184,10 @@ export const DashboardView: React.FC = () => {
       if (priority(a.overallStatus) !== priority(b.overallStatus)) {
         return priority(a.overallStatus) - priority(b.overallStatus);
       }
-      return (a.currentDueDate || '9999').localeCompare(b.currentDueDate || '9999');
+      const keyA = a.oldestDebtPeriod || a.earliestUnpaidDueDate || a.currentDueDate || '9999';
+      const keyB = b.oldestDebtPeriod || b.earliestUnpaidDueDate || b.currentDueDate || '9999';
+      if (keyA !== keyB) return keyA.localeCompare(keyB);
+      return (a.earliestUnpaidDueDate || a.currentDueDate || '9999').localeCompare(b.earliestUnpaidDueDate || b.currentDueDate || '9999');
     });
   }, [allPeriodSchedules, allCustomers, devices, schedules, currentBillingPeriod]);
 
@@ -253,6 +259,7 @@ export const DashboardView: React.FC = () => {
   );
 
   const handleExportDebtors = () => {
+    if (!can('debtors.export')) return;
     const result = downloadDebtorsCsv(schedules, allCustomers, devices);
     if (result.rowCount === 0) {
       addToast('Aktuálně nejsou žádné pohledávky po splatnosti k exportu.', 'info');
@@ -269,7 +276,7 @@ export const DashboardView: React.FC = () => {
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Přehled plateb</h2>
         <div className="record-actions">
-          {can('customers.read') && can('schedules.read') && (
+          {can('debtors.export') && can('customers.read') && can('schedules.read') && (
             <button
               type="button"
               className="record-action"
@@ -409,7 +416,7 @@ export const DashboardView: React.FC = () => {
               ) : (
                 paginatedActionableCustomers.map((row) => {
                   const isOverdue = row.overallStatus === 'overdue';
-                  const isArchived = customers.find(customer => customer.id === row.customerId)?.isArchived;
+                  const isArchived = allCustomers.find(customer => customer.id === row.customerId)?.isArchived;
 
                   return (
                     <tr
@@ -470,9 +477,18 @@ export const DashboardView: React.FC = () => {
 
                       <td data-label="Dlužno celkem" className="text-center align-middle">
                         {row.totalDebtAmount > 0 ? (
-                          <span className={`tabular-nums font-semibold text-md ${isOverdue ? 'text-danger' : 'text-ink'}`}>
-                            {formatCurrency(row.totalDebtAmount)}
-                          </span>
+                          <div className="inline-flex flex-col items-center">
+                            <span className={`tabular-nums font-semibold text-md ${isOverdue ? 'text-danger' : 'text-ink'}`}>
+                              {formatCurrency(row.totalDebtAmount)}
+                            </span>
+                            {row.overdueDebtAmount > 0 && row.inTermDebtAmount > 0 && (
+                              <span className="text-[11px] leading-tight text-muted tabular-nums whitespace-nowrap">
+                                <span className="text-danger">{formatCurrency(row.overdueDebtAmount)} po splatnosti</span>
+                                {' · '}
+                                <span>{formatCurrency(row.inTermDebtAmount)} ve splatnosti</span>
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <span className="tabular-nums text-muted font-normal text-xs">0 Kč</span>
                         )}
@@ -611,18 +627,22 @@ export const DashboardView: React.FC = () => {
               ) : (
                 paginatedUnassignedTransactions.map((tx) => {
                   const candidate = tx.matchSuggestion;
+                  const knownCustomer = !candidate && (tx.customerId || tx.allocations?.[0]?.customerId)
+                    ? allCustomers.find(c => c.id === (tx.customerId ?? tx.allocations?.[0]?.customerId))
+                    : undefined;
+                  const canPair = can('payments.pair');
                   return (
                     <tr
                       key={tx.id}
-                      onClick={can('payments.pair') ? () => setPairingTransaction(tx) : undefined}
-                      tabIndex={can('payments.pair') ? 0 : undefined}
-                      onKeyDown={(event) => {
+                      onClick={canPair ? () => setPairingTransaction(tx) : undefined}
+                      tabIndex={canPair ? 0 : undefined}
+                      onKeyDown={canPair ? (event) => {
                         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
                           event.preventDefault();
-                          if (can('payments.pair')) setPairingTransaction(tx);
+                          setPairingTransaction(tx);
                         }
-                      }}
-                      className="hover:bg-surface-subtle cursor-pointer transition-colors"
+                      } : undefined}
+                      className={canPair ? 'hover:bg-surface-subtle cursor-pointer transition-colors' : 'transition-colors'}
                     >
                       <td data-label="Datum" className="tabular-nums font-medium text-ink text-sm align-middle">
                         {formatDate(tx.date)}
@@ -647,11 +667,15 @@ export const DashboardView: React.FC = () => {
                       <td data-label="Stav a návrh párování" className="text-center align-middle min-w-0">
                         <div className="inline-flex flex-col items-start justify-center gap-0.5 max-w-full min-w-0 text-left md:items-center md:text-center">
                           <StatusBadge type="transaction" status={tx.status} size="sm" />
-                          {candidate && (
+                          {candidate ? (
                             <span className="text-xs text-muted leading-tight truncate max-w-full" title={`Návrh: ${candidate.customerName}`}>
                               Návrh: {candidate.customerName}
                             </span>
-                          )}
+                          ) : knownCustomer ? (
+                            <span className="text-xs text-muted leading-tight truncate max-w-full" title={knownCustomer.name}>
+                              {knownCustomer.name}
+                            </span>
+                          ) : null}
                         </div>
                       </td>
 

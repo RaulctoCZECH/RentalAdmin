@@ -1,4 +1,5 @@
 import type { BankTransaction, PaymentAllocation, PaymentSchedule } from '../types';
+import { validScheduleAllocations } from './paymentPresentation';
 
 export type PaymentMethodFilter = 'all' | 'cash' | 'bank';
 
@@ -12,8 +13,8 @@ export const matchesScheduleMethod = (
   transactions: BankTransaction[],
 ): boolean => {
   if (filter === 'all') return true;
-  const payments = allocations.filter((allocation) => allocation.paymentScheduleId === schedule.id && transactions.find(tx => tx.id === allocation.bankTransactionId)?.status !== 'cancelled');
+  const payments = validScheduleAllocations(schedule, allocations, transactions);
   if (filter === 'cash') return payments.some((payment) => isCashAllocation(payment, transactions));
-  // U dosud neuhrazeného předpisu není metoda uložena; zůstává v bankovním/pending přehledu.
-  return payments.length === 0 || payments.some((payment) => !isCashAllocation(payment, transactions));
+  // Kreditově uhrazený předpis bez bankovní alokace nepatří do filtru „Bankovní převod“.
+  return (payments.length === 0 && schedule.paidAmount <= 0) || payments.some((payment) => !isCashAllocation(payment, transactions));
 };

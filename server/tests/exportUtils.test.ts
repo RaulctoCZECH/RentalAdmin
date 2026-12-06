@@ -276,6 +276,7 @@ test('buildPaymentsCsvContent exports accounting payment columns, archived custo
     referenceDate: '2026-11-20',
   });
   assert.equal(csv.filename, 'prehled_plateb_2026-11_2026-11-20.csv');
+  assert.equal(csv.totalAmount, 2500);
   assert.ok(csv.content.startsWith('\uFEFF'));
 
   const lines = csv.content.slice(1).split('\r\n');
@@ -340,4 +341,223 @@ test('evaluateTransactionPairing respects autoPairByName option for text matchin
   const withoutName = evaluateTransactionPairing(tx, [customer], [], [schedule], { autoPairByName: false });
   assert.equal(withoutName.status, 'unassigned');
   assert.equal(withoutName.candidates[0]?.suggestedAction, 'manual_review');
+});
+
+test('exportUtils excludes zero-day overdue, synthetic FO- IČO, raw UUID device fallback, and unconfirmed payment links', () => {
+  const naturalCustomer: Customer = {
+    id: 'cust-fo',
+    name: 'Jan Nový',
+    ico: 'FO-12345678',
+    ic: 'FO-12345678',
+    dic: '',
+    phone: '777123456',
+    email: 'jan@example.invalid',
+    address: 'Krátká 1',
+    note: '',
+    createdDate: '2026-01-01',
+    variableSymbol: '123',
+    bankAccounts: [],
+    documents: [],
+  };
+
+  const schedules: PaymentSchedule[] = [
+    {
+      id: 'sch-due-today',
+      customerId: 'cust-fo',
+      deviceId: '63a11e61-2f17-41c8-8560-2093f4cc1a99',
+      period: '2026-11',
+      dueDate: '2026-11-20',
+      scheduledAmount: 1000,
+      paidAmount: 0,
+      remainingAmount: 1000,
+      status: 'overdue',
+      vs: '123',
+    },
+    {
+      id: 'sch-overdue-past',
+      customerId: 'cust-fo',
+      deviceId: '63a11e61-2f17-41c8-8560-2093f4cc1a99',
+      period: '2026-10',
+      dueDate: '2026-10-15',
+      scheduledAmount: 1000,
+      paidAmount: 0,
+      remainingAmount: 1000,
+      status: 'overdue',
+      vs: '123',
+    },
+  ];
+
+  const debtorRows = generateDebtorRows(schedules, [naturalCustomer], [], { referenceDate: '2026-11-20' });
+  assert.equal(debtorRows.length, 1);
+  assert.equal(debtorRows[0].daysOverdue, 36);
+  assert.equal(debtorRows[0].ic, '');
+  assert.equal(debtorRows[0].device, 'Neuvedeno');
+
+  const paymentRows = generatePaymentExportRows([
+    {
+      id: 'tx-unconfirmed',
+      date: '2026-11-18',
+      amount: 1000,
+      counterAccount: '11-222333/0800',
+      counterAccountName: 'Neznámý Plátce',
+      vs: '123',
+      status: 'requires_confirmation',
+      paymentType: 'bank',
+      customerId: 'cust-fo',
+      allocations: [],
+    },
+    {
+      id: 'tx-cash-fo',
+      date: '2026-11-19',
+      amount: 1000,
+      counterAccount: 'POKLADNA',
+      counterAccountName: 'Hotovost',
+      vs: '123',
+      status: 'paired',
+      paymentType: 'cash',
+      receiptNumber: 'PPD-2026-000111',
+      receiptSnapshot: {
+        payerName: 'Jan Nový',
+        payerIc: 'FO-12345678',
+      },
+      customerId: 'cust-fo',
+      allocations: [],
+    },
+  ], [naturalCustomer]);
+
+  assert.equal(paymentRows[0].payerName, 'Neznámý Plátce');
+  assert.equal(paymentRows[0].ic, '');
+  assert.equal(paymentRows[0].documentNumber, '');
+  assert.equal(paymentRows[1].ic, '');
+});
+
+test('evaluateTransactionPairing handles leading zeros, zero VS, ambiguous VS, partial unassigned remainder, contactPerson, and exact amount P2', () => {
+  const c1 = {
+    id: 'cust-vs-1',
+    name: 'Alfa Beta s.r.o.',
+    contactPerson: 'Petr Pavelková',
+    variableSymbol: '00123',
+    bankAccount: '19-100001/0800',
+    bankAccounts: [],
+    associatedAccounts: [],
+  } as unknown as Customer;
+  const c2 = {
+    id: 'cust-vs-2',
+    name: 'Gamma Delta a.s.',
+    variableSymbol: '0000',
+    bankAccount: '19-200002/0800',
+    bankAccounts: [],
+    associatedAccounts: [],
+  } as unknown as Customer;
+
+  const s1: PaymentSchedule = {
+    id: 'sch-1',
+    customerId: 'cust-vs-1',
+    deviceId: 'dev-1',
+    period: '2026-11',
+    dueDate: '2026-11-10',
+    vs: '123',
+    scheduledAmount: 2500,
+    paidAmount: 1000,
+    remainingAmount: 1500,
+    status: 'partially_paid',
+  };
+  const s2: PaymentSchedule = {
+    id: 'sch-2',
+    customerId: 'cust-vs-2',
+    deviceId: 'dev-2',
+    period: '2026-11',
+    dueDate: '2026-11-10',
+    vs: '0000',
+    scheduledAmount: 1200,
+    paidAmount: 0,
+    remainingAmount: 1200,
+    status: 'unpaid',
+  };
+
+  // 1) Partial payment evaluates only unassigned remainder (2500 - 1000 = 1500) + leading zero VS match
+  const partialTx: BankTransaction = {
+    id: 'tx-partial',
+    date: '2026-11-12',
+    amount: 2500,
+    counterAccount: '19-100001/0800',
+    counterAccountName: 'Alfa Beta s.r.o.',
+    vs: '123',
+    status: 'partially_allocated',
+    allocations: [
+      {
+        id: 'alloc-part',
+        bankTransactionId: 'tx-partial',
+        paymentScheduleId: 'sch-other',
+        customerId: 'cust-vs-1',
+        deviceId: 'dev-other',
+        amount: 1000,
+        allocatedAt: '2026-11-12',
+      },
+    ],
+  };
+  const partialResult = evaluateTransactionPairing(partialTx, [c1, c2], [], [s1, s2]);
+  assert.equal(partialResult.status, 'paired');
+  assert.equal(partialResult.candidates[0]?.totalCoveredAmount, 1500);
+
+  // 2) Zero VS ('0000') must NOT auto-pair by VS against another '0000' customer
+  const zeroVsTx: BankTransaction = {
+    id: 'tx-zero-vs',
+    date: '2026-11-12',
+    amount: 1200,
+    counterAccount: '19-999999/0100',
+    counterAccountName: 'Cizí firma',
+    vs: '0000',
+    status: 'unassigned',
+    allocations: [],
+  };
+  const zeroVsResult = evaluateTransactionPairing(zeroVsTx, [c1, c2], [], [s1, s2]);
+  assert.notEqual(zeroVsResult.status, 'paired');
+
+  // 3) Ambiguous VS across two customers with unpaid schedules blocks P1 VS match
+  const c2SameVs = { ...c2, variableSymbol: '123' } as Customer;
+  const s2SameVs = { ...s2, vs: '0123' };
+  const ambiguousTx: BankTransaction = {
+    id: 'tx-ambig',
+    date: '2026-11-12',
+    amount: 1500,
+    counterAccount: '19-999999/0100',
+    counterAccountName: 'Neznámý',
+    vs: '00123',
+    status: 'unassigned',
+    allocations: [],
+  };
+  const ambiguousResult = evaluateTransactionPairing(ambiguousTx, [c1, c2SameVs], [], [s1, s2SameVs]);
+  assert.equal(ambiguousResult.status, 'requires_confirmation');
+  assert.match(ambiguousResult.pairingReason || '', /Konflikt VS/);
+
+  // 4) Contact person match + legal form stripping + 2-char name threshold + P2 requires exact amount
+  const shortCustomer = { ...c1, id: 'cust-short', name: 'A s.r.o.', contactPerson: undefined, variableSymbol: '777', bankAccount: '19-777777/0800' } as unknown as Customer;
+  const shortSchedule = { ...s1, id: 'sch-short', customerId: 'cust-short', remainingAmount: 500, scheduledAmount: 500, vs: '777' };
+  const legalOnlyTx: BankTransaction = {
+    id: 'tx-legal',
+    date: '2026-11-12',
+    amount: 999,
+    counterAccount: '19-777777/0800',
+    counterAccountName: 'Beta Gamma s.r.o.',
+    message: 'Faktura za s.r.o. sluzbu',
+    vs: '',
+    status: 'unassigned',
+    allocations: [],
+  };
+  const shortResult = evaluateTransactionPairing(legalOnlyTx, [shortCustomer], [], [shortSchedule]);
+  assert.notEqual(shortResult.pairingPriority, 2);
+
+  const contactTx: BankTransaction = {
+    id: 'tx-contact',
+    date: '2026-11-12',
+    amount: 1500,
+    counterAccount: '19-888888/0100',
+    counterAccountName: 'Pavelková',
+    vs: '',
+    status: 'unassigned',
+    allocations: [],
+  };
+  const contactResult = evaluateTransactionPairing(contactTx, [c1], [], [s1], { autoPairByName: true });
+  assert.equal(contactResult.candidates[0]?.customerId, 'cust-vs-1');
 });

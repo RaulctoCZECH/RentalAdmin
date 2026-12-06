@@ -57,4 +57,11 @@
     height: auto;
     white-space: normal;
   }
+
+  .bank-import-table :is(th, td):first-child {
+    position: static;
+    min-width: 0;
+    box-shadow: none;
+    background-color: transparent;
+  }
 }

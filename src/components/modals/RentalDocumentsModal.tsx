@@ -49,9 +49,10 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
   const [isUploading, setIsUploading] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
-  useOnClickOutside(modalRef, confirmClose, isOpen);
-  useOnEscape(confirmClose, isOpen);
+  const confirmClose = useDirtyForm(modalRef, onClose, isOpen, () => isUploading);
+  const requestClose = () => { if (!isUploading) void confirmClose(); };
+  useOnClickOutside(modalRef, requestClose, isOpen);
+  useOnEscape(requestClose, isOpen);
   useFocusTrap(modalRef, isOpen);
 
   const loadDocuments = async () => {
@@ -146,7 +147,8 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={confirmClose}
+            disabled={isUploading}
+            onClick={requestClose}
             aria-label="Zavřít dialog"
             className="p-2 rounded-lg text-muted hover:text-ink hover:bg-surface-hover/70 transition-colors cursor-pointer min-w-[2.25rem] min-h-[2.25rem] inline-flex items-center justify-center"
           >
@@ -182,6 +184,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
+                          type="button"
                           onClick={() => setDeletingDocId(null)}
                           disabled={isDeleting}
                           className="px-3 py-1.5 text-xs font-semibold text-ink-secondary bg-surface border border-rule-strong rounded hover:bg-surface-subtle transition-colors"
@@ -189,6 +192,7 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                           Zrušit
                         </button>
                         <button
+                          type="button"
                           onClick={() => confirmDelete(doc.id)}
                           disabled={isDeleting}
                           className="px-3 py-1.5 text-xs font-semibold text-on-solid bg-destructive border border-transparent rounded hover:bg-destructive-hover transition-colors"
@@ -216,16 +220,19 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
                         <a
                           {...getDocumentLinkProps(doc)}
                           className="p-1.5 text-ink-secondary hover:text-ink hover:bg-surface-subtle rounded-md transition-colors"
+                          aria-label="Stáhnout dokument"
                           title="Stáhnout dokument"
                         >
-                          <Download className="w-4 h-4" />
+                          <Download className="w-4 h-4" aria-hidden="true" />
                         </a>
                         <button
+                          type="button"
                           onClick={() => setDeletingDocId(doc.id)}
                           className="p-1.5 text-muted hover:text-danger hover:bg-danger-soft rounded-md transition-colors"
+                          aria-label="Smazat dokument"
                           title="Smazat dokument"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     </>
@@ -258,8 +265,9 @@ export const RentalDocumentsModal: React.FC<RentalDocumentsModalProps> = ({
         <div className="dialog-actions border-t border-rule bg-surface flex justify-end shrink-0">
           <button
             type="button"
-            onClick={confirmClose}
-            className="px-4 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-md hover:bg-surface-subtle transition-colors cursor-pointer"
+            disabled={isUploading}
+            onClick={requestClose}
+            className="px-4 py-1.5 bg-surface border border-rule-strong text-ink-secondary font-semibold text-xs rounded-md hover:bg-surface-subtle transition-colors cursor-pointer disabled:opacity-50"
           >
             Zavřít
           </button>

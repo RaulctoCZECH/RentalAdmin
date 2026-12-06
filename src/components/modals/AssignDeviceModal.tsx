@@ -1,3 +1,4 @@
+import { useCan } from '../../context/AuthContext';
 import { useComboboxOptions } from '../../hooks/useComboboxOptions';
 import { FirstMonthBillingOptions, getRentalStartPreview, RentalStartBillingPreview } from './RentalStartBillingPreview';
 import './modal-workspace.css';
@@ -43,6 +44,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const validation = useBlurValidation({ name: equipmentSchema.shape.name, monthlyPrice: equipmentSchema.shape.monthlyPrice });
   const modalRef = useRef<HTMLDivElement>(null);
   const submitLock = useRef(false);
+  const initializedDeviceIdRef = useRef<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const confirmClose = useDirtyForm(modalRef, () => { if (!submitLock.current) onClose(); }, isOpen);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
@@ -59,6 +61,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const [dueDay, setDueDay] = useState<number | string>(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : defaultDueDay);
   const [location, setLocation] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const mayBackfill = useCan()('rentals.finance');
   const [firstMonthMode, setFirstMonthMode] = useState<'prorated' | 'full' | 'free'>('prorated');
   const billingPreview = getRentalStartPreview(startDate, endDate, monthlyRent, dueDay, firstMonthMode);
 
@@ -80,22 +83,26 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   useOnEscape(() => setIsCustomerDropdownOpen(false), isCustomerDropdownOpen);
   useOnEscape(requestClose, isOpen && !isCustomerDropdownOpen);
 
-  // Sync / reset form when modal opens or target device changes
+  // Sync / reset form only when modal opens or target device ID changes (ignore background refreshes)
   useEffect(() => {
-    if (isOpen) {
-      setCustomerId('');
-      setCustomerSearchInput('');
-      setIsCustomerDropdownOpen(false);
-      setStartDate(todayInPrague());
-      setConfirmBackfill(false);
-      setEndDate('');
-      setMonthlyRent('');
-      setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : defaultDueDay);
-      setLocation(device.location || '');
-      setAttachedDocs([]);
-      setUploadError(null);
-      setDocCategory('handover_protocol');
+    if (!isOpen) {
+      initializedDeviceIdRef.current = null;
+      return;
     }
+    if (initializedDeviceIdRef.current === device.id) return;
+    initializedDeviceIdRef.current = device.id;
+    setCustomerId('');
+    setCustomerSearchInput('');
+    setIsCustomerDropdownOpen(false);
+    setStartDate(todayInPrague());
+    setConfirmBackfill(false);
+    setEndDate('');
+    setMonthlyRent('');
+    setDueDay(device.dueDay ? Math.min(28, Math.max(1, device.dueDay)) : defaultDueDay);
+    setLocation(device.location || '');
+    setAttachedDocs([]);
+    setUploadError(null);
+    setDocCategory('handover_protocol');
   }, [isOpen, device, defaultDueDay]);
 
   // Format phone helper for display
@@ -155,7 +162,9 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
   const handleCustomerInputChange = (val: string) => {
     setCustomerSearchInput(val);
     setIsCustomerDropdownOpen(true);
-    if (!val.trim()) {
+    const currentCustomer = customers.find((c) => c.id === customerId);
+    if (!val.trim() || !currentCustomer || val !== currentCustomer.name) {
+      if (customerId) confirmClose.markDirty();
       setCustomerId('');
     }
   };
@@ -253,8 +262,10 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
       errors.endDate = 'Konec pronájmu musí být po začátku.';
     }
     
-    if (needsBackfillConfirmation && !confirmBackfill) {
-      errors.startDate = 'Zaškrtněte potvrzení zpětného doúčtování, nebo opravte datum začátku.';
+    if (needsBackfillConfirmation && (!mayBackfill || !confirmBackfill)) {
+      errors.startDate = mayBackfill
+        ? 'Zaškrtněte potvrzení zpětného doúčtování, nebo opravte datum začátku.'
+        : 'Zpětné doúčtování starší než 12 měsíců může potvrdit Správce.';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -365,17 +376,18 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 className={`w-full py-2 pl-9 pr-9 bg-surface border rounded-md focus:ring-1 focus:ring-primary font-medium text-xs transition-colors ${
                   customerId
                     ? 'border-primary bg-primary-soft/20 text-ink font-semibold'
-                    : 'border-rule-strong text-ink'
+                    : 'border-field-border text-ink'
                 }`}
               />
               {(customerSearchInput || customerId) && (
                 <button
                   type="button"
                   onClick={handleClearCustomer}
+                  aria-label="Vymazat výběr"
                   title="Vymazat výběr"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink hover:bg-surface-raised rounded-full transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
 
@@ -456,7 +468,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   step="1"
                   value={monthlyRent ?? ''}
                   onChange={handleMonthlyRentChange}
-                  className={`w-full py-2 pl-3 pr-8 bg-surface border ${fieldErrors.monthlyPrice ? 'border-danger-border' : 'border-rule-strong'} rounded-md focus:ring-1 focus:ring-primary tabular-nums font-semibold text-ink text-xs`}
+                  className={`w-full py-2 pl-3 pr-8 bg-surface border ${fieldErrors.monthlyPrice ? 'border-danger-border' : 'border-field-border'} rounded-md focus:ring-1 focus:ring-primary tabular-nums font-semibold text-ink text-xs`}
                 />
                 <span className="absolute right-3 top-2 text-ink-secondary font-medium select-none text-xs">Kč</span>
               </div>
@@ -468,7 +480,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
               <label htmlFor="assign-device-due-day" className="block font-semibold text-ink-secondary mb-1">
                 Den splatnosti v měsíci (1–28) <span className="text-danger">*</span>
               </label>
-              <div className={`flex rounded-md border ${fieldErrors.billingDayInMonth ? 'border-danger-border' : 'border-rule-strong'} bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden`}>
+              <div className={`flex rounded-md border ${fieldErrors.billingDayInMonth ? 'border-danger-border' : 'border-field-border'} bg-surface focus-within:ring-1 focus-within:ring-primary focus-within:border-primary overflow-hidden`}>
                 <input
                   id="assign-device-due-day"
                   aria-invalid={Boolean(fieldErrors.billingDayInMonth)} aria-describedby={fieldErrors.billingDayInMonth ? 'assign-device-due-day-error' : undefined}
@@ -507,7 +519,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                 <div role="status" className="mt-1.5 p-2.5 bg-warning-soft/60 border border-warning-border rounded-md text-xs text-warning">
                   Začátek je o {monthsBack} měsíců v minulosti: vznikne asi {monthsBack + 1} předpisů
                   po {formatCurrency(Number(monthlyRent) || 0)} (celkem asi {formatCurrency((Number(monthlyRent) || 0) * (monthsBack + 1))}), podle režimu prvního měsíce a data konce. Starší předpisy mohou být ihned po splatnosti.
-                  {needsBackfillConfirmation && (
+                  {mayBackfill && needsBackfillConfirmation && (
                     <label className="mt-1.5 flex items-start gap-1.5 font-semibold cursor-pointer">
                       <input type="checkbox" checked={confirmBackfill} onChange={(e) => setConfirmBackfill(e.target.checked)} className="mt-0.5" />
                       <span>Ano, chci zpětně doúčtovat {monthsBack + 1} měsíců.</span>
@@ -561,7 +573,7 @@ export const AssignDeviceModal: React.FC<AssignDeviceModalProps> = ({
                   })()}
                   value={location ?? ''}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full py-2 pl-9 pr-3 bg-surface border border-rule-strong rounded-md focus:ring-1 focus:ring-primary text-ink text-xs"
+                  className="w-full py-2 pl-9 pr-3 bg-surface border border-field-border rounded-md focus:ring-1 focus:ring-primary text-ink text-xs"
                 />
               </div>
             </div>

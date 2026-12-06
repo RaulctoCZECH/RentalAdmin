@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 const base = 'http://127.0.0.1:3010';
 const harness = await fetch(base + '/audit-harness').then(response => response.json());
 assert.equal(harness.isolated, true);
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const browser = await chromium.launch({ executablePath: process.env.AUDIT_CHROME, args: ['--no-sandbox'] });
+const pw = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const chromium = pw.chromium ?? pw.default?.chromium;
+const browser = await chromium.launch({ ...(process.env.AUDIT_CHROME ? { executablePath: process.env.AUDIT_CHROME } : {}), args: ['--no-sandbox'] });
 
 try {
   const page = await browser.newPage();

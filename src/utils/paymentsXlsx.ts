@@ -4,7 +4,7 @@ import { cents, decimal } from '../../server/src/shared/money';
 import type { BankTransaction, CashRefund, Customer, Device, PaymentSchedule } from '../types';
 import { formatDate } from './formatters';
 import { getPaymentDisplayNote } from './paymentUtils';
-import { hideInternalIds, storedPaymentDocumentNumber } from './paymentPresentation';
+import { canPairPayment, hideInternalIds, storedPaymentDocumentNumber } from './paymentPresentation';
 import { matchesSearch } from './search';
 import { statusPresentation } from './statusPresentation';
 import { sortRows } from '../hooks/useTableSort';
@@ -202,7 +202,7 @@ function matchesTransactionMethodAndTab(
 ): boolean {
   if (filterMethod === 'bank' && tx.paymentType === 'cash') return false;
   if (filterMethod === 'cash' && tx.paymentType !== 'cash') return false;
-  if (activeTab === 'pending' && tx.status !== 'requires_confirmation' && tx.status !== 'unassigned' && tx.status !== 'partially_allocated') return false;
+  if (activeTab === 'pending' && !canPairPayment(tx)) return false;
   if (activeTab === 'paired' && tx.status !== 'paired') return false;
   if (activeTab === 'partial' && tx.status !== 'partially_allocated') return false;
   if (activeTab === 'cancelled' && tx.status !== 'cancelled') return false;
@@ -235,11 +235,15 @@ export function filterTransactionsForView(input: Omit<PaymentsFilterInput, 'refu
 }
 
 function resolveTransactionCustomerLabel(tx: BankTransaction, customers: readonly Customer[]): string {
-  const directCustomer = customers.find((c) => c.id === tx.customerId);
+  const activeAllocs = (tx.allocations || []).filter((a) => !a.cancelledAt);
+  const hasConfirmedLink =
+    activeAllocs.length > 0
+    || (tx.creditAmount ?? 0) > 0
+    || (tx.status !== 'unassigned' && tx.status !== 'requires_confirmation');
+  const directCustomer = hasConfirmedLink ? customers.find((c) => c.id === tx.customerId) : undefined;
   const allocCustomerNames = Array.from(
     new Set(
-      (tx.allocations || [])
-        .filter((a) => !a.cancelledAt)
+      activeAllocs
         .map((a) => customers.find((c) => c.id === a.customerId)?.name?.trim())
         .filter((name): name is string => Boolean(name)),
     ),

@@ -19,7 +19,7 @@ import {
 import { PaymentSchedule } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { CzechDateInput } from '../common/CzechDateInput';
-import { useOnClickOutside, useOnEscape, useFocusTrap } from '../../hooks/useDismiss';
+import { useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
 import { isBeyondBillingHorizon, getScheduleEffectiveStatus } from '../../utils/financeUtils';
 
 interface CashPaymentModalProps {
@@ -40,7 +40,9 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   onSuccess,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
-  const confirmClose = useDirtyForm(modalRef, onClose, isOpen);
+  const submitLock = useRef(false);
+  const initialRemainingRef = useRef<Record<string, number>>({});
+  const confirmClose = useDirtyForm(modalRef, () => { if (!submitLock.current) onClose(); }, isOpen);
   const comboboxRef = useRef<HTMLDivElement>(null);
   const comboboxMenuRef = useRef<HTMLDivElement>(null);
   const {
@@ -94,6 +96,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   // Custom amount per schedule ID (defaults to full remaining amount)
   const [itemAmounts, setItemAmounts] = useState<Record<string, number>>({});
+  const [rawAmounts, setRawAmounts] = useState<Record<string, string>>({});
 
   // Payment form state
   const [paymentDate, setPaymentDate] = useState<string>(todayInPrague());
@@ -104,23 +107,24 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const [isDirectCredit, setIsDirectCredit] = useState<boolean>(false);
   const [directCreditAmount, setDirectCreditAmount] = useState<string>('');
   const requestClose = () => {
-    if (!isSubmitting) void confirmClose();
+    if (!submitLock.current && !isSubmitting) void confirmClose();
   };
 
   useOnClickOutside(comboboxRef, () => setIsComboboxOpen(false), isComboboxOpen, [comboboxMenuRef]);
   useOnClickOutside(modalRef, requestClose, isOpen, [comboboxMenuRef]);
   useOnEscape(() => setIsComboboxOpen(false), isComboboxOpen);
   useOnEscape(requestClose, isOpen && !isComboboxOpen);
-  useFocusTrap(modalRef, isOpen);
 
   // Initialize selection once per open/customer/schedule target so background data refreshes preserve user edits
   const initializedKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!isOpen) {
       initializedKeyRef.current = null;
+      initialRemainingRef.current = {};
       // Reset form states when closing
       setSelectedScheduleIds([]);
       setItemAmounts({});
+      setRawAmounts({});
       setNote('');
       setIsDirectCredit(false);
       setDirectCreditAmount('');
@@ -159,6 +163,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     } else if (initialScheduleId) {
       const sch = schedules.find((s) => s.id === initialScheduleId);
       if (sch && isPayableSchedule(sch)) {
+        initialRemainingRef.current[sch.id] = sch.remainingAmount;
         setSelectedScheduleIds([sch.id]);
         setItemAmounts({ [sch.id]: sch.remainingAmount });
       }
@@ -168,6 +173,16 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
       setItemAmounts({});
     }
   }, [isOpen, initialCustomerId, lockedCustomer, initialScheduleId, schedules, unpaidSchedules]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    for (const id of selectedScheduleIds) {
+      if (initialRemainingRef.current[id] === undefined) {
+        const sch = schedules.find((s) => s.id === id);
+        if (sch) initialRemainingRef.current[id] = sch.remainingAmount;
+      }
+    }
+  }, [isOpen, selectedScheduleIds, schedules]);
 
   // Search filter matching customer name, email, device name, device code, or VS (for general mode)
   const filteredSuggestions = useMemo(() => {
@@ -194,9 +209,25 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
     setSelectedScheduleIds((prev) => {
       if (prev.includes(schId)) {
+        setRawAmounts((raw) => {
+          if (raw[schId] === undefined) return raw;
+          const next = { ...raw };
+          delete next[schId];
+          return next;
+        });
+        setFieldErrors((errs) => {
+          const key = `cash-amount-${schId}`;
+          if (!errs[key]) return errs;
+          const next = { ...errs };
+          delete next[key];
+          return next;
+        });
         return prev.filter((id) => id !== schId);
       } else {
         // Add to selection
+        if (initialRemainingRef.current[sch.id] === undefined) {
+          initialRemainingRef.current[sch.id] = sch.remainingAmount;
+        }
         setItemAmounts((current) => ({
           ...current,
           [schId]: current[schId] !== undefined ? current[schId] : sch.remainingAmount,
@@ -226,6 +257,14 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const handleDeselectAll = () => {
     confirmClose.markDirty();
     setSelectedScheduleIds([]);
+    setRawAmounts({});
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(next)) {
+        if (key.startsWith('cash-amount-')) delete next[key];
+      }
+      return next;
+    });
   };
 
   // Change amount for a specific schedule
@@ -245,9 +284,20 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     const updated: Record<string, number> = {};
     selectedScheduleIds.forEach((id) => {
       const sch = schedules.find((s) => s.id === id);
-      if (sch) updated[id] = sch.remainingAmount;
+      if (sch) {
+        updated[id] = sch.remainingAmount;
+        initialRemainingRef.current[id] = sch.remainingAmount;
+      }
     });
     setItemAmounts(updated);
+    setRawAmounts({});
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(next)) {
+        if (key.startsWith('cash-amount-')) delete next[key];
+      }
+      return next;
+    });
   };
 
   // Calculate grand total of cash to accept
@@ -280,6 +330,11 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
   const cashAllocated = isDirectCredit || isCustomerFullySettled ? 0 : selectedScheduleIds.reduce((sum, id) =>
     sum + Math.min(itemAmounts[id] || 0, schedules.find(schedule => schedule.id === id)?.remainingAmount || 0), 0);
   const cashCredit = Math.max(0, cashReceived - cashAllocated);
+  const hasPartialSelected = !isDirectCredit && !isCustomerFullySettled && selectedScheduleIds.some((id) => {
+    const sch = schedules.find((item) => item.id === id);
+    return Boolean(sch && (itemAmounts[id] || 0) < sch.remainingAmount);
+  });
+  const isCreditWithPartial = !isDirectCredit && !isCustomerFullySettled && cashCredit > 0 && hasPartialSelected;
   const horizonMonth = todayInPrague().slice(0, 7);
   const currentDebt = customerUnpaidSchedules.filter(isCurrentDebtSchedule).reduce((sum, schedule) => sum + schedule.remainingAmount, 0);
   const selectedFutureAmount = selectedScheduleIds.reduce((sum, id) => {
@@ -290,13 +345,17 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (submitLock.current || isSubmitting) return;
     const deposit = isDirectCredit || isCustomerFullySettled;
     const received = deposit ? Number(directCreditAmount) : totalAmountToPay;
     const firstErrorId = Object.keys(fieldErrors)[0];
     if (firstErrorId) {
       setFormError(fieldErrors[firstErrorId]);
       document.getElementById(firstErrorId)?.focus();
+      return;
+    }
+    if (isCreditWithPartial) {
+      setFormError('Přeplatek nelze převést do kreditu, pokud některý vybraný předpis není uhrazen v plné výši.');
       return;
     }
     if (!paymentDate) { setFormError('Zadejte datum přijetí hotovosti.'); document.getElementById(deposit ? 'cash-direct-credit-date' : 'cash-payment-date')?.focus(); return; }
@@ -309,6 +368,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
     }
     if (received <= 0 || !Number.isFinite(received) || (deposit ? !selectedCustomerId : selectedScheduleIds.length === 0)) return;
 
+    submitLock.current = true;
     setFormError(null);
     setIsSubmitting(true);
     try {
@@ -344,6 +404,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
         setFormError(getErrorMessage(error, 'Platbu se nepodařilo uložit.'));
       }
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -450,10 +511,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                             aria-invalid={fieldErrors['cash-direct-credit-amount'] ? true : undefined}
                             aria-describedby={fieldErrors['cash-direct-credit-amount'] ? 'cash-direct-credit-amount-error' : undefined}
                             onChange={(e) => {
-                              if (rejectAmount('cash-direct-credit-amount', e.target.value)) return;
                               setDirectCreditAmount(e.target.value);
+                              rejectAmount('cash-direct-credit-amount', e.target.value);
                             }}
-                            className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors tabular-nums font-semibold text-ink"
+                            className="w-full px-3 py-2 bg-surface border border-field-border rounded-md text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors tabular-nums font-semibold text-ink"
                             placeholder="Např. 5000"
                           />
                           {fieldErrors['cash-direct-credit-amount'] && <p id="cash-direct-credit-amount-error" className="mt-1 text-xs font-medium text-danger">{fieldErrors['cash-direct-credit-amount']}</p>}
@@ -481,7 +542,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                               value={note}
                               onChange={(e) => setNote(e.target.value)}
                               placeholder="Např. kauce, záloha"
-                              className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-xs focus:border-primary focus:outline-hidden"
+                              className="w-full px-3 py-2 bg-surface border border-field-border rounded-md text-xs focus:border-primary focus:outline-hidden"
                             />
                           </div>
                         </div>
@@ -580,16 +641,26 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                         type="number"
                                         min="1"
                                         step="1"
-                                        value={currentAmount === 0 ? '' : currentAmount}
+                                        value={rawAmounts[sch.id] !== undefined ? rawAmounts[sch.id] : (currentAmount === 0 ? '' : String(currentAmount))}
                                         onChange={(e) => {
-                                          if (rejectAmount(`cash-amount-${sch.id}`, e.target.value)) return;
-                                          handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value));
+                                          const raw = e.target.value;
+                                          if (rejectAmount(`cash-amount-${sch.id}`, raw)) {
+                                            setRawAmounts((prev) => ({ ...prev, [sch.id]: raw }));
+                                            return;
+                                          }
+                                          setRawAmounts((prev) => {
+                                            if (prev[sch.id] === undefined) return prev;
+                                            const next = { ...prev };
+                                            delete next[sch.id];
+                                            return next;
+                                          });
+                                          handleAmountChange(sch.id, raw === '' ? 0 : Number(raw));
                                         }}
                                         placeholder="0"
                                         aria-invalid={fieldErrors[`cash-amount-${sch.id}`] ? true : undefined}
                                         aria-describedby={fieldErrors[`cash-amount-${sch.id}`] ? `cash-amount-error-${sch.id}` : undefined}
                                         aria-label={`Částka na předpis ${dev?.name || 'zařízení'}, ${formatPeriod(sch.period)}, Kč`}
-                                        className="w-24 px-2 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-sm focus:border-primary focus:outline-hidden"
+                                        className="w-24 px-2 py-1 bg-surface border border-field-border rounded-md text-right tabular-nums font-semibold text-ink text-sm focus:border-primary focus:outline-hidden"
                                       />
                                       <span className="text-muted text-xs">Kč</span>
                                     </div>
@@ -645,7 +716,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                       }}
                       onFocus={() => setIsComboboxOpen(true)}
                       onClick={() => setIsComboboxOpen(true)}
-                      className="w-full pl-9 pr-16 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-xs text-ink font-medium"
+                      className="w-full pl-9 pr-16 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:outline-hidden text-xs text-ink font-medium"
                     />
                     {comboboxSearch && (
                       <button
@@ -789,16 +860,26 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                       type="number"
                                       min="1"
                                       step="1"
-                                      value={currentAmount === 0 ? '' : currentAmount}
+                                      value={rawAmounts[sch.id] !== undefined ? rawAmounts[sch.id] : (currentAmount === 0 ? '' : String(currentAmount))}
                                       onChange={(e) => {
-                                        if (rejectAmount(`cash-amount-${sch.id}`, e.target.value)) return;
-                                        handleAmountChange(sch.id, e.target.value === '' ? 0 : Number(e.target.value));
+                                        const raw = e.target.value;
+                                        if (rejectAmount(`cash-amount-${sch.id}`, raw)) {
+                                          setRawAmounts((prev) => ({ ...prev, [sch.id]: raw }));
+                                          return;
+                                        }
+                                        setRawAmounts((prev) => {
+                                          if (prev[sch.id] === undefined) return prev;
+                                          const next = { ...prev };
+                                          delete next[sch.id];
+                                          return next;
+                                        });
+                                        handleAmountChange(sch.id, raw === '' ? 0 : Number(raw));
                                       }}
                                       placeholder="0"
                                       aria-invalid={fieldErrors[`cash-amount-${sch.id}`] ? true : undefined}
                                       aria-describedby={fieldErrors[`cash-amount-${sch.id}`] ? `cash-amount-error-${sch.id}` : undefined}
                                       aria-label={`Částka na předpis ${dev?.name || 'zařízení'}, ${formatPeriod(sch.period)}, Kč`}
-                                      className="w-28 px-2.5 py-1 bg-surface border border-rule-strong rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden"
+                                      className="w-28 px-2.5 py-1 bg-surface border border-field-border rounded-md text-right tabular-nums font-semibold text-ink text-xs focus:border-primary focus:outline-hidden"
                                     />
                                     {fieldErrors[`cash-amount-${sch.id}`] && <span id={`cash-amount-error-${sch.id}`} className="block text-left text-xs font-medium text-danger">{fieldErrors[`cash-amount-${sch.id}`]}</span>}
                                     <span className="text-muted text-xs">Kč</span>
@@ -809,9 +890,10 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                                   type="button"
                                   onClick={event=>{if(!(event.target instanceof HTMLInputElement))handleToggleSchedule(sch.id);}}
                                   className="p-1.5 rounded-md text-muted hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                                  aria-label="Odebrat z dokladu"
                                   title="Odebrat z dokladu"
                                 >
-                                  <X className="w-4 h-4" />
+                                  <X className="w-4 h-4" aria-hidden="true" />
                                 </button>
                               </div>
                             </div>
@@ -847,7 +929,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                     placeholder="např. Úhrada v hotovosti"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md focus:border-primary focus:outline-hidden text-ink text-xs"
+                    className="w-full px-3 py-2 bg-surface border border-field-border rounded-md focus:border-primary focus:outline-hidden text-ink text-xs"
                   />
                 </div>
               </div>
@@ -863,10 +945,16 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
             <div className="dialog-actions px-5 py-4 border-t border-rule bg-surface shrink-0 space-y-3" aria-live="polite">
               {!isDirectCredit && !isCustomerFullySettled && selectedScheduleIds.some((id) => {
                 const sch = schedules.find((item) => item.id === id);
-                return !sch || !isPayableSchedule(sch) || (itemAmounts[id] || 0) > sch.remainingAmount;
+                const baseline = initialRemainingRef.current[id];
+                return !sch || !isPayableSchedule(sch) || (baseline !== undefined && sch.remainingAmount !== baseline);
               }) && (
                 <p role="status" className="text-xs font-semibold text-warning bg-warning-soft border border-warning-border rounded-control px-3 py-2">
                   Aktuální nedoplatek u vybraného předpisu se změnil. Před potvrzením zkontrolujte částky.
+                </p>
+              )}
+              {isCreditWithPartial && (
+                <p role="alert" className="text-xs font-semibold text-danger bg-danger-soft border border-danger-border rounded-control px-3 py-2">
+                  Přeplatek nelze převést do kreditu, pokud některý vybraný předpis není uhrazen v plné výši.
                 </p>
               )}
               {!isDirectCredit && !isCustomerFullySettled && (
@@ -913,7 +1001,7 @@ export const CashPaymentModal: React.FC<CashPaymentModalProps> = ({
                 ) : (
                   <button
                     type="submit"
-                    disabled={isSubmitting || selectedScheduleIds.length === 0 || totalAmountToPay <= 0}
+                    disabled={isSubmitting || selectedScheduleIds.length === 0 || totalAmountToPay <= 0 || isCreditWithPartial}
                     className="flex-1 px-4 py-2 text-xs font-semibold text-on-solid bg-primary hover:bg-primary-hover disabled:opacity-50 rounded-control transition-colors cursor-pointer"
                   >
                     <span>{isSubmitting ? 'Zapisuji příjem…' : 'Přijmout hotovost a vystavit PPD'}</span>

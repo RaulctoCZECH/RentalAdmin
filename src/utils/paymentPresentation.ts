@@ -1,12 +1,13 @@
+import { cents } from '../../server/src/shared/money';
 import type { BankTransaction, PaymentAllocation, PaymentSchedule } from '../types';
 
 export const unassignedPaymentAmount = (tx: BankTransaction): number => {
   const allocated = (tx.allocations ?? []).reduce((total, allocation) => total + (!allocation.cancelledAt ? allocation.amount : 0), 0);
-  return Math.max(0, tx.amount - allocated - (tx.creditAmount ?? 0));
+  return Math.max(0, tx.amount - allocated - Math.max(0, tx.creditAmount ?? 0));
 };
 
 export const canPairPayment = (tx: BankTransaction): boolean =>
-  (tx.creditAmount ?? 0) <= 0 && unassignedPaymentAmount(tx) > 0 &&
+  unassignedPaymentAmount(tx) > 0 &&
   (tx.status === 'requires_confirmation' || tx.status === 'unassigned' || tx.status === 'partially_allocated');
 
 const INTERNAL_ID = /(?:[A-Z]+(?:-[A-Z]+)*-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:[A-Z]+(?:-[A-Z]+)*-)[0-9a-f]{20,}(?:-\d+)?|[0-9a-f]{32,}/gi;
@@ -19,12 +20,24 @@ export const validScheduleAllocations = (schedule: PaymentSchedule, allocations:
   a.paymentScheduleId === schedule.id && a.amount > 0 && !a.cancelledAt && transactions.find(t => t.id === a.bankTransactionId)?.status !== 'cancelled',
 );
 export function schedulePaymentMethod(schedule: PaymentSchedule, allocations: PaymentAllocation[], transactions: BankTransaction[]): string {
-  const methods = new Set(validScheduleAllocations(schedule, allocations, transactions).map(a => a.paymentType === 'cash' || transactions.find(t => t.id === a.bankTransactionId)?.paymentType === 'cash' ? 'Hotovost' : 'Převod'));
+  const valid = validScheduleAllocations(schedule, allocations, transactions);
+  const methods = new Set<'Hotovost' | 'Převod' | 'Kredit'>(
+    valid.map(a => a.paymentType === 'cash' || transactions.find(t => t.id === a.bankTransactionId)?.paymentType === 'cash' ? 'Hotovost' : 'Převod'),
+  );
+  const allocatedCents = valid.reduce((sum, a) => sum + cents(a.amount), 0n);
+  if (cents(schedule.paidAmount) > allocatedCents) {
+    methods.add('Kredit');
+  }
   return methods.size > 1 ? 'Kombinovaně' : [...methods][0] || '—';
 }
 export function lastValidPaymentDate(schedule: PaymentSchedule, allocations: PaymentAllocation[], transactions: BankTransaction[]): string | undefined {
   if (schedule.paidAmount <= 0) return undefined;
-  return validScheduleAllocations(schedule, allocations, transactions).map(a => allocationPaymentDate(a, transactions)).sort().at(-1);
+  const fromAllocations = validScheduleAllocations(schedule, allocations, transactions)
+    .map(a => allocationPaymentDate(a, transactions))
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  return fromAllocations || schedule.lastPaymentDate || undefined;
 }
 
 /** Only a fully allocated payment belonging to one paid schedule shares its detail. */
@@ -56,7 +69,14 @@ export function storedPaymentDocumentNumber(transaction: BankTransaction): strin
 export function paymentConfirmationNumber(transaction: BankTransaction): string | undefined {
   const stored = storedPaymentDocumentNumber(transaction);
   if (stored) return stored;
-  if (transaction.paymentType === 'cash' || transaction.status === 'cancelled') return undefined;
+  if (
+    transaction.paymentType === 'cash' ||
+    transaction.status === 'cancelled' ||
+    transaction.status === 'unassigned' ||
+    transaction.status === 'requires_confirmation'
+  ) {
+    return undefined;
+  }
   const year = /^\d{4}/.test(transaction.date) ? transaction.date.slice(0, 4) : String(new Date().getFullYear());
   const suffix = transaction.id.replace(/[^0-9]/g, '').slice(-4) || '1001';
   return `PD${year}${suffix}-BANKA`;

@@ -15,7 +15,8 @@ import { resolve } from 'node:path';
 const mode = process.env.HALLMARK_CHECK_MODE || 'default';
 const supportedModes = ['default', 'density', 'full-capture', 'theme-prepaint', 'focus', 'coverage', 'safety'];
 assert(supportedModes.includes(mode), `Unknown HALLMARK_CHECK_MODE="${mode}". Supported: ${supportedModes.join(', ')}. Legacy modals/dropdown/dark/audit never had separate coverage; use coverage.`);
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const pw = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const chromium = pw.chromium ?? pw.default?.chromium;
 const baseURL = process.env.HALLMARK_BASE_URL || 'http://127.0.0.1:3000';
 assert(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseURL).hostname), 'UI check must use a loopback dev server');
 const output = resolve(process.env.HALLMARK_OUTPUT || '/tmp/rental-hallmark-ui');
@@ -24,8 +25,8 @@ const period = new Date().toISOString().slice(0, 7);
 const priorDate = new Date(); priorDate.setUTCMonth(priorDate.getUTCMonth() - 1);
 const priorPeriod = priorDate.toISOString().slice(0, 7);
 const customers = [
-  { id: 'hallmark-customer-1', name: 'Ukázková firma Alfa', firstName: '', lastName: '', ico: '00000001', phone: '+420 777 000 001', email: 'alfa@example.com', city: 'Ukázkové město', address: 'Testovací 1', variableSymbol: '10001', bankAccounts: [], documents: [], status: 'active', createdDate: `${priorPeriod}-01`, creditBalance: 0 },
-  { id: 'hallmark-customer-2', name: 'Ukázková firma Beta', ico: '00000002', phone: '+420 777 000 002', email: 'beta@example.com', city: 'Ukázkové město', address: 'Testovací 2', variableSymbol: '10002', bankAccounts: [], documents: [], status: 'active', createdDate: `${priorPeriod}-01`, creditBalance: 200 },
+  { id: 'hallmark-customer-1', name: 'Ukázková firma Alfa', firstName: '', lastName: '', ico: '00000001', phone: '+420 777 000 001', email: 'alfa@example.com', city: 'Ukázkové město', address: 'Testovací 1', variableSymbol: '10001', bankAccounts: [], documents: [], status: 'active', activeDevicesCount: 1, createdDate: `${priorPeriod}-01`, creditBalance: 0 },
+  { id: 'hallmark-customer-2', name: 'Ukázková firma Beta', ico: '00000002', phone: '+420 777 000 002', email: 'beta@example.com', city: 'Ukázkové město', address: 'Testovací 2', variableSymbol: '10002', bankAccounts: [], documents: [], status: 'active', activeDevicesCount: 1, createdDate: `${priorPeriod}-01`, creditBalance: 200 },
 ];
 const equipment = [
   { id: 'hallmark-device-1', name: 'Ukázková multifunkční tiskárna', type: 'Multifunkční tiskárna', internalCode: 'TEST-001', status: 'available', monthlyPrice: '1200', serialNumber: 'TEST-SERIAL-001' },
@@ -54,7 +55,7 @@ for (const filename of ['hallmark-ui-check.mjs', 'hallmark-coverage.mjs']) {
   harnessHashes[filename] = createHash('sha256').update(await readFile(new URL(filename, import.meta.url))).digest('hex');
 }
 const report = { startedAt: new Date().toISOString(), harnessHashes, mode, matrix: [], scope: 'Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification', baseURL, period, checks: [], requests: [], blockedWrites: [], unknownGets: [], browserErrors: [], screenshots: [] };
-const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ ...(process.env.AUDIT_CHROME ? { executablePath: process.env.AUDIT_CHROME } : {}), headless: true, args: ['--no-sandbox'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block', colorScheme: 'light' });
 await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) => {
   const request = route.request(); const url = new URL(request.url()); const path = url.pathname.replace(/^\/api/, '');
@@ -66,11 +67,13 @@ await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) =>
   let data;
   if (path === '/auth/me') data = { user };
   else if (path === '/settings') data = settings;
+  else if (path === '/settings/operational') data = { defaultDueDays: 14, autoPairByName: false };
   else if (path === '/billing/periods') data = { periods: [period, priorPeriod] };
   else if (path.startsWith('/finance/period-summary/')) data = summary;
   else if (path === '/finance/schedules') data = schedules;
   else if (path === '/finance/transactions') data = transactions;
   else if (path === '/finance/allocations') data = allocations;
+  else if (path === '/finance/refunds') data = [];
   else if (path === '/customers') data = customers;
   else if (path.match(/^\/customers\/[^/]+\/credit-ledger$/)) data = [{id:'review-refund', customerId:customers[0].id, entryType:'refund', amount:-200, createdAt:period+'-04', receiptNumber:'VPD-REVIEW-001', note:'Syntetická vratka'}];
   else if (path.match(/^\/customers\/[^/]+$/)) data = customers.find(c => c.id === path.split('/')[2]);

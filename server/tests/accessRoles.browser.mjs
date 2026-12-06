@@ -42,6 +42,11 @@ async function assertNoAction(target, pattern) {
   assert.equal(await target.getByRole('button', { name: pattern }).count(), 0, pattern.toString());
 }
 
+async function chooseSelect(targetPage, combobox, value) {
+  await combobox.click();
+  await targetPage.getByRole('listbox').locator(`[data-value=${JSON.stringify(String(value))}]`).click();
+}
+
 async function createAndActivateUser(email, fullName, roleId, finalPassword = ownPassword) {
   await subview(/^Účty/).click();
   await page.getByRole('button', { name: 'Přidat účet' }).click();
@@ -49,7 +54,7 @@ async function createAndActivateUser(email, fullName, roleId, finalPassword = ow
   await drawer.waitFor();
   await drawer.getByLabel('Jméno').fill(fullName);
   await drawer.getByLabel('E-mail (přihlašovací údaj)').fill(email);
-  await drawer.getByLabel('Role').selectOption(roleId);
+  await chooseSelect(page, drawer.getByLabel('Role'), roleId);
   await drawer.getByRole('button', { name: 'Vytvořit účet' }).click();
   const issuedDrawer = page.getByRole('dialog', { name: 'Jednorázové přihlašovací údaje' });
   await issuedDrawer.waitFor();
@@ -91,7 +96,7 @@ try {
     await historyRegion.locator('tbody tr').first().waitFor();
     await historyRegion.getByText('Automatická', { exact: true }).first().waitFor();
     const pending = page.waitForEvent('download');
-    await historyRegion.getByRole('link', { name: /^Stáhnout/ }).first().click();
+    await historyRegion.getByRole('button', { name: /^Stáhnout/ }).first().click();
     const file = await pending;
     assert.equal(file.suggestedFilename(), backup.data.filename);
     const zip = readFileSync(await file.path());
@@ -153,9 +158,11 @@ try {
       const rental = (await api('POST', '/rentals', { customerId: customer.id, equipmentId: second.id, startDate: now, monthlyPrice: 500, firstMonthMode: 'full', billingDayInMonth: 28 }, 201)).data;
       await api('PUT', '/finance/schedules/' + rental.schedules[0].id, { dueDate: now }, 200);
     } else {
-      await api('POST', '/rentals', { customerId: customer.id, equipmentId: equipment.id, startDate, endDate, monthlyPrice: 100, billingDayInMonth: 28 }, 201);
+      const createdRental = (await api('POST', '/rentals', { customerId: customer.id, equipmentId: equipment.id, startDate, endDate, monthlyPrice: 100, billingDayInMonth: 28 }, 201)).data;
+      if (i === 6) {
+        await api('PATCH', `/rentals/${createdRental.rental.id}/return`, { returnedAt: endDate, settlementMode: 'end_of_month', note: 'Ukončeno pro stav Neaktivní' }, 200);
+      }
     }
-    if (i === 6) await api('PUT', '/customers/' + customer.id, { status: 'paused' }, 200);
     if (i === 8) archivedDebtorId = customer.id;
   }
 
@@ -176,7 +183,7 @@ try {
   const search = page.getByRole('searchbox', { name: /Hledat zákazníka, telefon/ });
   const status = page.getByLabel('Filtrovat podle stavu zákazníka');
   const cards = page.getByRole('group', { name: 'Filtrovat zákazníky podle pohledávek' });
-  const cardNames = { overdue: /^Po splatnosti/, inTerm: /^V termínu/, all: /^Pohledávky celkem/, general: /^Zákazníci mimo archiv/ };
+  const cardNames = { overdue: /^Po splatnosti/, inTerm: /^V termínu/, all: /^Pohledávky celkem/, general: /^(?:Všichni zákazníci|Aktivní zákazníci|Neaktivní zákazníci|Archivovaní zákazníci)/ };
   const card = state => cards.getByRole('button', { name: cardNames[state] });
   const selectFilter = async state => {
     await card(state).click();
@@ -278,31 +285,31 @@ try {
 
   await search.fill(buyer);
   await selectFilter('inTerm');
-  assert.equal(await rows.count(), 1);
   await mixed.waitFor();
+  assert.equal(await rows.count(), 1);
   await selectFilter('overdue');
   await page.getByRole('button', { name: 'Následující stránka' }).click();
   await page.getByRole('button', { name: 'Stránka 2' }).waitFor();
   const { xml, strings } = await readXlsx();
-  assert.ok(strings.includes('Po splatnosti · ' + buyer));
+  assert.ok(strings.includes('Po splatnosti · Všechny stavy · ' + buyer));
   assert.doesNotMatch(strings, /Mimo filtr/);
   assert.equal((strings.match(new RegExp(buyer + ' [0-6]', 'g')) || []).length, 7);
   assert.ok(strings.includes('00' + buyer.slice(-7) + '0'));
   assertTotals(xml, 12, await cardAmounts());
 
   await selectFilter('general');
-  await status.selectOption('paused');
+  await chooseSelect(page, status, 'inactive');
   await rows.filter({ hasText: buyer + ' 6' }).waitFor();
   assert.equal(await rows.count(), 1);
-  const paused = await readXlsx();
-  assert.match(paused.strings, /Všechny dluhy · Pozastaveno/);
-  assertTotals(paused.xml, 6, [100, 0, 100]);
+  const inactiveXlsx = await readXlsx();
+  assert.match(inactiveXlsx.strings, /Všechny dluhy · Neaktivní/);
+  assertTotals(inactiveXlsx.xml, 6, [100, 0, 100]);
 
-  await status.selectOption('');
+  await chooseSelect(page, status, 'active');
   await search.fill(archivedDebtorName);
   await page.getByText('Zadaným filtrům neodpovídá žádný zákazník.').waitFor();
   assert.ok(await download.isDisabled());
-  await status.selectOption('archived');
+  await chooseSelect(page, status, 'archived');
   await rows.filter({ hasText: archivedDebtorName }).waitFor();
   const archive = await readXlsx();
   assert.ok(archive.strings.includes(archivedDebtorName));
@@ -336,14 +343,15 @@ try {
   await operatorDownload.waitFor();
   await operatorRole.p.getByRole('searchbox', { name: /Hledat zákazníka, telefon/ }).fill('00' + buyer.slice(-7) + '0');
   const operatorXlsx = await readXlsx(operatorRole.p, operatorDownload);
-  assert.equal(operatorXlsx.sheet2.get('D2'), 'Export test 0');
-  assert.equal(operatorXlsx.sheet2.get('E2'), mixedEquipmentCode);
+  assert.equal(operatorXlsx.sheet1.get('A5'), buyer + ' 0');
+  assert.equal(operatorXlsx.sheet2.get('D2'), undefined, 'Device name must not leak without devices.read');
+  assert.equal(operatorXlsx.sheet2.get('E2'), undefined, 'Device code must not leak without devices.read');
   await call(operatorRole.c, 'GET', '/settings/backup-status', undefined, 403);
   await call(operatorRole.c, 'GET', '/settings/backup-download', undefined, 403);
   await call(operatorRole.c, 'POST', '/settings/backup-create', undefined, 403);
   await call(operatorRole.c, 'POST', '/settings/backup-verify-restore', { uploadToken: '0'.repeat(32) }, 403);
   await call(operatorRole.c, 'DELETE', '/settings/backup-upload/' + '0'.repeat(32), undefined, 403);
-  console.log('PASS delegated export access (including device details without devices.read) and administrator-only backup status');
+  console.log('PASS delegated export access (hiding device details without devices.read) and administrator-only backup status');
 
   await page.goto(base + '/settings?tab=access');
   await subview(/^Účty/).waitFor();
@@ -448,7 +456,7 @@ try {
   await editorForm.getByRole('button', { name: 'Smazat roli' }).click();
   await page.getByRole('dialog', { name: /Roli „Náhled plateb“ nelze smazat/ }).waitFor();
   await page.getByRole('button', { name: 'Přejít na dotčené účty' }).click();
-  await page.getByLabel('Role účtu Petra Čtenářová').selectOption('user');
+  await chooseSelect(page, page.getByLabel('Role účtu Petra Čtenářová'), 'user');
   await page.getByRole('button', { name: 'Uložit změny rolí (1)', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Změny rolí byly uloženy.' }).waitFor();
   await call(reader.c, 'GET', '/auth/me', undefined, 401);
@@ -492,8 +500,11 @@ try {
   const legacyRow = page.locator('tbody tr').filter({ hasText: 'legacy-cashier@example.invalid' });
   await legacyRow.getByRole('button', { name: 'Aktivovat účet' }).click();
   const actModal = page.getByRole('dialog', { name: 'Aktivovat účet' });
-  const optionTexts = await actModal.getByLabel('Role při aktivaci').locator('option').allInnerTexts();
+  await actModal.getByLabel('Role při aktivaci').click();
+  const optionTexts = await page.getByRole('listbox').getByRole('option').allInnerTexts();
+  assert.ok(optionTexts.length >= 1, 'activation role selector must list selectable roles');
   assert.ok(!optionTexts.includes('Správce'), 'historical cashier activation must not offer Správce');
+  await page.keyboard.press('Escape');
   await actModal.getByRole('button', { name: 'Aktivovat a vydat heslo' }).click();
   await page.getByRole('dialog', { name: 'Účet byl aktivován' }).getByRole('button', { name: 'Údaje mám předané' }).click();
   console.log('PASS historical cashier activation UI');

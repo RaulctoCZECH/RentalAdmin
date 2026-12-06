@@ -12,6 +12,7 @@ import { isPayableSchedule, isActuallyPaidSchedule } from '../../utils/financeUt
 import { useConfirmation } from '../common/ConfirmDialog';
 import { EmptyState, ErrorState, LoadingState } from '../ui/AsyncState';
 import { RecordBackLink } from '../common/RecordBackLink';
+import { listReturnPath } from '../../utils/listNavigation';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
@@ -56,7 +57,8 @@ import { FilterSelect } from '../ui/FilterSelect';
 import { ApiError, apiClient, ApiDocument, getDocumentLinkProps } from '../../api/client';
 import { calculateCustomerDebt, isCurrentDebtSchedule, getScheduleAccountingPeriod } from '../../utils/financeUtils';
 import { resolveCustomerStatus } from '../../../server/src/shared/customerStatus';
-import { todayInPrague } from '../../../server/src/shared/dates';
+import { pragueDateFromTimestamp, todayInPrague } from '../../../server/src/shared/dates';
+import { formatRealIco } from '../../../server/src/shared/ico';
 import { readLedgerPageSize, readPageSize, writeLedgerPageSize, writePageSize } from '../../utils/pageSize';
 import { Skeleton } from '../ui/Skeleton';
 import { formatScheduleLabel, getScheduleEffectiveStatus } from '../../utils/financeUtils';
@@ -76,6 +78,8 @@ type CustomerDebtFilter = 'overdue' | 'inTerm' | 'all' | 'paid';
 
 export const CustomersView: React.FC = () => {
   const can = useCan();
+  const canReadDevices = can('devices.read');
+  const canReadRentals = can('rentals.read');
   // URL-based state: customer ID from route param, tab from search param
   const { customerId: urlCustomerId } = useParams<{ customerId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -85,7 +89,6 @@ export const CustomersView: React.FC = () => {
 
   const {
     isLoading,
-    customers,
     allCustomers,
     devices,
     schedules,
@@ -180,6 +183,7 @@ export const CustomersView: React.FC = () => {
   // The effective customer to render: prefer the store record (live data),
   // fall back to the individually-fetched record (archived / read-only).
   const selectedCustomer = selectedCustomerInStore ?? fetchedCustomer ?? undefined;
+  const canonicalCustomerId = selectedCustomer?.id ?? null;
 
 
   const requestedDebt = searchParams.get('debt');
@@ -232,7 +236,7 @@ export const CustomersView: React.FC = () => {
       await refreshFinanceData();
       setFetchedCustomer(null);
       addToast(`Zákazník ${customer.name} byl obnoven.`, 'success');
-      navigate(`/customers/${customer.id}`);
+      navigate(`/customers/${customer.id}`, { replace: true, state: location.state });
     } catch (error) {
       addToast(`Zákazníka se nepodařilo obnovit: ${error instanceof Error ? error.message : 'neznámá chyba'}`, 'error');
     }
@@ -287,32 +291,32 @@ export const CustomersView: React.FC = () => {
       const next = new URLSearchParams(prev);
       next.set('tab', tab);
       return next;
-    }, { replace: true, preventScrollReset: true });
+    }, { replace: true, preventScrollReset: true, state: location.state });
   };
 
   const [resourceStates, setResourceStates] = useState<Record<string, string>>({});
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [creditLedger, setCreditLedger] = useState<CreditLedgerEntry[]>([]);
   const [creditOwner, setCreditOwner] = useState<string | null>(null);
-  const creditVersion = `${selectedCustomerId}:${selectedCustomer?.creditBalance}:${detailAttempt}`;
+  const creditVersion = `${canonicalCustomerId}:${selectedCustomer?.creditBalance}:${detailAttempt}`;
 
   useEffect(() => {
     setCreditLedger([]);
     setIsRefundFormOpen(false);
     setRefundError('');
-  }, [selectedCustomerId]);
+  }, [canonicalCustomerId]);
 
 
 
   useEffect(() => {
-    if (!selectedCustomerId || financeTab !== 'credit' || (creditOwner === creditVersion && ['ready', 'error'].includes(resourceStates.credit))) return;
+    if (!canonicalCustomerId || financeTab !== 'credit' || (creditOwner === creditVersion && ['ready', 'error'].includes(resourceStates.credit))) return;
     let active = true;
     setResourceStates(previous => ({ ...previous, credit: 'loading' }));
-    apiClient.customers.getCreditLedger(selectedCustomerId)
+    apiClient.customers.getCreditLedger(canonicalCustomerId)
       .then(rows => { if (active) { setCreditOwner(creditVersion); setCreditLedger(rows); setResourceStates(previous => ({ ...previous, credit: 'ready' })); } })
       .catch(() => { if (active) { setCreditOwner(creditVersion); setResourceStates(previous => ({ ...previous, credit: 'error' })); } });
     return () => { active = false; };
-  }, [selectedCustomerId, financeTab, detailAttempt, creditVersion]);
+  }, [canonicalCustomerId, financeTab, detailAttempt, creditVersion]);
 
   // Detail view device tabs: 'active' | 'terminated'
   const [deviceTab, setDeviceTab] = useState<'active' | 'terminated'>('active');
@@ -334,25 +338,26 @@ export const CustomersView: React.FC = () => {
   const [rentalRefresh, setRentalRefresh] = useState(0);
 
   useEffect(() => {
-    if (!selectedCustomerId) { setCustomerRentals([]); return; }
+    if (!canonicalCustomerId) { setCustomerRentals([]); setResourceStates(previous => ({ ...previous, rentals: 'ready' })); return; }
+    if (!canReadRentals) { setCustomerRentals([]); setResourceStates(previous => ({ ...previous, rentals: 'ready' })); return; }
     let active = true;
     setCustomerRentals([]);
     setResourceStates(previous => ({ ...previous, rentals: 'loading' }));
-    apiClient.rentals.getByCustomer(selectedCustomerId)
+    apiClient.rentals.getByCustomer(canonicalCustomerId)
       .then((rows) => { if (active) { setCustomerRentals(rows); setResourceStates(previous => ({ ...previous, rentals: 'ready' })); } })
       .catch(() => { if (active) setResourceStates(previous => ({ ...previous, rentals: 'error' })); });
     return () => { active = false; };
-  }, [selectedCustomerId, rentalRefresh, detailAttempt]);
+  }, [canonicalCustomerId, canReadRentals, rentalRefresh, detailAttempt]);
 
   useEffect(() => {
-    if (!selectedCustomerId) { setCustomerDocs([]); return; }
+    if (!canonicalCustomerId) { setCustomerDocs([]); return; }
     let active = true;
     setResourceStates(previous => ({ ...previous, documents: 'loading' }));
-    apiClient.documents.getByCustomer(selectedCustomerId)
+    apiClient.documents.getByCustomer(canonicalCustomerId)
       .then((rows) => { if (active) { setCustomerDocs(rows || []); setResourceStates(previous => ({ ...previous, documents: 'ready' })); } })
       .catch(() => { if (active) setResourceStates(previous => ({ ...previous, documents: 'error' })); });
     return () => { active = false; };
-  }, [selectedCustomerId, docsRefresh, detailAttempt]);
+  }, [canonicalCustomerId, docsRefresh, detailAttempt]);
 
   useEffect(() => {
     setHistoryDeviceFilter('all');
@@ -409,6 +414,8 @@ export const CustomersView: React.FC = () => {
   const customersInScope = matchingCustomers.filter(row => filterStatus === 'all' || row.status === filterStatus);
   const inactiveDebtorsCount = allCustomers.filter(customer => resolveCustomerStatus(customer) === 'inactive' &&
     calculateCustomerDebt(customer.id, schedulesByCustomer.get(customer.id) ?? [], currentBillingPeriod).totalDebtAmount > 0).length;
+  const archivedDebtorsCount = allCustomers.filter(customer => resolveCustomerStatus(customer) === 'archived' &&
+    calculateCustomerDebt(customer.id, schedulesByCustomer.get(customer.id) ?? [], currentBillingPeriod).totalDebtAmount > 0).length;
   const scopeTitle = {
     all: 'Všichni zákazníci', active: 'Aktivní zákazníci', inactive: 'Neaktivní zákazníci', archived: 'Archivovaní zákazníci',
   }[filterStatus];
@@ -442,13 +449,21 @@ export const CustomersView: React.FC = () => {
 
   const customerActiveDeviceCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    devices.forEach((device) => {
-      if (device.customerId && device.status === 'rented') {
-        counts.set(device.customerId, (counts.get(device.customerId) || 0) + 1);
-      }
-    });
+    if (canReadDevices) {
+      devices.forEach((device) => {
+        if (device.customerId && device.status === 'rented') {
+          counts.set(device.customerId, (counts.get(device.customerId) || 0) + 1);
+        }
+      });
+    } else {
+      allCustomers.forEach((customer) => {
+        if (customer.activeDevicesCount != null) {
+          counts.set(customer.id, customer.activeDevicesCount);
+        }
+      });
+    }
     return counts;
-  }, [devices]);
+  }, [devices, allCustomers, canReadDevices]);
 
   const sortedCustomers = useMemo(() => sortRows(filteredCustomers, customerSort, {
     name: ({ customer }) => customer.name,
@@ -490,12 +505,40 @@ export const CustomersView: React.FC = () => {
   }, [sortedCustomers, currentPage, pageSize]);
 
   // Active vs Terminated devices for the customer
-  const activeCustomerDevices = useMemo(() => {
+  const activeCustomerDevices = useMemo<Device[]>(() => {
     if (!selectedCustomer) return [];
-    return devices.filter(
-      (d) => d.customerId === selectedCustomer.id && d.status === 'rented'
-    );
-  }, [selectedCustomer, devices]);
+    if (canReadDevices) {
+      return devices.filter(
+        (d) => d.customerId === selectedCustomer.id && d.status === 'rented'
+      );
+    }
+    return customerRentals
+      .filter((rental) => rental.status === 'active')
+      .map((rental) => ({
+        id: rental.equipmentId || rental.id,
+        code: '',
+        name: rental.equipmentName || 'Pronajaté zařízení',
+        type: rental.equipmentType || '—',
+        status: 'rented',
+        rentalId: rental.id,
+        customerId: selectedCustomer.id,
+        customerName: selectedCustomer.name,
+        variableSymbol: rental.variableSymbol ?? null,
+        monthlyPrice: rental.monthlyPrice ?? 0,
+        monthlyRent: rental.monthlyPrice ?? 0,
+        rentalQuantity: rental.quantity,
+        firstMonthMode: rental.firstMonthMode,
+        paymentDay: rental.billingDayInMonth,
+        dueDay: rental.billingDayInMonth,
+        rentStartDate: rental.startDate,
+        startDate: rental.startDate,
+        rentEndDate: rental.endDate ?? null,
+        installationAddress: rental.installationAddress ?? null,
+        location: rental.installationAddress || '',
+        protocolFile: null,
+        vs: rental.variableSymbol || '',
+      }));
+  }, [selectedCustomer, canReadDevices, devices, customerRentals]);
 
   const terminatedCustomerRentals = useMemo(() => {
     if (!selectedCustomer) return [];
@@ -671,8 +714,8 @@ export const CustomersView: React.FC = () => {
   }), [customerAllocations, schedules, devices, transactions, historyDeviceFilter, historyMethodFilter, paymentSort]);
 
   const customerPaymentEvents = useMemo(() => customerPaymentHistory(
-    filteredCustomerAllocations, schedules, devices, selectedCustomerId || '', historyMethodFilter, historyDeviceFilter, paymentSort, transactions,
-  ), [filteredCustomerAllocations, schedules, devices, selectedCustomerId, historyMethodFilter, historyDeviceFilter, paymentSort, transactions]);
+    filteredCustomerAllocations, schedules, devices, canonicalCustomerId || '', historyMethodFilter, historyDeviceFilter, paymentSort, transactions,
+  ), [filteredCustomerAllocations, schedules, devices, canonicalCustomerId, historyMethodFilter, historyDeviceFilter, paymentSort, transactions]);
 
   const openPayment = (transactionId: string) => {
     const target = unifiedScheduleForPayment(transactions.find(tx => tx.id === transactionId), schedules);
@@ -740,9 +783,23 @@ export const CustomersView: React.FC = () => {
   // ── Guard 1: Loading skeleton ────────────────────────────────────────────────
   // Show a skeleton while we're still waiting for global data or the individual
   // fetch, so we never prematurely fall through to the list view or flash 404.
-  if (selectedCustomerId && resourceStates.rentals === 'error') return <ErrorState message="Pronájmy zákazníka se nepodařilo načíst." onRetry={() => setRentalRefresh(value => value + 1)} />;
+  if (selectedCustomerId && resourceStates.rentals === 'error') {
+    return (
+      <div className="workspace-page">
+        <RecordBackLink list="/customers" />
+        <ErrorState message="Pronájmy zákazníka se nepodařilo načíst." onRetry={() => setRentalRefresh(value => value + 1)} />
+      </div>
+    );
+  }
   if (selectedCustomerId && resourceStates.rentals === 'loading') return <LoadingState />;
-  if (selectedCustomerId && detailState === 'error') return <ErrorState message="Detail zákazníka se nepodařilo načíst." onRetry={() => void fetchCustomerDetail(selectedCustomerId)} />;
+  if (selectedCustomerId && detailState === 'error') {
+    return (
+      <div className="workspace-page">
+        <RecordBackLink list="/customers" />
+        <ErrorState message="Detail zákazníka se nepodařilo načíst." onRetry={() => void fetchCustomerDetail(selectedCustomerId)} />
+      </div>
+    );
+  }
 
   if (selectedCustomerId && (isLoading || detailState === 'loading')) {
     return (
@@ -782,7 +839,7 @@ export const CustomersView: React.FC = () => {
             </p>
           </div>
           <Link
-            to="/customers"
+            to={listReturnPath(location.state, '/customers')}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-contrast hover:bg-contrast text-on-solid rounded-lg font-semibold text-sm transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -846,7 +903,7 @@ export const CustomersView: React.FC = () => {
           next.set('tab', 'schedules');
           next.set('filter', target);
           return next;
-        }, { replace: true, preventScrollReset: true });
+        }, { replace: true, preventScrollReset: true, state: location.state });
         return;
       }
       if (target === 'rentals') setDeviceTab('active');
@@ -1040,7 +1097,8 @@ export const CustomersView: React.FC = () => {
                         <HardDrive className="w-6 h-6 text-ink-secondary mx-auto mb-1.5" />
                         Tento zákazník nemá aktuálně přiřazené žádné aktivní zařízení.
                         <div className="mt-2">
-                          {can('rentals.create') && <button
+                          {can('rentals.create') && !selectedCustomer.isArchived && <button
+                            type="button"
                             onClick={() => setIsAssignModalOpen(true)}
                             className="px-2.5 py-1 bg-primary hover:bg-primary-hover text-on-solid rounded-sm font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                           >
@@ -1051,15 +1109,25 @@ export const CustomersView: React.FC = () => {
                     </tr>
                   ) : (
                     activeCustomerDevices.slice((rentalPage - 1) * historyPageSize, rentalPage * historyPageSize).map((d) => {
-                      const currentSched = schedules.find((s) => s.deviceId === d.id && s.customerId === selectedCustomer.id && s.status !== 'cancelled' && getScheduleAccountingPeriod(s) === currentBillingPeriod);
+                      const currentSched = schedules.find((s) =>
+                        s.deviceId === d.id
+                        && s.customerId === selectedCustomer.id
+                        && s.status !== 'cancelled'
+                        && (!d.rentalId || s.rentalId === d.rentalId)
+                        && getScheduleAccountingPeriod(s) === currentBillingPeriod
+                      );
                       return (
                         <tr
-                          key={d.id}
-                          onClick={() => navigateToDevice(d.id)}
-                          className="hover:bg-surface-subtle cursor-pointer transition-colors group"
+                          key={d.rentalId || d.id}
+                          onClick={canReadDevices ? () => navigateToDevice(d.id) : undefined}
+                          className={canReadDevices ? 'hover:bg-surface-subtle cursor-pointer transition-colors group' : 'transition-colors'}
                         >
-                          <td className="py-1.5 px-3 max-w-[16rem] font-semibold text-ink group-hover:text-primary-ink">
-                            <button type="button" onClick={event => { event.stopPropagation(); navigateToDevice(d.id); }} title={d.name} className="block max-w-full truncate text-left focus:underline">{d.name}</button>
+                          <td className={`py-1.5 px-3 max-w-[16rem] font-semibold text-ink${canReadDevices ? ' group-hover:text-primary-ink' : ''}`}>
+                            {canReadDevices ? (
+                              <button type="button" onClick={event => { event.stopPropagation(); navigateToDevice(d.id); }} title={d.name} className="block max-w-full truncate text-left focus:underline">{d.name}</button>
+                            ) : (
+                              <span title={d.name} className="block max-w-full truncate text-left">{d.name}</span>
+                            )}
                           </td>
                           <td className="py-1.5 px-3 text-ink-secondary">{d.type}</td>
                           <td className="py-1.5 px-3 text-center tabular-nums font-bold text-ink">
@@ -1103,7 +1171,7 @@ export const CustomersView: React.FC = () => {
           {/* Terminated Devices Table */}
           {deviceTab === 'terminated' && (
             <div className="overflow-x-auto">
-              <table className="data-table table-fixed w-full text-left text-xs border-collapse">
+              <table className="data-table table-fixed w-full min-w-[40rem] text-left text-xs border-collapse">
                 <colgroup>
                   <col style={{ width: '18%' }} />
                   <col style={{ width: '9%' }} />
@@ -1139,17 +1207,30 @@ export const CustomersView: React.FC = () => {
                       const dateDisplay = rental.startDate && endDate
                         ? `${formatDate(rental.startDate)} — ${formatDate(endDate)}`
                         : '—';
-                      const isBuyout = d?.status === 'sold' && d.soldToCustomerId === selectedCustomer.id;
+                      const isBuyout = schedules.some((s) => s.period === 'ODKUP' && s.rentalId === rental.id)
+                        || (rental.id.startsWith('legacy-') && d?.status === 'sold' && d.soldToCustomerId === selectedCustomer.id);
                       const deviceName = d?.name || rental.equipmentName || 'Neznámé zařízení';
 
+                      const canOpenDevice = Boolean(d && canReadDevices);
                       return (
                         <tr
                           key={rental.id}
-                          onClick={() => { if (d) navigateToDevice(d.id); }}
-                          className="hover:bg-surface-subtle cursor-pointer transition-colors group bg-surface-subtle/30"
+                          onClick={canOpenDevice ? () => navigateToDevice(d!.id) : undefined}
+                          className={canOpenDevice ? 'hover:bg-surface-subtle cursor-pointer transition-colors group bg-surface-subtle/30' : 'transition-colors bg-surface-subtle/30'}
                         >
-                          <td className="py-1.5 px-2 font-semibold text-ink group-hover:text-primary-ink">
-                            <div className="truncate" title={deviceName}>{deviceName}</div>
+                          <td className={`py-1.5 px-2 font-semibold text-ink${canOpenDevice ? ' group-hover:text-primary-ink' : ''}`}>
+                            {canOpenDevice ? (
+                              <button
+                                type="button"
+                                onClick={(event) => { event.stopPropagation(); navigateToDevice(d!.id); }}
+                                className="block max-w-full truncate text-left focus:underline"
+                                title={deviceName}
+                              >
+                                {deviceName}
+                              </button>
+                            ) : (
+                              <div className="truncate" title={deviceName}>{deviceName}</div>
+                            )}
                             {historicalVs && historicalVs !== currentVs && (
                               <div className="text-xs text-ink-secondary tabular-nums font-normal truncate leading-tight">
                                 VS dokladů: {rental.variableSymbol}
@@ -1223,7 +1304,7 @@ export const CustomersView: React.FC = () => {
                       next.set('tab', 'schedules');
                       next.set('filter', id);
                       return next;
-                    }, { replace: true, preventScrollReset: true });
+                    }, { replace: true, preventScrollReset: true, state: location.state });
                   }} >{label}</button>
                 ))}
               </div>
@@ -1503,7 +1584,7 @@ export const CustomersView: React.FC = () => {
                     </p>
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-4 lg:col-span-3">
                       <label htmlFor="inline-refund-amount" className="block text-xs font-semibold text-ink-secondary mb-1">
                         Částka (Kč)
                       </label>
@@ -1516,10 +1597,10 @@ export const CustomersView: React.FC = () => {
                         required
                         value={refundAmount}
                         onChange={(e) => setRefundAmount(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-control text-xs tabular-nums font-semibold text-ink"
+                        className="w-full px-2.5 py-1.5 bg-surface border border-field-border rounded-control text-xs tabular-nums font-semibold text-ink"
                       />
                     </div>
-                    <div className="sm:col-span-6">
+                    <div className="sm:col-span-8 lg:col-span-5">
                       <label htmlFor="inline-refund-note" className="block text-xs font-semibold text-ink-secondary mb-1">
                         Důvod / Poznámka
                       </label>
@@ -1529,10 +1610,10 @@ export const CustomersView: React.FC = () => {
                         value={refundNote}
                         onChange={(e) => setRefundNote(e.target.value)}
                         placeholder="Např. Vrácení nevyužité kauce..."
-                        className="w-full px-2.5 py-1.5 bg-surface border border-rule-strong rounded-control text-xs text-ink"
+                        className="w-full px-2.5 py-1.5 bg-surface border border-field-border rounded-control text-xs text-ink"
                       />
                     </div>
-                    <div className="sm:col-span-3 flex items-center justify-end gap-2">
+                    <div className="sm:col-span-12 lg:col-span-4 flex flex-wrap items-center justify-end gap-2">
                       <Button
                         type="button"
                         variant="secondary"
@@ -1571,19 +1652,19 @@ export const CustomersView: React.FC = () => {
                       <td className="py-1.5 px-3 tabular-nums whitespace-nowrap">{formatDate(entry.createdAt)}</td>
                       <td className="py-1.5 px-3 font-semibold whitespace-nowrap">{{ overpayment: 'Vznik přeplatku', bank_payment: 'Příchozí platba', applied: 'Započteno na předpis', credit_applied: 'Automaticky započteno na předpis', credit_released: 'Vrácení zápočtu do kreditu', refund: 'Vrácení přeplatku' }[entry.entryType]}</td>
                       <td className="py-1.5 px-3 text-ink-secondary max-w-[20rem]"><div className="flex items-center gap-2 min-w-0"><span className="truncate" title={noteText !== '—' ? noteText : undefined}>{noteText}</span>{entry.receiptNumber && <button type="button" className="shrink-0 text-primary-ink underline" onClick={() => {
-                        const targetCustomer = customers.find(customer => customer.id === entry.customerId);
+                        const targetCustomer = allCustomers.find(customer => customer.id === entry.customerId);
                         setGlobalReceiptData({
                           receiptKind: 'expense',
                           paymentType: 'cash',
                           receiptNumber: entry.receiptNumber!,
-                          date: entry.createdAt.slice(0, 10),
+                          date: entry.receiptSnapshot?.date || pragueDateFromTimestamp(entry.createdAt) || entry.createdAt.slice(0, 10),
                           totalAmount: Math.abs(entry.amount),
                           payerName: targetCustomer?.name || 'Zákazník',
-                          payerIc: targetCustomer?.ic,
-                          payerAddress: [targetCustomer?.street, targetCustomer?.city, targetCustomer?.zip].filter(Boolean).join(', '),
+                          payerAddress: [targetCustomer?.street, targetCustomer?.city, targetCustomer?.zip].filter(Boolean).join(', ') || targetCustomer?.address || '',
                           historicalDetailsUnverified: !entry.receiptSnapshot,
                           ...entry.receiptSnapshot,
-                          purpose: entry.note || 'Vratka přeplatku',
+                          payerIc: formatRealIco(entry.receiptSnapshot?.payerIc ?? targetCustomer?.ic ?? targetCustomer?.ico),
+                          purpose: entry.receiptSnapshot?.purpose || entry.note || 'Vratka přeplatku',
                           items: [],
                         });
                       }}>Doklad {entry.receiptNumber}</button>}</div></td>
@@ -1745,10 +1826,11 @@ export const CustomersView: React.FC = () => {
                             </div>
                             <a
                               {...getDocumentLinkProps(doc)}
-                              className="p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md transition-colors shrink-0"
+                              aria-label={`Stáhnout dokument ${doc.fileName}`}
+                              className="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-1.5 text-muted hover:text-ink hover:bg-surface-subtle rounded-md transition-colors shrink-0"
                               title="Stáhnout dokument"
                             >
-                              <Download className="w-3.5 h-3.5" />
+                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
                             </a>
                           </div>
                         );
@@ -1846,6 +1928,10 @@ export const CustomersView: React.FC = () => {
             customer={selectedCustomer}
             isOpen={isAssignModalOpen}
             onClose={() => setIsAssignModalOpen(false)}
+            onSuccess={() => {
+              setRentalRefresh((value) => value + 1);
+              setDocsRefresh((value) => value + 1);
+            }}
           />
         )}
 
@@ -1871,7 +1957,10 @@ export const CustomersView: React.FC = () => {
             device={terminatingDevice}
             isOpen={!!terminatingDevice}
             onClose={() => setTerminatingDevice(null)}
-            onSuccess={() => setRentalRefresh((value) => value + 1)}
+            onSuccess={() => {
+              setRentalRefresh((value) => value + 1);
+              setDocsRefresh((value) => value + 1);
+            }}
           />
         )}
 
@@ -1956,6 +2045,7 @@ export const CustomersView: React.FC = () => {
       <div className="page-heading workspace-list-heading">
         <h2 className="page-title">Zákazníci</h2>
         {can('customers.create') && <button
+          type="button"
           id="btn-add-customer"
           onClick={() => {
             setCustomerToEdit(null);
@@ -1984,12 +2074,28 @@ export const CustomersView: React.FC = () => {
         </div>
       </section>
 
-      {filterStatus === 'active' && inactiveDebtorsCount > 0 && (
+      {filterStatus === 'active' && (inactiveDebtorsCount > 0 || archivedDebtorsCount > 0) && (
         <div className="panel flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-          <span>Mezi neaktivními zákazníky je {czechCount(inactiveDebtorsCount, 'dlužník', 'dlužníci', 'dlužníků')}.</span>
+          <span>
+            {inactiveDebtorsCount > 0 && archivedDebtorsCount > 0
+              ? `Mezi neaktivními (${inactiveDebtorsCount}) a archivovanými (${archivedDebtorsCount}) zákazníky jsou neuhrazené dluhy.`
+              : archivedDebtorsCount > 0
+                ? `Mezi archivovanými zákazníky je ${czechCount(archivedDebtorsCount, 'dlužník', 'dlužníci', 'dlužníků')}.`
+                : `Mezi neaktivními zákazníky je ${czechCount(inactiveDebtorsCount, 'dlužník', 'dlužníci', 'dlužníků')}.`}
+          </span>
           <button type="button" className="page-action" onClick={() => {
-            list.update({ q: '', status: 'inactive', debt: 'all' });
-          }}>Zobrazit neaktivní dlužníky</button>
+            list.update({ q: '', status: inactiveDebtorsCount > 0 && archivedDebtorsCount > 0 ? 'all' : archivedDebtorsCount > 0 ? 'archived' : 'inactive', debt: 'all' });
+          }}>
+            {inactiveDebtorsCount > 0 && archivedDebtorsCount > 0 ? 'Zobrazit všechny dlužníky' : archivedDebtorsCount > 0 ? 'Zobrazit archivované dlužníky' : 'Zobrazit neaktivní dlužníky'}
+          </button>
+        </div>
+      )}
+      {filterStatus === 'inactive' && archivedDebtorsCount > 0 && (
+        <div className="panel flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+          <span>Mezi archivovanými zákazníky je {czechCount(archivedDebtorsCount, 'dlužník', 'dlužníci', 'dlužníků')}.</span>
+          <button type="button" className="page-action" onClick={() => {
+            list.update({ q: '', status: 'archived', debt: 'all' });
+          }}>Zobrazit archivované dlužníky</button>
         </div>
       )}
 
@@ -2225,7 +2331,7 @@ export const CustomersView: React.FC = () => {
           }}
           onSuccess={(savedCustomer) => {
             addToast(customerToEdit ? 'Údaje zákazníka byly uloženy.' : 'Zákazník byl vytvořen.', 'success');
-            navigate(`/customers/${savedCustomer.id}`);
+            navigate(`/customers/${savedCustomer.id}`, { state: { recordOrigin: location.pathname + location.search } });
           }}
         />
       )}

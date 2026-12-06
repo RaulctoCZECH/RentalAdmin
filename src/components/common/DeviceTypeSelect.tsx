@@ -17,9 +17,36 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true, a
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const committedRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  useOnClickOutside(anchorRef, () => setOpen(false), open, [menuRef]);
-  useOnEscape(() => setOpen(false), open);
+  const pointerInMenu = useRef(false);
+  const closeMenu = () => {
+    setOpen(false);
+    setQuery('');
+  };
+  useOnClickOutside(anchorRef, closeMenu, open, [menuRef]);
+  useOnEscape(closeMenu, open);
+  useEffect(() => {
+    const container = menuRef.current;
+    if (!open || !container) return;
+    const onMenuMouseDown = () => {
+      pointerInMenu.current = true;
+      const clearPointer = () => {
+        pointerInMenu.current = false;
+        window.removeEventListener('mouseup', clearPointer, true);
+        if (inputRef.current && document.activeElement !== inputRef.current) {
+          inputRef.current.focus({ preventScroll: true });
+        }
+      };
+      window.addEventListener('mouseup', clearPointer, true);
+    };
+    container.addEventListener('mousedown', onMenuMouseDown, true);
+    return () => {
+      pointerInMenu.current = false;
+      container.removeEventListener('mousedown', onMenuMouseDown, true);
+    };
+  }, [open]);
   const filtered = choices.filter(t => t.toLocaleLowerCase('cs').includes(query.trim().toLocaleLowerCase('cs')));
   const canCreate = !!query.trim() && !choices.some(t => t.toLocaleLowerCase('cs') === query.trim().toLocaleLowerCase('cs'));
   const optionCount = filtered.length + Number(canCreate);
@@ -30,6 +57,9 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true, a
     onChange(type);
     setOpen(false);
     setQuery('');
+    requestAnimationFrame(() => {
+      committedRef.current?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
   };
   const chooseIndex = (index: number) => {
     if (index < filtered.length) choose(filtered[index]);
@@ -59,18 +89,22 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true, a
   return <div className="min-w-0">
     <label htmlFor={id} className="block font-semibold text-ink-secondary mb-1">Typ zařízení *</label>
     <div ref={anchorRef} className="relative">
-      <input id={id} name="deviceType" aria-invalid={ariaInvalid} aria-describedby={ariaDescribedBy} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-activedescendant={open && optionCount ? `${id}-option-${active}` : undefined}
+      <input ref={committedRef} type="hidden" name="deviceType" value={value} />
+      <input ref={inputRef} id={id} data-no-dirty aria-invalid={ariaInvalid} aria-describedby={ariaDescribedBy} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-activedescendant={open && optionCount ? `${id}-option-${active}` : undefined}
         required autoComplete="off" value={open ? query : value} placeholder={value || 'Vyberte nebo vytvořte kategorii'}
         onFocus={() => { setOpen(true); setQuery(''); setActive(0); }}
         onClick={() => { if (!open) { setOpen(true); setQuery(''); setActive(0); } }}
         onChange={e => { setQuery(e.target.value); setOpen(true); setActive(0); }}
-        onBlur={e => { if (!menuRef.current?.contains(e.relatedTarget)) setOpen(false); }}
+        onBlur={e => {
+          if (pointerInMenu.current || menuRef.current?.contains(e.relatedTarget as Node)) return;
+          closeMenu();
+        }}
         onKeyDown={e => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault(); setOpen(true);
             setActive(i => optionCount ? (i + (e.key === 'ArrowDown' ? 1 : -1) + optionCount) % optionCount : 0);
           } else if (e.key === 'Enter' && open) { e.preventDefault(); if (optionCount) chooseIndex(active); }
-        }} className="w-full min-w-0 pl-3 pr-10 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
+        }} className="w-full min-w-0 pl-3 pr-10 py-2 bg-surface border border-field-border rounded-md text-ink" />
       <ChevronsUpDown size="1rem" aria-hidden="true" className="absolute right-3 top-3 pointer-events-none text-muted" />
       {open && <FloatingDropdown anchorRef={anchorRef} menuRef={menuRef} maxHeight={280}>
         <div id={`${id}-options`} role="listbox" aria-label="Kategorie zařízení">
@@ -90,7 +124,7 @@ export function DeviceTypeSelect({ id, value, onChange, showManagement = true, a
       <p className="text-ink-secondary">Kategorie se ukládají ihned v tomto prohlížeči, nezávisle na uložení zařízení.</p>
       <div>
         <label htmlFor={`${id}-new`} className="block font-semibold text-ink-secondary mb-1">Nová kategorie</label>
-        <input id={`${id}-new`} data-no-dirty name={`${id}-new`} value={draft} onChange={e => { setDraft(e.target.value); setMessage(''); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className="w-full px-3 py-2 bg-surface border border-rule-strong rounded-md text-ink" />
+        <input id={`${id}-new`} data-no-dirty name={`${id}-new`} value={draft} onChange={e => { setDraft(e.target.value); setMessage(''); }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} className="w-full px-3 py-2 bg-surface border border-field-border rounded-md text-ink" />
         {duplicate && <p className="mt-1 text-ink-secondary">Tato kategorie už existuje.</p>}
         <button type="button" disabled={!draft.trim() || duplicate} onClick={add} className="mt-2 px-3 min-h-[2.75rem] border border-rule-strong rounded-md text-primary-ink disabled:opacity-50">Přidat kategorii</button>
       </div>

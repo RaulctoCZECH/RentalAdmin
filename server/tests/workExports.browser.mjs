@@ -33,6 +33,11 @@ async function call(context, method, path, data, expected) {
   return { status: response.status(), data: body.data, error: body.error };
 }
 
+async function chooseSelect(targetPage, combobox, value) {
+  await combobox.click();
+  await targetPage.getByRole('listbox').locator(`[data-value=${JSON.stringify(String(value))}]`).click();
+}
+
 async function createAndActivateUser(adminPage, email, fullName, roleId) {
   await adminPage.goto(base + '/settings?tab=access');
   await adminPage.getByRole('group', { name: 'Pohled správy přístupu' }).getByRole('button', { name: /^Účty/ }).click();
@@ -41,7 +46,7 @@ async function createAndActivateUser(adminPage, email, fullName, roleId) {
   await drawer.waitFor();
   await drawer.getByLabel('Jméno').fill(fullName);
   await drawer.getByLabel('E-mail (přihlašovací údaj)').fill(email);
-  await drawer.getByLabel('Role').selectOption(roleId);
+  await chooseSelect(adminPage, drawer.getByLabel('Role'), roleId);
   await drawer.getByRole('button', { name: 'Vytvořit účet' }).click();
   const issuedDrawer = adminPage.getByRole('dialog', { name: 'Jednorázové přihlašovací údaje' });
   await issuedDrawer.waitFor();
@@ -421,7 +426,7 @@ try {
   assert.equal(pAll1.cells.get(`F${splitNoteRow}`)?.value, 1500);
 
   // Switch to current month -> verify cross-month cancellation & VPD & totals
-  await payPeriodSelect.selectOption(currentYm);
+  await chooseSelect(page, payPeriodSelect, currentYm);
   await page.waitForURL(new RegExp(`month=${currentYm}`));
 
   const { workbook: payCurrWb } = await downloadAndParse(page, payBtn, new RegExp(`^platby_a_doklady_${currentYm}_${now}\\.xlsx$`));
@@ -456,7 +461,7 @@ try {
   assert.equal(pCurr2.cells.get(`E${docCancelledPpdRow}`)?.value, 500);
 
   // Switch to previous month -> cancelled PPD appears on Platby in informative cancelled row ONLY (never valid cash in!)
-  await payPeriodSelect.selectOption(prevYm);
+  await chooseSelect(page, payPeriodSelect, prevYm);
   const { workbook: payPrevWb } = await downloadAndParse(page, payBtn, new RegExp(`^platby_a_doklady_${prevYm}_${now}\\.xlsx$`));
   const [pPrev1] = payPrevWb.sheets;
   const prevCashInRow = findSheetRow(pPrev1, 'A', 'Platné hotovostní příjmy (PPD)', 7);

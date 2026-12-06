@@ -1,4 +1,5 @@
 import { todayInPrague } from '../../server/src/shared/dates';
+import { formatRealIco } from '../../server/src/shared/ico';
 import { getScheduleAccountingPeriod, isCurrentDebtSchedule, isPayableSchedule } from './financeUtils';
 import { formatDate, formatPeriod } from './formatters';
 import { hideInternalIds, paymentConfirmationNumber, storedPaymentDocumentNumber } from './paymentPresentation';
@@ -132,7 +133,7 @@ export function generateDebtorRows(
     if (minDays > 0) {
       return days >= minDays;
     }
-    return s.status === 'overdue' || days > 0;
+    return days > 0;
   });
 
   return overdueSchedules
@@ -143,7 +144,9 @@ export function generateDebtorRows(
 
       const deviceLabel = dev
         ? `${dev.code ? `[${dev.code}] ` : ''}${dev.name}`
-        : sch.deviceId;
+        : sch.deviceCode || sch.deviceName
+          ? `${sch.deviceCode ? `[${sch.deviceCode}] ` : ''}${sch.deviceName || ''}`.trim()
+          : 'Neuvedeno';
 
       const mainAccRaw = cust
         ? (cust.bankAccounts && cust.bankAccounts[0]) || cust.bankAccount || ''
@@ -152,7 +155,7 @@ export function generateDebtorRows(
 
       return {
         customerName: cust?.name || sch.customerName || 'Neznámý zákazník',
-        ic: cust?.ic || cust?.ico || '',
+        ic: formatRealIco(cust?.ic || cust?.ico) || '',
         contactPerson: cust?.contactPerson || '',
         phone: cust?.phone || '',
         email: cust?.email || '',
@@ -282,9 +285,14 @@ export function generatePaymentExportRows(
   customers: Customer[]
 ): PaymentExportRow[] {
   return transactions.map((tx) => {
+    const activeAllocs = (tx.allocations || []).filter((a) => Boolean(a) && !a.cancelledAt);
+    const hasConfirmedCustomerLink =
+      activeAllocs.length > 0
+      || (tx.creditAmount ?? 0) > 0
+      || (tx.status !== 'unassigned' && tx.status !== 'requires_confirmation');
     const customerIds: string[] = [];
-    if (tx.customerId) customerIds.push(tx.customerId);
-    for (const alloc of tx.allocations || []) {
+    if (hasConfirmedCustomerLink && tx.customerId) customerIds.push(tx.customerId);
+    for (const alloc of activeAllocs) {
       if (alloc?.customerId && !customerIds.includes(alloc.customerId)) {
         customerIds.push(alloc.customerId);
       }
@@ -309,8 +317,8 @@ export function generatePaymentExportRows(
         ? uniqueCustomerNames.join(', ')
         : (tx.payerDisplayName || tx.counterAccountName || tx.counterAccount || ''));
 
-    const uniqueCustomerIcos = [...new Set(linkedCustomers.map((c) => c.ic || c.ico || '').filter(Boolean))];
-    const ic = tx.receiptSnapshot?.payerIc || uniqueCustomerIcos.join(', ') || '';
+    const uniqueCustomerIcos = [...new Set(linkedCustomers.map((c) => formatRealIco(c.ic || c.ico)).filter(Boolean))];
+    const ic = formatRealIco(tx.receiptSnapshot?.payerIc) || uniqueCustomerIcos.join(', ') || '';
 
     const isCancelled = tx.status === 'cancelled';
     const allocatedAmount = isCancelled
@@ -381,8 +389,10 @@ export function buildPaymentsCsvContent(
   const csvLines: string[] = [headers.map(escapeCsvCell).join(';')];
   let totalAmount = 0;
 
-  rows.forEach((r) => {
-    totalAmount += r.amount;
+  rows.forEach((r, index) => {
+    if (transactions[index]?.status !== 'cancelled') {
+      totalAmount += r.amount;
+    }
     const line = [
       escapeCsvCell(r.date),
       escapeCsvCell(r.documentNumber),

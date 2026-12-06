@@ -1,4 +1,4 @@
-import { canPairPayment, unassignedPaymentAmount } from '../../utils/paymentPresentation';
+import { canPairPayment, hideInternalIds, unassignedPaymentAmount } from '../../utils/paymentPresentation';
 import { czechCount } from '../../utils/formatters';
 import { useCan } from '../../context/AuthContext';
 import { WorkspaceTableToolbar, WorkspaceTableSearch } from '../common/WorkspaceTableToolbar';
@@ -58,7 +58,7 @@ export const PaymentsView: React.FC = () => {
     isLoading,
     transactions,
     refunds,
-    customers,
+    allCustomers,
     devices,
     schedules,
     currentBillingPeriod,
@@ -73,10 +73,12 @@ export const PaymentsView: React.FC = () => {
   const canExportPayments = can('payments.read');
   const [exportingPayments, setExportingPayments] = useState(false);
 
+  const canOpenRow = (tx: BankTransaction) => hasPaymentDetail(tx) || mayPair(tx);
+
   const openTransactionDrawer = (tx: BankTransaction) => {
+    if (!canOpenRow(tx)) return;
     if (!hasPaymentDetail(tx)) {
       if (mayPair(tx)) setPairingTransaction(tx);
-      else setSelectedTransactionId(tx.id);
       return;
     }
     const targetScheduleId = unifiedScheduleForPayment(tx, schedules);
@@ -178,7 +180,7 @@ export const PaymentsView: React.FC = () => {
   const { filteredTransactions, sortedTransactions } = useMemo(
     () => filterTransactionsForView({
       transactions,
-      customers,
+      customers: allCustomers,
       devices,
       schedules,
       selectedMonth,
@@ -187,7 +189,7 @@ export const PaymentsView: React.FC = () => {
       searchTerm,
       paymentSort,
     }),
-    [transactions, customers, devices, schedules, selectedMonth, activeTab, filterMethod, searchTerm, paymentSort],
+    [transactions, allCustomers, devices, schedules, selectedMonth, activeTab, filterMethod, searchTerm, paymentSort],
   );
 
   const exportReportDate = todayInPrague();
@@ -195,7 +197,7 @@ export const PaymentsView: React.FC = () => {
     () => buildPaymentsExportModel({
       transactions,
       refunds,
-      customers,
+      customers: allCustomers,
       devices,
       schedules,
       reportDate: exportReportDate,
@@ -206,7 +208,7 @@ export const PaymentsView: React.FC = () => {
       paymentSort,
       formatPeriod,
     }),
-    [transactions, refunds, customers, devices, schedules, exportReportDate, selectedMonth, activeTab, filterMethod, searchTerm, paymentSort, formatPeriod],
+    [transactions, refunds, allCustomers, devices, schedules, exportReportDate, selectedMonth, activeTab, filterMethod, searchTerm, paymentSort, formatPeriod],
   );
   const exportDisabled = isLoading || exportingPayments || (paymentsExportPreview.movementRows.length === 0 && paymentsExportPreview.documentRows.length === 0);
 
@@ -218,7 +220,7 @@ export const PaymentsView: React.FC = () => {
       const workbook = buildPaymentsWorkbook({
         transactions,
         refunds,
-        customers,
+        customers: allCustomers,
         devices,
         schedules,
         reportDate: date,
@@ -261,7 +263,7 @@ export const PaymentsView: React.FC = () => {
 
   const effectivePeriodAll = activeTab === 'pending' || selectedMonth === 'all';
   const handleExportPayments = () => {
-    const result = downloadPaymentsCsv(sortedTransactions, customers, {
+    const result = downloadPaymentsCsv(sortedTransactions, allCustomers, {
       periodLabel: effectivePeriodAll ? 'vse' : selectedMonth,
     });
     if (result.rowCount === 0) {
@@ -342,7 +344,7 @@ export const PaymentsView: React.FC = () => {
       <section className="panel overflow-hidden" aria-label="Rychlé filtry transakcí">
         <div className="kpi-strip kpi-strip--5 workspace-list-kpis" role="group" aria-label="Filtrovat platby podle stavu">
           {([
-            ['all', selectedMonth === 'all' ? 'Všechny platby' : 'Platby v období', counts.all, formatCurrency(counts.allAmount), 'text-ink'],
+            ['all', selectedMonth === 'all' ? 'Všechny platby' : `Platby (${formatPeriod(selectedMonth)})`, counts.all, formatCurrency(counts.allAmount), 'text-ink'],
             ['pending', 'K přiřazení', counts.pending, formatCurrency(counts.pendingAmount), counts.pending > 0 ? 'text-warning' : 'text-ink'],
             ['paired', 'Spárováno', counts.paired, formatCurrency(counts.pairedAmount), 'text-success'],
             ['partial', 'Částečně', counts.partial, formatCurrency(counts.partialAmount), counts.partial > 0 ? 'text-warning' : 'text-ink'],
@@ -401,17 +403,22 @@ export const PaymentsView: React.FC = () => {
           ) : (
             <ul className="payment-list divide-y divide-rule">
               {paginatedTransactions.map((tx) => {
-                const displayNote = tx.cancellationNote || getPaymentDisplayNote(tx);
+                const displayNote = tx.cancellationNote ? hideInternalIds(tx.cancellationNote) : getPaymentDisplayNote(tx);
+                const rowClickable = canOpenRow(tx);
                 const isExpanded = expandedNoteId === tx.id;
                 const credit = tx.creditAmount ?? 0;
                 const activeAllocs = (tx.allocations || []).filter((alloc) => Boolean(alloc) && !alloc.cancelledAt);
                 const allocatedSum = activeAllocs.reduce((sum, alloc) => sum + alloc.amount, 0);
                 const unallocatedRemaining = Math.max(0, tx.amount - allocatedSum - credit);
                 return (
-                  <li key={tx.id} className={`p-3 space-y-2 ${tx.status === 'cancelled' ? 'payment-cancelled-row' : ''}`} onClick={() => openTransactionDrawer(tx)}>
+                  <li key={tx.id} className={`p-3 space-y-2 ${rowClickable ? 'cursor-pointer ' : ''}${tx.status === 'cancelled' ? 'payment-cancelled-row' : ''}`} onClick={rowClickable ? () => openTransactionDrawer(tx) : undefined}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <button type="button" className="list-record-link" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{paymentIdentity(tx, customers)}</button>
+                        {rowClickable ? (
+                          <button type="button" className="list-record-link" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{paymentIdentity(tx, allCustomers)}</button>
+                        ) : (
+                          <span className="font-semibold text-ink">{paymentIdentity(tx, allCustomers)}</span>
+                        )}
                         <div className="payment-meta text-muted">{formatDate(tx.date)}<span className="list-payment-method">{tx.paymentType === 'cash' ? 'Hotovost' : 'Bankovní převod'}</span></div>
                       </div>
                       <div className={`shrink-0 font-semibold tabular-nums ${tx.status === 'cancelled' ? 'text-danger' : 'text-ink'}`}>{formatCurrency(tx.amount)}</div>
@@ -441,7 +448,7 @@ export const PaymentsView: React.FC = () => {
                       <div>
                         {activeAllocs.length > 0
                           ? `Na předpisy: ${[...new Set(activeAllocs.map((alloc) => {
-                              const cust = customers.find((customer) => customer.id === alloc.customerId);
+                              const cust = allCustomers.find((customer) => customer.id === alloc.customerId);
                               const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
                               return cust?.name || sch?.customerName || tx.payerDisplayName || '';
                             }).filter(Boolean))].join(', ')}`
@@ -502,7 +509,8 @@ export const PaymentsView: React.FC = () => {
               ) : (
                 paginatedTransactions.map((tx) => {
                   const isCash = tx.paymentType === 'cash';
-                  const displayNote = tx.cancellationNote || getPaymentDisplayNote(tx);
+                  const rowClickable = canOpenRow(tx);
+                  const displayNote = tx.cancellationNote ? hideInternalIds(tx.cancellationNote) : getPaymentDisplayNote(tx);
                   const activeAllocs = (tx.allocations || []).filter((alloc) => Boolean(alloc) && !alloc.cancelledAt);
                   const allocatedSum = activeAllocs.reduce((sum, alloc) => sum + alloc.amount, 0);
                   const unallocatedRemaining = Math.max(0, tx.amount - allocatedSum - (tx.creditAmount ?? 0));
@@ -510,12 +518,16 @@ export const PaymentsView: React.FC = () => {
                   return (
                     <tr
                       key={tx.id}
-                      onClick={() => openTransactionDrawer(tx)}
-                      className={`group cursor-pointer transition-colors ${tx.status === 'cancelled' ? 'payment-cancelled-row' : 'hover:bg-surface-subtle/80'}`}
+                      onClick={rowClickable ? () => openTransactionDrawer(tx) : undefined}
+                      className={`group transition-colors ${rowClickable ? 'cursor-pointer ' : ''}${tx.status === 'cancelled' ? 'payment-cancelled-row' : rowClickable ? 'hover:bg-surface-subtle/80' : ''}`}
                     >
                       {/* Datum */}
                       <td className="py-1.5 pl-3.5 pr-2.5 align-middle text-xs text-ink-secondary tabular-nums whitespace-nowrap">
-                        <button type="button" className="list-record-link !text-xs" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{formatDate(tx.date)}</button>
+                        {rowClickable ? (
+                          <button type="button" className="list-record-link !text-xs" onClick={event => { event.stopPropagation(); openTransactionDrawer(tx); }}>{formatDate(tx.date)}</button>
+                        ) : (
+                          <span>{formatDate(tx.date)}</span>
+                        )}
                       </td>
                       {/* Typ úhrady */}
                       <td className="py-1.5 px-2.5 align-middle text-center text-xs whitespace-nowrap">
@@ -536,7 +548,7 @@ export const PaymentsView: React.FC = () => {
                       {/* Plátce & Doklad */}
                       <td className="py-1.5 px-2.5 align-middle text-xs min-w-0">
                         <div className="tabular-nums font-semibold text-ink text-xs truncate" title={isCash ? undefined : bankPrimary}>
-                          {isCash ? (tx.receiptSnapshot?.payerName || customers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : bankPrimary}
+                          {isCash ? (tx.receiptSnapshot?.payerName || allCustomers.find(c => c.id === (tx.customerId || tx.allocations[0]?.customerId))?.name || 'Hotovostní úhrada') : bankPrimary}
                         </div>
                         {!isCash && tx.counterAccount && tx.counterAccountName && (
                           <div className="text-xs text-ink-secondary mt-px truncate leading-tight" title={tx.counterAccountName}>
@@ -593,7 +605,7 @@ export const PaymentsView: React.FC = () => {
                       <td className="py-1.5 px-2.5 align-middle min-w-0">
                         {activeAllocs.length > 0 ? (() => {
                           const allocLines = activeAllocs.map((alloc) => {
-                            const cust = customers.find((c) => c.id === alloc.customerId);
+                            const cust = allCustomers.find((c) => c.id === alloc.customerId);
                             const dev = devices.find((d) => d.id === alloc.deviceId);
                             const sch = schedules.find((s) => s.id === alloc.paymentScheduleId);
                             const subText = `${dev?.code || dev?.name || ''}${sch ? ` (${formatPeriod(sch.period)})` : ''}`.trim();
@@ -631,7 +643,7 @@ export const PaymentsView: React.FC = () => {
                             </div>
                           );
                         })() : (tx.creditAmount ?? 0) > 0 ? (() => {
-                          const creditCustomer = paymentCustomer(tx, customers);
+                          const creditCustomer = paymentCustomer(tx, allCustomers);
                           return (
                             <div className="flex flex-col min-w-0">
                               <div className="flex items-center gap-1.5 min-w-0">
@@ -644,7 +656,7 @@ export const PaymentsView: React.FC = () => {
                         })() : tx.status === 'requires_confirmation' ? (
                           (() => {
                             const topCand = tx.matchSuggestion;
-                            const cust = topCand ? customers.find((c) => c.id === topCand.customerId) : null;
+                            const cust = topCand ? allCustomers.find((c) => c.id === topCand.customerId) : null;
                             const targetName = cust?.name || tx.counterAccountName || 'Doporučený zákazník';
                             return (
                                 <div className="flex flex-col min-w-0">

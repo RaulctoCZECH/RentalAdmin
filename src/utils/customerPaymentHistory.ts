@@ -12,10 +12,25 @@ export function customerPaymentHistory(
   sort: { key: 'date' | 'amount' | 'device'; direction: SortDirection },
   transactions: BankTransaction[] = [],
 ): CustomerPaymentEvent[] {
-  const events: CustomerPaymentEvent[] = allocations.map(allocation => ({
-    kind: 'payment', id: allocation.id, date: allocation.allocatedAt, amount: allocation.amount,
-    deviceId: allocation.deviceId || schedules.find(s => s.id === allocation.paymentScheduleId)?.deviceId || '', allocation,
-  }));
+  const ownerOf = (a: PaymentAllocation) => a.customerId || schedules.find(s => s.id === a.paymentScheduleId)?.customerId;
+  const resolvedAllocationDeviceId = (a: PaymentAllocation) =>
+    a.deviceId || schedules.find(s => s.id === a.paymentScheduleId)?.deviceId || '';
+  const filterLegacyAllocation = (a: PaymentAllocation) => {
+    if (a.cancelledAt || a.amount <= 0) return false;
+    if (ownerOf(a) !== customerId) return false;
+    if (deviceId !== 'all' && resolvedAllocationDeviceId(a) !== deviceId) return false;
+    if (method !== 'all') {
+      const cash = a.paymentType === 'cash';
+      if ((method === 'cash') !== cash) return false;
+    }
+    return true;
+  };
+  const events: CustomerPaymentEvent[] = allocations
+    .filter(filterLegacyAllocation)
+    .map(allocation => ({
+      kind: 'payment', id: allocation.id, date: allocation.allocatedAt, amount: allocation.amount,
+      deviceId: resolvedAllocationDeviceId(allocation), allocation,
+    }));
   if (transactions.length) {
     const known = new Set(transactions.map(tx => tx.id));
     const legacy = events.filter(e => e.kind === 'payment' && !known.has(e.allocation.bankTransactionId));
@@ -23,18 +38,22 @@ export function customerPaymentHistory(
     events.push(...legacy);
     for (const tx of transactions) {
       const linked = [...new Map([...allocations.filter(a => a.bankTransactionId === tx.id), ...(tx.allocations || [])].map(a => [a.id, a])).values()];
-      if (tx.customerId !== customerId && !linked.some(a => a.customerId === customerId || schedules.find(s => s.id === a.paymentScheduleId)?.customerId === customerId)) continue;
+      const activeLinked = linked.filter(a => !a.cancelledAt && a.amount > 0);
+      if ((tx.status === 'unassigned' || tx.status === 'requires_confirmation') && activeLinked.length === 0 && (tx.creditAmount ?? 0) <= 0) {
+        continue;
+      }
+      if (tx.customerId !== customerId && !linked.some(a => ownerOf(a) === customerId)) continue;
       const cash = tx.paymentType === 'cash';
       if (method !== 'all' && (method === 'cash') !== cash) continue;
-      const ownerOf = (a: PaymentAllocation) => a.customerId || schedules.find(s => s.id === a.paymentScheduleId)?.customerId;
-      const matching = linked.filter(a => ownerOf(a) === customerId && (deviceId === 'all' || (a.deviceId || schedules.find(s => s.id === a.paymentScheduleId)?.deviceId) === deviceId));
+      const matching = linked.filter(a => ownerOf(a) === customerId && (deviceId === 'all' || resolvedAllocationDeviceId(a) === deviceId));
       if (deviceId !== 'all' && !matching.length && tx.deviceId !== deviceId) continue;
-      const first = matching[0];
+      const first = matching[0] || linked.find(a => ownerOf(a) === customerId);
+      const resolvedDeviceId = first ? resolvedAllocationDeviceId(first) || tx.deviceId || '' : tx.deviceId || '';
       const ownShare = linked.filter(a => ownerOf(a) === customerId).reduce((sum, a) => sum + (a.originalAmount ?? a.amount), 0);
       const otherShare = linked.filter(a => ownerOf(a) && ownerOf(a) !== customerId).reduce((sum, a) => sum + (a.originalAmount ?? a.amount), 0);
       const amount = tx.customerId === customerId || (!tx.customerId && otherShare === 0) ? Math.max(0, tx.amount - otherShare) : ownShare;
-      const allocation: PaymentAllocation = { ...first, id: `transaction-${tx.id}`, bankTransactionId: tx.id, paymentScheduleId: first?.paymentScheduleId || '', customerId, deviceId: first?.deviceId || tx.deviceId || '', amount, allocatedAt: tx.date, paymentType: tx.paymentType, receiptNumber: tx.receiptNumber || first?.receiptNumber };
-      events.push({ kind: 'payment', id: allocation.id, date: tx.date, amount, deviceId: allocation.deviceId, allocation });
+      const allocation: PaymentAllocation = { ...first, id: `transaction-${tx.id}`, bankTransactionId: tx.id, paymentScheduleId: first?.paymentScheduleId || '', customerId, deviceId: resolvedDeviceId, amount, allocatedAt: tx.date, paymentType: tx.paymentType, receiptNumber: tx.receiptNumber || first?.receiptNumber };
+      events.push({ kind: 'payment', id: allocation.id, date: tx.date, amount, deviceId: resolvedDeviceId, allocation });
     }
   }
   if (method === 'all') for (const schedule of schedules) {

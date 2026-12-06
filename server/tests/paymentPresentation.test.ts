@@ -7,17 +7,17 @@ const cash = { id: 'cash', bankTransactionId: 'cash-tx', paymentScheduleId: 'sch
 const bank = { ...cash, id: 'bank', bankTransactionId: 'bank-tx', allocatedAt: '2026-11-01', paymentType: 'bank' } as PaymentAllocation;
 const transactions = [{ id: 'cash-tx', paymentType: 'cash', status: 'paired', allocations: [cash] }, { id: 'bank-tx', paymentType: 'bank', status: 'paired', allocations: [bank] }] as BankTransaction[];
 test('schedule methods reflect only valid payments including mixed cash and transfer', () => {
-  assert.equal(schedulePaymentMethod(schedule, [], []), '—');
-  assert.equal(schedulePaymentMethod(schedule, [cash], []), 'Hotovost');
-  assert.equal(schedulePaymentMethod(schedule, [bank], []), 'Převod');
+  assert.equal(schedulePaymentMethod(schedule, [], []), 'Kredit');
+  assert.equal(schedulePaymentMethod({ ...schedule, paidAmount: 50 }, [cash], []), 'Hotovost');
+  assert.equal(schedulePaymentMethod({ ...schedule, paidAmount: 50 }, [bank], []), 'Převod');
   assert.equal(schedulePaymentMethod(schedule, [cash, bank], transactions), 'Kombinovaně');
-  assert.equal(schedulePaymentMethod(schedule, [cash, bank], [{ ...transactions[0], status: 'cancelled' }, transactions[1]]), 'Převod');
+  assert.equal(schedulePaymentMethod({ ...schedule, paidAmount: 50 }, [cash, bank], [{ ...transactions[0], status: 'cancelled' }, transactions[1]]), 'Převod');
 });
 test('last payment is derived from valid allocations and disappears after full cancellation', () => {
   assert.equal(lastValidPaymentDate(schedule, [cash, bank], transactions), '2026-11-02');
   assert.equal(lastValidPaymentDate(schedule, [cash, bank], [{ ...transactions[0], status: 'cancelled' }, transactions[1]]), '2026-11-01');
   assert.equal(lastValidPaymentDate({ ...schedule, paidAmount: 0 }, [cash], transactions), undefined);
-  assert.equal(lastValidPaymentDate(schedule, [], []), undefined);
+  assert.equal(lastValidPaymentDate(schedule, [], []), '2026-11-20');
 });
 test('notes and document labels never expose UUIDs or internal import hashes', () => {
   const id = '36a40bbc-8a25-47c0-ad1c-b833522ce56d';
