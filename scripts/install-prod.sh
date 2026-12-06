@@ -97,11 +97,16 @@ prompt() {
 }
 
 prompt_secret() {
-  local var_name="$1" label="$2" val=""
-  while [[ -z "$val" ]]; do
+  local var_name="$1" label="$2" min_len="${3:-1}" val=""
+  while true; do
     printf "${C_CYAN}?${C_RESET} ${C_BOLD}%s${C_RESET}: " "$label"
     read -r -s val
     printf '\n'
+    if [[ ${#val} -lt "$min_len" ]]; then
+      warn "Value must be at least ${min_len} characters long."
+      continue
+    fi
+    break
   done
   printf -v "$var_name" '%s' "$val"
 }
@@ -140,7 +145,7 @@ printf "\n"
 hint "Initial administrator account for logging into RentalAdmin:"
 prompt ADMIN_EMAIL "Admin email" ""
 prompt ADMIN_NAME "Admin full name" "Admin"
-prompt_secret ADMIN_PASSWORD "Admin password (hidden)"
+prompt_secret ADMIN_PASSWORD "Admin password (hidden, min. 12 chars)" 12
 
 printf "\n"
 hint "Backup encryption key protects .backup files (e.g. for Google Drive)."
