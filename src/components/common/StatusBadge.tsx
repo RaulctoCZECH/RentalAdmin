@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, Clock3, MinusCircle } from 'lucide-react';
+import { Archive, CheckCircle2, CircleAlert, Clock3, MinusCircle } from 'lucide-react';
 import React from 'react';
 import { statusPresentation, statusTextTones, statusTones } from '../../utils/statusPresentation';
 
@@ -34,7 +34,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, status, size = '
       </span>
     );
   }
-  const Icon = { green: CheckCircle2, red: CircleAlert, amber: Clock3, gray: MinusCircle }[tone];
+  const Icon = type === 'customer' && (status === 'archived' || status === 'Archivovaný')
+    ? Archive
+    : { green: CheckCircle2, red: CircleAlert, amber: Clock3, gray: MinusCircle }[tone];
   return (
     <span title={label} className={`ui-status-pill rounded-md border ${size === 'md' ? 'ui-status-pill--md' : ''} ${statusTones[tone]}`}>
       <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
