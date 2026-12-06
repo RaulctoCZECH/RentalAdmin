@@ -59,6 +59,32 @@ try {
   assert.match(docs[0].receiptNumber, /^PPD-/);
   console.log('PASS prodej ze skladu v UI, dvojklik, jeden předpis, jedna úhrada a PPD');
 
+  const rentalCustName = 'Karel Pronájem ' + run;
+  const rentalCust = await request('POST', '/customers', { firstName: 'Karel', lastName: 'Pronájem ' + run }, 201);
+  const oldRentedDeviceName = 'Původní pronajaté ' + run;
+  const rentedDevice = await request('POST', '/equipment', { name: oldRentedDeviceName, type: 'QA' }, 201);
+  const today = docs[0].date;
+  const activeRental = await request('POST', '/rentals', {
+    customerId: rentalCust.id,
+    equipmentId: rentedDevice.id,
+    startDate: today.slice(0, 7) + '-01',
+    monthlyPrice: '750',
+  }, 201);
+  const rentedPpd = await request('POST', '/finance/cash-payments', {
+    customerId: rentalCust.id,
+    items: [{ scheduleId: activeRental.schedules[0].id, amount: '750' }],
+    paymentDate: today,
+  }, 201);
+  const beforeRentedCard = await openPpd(rentedPpd.receiptNumber);
+  const beforeRented = await beforeRentedCard.innerText();
+  assert.ok(beforeRented.includes(oldRentedDeviceName) && beforeRented.includes(rentalCustName));
+  const newRentedDeviceName = 'Přejmenované pronajaté ' + run;
+  await request('PUT', '/equipment/' + rentedDevice.id, { name: newRentedDeviceName }, 200);
+  const newRentalCustName = 'Karel Nový ' + run;
+  await request('PUT', '/customers/' + rentalCust.id, { lastName: 'Nový ' + run }, 200);
+  const afterRentedCard = await openPpd(rentedPpd.receiptNumber);
+  assert.equal(await afterRentedCard.innerText(), beforeRented);
+
   const beforeCard = await openPpd(docs[0].receiptNumber);
   const before = await beforeCard.innerText();
   assert.ok(before.includes(deviceName) && before.includes(oldName));
@@ -68,11 +94,11 @@ try {
     await beforeCard.locator('table').screenshot({ path: out + '/ppd-vystaveni.png' });
   }
   const newDeviceName = 'Přejmenovaný model ' + run;
-  await request('PUT', devicePath, { name: newDeviceName });
+  await request('PUT', devicePath, { name: newDeviceName }, 409);
   await request('PUT', customerPath, { name: 'Rozporné jméno' }, 400);
   const newName = 'Jana Nová ' + run;
   await request('PUT', customerPath, { lastName: 'Nová ' + run });
-  await go('/customers');
+  await go('/customers?status=all');
   await page.getByRole('searchbox', { name: 'Hledat zákazníka, telefon nebo variabilní symbol' }).fill(newName);
   await page.getByRole('link', { name: newName, exact: true }).first().click();
   await page.getByRole('heading', { name: newName, exact: true }).first().waitFor();
@@ -114,7 +140,7 @@ try {
     paymentDate: docs[0].date,
   }, 201);
   const newest = await openPpd(newDoc.receiptNumber);
-  assert.ok((await newest.innerText()).includes(newDeviceName));
+  assert.ok((await newest.innerText()).includes(deviceName));
   assert.ok((await newest.innerText()).includes(newName));
   const cancelled = await openPpd(docs[0].receiptNumber);
   assert.ok((await cancelled.innerText()).includes(deviceName));

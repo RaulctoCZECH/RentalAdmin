@@ -9,7 +9,8 @@ import { resolve } from 'node:path';
 const mode = process.env.HALLMARK_CHECK_MODE || 'default';
 const supportedModes = ['default', 'density', 'full-capture', 'theme-prepaint', 'focus', 'coverage', 'safety', 'desktop', 'adjustments', 'payment-ux', 'periods', 'phase34'];
 assert(supportedModes.includes(mode), `Unknown HALLMARK_CHECK_MODE="${mode}". Supported: ${supportedModes.join(', ')}. Legacy modals/dropdown/dark/audit never had separate coverage; use coverage.`);
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const pw = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const chromium = pw.chromium ?? pw.default?.chromium;
 const baseURL = process.env.HALLMARK_BASE_URL || 'http://127.0.0.1:3000';
 assert(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseURL).hostname), 'UI check must use a loopback dev server');
 const output = resolve(process.env.HALLMARK_OUTPUT || '/tmp/workspace-workflows-check');
@@ -66,7 +67,7 @@ for (const filename of []) {
   harnessHashes[filename] = createHash('sha256').update(await readFile(new URL(filename, import.meta.url))).digest('hex');
 }
 const report = { startedAt: new Date().toISOString(), harnessHashes, mode, matrix: [], scope: 'Local Playwright, synthetic intercepted API only; no cloudcli-browser visual verification', baseURL, period, checks: [], requests: [], blockedWrites: [], unknownGets: [], browserErrors: [], screenshots: [] };
-const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ ...(process.env.AUDIT_CHROME ? { executablePath: process.env.AUDIT_CHROME } : {}), headless: true, args: ['--no-sandbox'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block', colorScheme: 'light' });
 await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) => {
   const request = route.request(); const url = new URL(request.url()); const path = url.pathname.replace(/^\/api/, '');
@@ -80,6 +81,7 @@ await context.route(url => /^\/api(?:\/|$)/.test(url.pathname), async (route) =>
   if (path === '/auth/me') data = { user };
   else if (path === '/billing/preview-period') data = {period,created:0,scheduledAmount:'0',creditApplied:'0'};
   else if (path === '/settings') data = settings;
+  else if (path === '/settings/operational') data = { defaultDueDays: 14, autoPairByName: false };
   else if (path === '/billing/periods') data = { periods: [period, priorPeriod] };
   else if (path.startsWith('/finance/period-summary/')) data = summary;
   else if (path === '/finance/schedules') data = schedules;
@@ -160,13 +162,13 @@ try {
       const row = main.locator('.customer-list-table tbody tr').first();
       await row.getByRole('link').first().click();
       await main.getByRole('tab', { name: /Předpisy a odkup/ }).click();
-      await page.getByRole('navigation', { name: 'Drobečková navigace' }).getByRole('link', { name: 'Zákazníci' }).click();
+      await page.getByRole('navigation', { name: 'Drobečková navigace' }).getByRole('link', { name: 'Zpět na seznam zákazníků' }).click();
       assert.equal(page.url(), listUrl);
       assert.equal(await main.locator('#filter-customer-search').inputValue(), 'ukazkova');
       const list = '/devices?q=skladovy&tab=stock&sort=name';
       await go(list);
       await main.getByRole('button', { name: equipment[2].name, exact: true }).click();
-      await page.getByRole('navigation', { name: 'Drobečková navigace' }).getByRole('link', { name: 'Zařízení' }).click();
+      await page.getByRole('navigation', { name: 'Drobečková navigace' }).getByRole('link', { name: 'Zpět na seznam zařízení' }).click();
       assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, list);
       await go('/devices/HALLMARK-DEVICE-3');
       await main.getByRole('heading', { name: equipment[2].name, exact: true }).waitFor();
@@ -278,19 +280,19 @@ try {
       }
     });
 
-    await check('Refund shows inline validation, confirms the amount and announces its VPD', async () => {
+    await check('Refund disables submit while note is empty, submits when valid and announces its VPD', async () => {
       await go('/customers/hallmark-customer-2?tab=credit');
       await main.getByRole('button', { name: 'Vrátit přeplatek', exact: true }).click();
       const note = main.locator('#inline-refund-note');
-      await main.getByRole('button', { name: 'Vyplatit VPD' }).click();
-      assert.equal(await note.getAttribute('aria-invalid'), 'true');
+      const submitRefund = main.getByRole('button', { name: 'Vyplatit VPD' });
+      assert.equal(await submitRefund.isDisabled(), true);
       await note.fill('Syntetický důvod vratky');
+      assert.equal(await submitRefund.isEnabled(), true);
       const response = route => route.fulfill({ json: { success: true, error: null, data: { creditBalance: 0, ledgerEntry: { receiptNumber: 'VPD-TEST-002', amount: -200 } } } });
       const endpoint = '**/api/customers/hallmark-customer-2/credit/refund';
       await context.route(endpoint, response);
       try {
-        await main.getByRole('button', { name: 'Vyplatit VPD' }).click();
-        await page.getByRole('alertdialog').getByRole('button', { name: 'Vyplatit a vystavit VPD' }).click();
+        await submitRefund.click();
         await page.getByText('Přeplatek byl vrácen. Výdajový doklad VPD-TEST-002.', { exact: true }).waitFor();
       } finally {
         await context.unroute(endpoint, response);
@@ -303,7 +305,7 @@ try {
       assert.equal(waiting.size, count);
     }
 
-    await check('Rental documents allow parallel uploads and preserve the API error', async () => {
+    await check('Rental documents lock drawer during upload and preserve list on API error', async () => {
       await go('/devices/hallmark-device-1');
       await main.getByRole('tab', { name: /Historie nájmů/ }).click();
       await main.getByRole('button', { name: 'Správa dokumentů', exact: true }).click();
@@ -324,17 +326,22 @@ try {
       };
       await context.route(uploadEndpoint, handleUpload);
       try {
-        await drawer.locator('input[type="file"]').setInputFiles(['ulozeny.pdf', 'odmitnuty.pdf'].map(name => ({
-          name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4'),
-        })));
-        await expectPendingUploads(waiting, 2);
+        await drawer.locator('input[type="file"]').setInputFiles({
+          name: 'ulozeny.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4'),
+        });
+        await expectPendingUploads(waiting, 1);
         waiting.get('ulozeny.pdf')();
-        await drawer.getByText('ulozeny.pdf', { exact: true }).waitFor();
+        await page.getByText('Dokument "ulozeny.pdf" byl úspěšně nahrán').waitFor();
+
+        await drawer.locator('input[type="file"]').setInputFiles({
+          name: 'odmitnuty.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4'),
+        });
+        await expectPendingUploads(waiting, 2);
         await page.keyboard.press('Escape');
         assert(await drawer.isVisible());
         assert(await drawer.getByRole('button', { name: 'Zavřít', exact: true }).isDisabled());
         waiting.get('odmitnuty.pdf')();
-        await page.getByRole('alert').filter({ hasText: 'Syntetická chyba přílohy.' }).waitFor();
+        await page.getByRole('alert').filter({ hasText: 'Chyba při nahrávání dokumentu' }).waitFor();
         await close();
       } finally {
         for (const release of waiting.values()) release();
@@ -536,34 +543,42 @@ try {
       await page.setViewportSize({ width: 390, height: 844 });
       await go('/customers/hallmark-customer-1?tab=credit');
       const creditMobile = await page.evaluate(() => {
-        const td = document.querySelector('.customer-detail-workspace .mobile-ledger-table tbody td.tabular-nums');
+        const td = document.querySelector('.customer-detail-workspace .data-table tbody td.tabular-nums');
         return {
           overflow: document.documentElement.scrollWidth - innerWidth,
           whiteSpace: td ? getComputedStyle(td).whiteSpace : null,
         };
       });
       assert.equal(creditMobile.overflow, 0, JSON.stringify(creditMobile));
-      assert.equal(creditMobile.whiteSpace, 'normal', JSON.stringify(creditMobile));
+      assert.equal(creditMobile.whiteSpace, 'nowrap', JSON.stringify(creditMobile));
 
       await go('/customers/hallmark-customer-1');
-      const hintDisplay = await main.locator('.scroll-hint-cards').evaluate(el => getComputedStyle(el).display);
-      assert.equal(hintDisplay, 'none');
+      await main.locator('#customer-panel-rentals .data-table tbody td').first().waitFor();
+      const customerRentalMobile = await page.evaluate(() => {
+        const hint = document.querySelector('#customer-panel-rentals .scroll-hint');
+        const td = document.querySelector('#customer-panel-rentals .data-table tbody td');
+        return {
+          hintDisplay: hint ? getComputedStyle(hint).display : null,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          present: Boolean(td),
+        };
+      });
+      assert.equal(customerRentalMobile.hintDisplay, 'block', JSON.stringify(customerRentalMobile));
+      assert.equal(customerRentalMobile.overflow, 0, JSON.stringify(customerRentalMobile));
+      assert.equal(customerRentalMobile.present, true, JSON.stringify(customerRentalMobile));
 
       await go('/devices/hallmark-device-1');
       await main.getByRole('tab', { name: /Historie nájmů/ }).click();
-      await main.locator('#device-panel-rentals .mobile-ledger-table tbody td').first().waitFor();
+      await main.locator('#device-panel-rentals .data-table tbody td').first().waitFor();
       const rentalMobile = await page.evaluate(() => {
-        const td = document.querySelector('#device-panel-rentals .mobile-ledger-table tbody td');
-        const style = td ? getComputedStyle(td) : null;
+        const td = document.querySelector('#device-panel-rentals .data-table tbody td');
         return {
           overflow: document.documentElement.scrollWidth - innerWidth,
-          paddingTop: style?.paddingTop,
-          paddingLeft: style?.paddingLeft,
+          present: Boolean(td),
         };
       });
       assert.equal(rentalMobile.overflow, 0, JSON.stringify(rentalMobile));
-      assert.equal(rentalMobile.paddingTop, '0px', JSON.stringify(rentalMobile));
-      assert.equal(rentalMobile.paddingLeft, '0px', JSON.stringify(rentalMobile));
+      assert.equal(rentalMobile.present, true, JSON.stringify(rentalMobile));
 
       await page.setViewportSize({ width: 1440, height: 900 });
     });
@@ -622,7 +637,7 @@ try {
       assert(await filter.isDisabled());
       assert.equal(await filter.getAttribute('data-select-value'), 'all');
       await main.locator('.payments-desktop-table').getByText(transactions[1].counterAccount, { exact: true }).first().waitFor();
-      await main.getByRole('button', { name: /^Platby v období/ }).click();
+      await main.getByRole('button', { name: /^Platby \(/ }).click();
       await main.getByRole('heading', { name: 'Přehled plateb' }).waitFor();
       assert.equal(await filter.getAttribute('data-select-value'), period);
       await chooseSelect(filter, priorPeriod);

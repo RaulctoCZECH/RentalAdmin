@@ -12,7 +12,8 @@ test('partial discounts on active charges appear once without increasing receive
   const events = customerPaymentHistory([payment], [active], [], 'customer', 'all', 'all', sort);
   assert.deepEqual(events.map(event => [event.kind, event.amount]), [['writeoff', 500], ['payment', 300]]);
   assert.equal(events[0].kind === 'writeoff' && events[0].reason, 'Sleva pouze za listopad');
-  assert.equal(customerPaymentHistory([payment], [active], [], 'customer', 'bank', 'all', sort).length, 1);
+  assert.equal(customerPaymentHistory([{ ...payment, paymentType: 'bank' }], [active], [], 'customer', 'bank', 'all', sort).length, 1);
+  assert.equal(customerPaymentHistory([{ ...payment, paymentType: 'bank' }], [active], [], 'customer', 'cash', 'all', sort).length, 0);
 });
 
 test('customer history mixes payments and write-offs without fabricating an allocation', () => {
@@ -20,7 +21,8 @@ test('customer history mixes payments and write-offs without fabricating an allo
   assert.deepEqual(events.map(e => [e.kind, e.amount]), [['writeoff', 700], ['payment', 300]]);
   assert.equal(payment.amount, 300);
   assert.equal(events.filter(e => e.kind === 'payment').reduce((sum, e) => sum + e.amount, 0), 300);
-  assert.equal(customerPaymentHistory([payment], [schedule], [], 'customer', 'cash', 'all', sort).length, 1);
+  assert.equal(customerPaymentHistory([{ ...payment, paymentType: 'cash' }], [schedule], [], 'customer', 'cash', 'all', sort).length, 1);
+  assert.equal(customerPaymentHistory([{ ...payment, paymentType: 'cash' }], [schedule], [], 'customer', 'bank', 'all', sort).length, 0);
   assert.equal(customerPaymentHistory([], [schedule], [], 'customer', 'all', 'other-device', sort).length, 0);
   assert.equal(customerPaymentHistory([], [{ ...schedule, writeOff: undefined }], [], 'customer', 'all', 'all', sort).length, 0);
   assert.equal(customerPaymentHistory([], [schedule], [], 'other-customer', 'all', 'all', sort).length, 0);
