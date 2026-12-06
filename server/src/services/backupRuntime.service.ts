@@ -156,10 +156,51 @@ interface BackupLoopModule {
     ownerUserId?: string | null;
     now?: Date;
   }) => Promise<{ discarded: boolean; forbidden?: boolean }>;
+  applyStagedBackupRestore: (opts: {
+    databaseUrl?: string;
+    directory: string;
+    attachmentsDir: string;
+    uploadToken: string;
+    ownerUserId?: string | null;
+    now?: Date;
+    validateStagedDatabase?: (databaseUrl: string) => Promise<void>;
+    onBeforeDbSwap?: () => Promise<void>;
+    onAfterDbSwap?: () => Promise<void>;
+  }) => Promise<{
+    ok: boolean;
+    busy?: boolean;
+    notFound?: boolean;
+    expired?: boolean;
+    forbidden?: boolean;
+    filename?: string;
+    createdAt?: string | null;
+    restoredAt?: string;
+    safetyBackupFilename?: string | null;
+    error?: string;
+    restored?: {
+      customers: number;
+      payments: number;
+      schedules: number;
+      documents: number;
+      restoredAttachmentsCount: number;
+      externalUrlsCount: number;
+      sessionsRevoked: boolean;
+    };
+  }>;
 }
 
 interface BackupStatusModule {
   normalizeBackupState: (raw: unknown, now?: number) => NormalizedBackupState;
+}
+
+let liveRestoreInProgress = false;
+
+export function isLiveRestoreInProgress(): boolean {
+  return liveRestoreInProgress;
+}
+
+export function setLiveRestoreInProgress(active: boolean): void {
+  liveRestoreInProgress = active;
 }
 
 let cachedOps: Promise<{ statusMod: BackupStatusModule; loopMod: BackupLoopModule; backupMod: BackupOpsModule }> | undefined;
@@ -224,6 +265,20 @@ export async function discardStagedBackupOp(opts: {
 }) {
   const { loopMod } = await loadOps();
   return loopMod.discardStagedBackup(opts);
+}
+
+export async function applyStagedBackupRestoreOp(opts: {
+  databaseUrl?: string;
+  directory: string;
+  attachmentsDir: string;
+  uploadToken: string;
+  ownerUserId?: string | null;
+  validateStagedDatabase?: (databaseUrl: string) => Promise<void>;
+  onBeforeDbSwap?: () => Promise<void>;
+  onAfterDbSwap?: () => Promise<void>;
+}) {
+  const { loopMod } = await loadOps();
+  return loopMod.applyStagedBackupRestore(opts);
 }
 
 export async function resolveOptionalBackupKey(): Promise<string | undefined> {

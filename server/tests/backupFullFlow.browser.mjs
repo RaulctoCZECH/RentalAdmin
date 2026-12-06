@@ -235,17 +235,25 @@ try {
     documentType: 'other',
   });
 
-  // Create a non-admin user directly in srcDb
+  // Configure password for seeded admin + create a non-admin user directly in srcDb
   const srcDbConn = postgres(srcDbUrl, { max: 1, onnotice: () => {} });
+  const adminPassword = 'Admin-Restore-Test-2026!';
+  let adminEmail;
   let nonAdminToken;
   try {
     const { hash } = await import('@node-rs/argon2');
+    const adminPwHash = await hash(adminPassword);
+    const [adminRow] = await srcDbConn`UPDATE users
+      SET password_hash = ${adminPwHash}, must_change_password = false, credentials_verified_at = now()
+      WHERE role = 'admin'
+      RETURNING email`;
+    assert.ok(adminRow?.email);
+    adminEmail = adminRow.email;
+
     const nonAdminId = randomUUID();
     const pwHash = await hash('User-Backup-Test-2026!');
     await srcDbConn`INSERT INTO users (id, email, full_name, role, access_role_id, password_hash, credentials_verified_at)
       VALUES (${nonAdminId}, ${`user-${Date.now()}@audit.invalid`}, 'Běžný Uživatel', 'cashier', 'user', ${pwHash}, now())`;
-    const jwtMod = await import('../../server/node_modules/jsonwebtoken/index.js').catch(() => null);
-    // Use srcProc's login endpoint instead of signing manually
     const loginRes = await fetch(`${srcProc.apiUrl}/api/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -256,7 +264,6 @@ try {
     const match = /sessionId=([^;]+)/.exec(setCookie);
     assert.ok(match);
     nonAdminToken = decodeURIComponent(match[1]);
-    void jwtMod;
   } finally {
     await srcDbConn.end();
   }
@@ -337,9 +344,14 @@ try {
     headers: { 'idempotency-key': randomUUID() },
   });
   assert.equal(nonAdminDiscardRes.status(), 403);
+  const nonAdminRestoreRes = await userCtx.request.post(`${srcProc.baseUrl}/api/settings/backup-restore`, {
+    headers: { 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+    data: { uploadToken: '0'.repeat(32), password: 'User-Backup-Test-2026!' },
+  });
+  assert.equal(nonAdminRestoreRes.status(), 403);
   await userCtx.close();
 
-  // Admin checks simplified Zálohy card (only server-created history, no Podrobnosti / Integrita ověřena / filenames)
+  // Admin checks minimalist, visually consistent Zálohy card (4 aligned columns, fixed badge width, no Stav / Kopie # / Poslední automatická)
   const adminCtx = await chrome.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const page = await adminCtx.newPage();
   page.setDefaultTimeout(20000);
@@ -349,17 +361,17 @@ try {
   await backupPanel.getByRole('heading', { name: 'Zálohy', exact: true }).waitFor();
   await backupPanel.getByText(/Příští automatická záloha:/).waitFor();
   await backupPanel.getByRole('button', { name: 'Vytvořit a stáhnout zálohu' }).waitFor();
-  await backupPanel.getByRole('button', { name: 'Načíst zálohu' }).waitFor();
+  await backupPanel.getByRole('button', { name: 'Nahrát a obnovit zálohu' }).waitFor();
   await backupPanel.getByText(/Archiv ZIP obsahuje citlivou evidenci/).waitFor();
+  assert.equal(await backupPanel.getByText(/Poslední automatická/).count(), 0);
 
   const historyRegion = backupPanel.getByLabel('Historie záloh');
   const historyRows = historyRegion.locator('tbody tr');
   await historyRows.first().waitFor();
   assert.equal(await historyRows.count(), 3);
+  assert.equal(await historyRegion.getByRole('columnheader').count(), 4);
   assert.equal(await historyRegion.getByText('Automatická', { exact: true }).count(), 3);
-  assert.equal(await backupPanel.getByText(/Integrita ověřena/).count(), 0);
-  assert.equal(await backupPanel.getByText(/Obnova ověřena/).count(), 0);
-  assert.equal(await backupPanel.getByText(/Podrobnosti/).count(), 0);
+  assert.equal(await backupPanel.getByText(/Integrita ověřena|Ověřena obnova|Vytvořeno|Kopie #|Podrobnosti/).count(), 0);
   assert.equal(await historyRegion.getByText(/\.zip/).count(), 0);
 
   // Full restore verification for current slot (does not add duplicate row or alter card simplicity)
@@ -378,16 +390,17 @@ try {
   await historyRows.first().waitFor();
   assert.equal(await historyRows.count(), 3);
 
-  // Dark mode + mobile 390px layout check on card
+  // Dark mode + mobile 390px layout check on card (including cleared sticky border)
   await page.getByRole('button', { name: 'Tmavý' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+  assert.equal(await historyRows.first().locator('td').first().evaluate((td) => getComputedStyle(td).boxShadow), 'none');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'Světlý' }).click();
 
   // Download latest automatic ZIP & an older history copy
   const dlMainPromise = page.waitForEvent('download');
-  await historyRegion.getByRole('link', { name: /^Stáhnout/ }).first().click();
+  await historyRegion.getByRole('button', { name: /^Stáhnout/ }).first().click();
   const dlMainFile = await dlMainPromise;
   assert.equal(dlMainFile.suggestedFilename(), w3Full.state.filename);
   const downloadedZipBuf = await readFile(await dlMainFile.path());
@@ -395,11 +408,11 @@ try {
   await writeFile(downloadedZipPath, downloadedZipBuf);
 
   const dlHistoryPromise = page.waitForEvent('download');
-  await historyRegion.getByRole('link', { name: /^Stáhnout/ }).nth(1).click();
+  await historyRegion.getByRole('button', { name: /^Stáhnout/ }).nth(1).click();
   const dlHistoryFile = await dlHistoryPromise;
   assert.equal(dlHistoryFile.suggestedFilename(), w2.state.filename);
 
-  // Verify failed automatic attempt UI keeps error visible and preserves previous valid copy downloadable
+  // Verify failed automatic attempt UI keeps error visible (without internal paths) and preserves previous valid copy downloadable
   const jpgStoragePath = jpgDoc.fileUrl.slice('/uploads/'.length);
   const jpgDiskPath = path.join(sourceAttachmentsDir, jpgStoragePath);
   const jpgSaved = await readFile(jpgDiskPath);
@@ -415,10 +428,13 @@ try {
   });
   assert.equal(failedCycle.ok, false);
   await page.reload();
-  await backupPanel.getByRole('alert').filter({ hasText: 'Kupni_smlouva_foto.jpg' }).waitFor();
-  await backupPanel.getByText('Předchozí úspěšná automatická kopie zůstává v historii dostupná ke stažení.').waitFor();
+  const failedAlert = backupPanel.getByRole('alert').filter({ hasText: 'Kupni_smlouva_foto.jpg' });
+  await failedAlert.waitFor();
+  const failedAlertText = await failedAlert.innerText();
+  assert.equal(/\/uploads\/|\/var\/lib\//.test(failedAlertText), false);
+  await backupPanel.getByText(/Předchozí úspěšná automatická kopie.*zůstává v historii dostupná ke stažení\./).waitFor();
   const dlAfterFailPromise = page.waitForEvent('download');
-  await historyRegion.getByRole('link', { name: /^Stáhnout/ }).first().click();
+  await historyRegion.getByRole('button', { name: /^Stáhnout/ }).first().click();
   assert.equal((await dlAfterFailPromise).suggestedFilename(), w3Full.state.filename);
   await writeFile(jpgDiskPath, jpgSaved, { mode: 0o600 });
 
@@ -497,7 +513,21 @@ try {
   await manualRow.getByText('Ruční', { exact: true }).waitFor();
   assert.equal(await historyRows.count(), rowsBeforeManual + 1);
   assert.equal(await manualRow.getByText(/\.zip/).count(), 0);
-  assert.equal(await manualRow.getByText(/Integrita|Obnova/).count(), 0);
+
+  // Verify uniform pill width between Ruční and Automatická badges on 1440px, and centered Typ/Velikost/Akce headers
+  const badgeWidths = await page.evaluate(() => {
+    const manualBadge = document.querySelector('.backup-history-table tbody tr td:nth-child(2) .ui-status-pill');
+    const autoBadge = Array.from(document.querySelectorAll('.backup-history-table tbody tr td:nth-child(2) .ui-status-pill'))
+      .find((el) => el.textContent?.trim() === 'Automatická');
+    const thAligns = Array.from(document.querySelectorAll('.backup-history-table thead th')).map((th) => getComputedStyle(th).textAlign);
+    return {
+      manualW: manualBadge ? Math.round(manualBadge.getBoundingClientRect().width) : null,
+      autoW: autoBadge ? Math.round(autoBadge.getBoundingClientRect().width) : null,
+      thAligns,
+    };
+  });
+  assert.ok(badgeWidths.manualW && badgeWidths.manualW === badgeWidths.autoW, `Badges must have uniform fixed width: ${JSON.stringify(badgeWidths)}`);
+  assert.deepEqual(badgeWidths.thAligns.slice(1), ['center', 'center', 'center']);
 
   // Reload page, capture exact history snapshot & verify re-download from manual row
   await page.reload();
@@ -506,75 +536,101 @@ try {
   assert.equal(historySnapshotBeforeLoad.length, rowsBeforeManual + 1);
 
   const manualHistDlPromise = page.waitForEvent('download');
-  await historyRows.filter({ hasText: 'Ruční' }).first().getByRole('link', { name: /^Stáhnout/ }).click();
+  await historyRows.filter({ hasText: 'Ruční' }).first().getByRole('button', { name: /^Stáhnout/ }).click();
   const manualHistDl = await manualHistDlPromise;
   assert.equal(manualHistDl.suggestedFilename(), manualFilename);
   assert.equal(sha256(await readFile(await manualHistDl.path())), sha256(manualZipBuf));
 
-  // Open "Načíst zálohu" drawer -> test corrupted ZIP -> load the same downloaded manual ZIP -> verify restore -> history stays identical
-  await backupPanel.getByRole('button', { name: 'Načíst zálohu' }).click();
-  const loadDrawer = page.getByRole('dialog', { name: 'Načíst zálohu' });
-  await loadDrawer.waitFor();
+  // Mutate customer name & delete one managed file AFTER creating manualZipPath so live restore proves rollback to backup state
+  await apiJson(srcProc.apiUrl, srcProc.token, 'PUT', `/customers/${customer.id}`, { name: 'Jan Po Záloze Temp' });
+  await rm(jpgDiskPath, { force: true });
+
+  // Open "Nahrát a obnovit zálohu" drawer via keyboard -> check initial focus -> test corrupted ZIP -> load valid ZIP -> test cancel cleanup
+  const openRestoreBtn = backupPanel.getByRole('button', { name: 'Nahrát a obnovit zálohu' });
+  await openRestoreBtn.focus();
+  await page.keyboard.press('Enter');
+  const restoreDrawer = page.getByRole('dialog', { name: 'Nahrát a obnovit zálohu' });
+  await restoreDrawer.waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('Vybrat ZIP archiv'));
 
   const corruptedPath = path.join(workDir, 'corrupted-ui.zip');
   const corruptedPayload = Buffer.from(manualZipBuf);
   corruptedPayload[Math.floor(corruptedPayload.length / 2)] ^= 0xff;
   await writeFile(corruptedPath, corruptedPayload);
 
-  const fileInput = loadDrawer.locator('input[type="file"]');
+  const fileInput = restoreDrawer.locator('input[type="file"]');
   await fileInput.setInputFiles(corruptedPath);
-  await loadDrawer.getByRole('alert').filter({ hasText: 'Zálohu se nepodařilo použít' }).waitFor();
+  const corruptAlert = restoreDrawer.getByRole('alert').filter({ hasText: 'se nepodařilo použít' });
+  await corruptAlert.waitFor();
+  assert.equal(/EOCD/.test(await corruptAlert.innerText()), false);
   assert.equal((await readdir(path.join(backupDir, '.verify-staging'))).length, 0);
 
-  // Load valid manual-created.zip
+  // Load valid manual-created.zip and cancel first to verify staging cleanup & zero history change
   await fileInput.setInputFiles(manualZipPath);
-  const loadedRegion = loadDrawer.getByRole('region', { name: 'Načtená záloha' });
+  const loadedRegion = restoreDrawer.getByRole('region', { name: 'Načtená záloha' });
   await loadedRegion.waitFor();
   await loadedRegion.getByText('manual-created.zip', { exact: true }).waitFor();
   await loadedRegion.getByText(/Archiv obsahuje 1 externí odkaz/).waitFor();
-  assert.equal(await loadDrawer.getByText(/Použita|rental-full-zip-v2|SHA/).count(), 0);
   assert.equal((await readdir(path.join(backupDir, '.verify-staging'))).length, 2);
 
-  // Check mobile 390px inside open drawer (light & dark)
+  // Check mobile 390px inside open drawer
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Run isolated restore check inside drawer
-  await loadDrawer.getByRole('button', { name: 'Ověřit obnovu' }).click();
-  const restoreResultSection = loadDrawer.getByRole('region', { name: 'Výsledek zkušební obnovy' });
-  await restoreResultSection.waitFor();
-  await restoreResultSection.getByText('Zkušební obnova dokončena', { exact: true }).waitFor();
-  assert.equal(await loadDrawer.getByText(/\bPoužita\b/).count(), 0);
+  await restoreDrawer.getByRole('button', { name: 'Zrušit', exact: true }).click();
+  await restoreDrawer.waitFor({ state: 'hidden' });
   assert.equal((await readdir(path.join(backupDir, '.verify-staging'))).length, 0);
 
-  await loadDrawer.getByRole('button', { name: 'Zavřít', exact: true }).click();
-  await loadDrawer.waitFor({ state: 'hidden' });
+  // Verify pre-restore audit events (created manual ZIP, download, and staged upload) before DB rollback
+  await page.goto(`${srcProc.baseUrl}/settings?tab=audit`);
+  const preRestoreAuditSection = page.getByRole('region', { name: 'Důležité změny' });
+  await preRestoreAuditSection.getByText('Ruční vytvoření zálohy').first().waitFor();
+  await preRestoreAuditSection.getByText('Načtení zálohy ke kontrole').first().waitFor();
+  await preRestoreAuditSection.getByText('Stažení zálohy').first().waitFor();
+  assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(await preRestoreAuditSection.innerText()), false);
+  await page.goto(`${srcProc.baseUrl}/settings?tab=backup`);
+  await openRestoreBtn.waitFor();
 
-  // Verify canceling loaded ZIP cleans temporary files
-  await backupPanel.getByRole('button', { name: 'Načíst zálohu' }).click();
-  await loadDrawer.waitFor();
-  await loadDrawer.locator('input[type="file"]').setInputFiles(manualZipPath);
-  await loadDrawer.getByRole('region', { name: 'Načtená záloha' }).waitFor();
-  assert.equal((await readdir(path.join(backupDir, '.verify-staging'))).length, 2);
-  await loadDrawer.getByRole('button', { name: 'Zrušit', exact: true }).click();
-  await loadDrawer.waitFor({ state: 'hidden' });
+  // Re-open, load manual-created.zip, test wrong password (keeps card + stays logged in), then restore with correct password!
+  await openRestoreBtn.click();
+  await restoreDrawer.waitFor();
+  await restoreDrawer.locator('input[type="file"]').setInputFiles(manualZipPath);
+  await loadedRegion.waitFor();
+
+  const pwInput = restoreDrawer.getByLabel('Heslo správce pro potvrzení');
+  await pwInput.fill('Spatne-Heslo-123');
+  await restoreDrawer.getByRole('button', { name: 'Obnovit data ze zálohy' }).click();
+  await restoreDrawer.getByRole('alert').filter({ hasText: 'Nesprávné heslo správce.' }).waitFor();
+  await loadedRegion.waitFor();
+
+  await pwInput.fill(adminPassword);
+  await restoreDrawer.getByRole('button', { name: 'Obnovit data ze zálohy' }).click();
+  const restoreResultSection = restoreDrawer.getByRole('region', { name: 'Výsledek obnovy' });
+  await restoreResultSection.waitFor({ timeout: 60000 });
+  await restoreResultSection.getByText('Záloha byla obnovena', { exact: true }).waitFor();
   assert.equal((await readdir(path.join(backupDir, '.verify-staging'))).length, 0);
 
-  // History MUST stay completely identical after load, verify and cancel
-  await page.reload();
-  await historyRows.first().waitFor();
-  assert.deepEqual(await historyRows.allInnerTexts(), historySnapshotBeforeLoad);
-  assert.equal(await backupPanel.getByText(/Nahraná/).count(), 0);
+  // Re-login after session revocation via UI
+  await restoreDrawer.getByRole('button', { name: 'Přihlásit se znovu' }).click();
+  await page.waitForURL('**/login');
+  await page.getByLabel('E-mail nebo uživatelské jméno').fill(adminEmail);
+  await page.getByLabel('Heslo', { exact: true }).fill(adminPassword);
+  await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
+  await page.waitForURL('**/dashboard', { waitUntil: 'commit' });
+  await page.getByRole('main').waitFor();
 
-  // Check Důležité změny audit events for backup actions (actor, filename, result; zero UUIDs)
+  // Verify live restored customer name, documents + SHA-256, and PPD fidelity directly on srcProc
+  await page.goto(`${srcProc.baseUrl}/customers/${customer.id}`);
+  await page.getByRole('heading', { name: 'Jan Přejmenovaný E2E' }).waitFor();
+  assert.equal(await page.getByText('Jan Po Záloze Temp').count(), 0);
+  await page.getByText(/1\s*000\s*Kč/).first().waitFor();
+
+  // Check Důležité změny audit events after live restore (Obnova aplikace ze zálohy + historical Stažení zálohy inside backup; zero UUIDs)
   await page.goto(`${srcProc.baseUrl}/settings?tab=audit`);
   const auditSection = page.getByRole('region', { name: 'Důležité změny' });
-  await auditSection.getByText('Ruční vytvoření zálohy').first().waitFor();
-  await auditSection.getByText('Načtení zálohy ke kontrole').first().waitFor();
-  await auditSection.getByText('Zkušební obnova zálohy').first().waitFor();
+  await auditSection.getByText('Obnova aplikace ze zálohy').first().waitFor();
   await auditSection.getByText('Stažení zálohy').first().waitFor();
-  await auditSection.getByText('manual-created.zip').first().waitFor();
   const auditText = await auditSection.innerText();
   assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(auditText), false);
 

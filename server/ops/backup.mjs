@@ -724,6 +724,28 @@ async function stageAndBuildFullZip({
   }
 }
 
+export async function createDatabaseDumpBackup({ databaseUrl, destination }) {
+  if (!databaseUrl || !path.isAbsolute(destination)) {
+    throw new Error('DATABASE_URL and an absolute destination path are required.');
+  }
+  await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
+  const partial = `${destination}.${process.pid}.${Date.now()}.tmp.dump`;
+  const dump = client('pg_dump', ['--format=custom', '--no-owner', '--no-acl'], databaseUrl);
+  try {
+    await Promise.all([
+      pipeline(dump.child.stdout, createWriteStream(partial, { mode: 0o600, flags: 'wx' })),
+      dump.done,
+    ]);
+    await chmod(partial, 0o600);
+    await rename(partial, destination);
+    return { file: destination, bytes: (await stat(destination)).size };
+  } catch (error) {
+    dump.child.kill();
+    await rm(partial, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
 export async function createManualZipBackup({
   databaseUrl,
   directory,

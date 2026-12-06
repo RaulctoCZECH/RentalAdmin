@@ -10,6 +10,7 @@ import {
   BackupValidationError,
   MissingAttachmentsError,
   createBackup,
+  createDatabaseDumpBackup,
   createDownloadZip,
   createManualZipBackup,
   inspectBackupZip,
@@ -436,6 +437,86 @@ export async function runBackupCycle({
   }
 }
 
+async function publishManualEntryToState({
+  directory,
+  rawState,
+  currentState,
+  created,
+  recordedAt,
+  retainManual = RETAIN_MANUAL_ZIPS,
+  nowMs,
+}) {
+  const entry = normalizeHistoryEntry({
+    filename: created.filename,
+    kind: 'manual',
+    slotKey: null,
+    createdAt: created.createdAt,
+    recordedAt,
+    size: created.bytes,
+    sha256: created.sha256,
+    format: created.manifest?.format ?? 'rental-full-zip-v2',
+    appVersion: created.manifest?.appVersion ?? null,
+    schemaVersion: created.schemaVersion ?? null,
+    counts: summarizeManifestCounts(created.manifest),
+    integrityVerifiedAt: created.verifiedAt,
+    restoreVerifiedAt: null,
+    managedAttachments: created.managedAttachments,
+    embeddedAttachments: created.embeddedAttachments,
+    externalUrls: created.externalUrls,
+  });
+
+  const { kept, evicted } = computeNextRetentionHistory(currentState.history, entry, {
+    automatic: RETAIN_WEEKLY_ZIPS,
+    manual: retainManual,
+  });
+
+  const rawVerifiedKind = rawState?.verifiedBackupFilename
+    ? inferBackupKind(rawState.verifiedBackupFilename, rawState.verifiedBackupKind)
+    : null;
+  const cleanedVerificationFields = rawVerifiedKind === 'uploaded'
+    ? {
+        verifiedAt: currentState.verifiedAt,
+        verifiedBackupAt: currentState.verifiedBackupAt,
+        verifiedBackupFilename: currentState.verifiedBackupFilename,
+        verifiedBackupKind: currentState.verifiedBackupKind,
+      }
+    : {};
+
+  const nextRaw = {
+    ...rawState,
+    ...cleanedVerificationFields,
+    lastManualAttempt: {
+      at: recordedAt,
+      status: 'success',
+      stage: null,
+      message: null,
+      missingAttachments: [],
+    },
+    history: kept,
+  };
+
+  await writeStatusAtomic(directory, nextRaw);
+
+  const keptZips = new Set(kept.map((item) => item.filename));
+  for (const old of evicted) {
+    if (old?.filename && inferBackupKind(old.filename, old.kind) !== 'uploaded' && !keptZips.has(old.filename)) {
+      await rm(path.join(directory, old.filename), { force: true }).catch(() => {});
+    }
+  }
+  const dirEntries = await readdir(directory);
+  for (const name of dirEntries) {
+    if (isValidBackupZipName(name) && inferBackupKind(name) === 'manual' && !keptZips.has(name)) {
+      await rm(path.join(directory, name), { force: true }).catch(() => {});
+    }
+  }
+
+  const normalized = normalizeBackupState(nextRaw, nowMs);
+  return {
+    backup: normalized.history.find((item) => item.filename === entry.filename) ?? entry,
+    state: normalized,
+  };
+}
+
 export async function runManualBackup({
   databaseUrl = process.env.DATABASE_URL,
   directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
@@ -472,75 +553,20 @@ export async function runManualBackup({
       createdFile = created.file;
 
       const recordedAt = now ? effectiveNow.toISOString() : new Date().toISOString();
-      const entry = normalizeHistoryEntry({
-        filename: created.filename,
-        kind: 'manual',
-        slotKey: null,
-        createdAt: created.createdAt,
+      const published = await publishManualEntryToState({
+        directory,
+        rawState,
+        currentState,
+        created,
         recordedAt,
-        size: created.bytes,
-        sha256: created.sha256,
-        format: created.manifest?.format ?? 'rental-full-zip-v2',
-        appVersion: created.manifest?.appVersion ?? null,
-        schemaVersion: created.schemaVersion ?? null,
-        counts: summarizeManifestCounts(created.manifest),
-        integrityVerifiedAt: created.verifiedAt,
-        restoreVerifiedAt: null,
-        managedAttachments: created.managedAttachments,
-        embeddedAttachments: created.embeddedAttachments,
-        externalUrls: created.externalUrls,
+        retainManual,
+        nowMs: effectiveNow.getTime(),
       });
 
-      const { kept, evicted } = computeNextRetentionHistory(currentState.history, entry, {
-        automatic: RETAIN_WEEKLY_ZIPS,
-        manual: retainManual,
-      });
-
-      const rawVerifiedKind = rawState?.verifiedBackupFilename
-        ? inferBackupKind(rawState.verifiedBackupFilename, rawState.verifiedBackupKind)
-        : null;
-      const cleanedVerificationFields = rawVerifiedKind === 'uploaded'
-        ? {
-            verifiedAt: currentState.verifiedAt,
-            verifiedBackupAt: currentState.verifiedBackupAt,
-            verifiedBackupFilename: currentState.verifiedBackupFilename,
-            verifiedBackupKind: currentState.verifiedBackupKind,
-          }
-        : {};
-
-      const nextRaw = {
-        ...rawState,
-        ...cleanedVerificationFields,
-        lastManualAttempt: {
-          at: recordedAt,
-          status: 'success',
-          stage: null,
-          message: null,
-          missingAttachments: [],
-        },
-        history: kept,
-      };
-
-      await writeStatusAtomic(directory, nextRaw);
-
-      const keptZips = new Set(kept.map((item) => item.filename));
-      for (const old of evicted) {
-        if (old?.filename && inferBackupKind(old.filename, old.kind) !== 'uploaded' && !keptZips.has(old.filename)) {
-          await rm(path.join(directory, old.filename), { force: true }).catch(() => {});
-        }
-      }
-      const dirEntries = await readdir(directory);
-      for (const name of dirEntries) {
-        if (isValidBackupZipName(name) && inferBackupKind(name) === 'manual' && !keptZips.has(name)) {
-          await rm(path.join(directory, name), { force: true }).catch(() => {});
-        }
-      }
-
-      const normalized = normalizeBackupState(nextRaw, effectiveNow.getTime());
       return {
         ok: true,
-        backup: normalized.history.find((item) => item.filename === entry.filename) ?? entry,
-        state: normalized,
+        backup: published.backup,
+        state: published.state,
       };
     } catch (error) {
       if (createdFile) {
@@ -699,17 +725,12 @@ export async function stageUploadedBackup({
   }
 }
 
-export async function verifyStagedBackupRestore({
-  databaseUrl = process.env.DATABASE_URL,
-  verifyDatabaseUrl = process.env.BACKUP_VERIFY_DATABASE_URL || process.env.DATABASE_URL,
-  directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
+async function resolveValidatedStagedBackup({
+  directory,
   uploadToken,
-  ownerUserId = null,
-  now,
-} = {}) {
-  const effectiveNow = now ? new Date(now) : new Date();
-  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime()).catch(() => {});
-
+  ownerUserId,
+  effectiveNow,
+}) {
   if (!isValidStagingToken(uploadToken)) {
     return { ok: false, notFound: true, error: 'Neplatný identifikátor načtené zálohy.' };
   }
@@ -736,7 +757,7 @@ export async function verifyStagedBackupRestore({
   }
 
   if (ownerUserId && meta?.ownerUserId && meta.ownerUserId !== ownerUserId) {
-    return { ok: false, forbidden: true, error: 'K ověření tohoto načteného archivu nemáte oprávnění.' };
+    return { ok: false, forbidden: true, error: 'K tomuto načtenému archivu nemáte oprávnění.' };
   }
 
   const expiresMs = Date.parse(meta?.expiresAt);
@@ -750,6 +771,39 @@ export async function verifyStagedBackupRestore({
       error: 'Platnost načteného archivu vypršela. Načtěte ZIP soubor znovu.',
     };
   }
+
+  return { ok: true, meta, metaPath, zipPath };
+}
+
+async function copyTree(srcDir, dstDir) {
+  await mkdir(dstDir, { recursive: true, mode: 0o700 });
+  const entries = await readdir(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(srcDir, entry.name);
+    const dstPath = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) {
+      await copyTree(srcPath, dstPath);
+    } else if (entry.isFile()) {
+      await copyFile(srcPath, dstPath);
+      await chmod(dstPath, 0o600);
+    }
+  }
+}
+
+export async function verifyStagedBackupRestore({
+  databaseUrl = process.env.DATABASE_URL,
+  verifyDatabaseUrl = process.env.BACKUP_VERIFY_DATABASE_URL || process.env.DATABASE_URL,
+  directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
+  uploadToken,
+  ownerUserId = null,
+  now,
+} = {}) {
+  const effectiveNow = now ? new Date(now) : new Date();
+  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime()).catch(() => {});
+
+  const staged = await resolveValidatedStagedBackup({ directory, uploadToken, ownerUserId, effectiveNow });
+  if (!staged.ok) return staged;
+  const { meta, metaPath, zipPath } = staged;
 
   return withBackupLock(databaseUrl, async ({ busy }) => {
     if (busy) {
@@ -785,6 +839,247 @@ export async function verifyStagedBackupRestore({
       await rm(metaPath, { force: true }).catch(() => {});
     }
   });
+}
+
+export async function applyStagedBackupRestore({
+  databaseUrl = process.env.DATABASE_URL,
+  directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
+  attachmentsDir = process.env.ATTACHMENTS_DIR || '/var/lib/rental/attachments',
+  uploadToken,
+  ownerUserId = null,
+  now,
+  validateStagedDatabase,
+  onBeforeDbSwap,
+  onAfterDbSwap,
+} = {}) {
+  const effectiveNow = now ? new Date(now) : new Date();
+  await cleanupExpiredStagedBackups(directory, effectiveNow.getTime()).catch(() => {});
+
+  const staged = await resolveValidatedStagedBackup({ directory, uploadToken, ownerUserId, effectiveNow });
+  if (!staged.ok) return staged;
+  const { meta, metaPath, zipPath } = staged;
+
+  if (!databaseUrl) {
+    return { ok: false, filename: meta.originalFilename, error: 'Chybí připojení k databázi.' };
+  }
+
+  const dbUrlObj = new URL(databaseUrl);
+  const liveDbName = decodeURIComponent(dbUrlObj.pathname.slice(1));
+  if (!/^[a-zA-Z0-9_]+$/.test(liveDbName) || ['postgres', 'template0', 'template1'].includes(liveDbName)) {
+    return { ok: false, filename: meta.originalFilename, error: 'Název cílové databáze neumožňuje bezpečnou obnovu.' };
+  }
+
+  const maintUrlObj = new URL(databaseUrl);
+  maintUrlObj.pathname = '/postgres';
+  const maintUrl = maintUrlObj.toString();
+
+  let maintConn = postgres(maintUrl, { max: 1, onnotice: () => {} });
+  let maintLockHeld = false;
+  let liveLockConn = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  let liveLockHeld = false;
+
+  const stagedDbName = `restore_live_${randomBytes(8).toString('hex')}`;
+  const prevLiveDbName = `restore_prev_${randomBytes(6).toString('hex')}`;
+  const stagedAttDir = await mkdtemp(path.join(tmpdir(), 'rental-live-restore-att-'));
+  await chmod(stagedAttDir, 0o700);
+
+  let dbRenamed = false;
+  let stagedRenamed = false;
+  let swapHookCalled = false;
+  let keepStagingOnError = false;
+
+  const terminateDbs = async (names) => {
+    await maintConn`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ANY(${names}) AND pid <> pg_backend_pid()`;
+  };
+
+  try {
+    const [maintLock] = await maintConn`SELECT pg_try_advisory_lock(${BACKUP_RUN_LOCK_KEY}) AS locked`;
+    if (!maintLock?.locked) {
+      keepStagingOnError = true;
+      return {
+        ok: false,
+        busy: true,
+        error: 'Právě probíhá jiná operace se zálohou. Zkuste to prosím za chvíli.',
+      };
+    }
+    maintLockHeld = true;
+
+    const [liveLock] = await liveLockConn`SELECT pg_try_advisory_lock(${BACKUP_RUN_LOCK_KEY}) AS locked`;
+    if (!liveLock?.locked) {
+      keepStagingOnError = true;
+      return {
+        ok: false,
+        busy: true,
+        error: 'Právě probíhá jiná operace se zálohou. Zkuste to prosím za chvíli.',
+      };
+    }
+    liveLockHeld = true;
+
+    // Phase 1: Full restore and verification into a fresh staging DB & attachments dir.
+    const restored = await restoreBackup({
+      databaseUrl,
+      file: zipPath,
+      database: stagedDbName,
+      expectedSha256: meta.sha256,
+      attachmentsDir: stagedAttDir,
+    });
+
+    const stagedUrlObj = new URL(databaseUrl);
+    stagedUrlObj.pathname = `/${stagedDbName}`;
+    await validateStagedDatabase?.(stagedUrlObj.toString());
+    const stagedCheckConn = postgres(stagedUrlObj.toString(), { max: 1, onnotice: () => {} });
+    try {
+      const [adminRow] = await stagedCheckConn`SELECT count(*)::int AS cnt FROM users WHERE role = 'admin' AND disabled_at IS NULL`;
+      if (!adminRow || Number(adminRow.cnt) < 1) {
+        throw new Error('Archiv neobsahuje žádný aktivní účet správce.');
+      }
+    } finally {
+      await stagedCheckConn.end().catch(() => {});
+    }
+
+    // Phase 2: Automatic safety backup of the current state before overwriting.
+    let safetyBackupFilename = null;
+    try {
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      const rawState = await readBackupState(directory);
+      const currentState = normalizeBackupState(rawState, effectiveNow.getTime());
+      const created = await createManualZipBackup({
+        databaseUrl,
+        directory,
+        attachmentsDir,
+        now: effectiveNow,
+      });
+      const recordedAt = (now ? effectiveNow : new Date()).toISOString();
+      const published = await publishManualEntryToState({
+        directory,
+        rawState,
+        currentState,
+        created,
+        recordedAt,
+        retainManual: RETAIN_MANUAL_ZIPS,
+        nowMs: effectiveNow.getTime(),
+      });
+      safetyBackupFilename = published.backup.filename;
+    } catch (safetyError) {
+      if (safetyError instanceof MissingAttachmentsError) {
+        const stamp = effectiveNow.toISOString().replace(/[:.]/g, '-');
+        const dumpPath = path.join(directory, '.pre-restore-safety', `pre-restore-${stamp}.dump`);
+        await createDatabaseDumpBackup({ databaseUrl, destination: dumpPath });
+      } else {
+        throw safetyError;
+      }
+    }
+
+    // Phase 3: Atomic database & managed attachments swap with rollback on failure.
+    swapHookCalled = true;
+    await onBeforeDbSwap?.();
+
+    if (liveLockHeld) {
+      await liveLockConn`SELECT pg_advisory_unlock(${BACKUP_RUN_LOCK_KEY})`.catch(() => {});
+      liveLockHeld = false;
+    }
+    await liveLockConn.end().catch(() => {});
+    liveLockConn = null;
+
+    await terminateDbs([liveDbName, stagedDbName]);
+    await maintConn.unsafe(`ALTER DATABASE "${liveDbName}" RENAME TO "${prevLiveDbName}"`);
+    dbRenamed = true;
+    try {
+      await terminateDbs([stagedDbName]);
+      await maintConn.unsafe(`ALTER DATABASE "${stagedDbName}" RENAME TO "${liveDbName}"`);
+      stagedRenamed = true;
+    } catch (renameErr) {
+      await terminateDbs([liveDbName, prevLiveDbName]).catch(() => {});
+      await maintConn.unsafe(`ALTER DATABASE "${prevLiveDbName}" RENAME TO "${liveDbName}"`).catch(() => {});
+      dbRenamed = false;
+      throw renameErr;
+    }
+
+    if (restored.format === 'rental-full-zip-v2' && attachmentsDir) {
+      const resolvedLiveAtt = path.resolve(attachmentsDir);
+      await mkdir(resolvedLiveAtt, { recursive: true, mode: 0o700 });
+      const prevAttDir = path.join(resolvedLiveAtt, `.restore-prev-${randomBytes(6).toString('hex')}`);
+      await mkdir(prevAttDir, { recursive: true, mode: 0o700 });
+      const movedNames = [];
+      let allOriginalsMoved = false;
+      try {
+        const existingEntries = await readdir(resolvedLiveAtt);
+        for (const name of existingEntries) {
+          if (name.startsWith('.')) continue;
+          await rename(path.join(resolvedLiveAtt, name), path.join(prevAttDir, name));
+          movedNames.push(name);
+        }
+        allOriginalsMoved = true;
+        await copyTree(stagedAttDir, resolvedLiveAtt);
+      } catch (attErr) {
+        try {
+          const partialEntries = allOriginalsMoved ? await readdir(resolvedLiveAtt) : [];
+          for (const name of partialEntries) {
+            if (name.startsWith('.')) continue;
+            await rm(path.join(resolvedLiveAtt, name), { recursive: true, force: true }).catch(() => {});
+          }
+          for (const name of movedNames) {
+            await rename(path.join(prevAttDir, name), path.join(resolvedLiveAtt, name));
+          }
+          await rm(prevAttDir, { recursive: true, force: true }).catch(() => {});
+        } catch {
+          // Preserve the remaining originals in prevAttDir for recovery.
+        }
+        if (stagedRenamed && dbRenamed) {
+          await terminateDbs([liveDbName, prevLiveDbName]).catch(() => {});
+          await maintConn.unsafe(`ALTER DATABASE "${liveDbName}" RENAME TO "${stagedDbName}"`).catch(() => {});
+          await maintConn.unsafe(`ALTER DATABASE "${prevLiveDbName}" RENAME TO "${liveDbName}"`).catch(() => {});
+          stagedRenamed = false;
+          dbRenamed = false;
+        }
+        throw attErr;
+      }
+      await rm(prevAttDir, { recursive: true, force: true }).catch(() => {});
+    }
+
+    await maintConn.unsafe(`DROP DATABASE IF EXISTS "${prevLiveDbName}" WITH (FORCE)`).catch(() => {});
+    const restoredAt = (now ? effectiveNow : new Date()).toISOString();
+    return {
+      ok: true,
+      filename: meta.originalFilename,
+      createdAt: meta.createdAt ?? null,
+      restoredAt,
+      safetyBackupFilename,
+      restored,
+    };
+  } catch (error) {
+    const message = sanitizeFailureMessage(error);
+    return {
+      ok: false,
+      filename: meta.originalFilename,
+      error: /[áčďéěíňóřšťúůýž]/i.test(message)
+        ? message
+        : `Obnova databáze ze zálohy selhala: ${message}`,
+    };
+  } finally {
+    if (!stagedRenamed) {
+      await terminateDbs([stagedDbName]).catch(() => {});
+      await maintConn.unsafe(`DROP DATABASE IF EXISTS "${stagedDbName}" WITH (FORCE)`).catch(() => {});
+    }
+    if (swapHookCalled) {
+      await onAfterDbSwap?.().catch(() => {});
+    }
+    if (liveLockConn) {
+      if (liveLockHeld) {
+        await liveLockConn`SELECT pg_advisory_unlock(${BACKUP_RUN_LOCK_KEY})`.catch(() => {});
+      }
+      await liveLockConn.end().catch(() => {});
+    }
+    if (maintLockHeld) {
+      await maintConn`SELECT pg_advisory_unlock(${BACKUP_RUN_LOCK_KEY})`.catch(() => {});
+    }
+    await maintConn.end().catch(() => {});
+    await rm(stagedAttDir, { recursive: true, force: true }).catch(() => {});
+    if (!keepStagingOnError) {
+      await rm(zipPath, { force: true }).catch(() => {});
+      await rm(metaPath, { force: true }).catch(() => {});
+    }
+  }
 }
 
 function isValidBackupNameForPrune(name) {

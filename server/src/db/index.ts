@@ -9,14 +9,28 @@ if (!connectionString) {
   throw new Error('DATABASE_URL environment variable is not set');
 }
 
-// Connection for queries (pool)
-const queryClient = postgres(connectionString, {
-  max: 10,
-  idle_timeout: 20,
-  connect_timeout: 10,
+function buildQueryClient() {
+  return postgres(connectionString!, {
+    max: 10,
+    idle_timeout: 20,
+    connect_timeout: 10,
+  });
+}
+
+// Connection for queries (pool); swapped atomically during a live backup restore.
+let queryClient = buildQueryClient();
+let currentRootDb = drizzle(queryClient, { schema });
+
+export const rootDb: typeof currentRootDb = new Proxy(currentRootDb, {
+  get(_target, property) {
+    const value = Reflect.get(currentRootDb, property);
+    return typeof value === 'function' ? value.bind(currentRootDb) : value;
+  },
+  has(_target, property) {
+    return property in currentRootDb;
+  },
 });
 
-export const rootDb = drizzle(queryClient, { schema });
 // All operations inside a write request use the same connection and transaction.
 export const db = new Proxy(rootDb, {
   get(target, property) {
@@ -27,9 +41,21 @@ export const db = new Proxy(rootDb, {
     return typeof value === 'function' ? value.bind(receiver) : value;
   },
 });
+
 export const closeDatabase = () => queryClient.end();
 
+/** Close pooled connections before swapping the live database during backup restore. */
+export async function suspendDatabasePool(): Promise<void> {
+  await queryClient.end({ timeout: 2 }).catch(() => {});
+}
+
+/** Recreate pooled database connections against the newly restored live database. */
+export function resumeDatabasePool(): void {
+  queryClient = buildQueryClient();
+  currentRootDb = drizzle(queryClient, { schema });
+}
+
 // Separate connection for migrations (single, non-pooled)
-export function createMigrationClient() {
-  return postgres(connectionString!, { max: 1 });
+export function createMigrationClient(databaseUrl = connectionString!) {
+  return postgres(databaseUrl, { max: 1 });
 }
