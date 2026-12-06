@@ -13,6 +13,7 @@ import {
 } from '../shared/access.js';
 import { getBuiltInUserRole, logAccess, revokeAccessSessions } from '../services/access.service.js';
 import {
+  canAccessAuditTargetKind,
   listReadableAuditEvents,
   resolveAuditEventTarget,
   type AuditCategory,
@@ -149,27 +150,33 @@ export default async function accessRoutes(app: FastifyInstance) {
     };
   });
 
-  app.get<{ Querystring: { cursor?: string; limit?: string; category?: string; q?: string } }>('/audit', async request => {
-    const rawLimit = Number(request.query.limit ?? 30);
-    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100) : 30;
-    const rawCursor = request.query.cursor ? Number(request.query.cursor) : undefined;
-    const cursor = rawCursor && Number.isFinite(rawCursor) && rawCursor > 0 ? Math.trunc(rawCursor) : undefined;
+  const auditCursor = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.int().max(2147483647));
+  app.get<{ Querystring: { cursor?: string; limit?: string; category?: string; q?: string } }>('/audit', async (request, reply) => {
+    const pagination = z.object({ cursor: auditCursor.optional(), limit: z.string().regex(/^[1-9]\d{0,2}$/).transform(Number).pipe(z.int().max(100)).optional() }).safeParse(request.query);
+    if (!pagination.success) return reply.code(400).send({ error: 'Neplatný rozsah výpisu důležitých změn.' });
+    const { cursor, limit = 30 } = pagination.data;
     const allowedCategories = new Set<AuditCategory>(['accounts', 'payments', 'adjustments', 'organization']);
     const category = allowedCategories.has(request.query.category as AuditCategory)
       ? (request.query.category as AuditCategory)
       : undefined;
     const query = typeof request.query.q === 'string' ? request.query.q : undefined;
-    return listReadableAuditEvents({ cursor, limit, category, query });
+    return listReadableAuditEvents({ cursor, limit, category, query, access: request.access });
   });
 
   app.get<{ Params: { eventNumber: string }; Querystring: { kind?: string } }>('/audit/:eventNumber/target', async (request, reply) => {
-    const eventNumber = Number(request.params.eventNumber);
+    const eventNumber = auditCursor.safeParse(request.params.eventNumber);
     const allowedKinds = new Set<AuditTargetKind>(['payment', 'schedule', 'customer', 'accounts', 'organization']);
     const kind = request.query.kind as AuditTargetKind;
-    if (!Number.isSafeInteger(eventNumber) || eventNumber <= 0 || !allowedKinds.has(kind)) {
+    if (!eventNumber.success || !allowedKinds.has(kind)) {
       return reply.code(400).send({ error: 'Neplatný odkaz na cílový záznam.' });
     }
-    const target = await resolveAuditEventTarget(eventNumber, kind);
+    if (!canAccessAuditTargetKind(request.access, kind)) {
+      return reply.code(403).send({ error: 'K této operaci nemáte oprávnění.' });
+    }
+    const target = await resolveAuditEventTarget(eventNumber.data, kind, request.access);
+    if (target && 'forbidden' in target) {
+      return reply.code(403).send({ error: 'K této operaci nemáte oprávnění.' });
+    }
     if (!target) {
       return reply.code(404).send({ error: 'Cílový záznam již není dostupný.' });
     }
@@ -237,7 +244,7 @@ export default async function accessRoutes(app: FastifyInstance) {
     const permissions = permCheck.permissions;
     const revision = revisionParsed.data;
 
-    await db.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+    await db.execute(sql`SELECT pg_advisory_xact_lock(73190425)`);
 
     if (id === 'user') {
       const before = await getBuiltInUserRole(db);
@@ -337,9 +344,15 @@ export default async function accessRoutes(app: FastifyInstance) {
     const params = idParam.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: 'Vestavěné role nelze smazat.' });
     const { id } = params.data;
-    await db.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
-    const [assigned] = await db.execute(sql`SELECT id FROM users WHERE access_role_id = ${id} LIMIT 1`);
+    await db.execute(sql`SELECT pg_advisory_xact_lock(73190425)`);
+    const [assigned] = await db.execute(sql`SELECT id FROM users WHERE access_role_id = ${id} AND disabled_at IS NULL LIMIT 1`);
     if (assigned) return reply.code(409).send({ error: 'Nejdřív přeřaďte všechny účty na jinou roli.' });
+    await db.execute(sql`
+      UPDATE users
+      SET access_role_id = 'user',
+          updated_at = now()
+      WHERE access_role_id = ${id} AND disabled_at IS NOT NULL
+    `);
     const [role] = await db.execute(sql`
       UPDATE access_roles SET retired_at = now()
       WHERE id = ${id} AND retired_at IS NULL
@@ -359,7 +372,7 @@ export default async function accessRoutes(app: FastifyInstance) {
     if (!await roleExists(nextRole)) {
       return reply.code(400).send({ error: 'Vybraná role nebyla nalezena.' });
     }
-    await db.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+    await db.execute(sql`SELECT pg_advisory_xact_lock(73190425)`);
     const [existing] = await db.execute(sql`SELECT id, role, access_role_id, disabled_at FROM users WHERE lower(email) = ${email} FOR UPDATE`);
     if (existing) {
       const inactive = existing.disabled_at !== null || (existing.role === 'cashier' && !existing.access_role_id);
@@ -419,9 +432,9 @@ export default async function accessRoutes(app: FastifyInstance) {
     if (id === request.user.userId) {
       return reply.code(409).send({ error: 'Vlastní heslo změňte v sekci Můj účet.' });
     }
-    await db.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+    await db.execute(sql`SELECT pg_advisory_xact_lock(73190425)`);
     const [before] = await db.execute(sql`
-      SELECT id, email, full_name, role, access_role_id, disabled_at, must_change_password
+      SELECT id, email, full_name, role, access_role_id, disabled_at, must_change_password, two_factor_enabled
       FROM users WHERE id = ${id} FOR UPDATE
     `);
     if (!before) return reply.code(404).send({ error: 'Účet nebyl nalezen.' });
@@ -434,7 +447,8 @@ export default async function accessRoutes(app: FastifyInstance) {
     if (before.role === 'admin' && !before.must_change_password) {
       const [otherAdmin] = await db.execute(sql`
         SELECT id FROM users
-        WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false AND id <> ${id}
+        WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false
+          AND credentials_verified_at IS NOT NULL AND length(trim(full_name)) >= 2 AND id <> ${id}
         LIMIT 1
       `);
       if (!otherAdmin) {
@@ -474,7 +488,7 @@ export default async function accessRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: 'Vyberte platný účet a roli.' });
     }
     const { id } = params.data;
-    await db.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+    await db.execute(sql`SELECT pg_advisory_xact_lock(73190425)`);
     const [before] = await db.execute(sql`
       SELECT id, email, full_name, role, access_role_id, disabled_at
       FROM users WHERE id = ${id} FOR UPDATE
@@ -490,8 +504,8 @@ export default async function accessRoutes(app: FastifyInstance) {
         ? 'admin'
         : String(before.access_role_id || 'user');
     const nextRoleId = body.data.roleId ?? fallbackRole;
-    if (isHistoricalCashier && nextRoleId === 'admin') {
-      return reply.code(409).send({ error: 'Historický účet lze aktivovat jako Uživatele nebo s vlastní rolí.' });
+    if (before.role !== 'admin' && nextRoleId === 'admin') {
+      return reply.code(409).send({ error: 'Účet nejprve aktivujte s běžnou rolí. Poté může dokončit přihlášení a nastavit dvoufázové ověření.' });
     }
     if (!await roleExists(nextRoleId)) {
       return reply.code(400).send({ error: 'Vybraná role již neexistuje.' });
@@ -556,10 +570,10 @@ export default async function accessRoutes(app: FastifyInstance) {
       seen.add(item.accountId);
     }
 
-    await db.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+    await db.execute(sql`SELECT pg_advisory_xact_lock(73190425)`);
     const roles = await roleMapById();
     const allUsers = await db.execute(sql`
-      SELECT id, email, full_name, role, access_role_id, disabled_at, must_change_password
+      SELECT id, email, full_name, role, access_role_id, disabled_at, must_change_password, two_factor_enabled, credentials_verified_at
       FROM users
       ORDER BY id
       FOR UPDATE
@@ -583,6 +597,12 @@ export default async function accessRoutes(app: FastifyInstance) {
         continue;
       }
       const currentRoleId = target.role === 'admin' ? 'admin' : String(target.access_role_id);
+      if (item.roleId === 'admin' && currentRoleId !== 'admin' && (
+        target.must_change_password || !target.two_factor_enabled || !target.credentials_verified_at || String(target.full_name ?? '').trim().length < 2
+      )) {
+        fieldErrors[item.accountId] = 'Před povýšením musí účet dokončit první přihlášení, mít jméno pro doklady a zapnout dvoufázové ověření.';
+        continue;
+      }
       if (item.expectedRoleId !== undefined && currentRoleId !== item.expectedRoleId) {
         fieldErrors[item.accountId] = 'Role účtu se mezitím změnila. Obnovte seznam.';
         continue;
@@ -603,7 +623,7 @@ export default async function accessRoutes(app: FastifyInstance) {
 
     const remainingWorkingAdmins = allUsers.filter(row => {
       const id = String(row.id);
-      return row.disabled_at === null && !row.must_change_password && plannedRole.get(id) === 'admin';
+      return row.disabled_at === null && !row.must_change_password && row.credentials_verified_at !== null && String(row.full_name ?? '').trim().length >= 2 && plannedRole.get(id) === 'admin';
     }).length;
 
     if (remainingWorkingAdmins < 1) {
@@ -668,10 +688,10 @@ export default async function accessRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: 'Vyberte platný účet a roli.' });
     }
     const { id } = params.data;
-    await db.execute(sql`SELECT pg_advisory_xact_lock(73190423)`);
+    await db.execute(sql`SELECT pg_advisory_xact_lock(73190425)`);
     const roles = await roleMapById();
     const [before] = await db.execute(sql`
-      SELECT id, email, full_name, role, access_role_id, disabled_at, must_change_password
+      SELECT id, email, full_name, role, access_role_id, disabled_at, must_change_password, two_factor_enabled, credentials_verified_at
       FROM users WHERE id = ${id} FOR UPDATE
     `);
     if (!before) return reply.code(404).send({ error: 'Účet nebyl nalezen.' });
@@ -683,6 +703,11 @@ export default async function accessRoutes(app: FastifyInstance) {
     if (!roles.has(nextRoleId)) {
       return reply.code(400).send({ error: 'Vyberte platnou roli.' });
     }
+    if (nextRoleId === 'admin' && currentRoleId !== 'admin' && (
+      before.must_change_password || !before.two_factor_enabled || !before.credentials_verified_at || String(before.full_name ?? '').trim().length < 2
+    )) {
+      return reply.code(409).send({ error: 'Před povýšením musí účet dokončit první přihlášení, mít jméno pro doklady a zapnout dvoufázové ověření.' });
+    }
     const deactivate = Boolean(data.data.deactivate);
     if (!deactivate && before.disabled_at !== null) {
       return reply.code(409).send({ error: 'Deaktivovaný účet nejprve aktivujte akcí Aktivovat účet.' });
@@ -690,7 +715,8 @@ export default async function accessRoutes(app: FastifyInstance) {
     if (before.role === 'admin' && before.disabled_at === null && (nextRoleId !== 'admin' || deactivate)) {
       const [other] = await db.execute(sql`
         SELECT id FROM users
-        WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false AND id <> ${id}
+        WHERE role = 'admin' AND disabled_at IS NULL AND must_change_password = false
+          AND credentials_verified_at IS NOT NULL AND length(trim(full_name)) >= 2 AND id <> ${id}
         LIMIT 1
       `);
       if (!other) return reply.code(409).send({ error: 'Musí zůstat alespoň jeden aktivní Správce.' });

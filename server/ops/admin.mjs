@@ -10,7 +10,7 @@ const query = postgres(url, { max: 1, onnotice: () => {} });
 try {
   const passwordHash = await hash(password);
   await query.begin(async tx => {
-    await tx`SELECT pg_advisory_xact_lock(73190423)`;
+    await tx`SELECT pg_advisory_xact_lock(73190425)`;
     const existing = await tx`SELECT id FROM users WHERE lower(email) = ${email.toLowerCase()}`;
     if ((operation === 'create') === Boolean(existing.length)) throw new Error('Account operation does not match current state; nothing changed.');
     if (operation === 'create') await tx`INSERT INTO users(email, full_name, password_hash, role, must_change_password, initial_password_expires_at, credentials_verified_at) VALUES (${email.toLowerCase()}, ${name.trim()}, ${passwordHash}, 'admin', false, null, now())`;

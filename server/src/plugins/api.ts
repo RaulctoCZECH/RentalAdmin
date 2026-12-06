@@ -1,7 +1,7 @@
 import { allowsRequest, getSessionAccess } from '../services/access.service.js';
 import { dateOnlySchema, moneySchema, sourceMoneySchema } from '../shared/contracts.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { createHash, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { rootDb } from '../db/index.js';
 import { transactionContext, transactionLifecycle, type TransactionLifecycleHooks } from '../db/context.js';
@@ -12,10 +12,16 @@ class RejectedResponse {
 const messages: Record<number, string> = {
   400: 'Zkontrolujte zadané údaje.', 401: 'Přihlaste se prosím znovu.',
   403: 'K této operaci nemáte oprávnění.', 404: 'Požadovaný záznam nebyl nalezen.',
-  409: 'Záznam se mezitím změnil nebo je již zpracován.', 413: 'Nahraný soubor je příliš veliký.',
+  405: 'Tento způsob operace není povolen.', 408: 'Požadavek vypršel. Zkuste to znovu.',
+  409: 'Záznam se mezitím změnil nebo je již zpracován.',
+  410: 'Požadovaný odkaz nebo akce již není k dispozici.',
+  413: 'Nahraný soubor je příliš veliký.', 415: 'Nepodporovaný formát dat požadavku.',
   422: 'Požadavek se nepodařilo zpracovat.', 429: 'Příliš mnoho pokusů. Zkuste to později.',
   500: 'Operaci se nepodařilo dokončit. Zkuste to prosím znovu.',
+  503: 'Služba je dočasně nedostupná. Zkuste to za okamžik.',
 };
+const MAX_IDEMPOTENCY_RESPONSE_BYTES = 1 * 1024 * 1024;
+const VALIDATE_MAX_DEPTH = 20;
 const nonTransactionalBackupRoutes = new Set([
   '/api/settings/backup-create',
   '/api/settings/backup-upload',
@@ -23,7 +29,14 @@ const nonTransactionalBackupRoutes = new Set([
   '/api/settings/backup-verify-restore',
   '/api/settings/backup-restore',
 ]);
-export function registerApi(app: FastifyInstance) {
+const credentialDeliveryRoutes = new Set([
+  '/api/access/accounts',
+  '/api/access/accounts/:id/reset-password',
+  '/api/access/accounts/:id/activate',
+]);
+
+export function registerApi(app: FastifyInstance, jwtSecret: string) {
+  const responseKey = createHash('sha256').update('rental-idempotency-v1\0').update(jwtSecret).digest();
   app.addHook('preSerialization', async (request, reply, payload) => {
     if (!request.url.startsWith('/api/')) return payload;
     if (Buffer.isBuffer(payload) || (payload && typeof (payload as { pipe?: unknown }).pipe === 'function')) {
@@ -33,7 +46,8 @@ export function registerApi(app: FastifyInstance) {
     const body = payload as { error?: unknown; code?: string; fieldErrors?: Record<string, string> } | null;
     const detail = typeof body?.error === 'string' ? body.error : '';
     // Internal errors never expose SQL or implementation details.
-    const message = reply.statusCode < 500 && /[áčďéěíňóřšťúůýž]/i.test(detail) ? detail : messages[reply.statusCode] ?? messages[500];
+    const exposeDetail = (reply.statusCode < 500 || reply.statusCode === 503) && /[áčďéěíňóřšťúůýž]/i.test(detail);
+    const message = exposeDetail ? detail : messages[reply.statusCode] ?? messages[500];
     return { success: false, data: null, error: { code: body?.code ?? `HTTP_${reply.statusCode}`, message }, ...(body?.fieldErrors ? { fieldErrors: body.fieldErrors } : {}) };
   });
 
@@ -41,6 +55,7 @@ export function registerApi(app: FastifyInstance) {
     const methods = Array.isArray(options.method) ? options.method : [options.method];
     if (!methods.some(method => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method))) return;
     if (!options.url.startsWith('/api/') || options.url.startsWith('/api/auth/')) return;
+    if (options.url === '/api/bank/parse') return;
     const handler = options.handler;
     options.handler = async function(request, reply) {
       const key = request.headers['idempotency-key'];
@@ -59,14 +74,17 @@ export function registerApi(app: FastifyInstance) {
         return handler.call(this, request, reply);
       }
       const moneyFields = new Set(['amount', 'monthlyPrice', 'salePrice', 'buyoutPrice', 'directAmount', 'scheduledAmount', 'paidAmount', 'remainingAmount']);
-      const dateFields = new Set(['date', 'startDate', 'endDate', 'returnedAt', 'dueDate', 'periodStartDate', 'periodEndDate', 'paymentDate']);
-      const validate = (value: unknown): string | null => {
+      const dateFields = new Set(['date', 'startDate', 'endDate', 'returnedAt', 'dueDate', 'periodStartDate', 'periodEndDate', 'paymentDate', 'soldAt', 'createdDate']);
+      const validate = (value: unknown, depth = 0, seen = new WeakSet<object>()): string | null => {
         if (!value || typeof value !== 'object') return null;
+        if (depth > VALIDATE_MAX_DEPTH) return 'Zkontrolujte strukturu zadaných údajů.';
+        if (seen.has(value)) return null;
+        seen.add(value);
         for (const [field, item] of Object.entries(value)) {
           const amountSchema = request.url.split('?')[0] === '/api/bank/commit' && field === 'amount' ? sourceMoneySchema : moneySchema;
           if (item != null && item !== '' && moneyFields.has(field) && !amountSchema.safeParse(item).success) return 'Zadejte nezápornou částku v celých korunách.';
           if (item != null && item !== '' && dateFields.has(field) && !dateOnlySchema.safeParse(item).success) return 'Zadejte platné kalendářní datum.';
-          const error = validate(item);
+          const error = validate(item, depth + 1, seen);
           if (error) return error;
         }
         return null;
@@ -110,28 +128,57 @@ export function registerApi(app: FastifyInstance) {
           await tx.execute(sql`SELECT set_config('app.actor_name', ${access.actorName}, true)`);
           await tx.execute(sql`SELECT set_config('app.actor_role_name', ${access.roleName}, true)`);
           await tx.execute(sql`SELECT set_config('app.tx_id', ${txId}, true)`);
+          const permissionScope = JSON.stringify([access.roleId, [...access.permissions].sort()]);
+          const context = Buffer.from(JSON.stringify([scope, fingerprint, permissionScope]));
+          await tx.execute(sql`DELETE FROM api_idempotency WHERE created_at < now() - interval '24 hours'`);
           const rows = await tx.execute(sql`SELECT fingerprint, status_code, response FROM api_idempotency WHERE scope = ${scope}`);
           if (rows.length) {
             if (rows[0].fingerprint !== fingerprint) {
               reply.code(409);
               throw new RejectedResponse({ code: 'IDEMPOTENCY_CONFLICT', error: 'Klíč požadavku již patří jiné operaci.' });
             }
-            reply.code(Number(rows[0].status_code));
-            reply.header('Idempotency-Replayed', 'true');
-            return rows[0].response;
+            const stored = rows[0].response as { ciphertext?: string; iv?: string; tag?: string; credentialsIssued?: boolean; responseTooLarge?: boolean } | null;
+            if (stored?.credentialsIssued) {
+              reply.code(409);
+              throw new RejectedResponse({ code: 'CREDENTIALS_ALREADY_ISSUED', error: 'Operace již proběhla. Pokud počáteční heslo nemáte, vygenerujte nové obnovením přístupu.' });
+            }
+            if (stored?.ciphertext && stored.iv && stored.tag) {
+              try {
+                const decipher = createDecipheriv('aes-256-gcm', responseKey, Buffer.from(stored.iv, 'base64'));
+                decipher.setAAD(context);
+                decipher.setAuthTag(Buffer.from(stored.tag, 'base64'));
+                const decrypted = Buffer.concat([decipher.update(Buffer.from(stored.ciphertext, 'base64')), decipher.final()]);
+                const response: unknown = JSON.parse(decrypted.toString('utf8'));
+                reply.code(Number(rows[0].status_code));
+                reply.header('Idempotency-Replayed', 'true');
+                return response;
+              } catch {
+                // A changed scope or encryption key must never re-run a committed mutation.
+              }
+            }
+            reply.code(409);
+            throw new RejectedResponse({ code: 'IDEMPOTENCY_RESULT_UNAVAILABLE', error: 'Operace již proběhla. Obnovte údaje a zkontrolujte výsledek.' });
           }
           const response = await transactionLifecycle.run(lifecycle, () =>
             transactionContext.run(tx, async () => handler.call(this, request, bufferedReply)),
           );
           if (reply.statusCode >= 400) throw new RejectedResponse(response);
-          const noPersistRoutes = new Set([
-            '/api/access/accounts',
-            '/api/access/accounts/:id/reset-password',
-            '/api/access/accounts/:id/activate',
-          ]);
-          if (noPersistRoutes.has(request.routeOptions.url ?? '')) return response;
-          const serialized = JSON.stringify(response ?? null);
-          await tx.execute(sql`INSERT INTO api_idempotency (scope, fingerprint, status_code, response) VALUES (${scope}, ${fingerprint}, ${reply.statusCode}, ${serialized}::jsonb)`);
+          let stored: { credentialsIssued: true } | { responseTooLarge: true } | { ciphertext: string; iv: string; tag: string };
+          if (credentialDeliveryRoutes.has(request.routeOptions.url ?? '')) {
+            stored = { credentialsIssued: true };
+          } else {
+            const serializedResponse = JSON.stringify(response ?? null);
+            if (Buffer.byteLength(serializedResponse, 'utf8') > MAX_IDEMPOTENCY_RESPONSE_BYTES) {
+              stored = { responseTooLarge: true };
+            } else {
+              const iv = randomBytes(12);
+              const cipher = createCipheriv('aes-256-gcm', responseKey, iv);
+              cipher.setAAD(context);
+              const ciphertext = Buffer.concat([cipher.update(serializedResponse, 'utf8'), cipher.final()]);
+              stored = { ciphertext: ciphertext.toString('base64'), iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64') };
+            }
+          }
+          await tx.execute(sql`INSERT INTO api_idempotency (scope, fingerprint, status_code, response) VALUES (${scope}, ${fingerprint}, ${reply.statusCode}, ${JSON.stringify(stored)}::jsonb)`);
           return response;
         });
         for (const fn of lifecycle.afterCommit) {

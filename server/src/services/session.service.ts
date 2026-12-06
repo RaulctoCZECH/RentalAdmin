@@ -72,8 +72,13 @@ export function setSessionCookie(reply: FastifyReply, token: string) {
   reply.setCookie('sessionId', token, { path: '/', httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', maxAge: 60 * 60 * 12 });
 }
 
-export async function allowAuthAttempt(key: string, limit: number, seconds = 600): Promise<boolean> {
-  const [row] = await db.execute(sql`INSERT INTO auth_rate_limits(key) VALUES (${hash(key)})
+export async function allowAuthAttempt(
+  key: string,
+  limit: number,
+  seconds = 600,
+  executor: Pick<typeof db, 'execute'> = db,
+): Promise<boolean> {
+  const [row] = await executor.execute(sql`INSERT INTO auth_rate_limits(key) VALUES (${hash(key)})
     ON CONFLICT(key) DO UPDATE SET attempts = CASE WHEN auth_rate_limits.window_start < now() - ${seconds} * interval '1 second'
       THEN 1 ELSE auth_rate_limits.attempts + 1 END,
       window_start = CASE WHEN auth_rate_limits.window_start < now() - ${seconds} * interval '1 second' THEN now() ELSE auth_rate_limits.window_start END
