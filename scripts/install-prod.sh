@@ -199,8 +199,8 @@ step "5/6" "Building image & initializing database"
 hint "Building production Docker image..."
 "${COMPOSE[@]}" build app
 
-hint "Starting PostgreSQL..."
-"${COMPOSE[@]}" up -d postgres
+hint "Starting PostgreSQL and waiting for it to become healthy..."
+"${COMPOSE[@]}" up -d --wait postgres
 
 hint "Running database migrations..."
 "${COMPOSE[@]}" run --rm --no-deps app node --input-type=module -e \
