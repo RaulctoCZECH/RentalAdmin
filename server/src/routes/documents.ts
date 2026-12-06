@@ -7,7 +7,10 @@ import { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
 import { registerAfterCommit, registerAfterRollback } from '../db/context.js';
 import { customers, documents, rentals } from '../db/schema.js';
-import { MAX_DOCUMENT_BYTES, documentValidationError } from '../shared/documentPolicy.js';
+import { validateDocumentUpload } from '../services/documentUpload.service.js';
+import { PaymentError } from '../services/payment.service.js';
+import { documentReadScope, presentDocument } from '../services/accessPresentation.service.js';
+import { hasPermission } from '../services/access.service.js';
 import { ATTACHMENTS_BACKUP_LOCK_KEY, classifyDocumentUrl, isValidManagedStoragePath } from '../shared/documentStorage.js';
 
 const VALID_DOCUMENT_TYPES = [
@@ -30,15 +33,6 @@ const MIME_BY_EXT: Record<string, string> = {
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.avif': 'image/avif',
-};
-
-const EXT_BY_MIME: Record<string, string> = {
-  'application/pdf': '.pdf',
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-  'image/avif': '.avif',
 };
 
 function getAttachmentsDir(): string {
@@ -118,11 +112,16 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
   }>('/', async (request, reply) => {
     try {
       const { customerId, rentalId, documentType } = request.query;
-      const conditions = [];
+      if ([customerId, documentType].some(value => value !== undefined && typeof value !== 'string')) {
+        return reply.code(400).send({ error: 'Neplatný filtr dokumentů.' });
+      }
+      const conditions = [documentReadScope(request.access)];
 
+      if (customerId && !hasPermission(request.access, 'customers.read')) return reply.code(403).send({ error: 'K této operaci nemáte oprávnění.' });
       if (customerId && customerId.trim() !== '') {
         conditions.push(eq(documents.customerId, customerId.trim()));
       }
+      if (rentalId && !hasPermission(request.access, 'rentals.read')) return reply.code(403).send({ error: 'K této operaci nemáte oprávnění.' });
       if (rentalId && rentalId.trim() !== '') {
         conditions.push(eq(documents.rentalId, rentalId.trim()));
       }
@@ -134,12 +133,8 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
         conditions.push(eq(documents.documentType, documentType.trim() as DocumentType));
       }
 
-      const result =
-        conditions.length > 0
-          ? await db.select().from(documents).where(and(...conditions))
-          : await db.select().from(documents);
-
-      return result;
+      const result = await db.select().from(documents).where(and(...conditions));
+      return result.map(doc => presentDocument(doc, request.access));
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to fetch documents' });
@@ -168,9 +163,9 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
         const result = await db
           .select()
           .from(documents)
-          .where(eq(documents.customerId, customerId));
+          .where(and(eq(documents.customerId, customerId), documentReadScope(request.access)));
 
-        return result;
+        return result.map(doc => presentDocument(doc, request.access));
       } catch (error) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to fetch documents by customer' });
@@ -200,9 +195,9 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
         const result = await db
           .select()
           .from(documents)
-          .where(eq(documents.rentalId, rentalId));
+          .where(and(eq(documents.rentalId, rentalId), documentReadScope(request.access)));
 
-        return result;
+        return result.map(doc => presentDocument(doc, request.access));
       } catch (error) {
         request.log.error(error);
         return reply.status(500).send({ error: 'Failed to fetch documents by rental' });
@@ -219,19 +214,11 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
       const [doc] = await db
         .select()
         .from(documents)
-        .where(eq(documents.id, id))
+        .where(and(eq(documents.id, id), documentReadScope(request.access)))
         .limit(1);
 
       if (!doc) {
         return reply.status(404).send({ error: 'Dokument nebyl nalezen.' });
-      }
-
-      if (request.access && request.access.roleId !== 'admin') {
-        const hasCustomerRead = request.access.permissions.includes('customers.read');
-        const hasRentalRead = request.access.permissions.includes('rentals.read');
-        if (!hasCustomerRead && !(doc.rentalId && hasRentalRead)) {
-          return reply.status(403).send({ error: 'K tomuto dokumentu nemáte oprávnění.' });
-        }
       }
 
       const classified = classifyDocumentUrl(doc.fileUrl);
@@ -239,12 +226,12 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
       const defaultMime = MIME_BY_EXT[ext] || 'application/octet-stream';
 
       if (classified.kind === 'embedded') {
-        const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/s.exec(doc.fileUrl.trim());
+        const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/i.exec(doc.fileUrl.trim());
         if (!match) {
           return reply.status(400).send({ error: 'Obsah dokumentu není platný.' });
         }
         const buffer = Buffer.from(match[2], 'base64');
-        const mime = doc.mimeType || match[1] || defaultMime;
+        const mime = MIME_BY_EXT[ext] === match[1].toLowerCase() ? MIME_BY_EXT[ext] : 'application/octet-stream';
         return reply
           .type(mime)
           .header('Cache-Control', 'private, no-store')
@@ -271,7 +258,7 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
           await handle.close().catch(() => {});
           throw err;
         }
-        const mime = doc.mimeType || defaultMime;
+        const mime = !doc.mimeType || doc.mimeType.toLowerCase() === defaultMime ? defaultMime : 'application/octet-stream';
         return reply
           .type(mime)
           .header('Cache-Control', 'private, no-store')
@@ -300,13 +287,13 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
       const result = await db
         .select()
         .from(documents)
-        .where(eq(documents.id, id))
+        .where(and(eq(documents.id, id), documentReadScope(request.access)))
         .limit(1);
 
       if (result.length === 0) {
         return reply.status(404).send({ error: 'Document not found' });
       }
-      return result[0];
+      return presentDocument(result[0], request.access);
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to fetch document' });
@@ -346,18 +333,9 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
         return reply.status(400).send({ error: 'Odkaz nebo obsah souboru (fileUrl) je povinný.' });
       }
 
-      const fileError = documentValidationError({
-        fileName,
-        fileUrl,
-        mimeType: raw.mimeType,
-        fileSizeBytes: raw.fileSizeBytes,
+      const upload = validateDocumentUpload({
+        fileName, fileUrl, mimeType: raw.mimeType, fileSizeBytes: raw.fileSizeBytes,
       });
-      if (fileError) return reply.code(400).send({ error: fileError });
-
-      const classified = classifyDocumentUrl(fileUrl);
-      if (classified.kind === 'invalid_managed') {
-        return reply.code(400).send({ error: classified.reason });
-      }
 
       if (raw.storage !== undefined && raw.storage !== 'database' && raw.storage !== 'filesystem') {
         return reply.code(400).send({ error: 'Neplatný typ úložiště dokumentu.' });
@@ -373,13 +351,16 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
       }
 
       const custCheck = await db
-        .select({ id: customers.id })
+        .select({ id: customers.id, isArchived: customers.isArchived })
         .from(customers)
         .where(eq(customers.id, customerId))
         .limit(1);
 
       if (custCheck.length === 0) {
-        return reply.status(400).send({ error: `Customer "${customerId}" not found` });
+        return reply.status(400).send({ error: 'Zákazník nebyl nalezen.' });
+      }
+      if (custCheck[0].isArchived) {
+        return reply.code(409).send({ error: 'Archivovanému zákazníkovi nelze přidat dokument.' });
       }
 
       // --- Validace rentalId (volitelné) ---
@@ -406,41 +387,34 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
         }
       }
 
-      const rawDocType = raw.documentType || raw.document_type;
-      const documentType: DocumentType = VALID_DOCUMENT_TYPES.includes(rawDocType as DocumentType)
-        ? (rawDocType as DocumentType)
-        : 'other';
+      const rawDocType = raw.documentType ?? raw.document_type;
+      let documentType: DocumentType = 'other';
+      if (rawDocType !== undefined && String(rawDocType).trim() !== '') {
+        const trimmedType = String(rawDocType).trim();
+        if (!VALID_DOCUMENT_TYPES.includes(trimmedType as DocumentType)) {
+          return reply.status(400).send({ error: 'Neplatný typ dokumentu.' });
+        }
+        documentType = trimmedType as DocumentType;
+      }
 
-      const description =
-        raw.description && String(raw.description).trim() !== ''
-          ? String(raw.description).trim()
-          : null;
+      if (raw.description !== undefined && raw.description !== null && typeof raw.description !== 'string') {
+        return reply.status(400).send({ error: 'Neplatný popis dokumentu.' });
+      }
+      const trimmedDescription = typeof raw.description === 'string' ? raw.description.trim() : '';
+      if (trimmedDescription.length > 2000) {
+        return reply.status(400).send({ error: 'Popis dokumentu může mít nejvýše 2000 znaků.' });
+      }
+      const description = trimmedDescription !== '' ? trimmedDescription : null;
 
       let persistedFileUrl = fileUrl;
-      let fileSizeBytes =
-        raw.fileSizeBytes != null && !isNaN(Number(raw.fileSizeBytes))
-          ? Math.floor(Number(raw.fileSizeBytes))
-          : null;
-      let mimeType =
-        raw.mimeType && String(raw.mimeType).trim() !== ''
-          ? String(raw.mimeType).trim().slice(0, 100)
-          : null;
 
       if (raw.storage === 'filesystem') {
-        if (classified.kind !== 'embedded') {
+        if (!upload.bytes) {
           return reply.code(400).send({ error: 'Pro uložení mimo databázi předejte obsah souboru.' });
         }
-        const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(fileUrl);
-        if (!match) {
-          return reply.code(400).send({ error: 'Nepodporovaný obsah dokumentu.' });
-        }
-        const contentBytes = Buffer.from(match[2], 'base64');
-        if (contentBytes.length > MAX_DOCUMENT_BYTES) {
-          return reply.code(400).send({ error: 'Soubor smí mít nejvýše 10 MB.' });
-        }
-        const detectedMime = mimeType || match[1];
-        const nameExtMatch = /\.(pdf|jpe?g|png|gif|webp|avif)$/i.exec(fileName);
-        const ext = nameExtMatch ? `.${nameExtMatch[1].toLowerCase()}` : (EXT_BY_MIME[detectedMime.toLowerCase()] ?? '.bin');
+        await db.execute(sql`SELECT pg_advisory_xact_lock(${ATTACHMENTS_BACKUP_LOCK_KEY})`);
+        const contentBytes = upload.bytes;
+        const ext = upload.extension;
         const storagePath = `documents/${randomUUID()}${ext}`;
         const root = path.resolve(getAttachmentsDir());
         const targetPath = path.resolve(root, storagePath);
@@ -448,8 +422,12 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
           return reply.code(400).send({ error: 'Neplatná cílová cesta dokumentu.' });
         }
         await mkdir(path.dirname(targetPath), { recursive: true, mode: 0o700 });
+        for (const dir of [root, path.dirname(targetPath)]) {
+          if (!(await lstat(dir)).isDirectory()) throw new Error('Invalid attachment directory');
+        }
         const tmpPath = `${targetPath}.${randomBytes(4).toString('hex')}.tmp`;
         const handle = await open(tmpPath, 'wx', 0o600);
+        registerAfterRollback(() => rm(tmpPath, { force: true }));
         try {
           await handle.writeFile(contentBytes);
           await handle.sync();
@@ -461,8 +439,6 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
           await rm(targetPath, { force: true });
         });
         persistedFileUrl = `/uploads/${storagePath}`;
-        fileSizeBytes = contentBytes.length;
-        mimeType = detectedMime.slice(0, 100);
       }
 
       const result = await db
@@ -472,8 +448,8 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
           rentalId,
           fileName,
           fileUrl: persistedFileUrl,
-          fileSizeBytes,
-          mimeType,
+          fileSizeBytes: upload.fileSizeBytes,
+          mimeType: upload.mimeType,
           documentType,
           description,
         })
@@ -481,6 +457,7 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
 
       return reply.status(201).send(result[0]);
     } catch (error: unknown) {
+      if (error instanceof PaymentError) return reply.code(error.statusCode).send({ error: error.message });
       request.log.error({ err: error }, 'Failed to create document');
       return reply.status(500).send({ error: 'Failed to create document' });
     }
@@ -497,22 +474,60 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
       const { id } = request.params;
       const raw = request.body || {};
 
+      const [existing] = await db
+        .select()
+        .from(documents)
+        .where(eq(documents.id, id))
+        .limit(1);
+
+      if (!existing) {
+        return reply.status(404).send({ error: 'Document not found' });
+      }
+
+      const [ownerCustomer] = await db
+        .select({ isArchived: customers.isArchived })
+        .from(customers)
+        .where(eq(customers.id, existing.customerId))
+        .limit(1);
+      if (ownerCustomer?.isArchived) {
+        return reply.status(409).send({ error: 'Dokument archivovaného zákazníka nelze upravovat.' });
+      }
+
       const updates: Partial<typeof documents.$inferInsert> = {};
 
       if (raw.documentType !== undefined) {
-        const rawDocType = raw.documentType;
-        updates.documentType = VALID_DOCUMENT_TYPES.includes(rawDocType as DocumentType)
-          ? rawDocType as DocumentType
-          : 'other';
+        if (typeof raw.documentType !== 'string' || !VALID_DOCUMENT_TYPES.includes(raw.documentType as DocumentType)) {
+          return reply.status(400).send({ error: 'Neplatný typ dokumentu.' });
+        }
+        updates.documentType = raw.documentType as DocumentType;
       }
       if (raw.description !== undefined) {
-        updates.description =
-          raw.description && String(raw.description).trim() !== ''
-            ? String(raw.description).trim()
-            : null;
+        if (raw.description !== null && typeof raw.description !== 'string') {
+          return reply.status(400).send({ error: 'Neplatný popis dokumentu.' });
+        }
+        const trimmedDesc = typeof raw.description === 'string' ? raw.description.trim() : '';
+        if (trimmedDesc.length > 2000) {
+          return reply.status(400).send({ error: 'Popis dokumentu může mít nejvýše 2000 znaků.' });
+        }
+        updates.description = trimmedDesc !== '' ? trimmedDesc : null;
       }
-      if (raw.fileName !== undefined && String(raw.fileName).trim() !== '') {
-        updates.fileName = String(raw.fileName).trim();
+      if (raw.fileName !== undefined) {
+        if (typeof raw.fileName !== 'string') {
+          return reply.status(400).send({ error: 'Neplatný název souboru.' });
+        }
+        const trimmedName = raw.fileName.trim();
+        if (!trimmedName || trimmedName.length > 255 || /[\x00-\x1f\x7f]/.test(trimmedName)) {
+          return reply.status(400).send({ error: 'Neplatný název souboru.' });
+        }
+        const nextExt = path.extname(trimmedName).toLowerCase();
+        const nextMime = MIME_BY_EXT[nextExt];
+        if (!nextMime) {
+          return reply.status(400).send({ error: 'Povoleny jsou PDF a obrázky (JPG, PNG, GIF, WebP, AVIF).' });
+        }
+        if (existing.mimeType && nextMime !== existing.mimeType.toLowerCase()) {
+          return reply.status(400).send({ error: 'Přípona názvu souboru musí odpovídat uloženému typu dokumentu.' });
+        }
+        updates.fileName = trimmedName;
       }
 
       if (Object.keys(updates).length === 0) {
@@ -529,7 +544,7 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
         return reply.status(404).send({ error: 'Document not found' });
       }
 
-      return result[0];
+      return presentDocument(result[0], request.access);
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Failed to update document' });
@@ -550,6 +565,15 @@ export default async function documentsRoutes(fastify: FastifyInstance): Promise
 
       if (!existing) {
         return reply.status(404).send({ error: 'Document not found' });
+      }
+
+      const [ownerCustomer] = await db
+        .select({ isArchived: customers.isArchived })
+        .from(customers)
+        .where(eq(customers.id, existing.customerId))
+        .limit(1);
+      if (ownerCustomer?.isArchived) {
+        return reply.status(409).send({ error: 'Dokument archivovaného zákazníka nelze smazat.' });
       }
 
       const classified = classifyDocumentUrl(existing.fileUrl);
