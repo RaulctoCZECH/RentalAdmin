@@ -5,13 +5,8 @@ import '../modals/modal-workspace.css';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ArchiveRestore, CheckCircle2, Download, Loader2, Upload, X } from 'lucide-react';
-import {
-  apiClient,
-  ApiError,
-  type BackupLoadResponse,
-  type BackupRestoreResponse,
-  type BackupStatus,
-} from '../../api/client';
+import { apiClient, ApiError, type BackupLoadResponse, type BackupRestoreResponse, type BackupStatus } from '../../api/client';
+import { BackupDeliverySettings } from './BackupDeliverySettings';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useFocusTrap, useOnClickOutside, useOnEscape } from '../../hooks/useDismiss';
@@ -328,7 +323,7 @@ export function BackupSettings() {
   const manualRetention = status?.retention?.manual ?? 5;
 
   return (
-    <>
+    <div className="space-y-4">
       <section className="panel overflow-hidden" aria-label="Zálohy">
         <header className="section-toolbar backup-toolbar">
           <div className="section-toolbar-row backup-toolbar-row">
@@ -534,6 +529,8 @@ export function BackupSettings() {
           Uchovává se posledních {automaticRetention} automatických a {manualRetention} ručních kopií. Archiv ZIP obsahuje citlivou evidenci zákazníků, plateb a dokumentů — po stažení jej ukládejte bezpečně.
         </footer>
       </section>
+
+      {isAdmin && <BackupDeliverySettings hasServerBackup={serverHistory.length > 0} />}
 
       {drawerOpen && isAdmin && createPortal(
         <div className="workspace-drawer-overlay">
@@ -766,6 +763,6 @@ export function BackupSettings() {
         </div>,
         document.body,
       )}
-    </>
+    </div>
   );
 }
