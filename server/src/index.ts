@@ -13,7 +13,7 @@ import cors from '@fastify/cors';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import { sql } from 'drizzle-orm';
-import { db } from './db/index.js';
+import { closeDatabase, db } from './db/index.js';
 import { validateRecordIds } from './utils/recordIds.js';
 import { runMigrations } from './db/runMigrations.js';
 import { registerApi } from './plugins/api.js';
@@ -60,7 +60,7 @@ export async function buildApp() {
   if (problems.length) throw new Error(problems.join('; '));
   const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http://127.0.0.1:3000').split(',').map(origin => origin.trim());
   // This checkout is also the explicitly documented development site behind Vite's proxy.
-  if (process.env.NODE_ENV === 'development') allowedOrigins.push('https://pay.raulcto.dev');
+  if (process.env.NODE_ENV === 'development' && !process.env.CORS_ORIGIN) allowedOrigins.push('https://pay.raulcto.dev');
   const app = Fastify({
     bodyLimit: 25 * 1024 * 1024,
     trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
@@ -260,5 +260,14 @@ export async function buildApp() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  buildApp().then(app => app.listen({ port: PORT, host: HOST })).catch(error => { console.error(error); process.exitCode = 1; });
+  buildApp().then(async app => {
+    await app.listen({ port: PORT, host: HOST });
+    if (process.env.NODE_ENV !== 'development') return;
+    const shutdown = async () => {
+      await app.close();
+      await closeDatabase();
+    };
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
+  }).catch(error => { console.error(error); process.exitCode = 1; });
 }

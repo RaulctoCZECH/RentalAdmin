@@ -1225,3 +1225,17 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** V čisté větvi nad `origin/main` (`679a972`) byly sjednoceny změny podpory nahrání a obnovy šifrovaných záloh `.backup` z Google Disku včetně odkazu na složku a souvisejících testů i dokumentace z běžícího DEV checkoutu (`/home/coder/rental-dev-unified`).
 - **Ověření:** `npm run lint` → exit `0`; `tsc --noEmit` v `server/` → exit `0`; `npm run build` (`1980` modulů) → exit `0`; `git diff --check` → exit `0`; `PG_CLIENT_CONTAINER=rental_postgres npm --prefix server run test:audit` → `129/129` PASS (`0` fail, `0` skip).
 - **Zbývá / rizika:** Vizuální ověření přes MCP `cloudcli-browser` nebylo v této relaci použito; lokální necommitnuté pracovní stromy v `/home/coder/workspace` (zastaralé změny z 3. 12.) a `/home/coder/rental-dev-unified` zůstaly nedotčené.
+
+### 2026-12-22 · Codex · Genesis DEV, systemd, proxy a migrace
+- **Úkol:** obnovit vývojové prostředí na Genesis bez zásahu do produkce.
+- **Změněné soubory:** package.json, vite.config.ts, server/src/index.ts, server/src/services/session.service.ts, docs/CURRENT_STATE.md, docs/WORKLOG.md. Mimo repo uživatelské jednotky rental-dev-frontend a rental-dev-backend, soukromá konfigurace a lokální klientské nástroje.
+- **Provedeno:** na prázdné DB 35 migrací a vytvoření správce přes ops/admin.mjs, bez destruktivního seedu. Loopback, povolené originy, Secure pro HTTPS, ukončení API a DB poolu, služby s automatickým startem a journald.
+- **Ověření:** čisté npm ci mimo checkout v obou balíčcích, lint, build, server tsc, systemd-analyze verify, restart obou služeb, HTTP 200 na login a přímém i proxovaném health, 401 bez relace, 403 pro nepovolený Host, lokální WebSocket HMR. Izolovaný test:audit paralelně 128/129 (počet vložených příloh), na jednom CPU 129/129.
+- **Zbývá / rizika:** server npm ls --all hlásí nesoulad esbuild u tsx s overrides i po čisté instalaci. Neověřen reboot, veřejný tunel a vizuální UI. Docker socket není uživateli dostupný, DB ověřena přes TCP. Bez změny Cloudflare, produkce, lockfilů či SQL.
+
+### 2026-12-22 · Codex · Kontrola migrace Genesis před publikací
+- **Úkol:** zkontrolovat změny vývojového prostředí a připravit je k odeslání na GitHub.
+- **Změněné soubory:** server/src/index.ts, docs/CURRENT_STATE.md, docs/WORKLOG.md v rámci šesti souborů migrace.
+- **Provedeno:** omezení obsluhy signálů na development, aktualizace stavu po potvrzení dostupnosti přes Cloudflare vlastníkem a kontrola diffu. Konfigurace hostitele a soukromé soubory zůstávají mimo Git.
+- **Ověření:** lint, build frontendu i API, serverový TypeScript, výchozí i vlastní konfigurace Vite a čtyři kombinace režimu a protokolu cookies prošly. Po přerušení auditu byla uklizena jeho dočasná DB. Nový sériový test:audit prošel 129/129 bez přeskočení.
+- **Zbývá / rizika:** nesoulad esbuild s overrides, chybějící snapshot 0026 (AUDIT N-08) a kolísání paralelního testu obnovy zůstávají mimo rozsah.

@@ -69,7 +69,7 @@ export async function consumeChallenge(
 }
 
 export function setSessionCookie(reply: FastifyReply, token: string) {
-  reply.setCookie('sessionId', token, { path: '/', httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', maxAge: 60 * 60 * 12 });
+  reply.setCookie('sessionId', token, { path: '/', httpOnly: true, secure: process.env.NODE_ENV === 'production' || reply.request.protocol === 'https', sameSite: 'strict', maxAge: 60 * 60 * 12 });
 }
 
 export async function allowAuthAttempt(

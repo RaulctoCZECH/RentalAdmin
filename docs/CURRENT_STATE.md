@@ -1,5 +1,11 @@
 # Aktuální stav projektu
 
+**22. 12. 2026 – Genesis DEV.** Větev `main` běží přes uživatelské služby systemd. Vlastník potvrdil dostupnost `https://rental.raulcto.dev` přes Cloudflare. Starší záznamy o veřejném DEV se týkají původního hostitele.
+
+- `rental-dev-frontend` obsluhuje Vite s HMR na `127.0.0.1:3100`. Proxy `/api` vede na `rental-dev-backend` na `127.0.0.1:3101`. Po úpravě API použít `systemctl --user restart rental-dev-backend`.
+- Hostitele a cíl proxy určuje prostředí procesu Vite (`DEV_PUBLIC_HOST`, `DEV_API_TARGET`). Povolené originy API nastavuje `CORS_ORIGIN`. Jednotky a soukromá konfigurace zůstávají mimo repozitář. Běžný lokální vývoj používá porty 3000 a 3001.
+- Nová vývojová databáze má 35 migrací a správce, bez seedu. Týdenní zálohy na Genesis nebyly součástí migrace.
+
 **6. 12. 2026 – Obnova přímo z Google Disku na DEV.** V Nastavení → Zálohy je odkaz na cílovou složku. Formulář obnovy přijímá stažitelný ZIP i soubor `.backup` z Disku. Přiložená vzdálená kopie po otevření odpovídala místnímu ZIPu po bajtu. Mechanismus šifrování vzdálených kopií zůstává stejný.
 
 **6. 12. 2026 – Doručení záloh DEV na Google Disk ověřeno.** Backend a týdenní úloha používají stejný chráněný soubor šifrovacího klíče. V 18:54 pražského času týdenní úloha nahrála šifrovaný archiv, stáhla ho z Google Disku a úspěšně obnovila do dočasné databáze. Veřejný frontend i API běží v DEV režimu.
