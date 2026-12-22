@@ -112,7 +112,7 @@ function sanitizeOriginalFilename(rawHeader: string | string[] | undefined): str
 async function writeUploadStreamToTempFile(payload: unknown, tempPath: string, maxBytes: number): Promise<number> {
   if (Buffer.isBuffer(payload)) {
     if (payload.length === 0) {
-      throw new UploadPayloadError('Vyberte prosím neprázdný ZIP archiv zálohy.', 400);
+      throw new UploadPayloadError('Vyberte prosím neprázdný soubor zálohy.', 400);
     }
     if (payload.length > maxBytes) {
       throw new UploadPayloadError('Nahraný archiv překračuje maximální povolenou velikost.', 413);
@@ -122,7 +122,7 @@ async function writeUploadStreamToTempFile(payload: unknown, tempPath: string, m
   }
 
   if (!payload || typeof (payload as AsyncIterable<unknown>)[Symbol.asyncIterator] !== 'function') {
-    throw new UploadPayloadError('Vyberte prosím platný ZIP archiv zálohy.', 400);
+    throw new UploadPayloadError('Vyberte prosím platný soubor zálohy.', 400);
   }
 
   const out = createWriteStream(tempPath, { mode: 0o600, flags: 'wx' });
@@ -153,7 +153,7 @@ async function writeUploadStreamToTempFile(payload: unknown, tempPath: string, m
 
   if (totalBytes === 0) {
     await rm(tempPath, { force: true }).catch(() => {});
-    throw new UploadPayloadError('Vyberte prosím neprázdný ZIP archiv zálohy.', 400);
+    throw new UploadPayloadError('Vyberte prosím neprázdný soubor zálohy.', 400);
   }
   return totalBytes;
 }
@@ -406,7 +406,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
         return reply.code(413).send({ error: 'Nahraný archiv překračuje maximální povolenou velikost.' });
       }
       request.log.error({ err: error }, 'Backup upload staging failed');
-      return reply.code(400).send({ error: 'Vybraný ZIP soubor se nepodařilo zkontrolovat.' });
+      return reply.code(400).send({ error: 'Vybraný soubor zálohy se nepodařilo zkontrolovat.' });
     } finally {
       await rm(tempZipPath, { force: true }).catch(() => {});
     }
@@ -438,7 +438,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
 
     const parsed = verifyRestoreSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Načtěte prosím platný ZIP archiv zálohy.' });
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Načtěte prosím platný archiv zálohy.' });
     }
 
     const actorMeta = {
@@ -464,7 +464,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
       }
       if (outcome.expired || outcome.notFound) {
         return reply.code(outcome.expired ? 410 : 404).send({
-          error: outcome.error || 'Platnost načteného archivu vypršela. Načtěte ZIP soubor znovu.',
+          error: outcome.error || 'Platnost načteného archivu vypršela. Načtěte soubor znovu.',
         });
       }
 
@@ -572,7 +572,7 @@ export default async function settingsRoutes(fastify: FastifyInstance): Promise<
       }
       if (outcome.expired || outcome.notFound) {
         return reply.code(outcome.expired ? 410 : 404).send({
-          error: outcome.error || 'Platnost načteného archivu vypršela. Načtěte ZIP soubor znovu.',
+          error: outcome.error || 'Platnost načteného archivu vypršela. Načtěte soubor znovu.',
         });
       }
 

@@ -1,5 +1,7 @@
 # Aktuální stav projektu
 
+**6. 12. 2026 – Obnova přímo z Google Disku na DEV.** V Nastavení → Zálohy je odkaz na cílovou složku. Formulář obnovy přijímá stažitelný ZIP i soubor `.backup` z Disku. Přiložená vzdálená kopie po otevření odpovídala místnímu ZIPu po bajtu. Mechanismus šifrování vzdálených kopií zůstává stejný.
+
 **6. 12. 2026 – Doručení záloh DEV na Google Disk ověřeno.** Backend a týdenní úloha používají stejný chráněný soubor šifrovacího klíče. V 18:54 pražského času týdenní úloha nahrála šifrovaný archiv, stáhla ho z Google Disku a úspěšně obnovila do dočasné databáze. Veřejný frontend i API běží v DEV režimu.
 
 **6. 12. 2026 – GitHub main nasazen na veřejný DEV.** `pay.raulcto.dev` běží z `/home/coder/rental-dev-unified` na větvi `dev/main` sledující `origin/main`, commit `1dc8bb2`. Frontend i API jsou aktivní. Veřejný `/login` vrací 200, `/api/health` vrací 200 s připojenou DB a anonymní požadavek na nastavení záloh vrací 401. Veřejný modul `AppContext.tsx` odpovídá lokálnímu a obsahuje opravu náhledu ukončení nájmu. Týdenní časovač záloh je aktivní.

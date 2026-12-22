@@ -698,6 +698,7 @@ export async function stageUploadedBackup({
   directory = process.env.BACKUP_DIR || '/var/lib/rental/backups',
   tempZipPath,
   originalFilename = null,
+  key,
   ownerUserId = null,
   replaceToken = null,
   now,
@@ -706,6 +707,10 @@ export async function stageUploadedBackup({
   await mkdir(stagingDir, { recursive: true, mode: 0o700 });
   const effectiveNow = now ? new Date(now) : new Date();
   const ttlMs = resolveStagingTtlMs();
+  const isEncrypted = typeof originalFilename === 'string' && /\.backup$/i.test(originalFilename);
+  const uploadZipPath = isEncrypted
+    ? path.join(stagingDir, `decrypted-${randomBytes(16).toString('hex')}.tmp.zip`)
+    : tempZipPath;
 
   await cleanupExpiredStagedBackups(directory, effectiveNow.getTime(), { ttlMs }).catch(() => {});
   if (isValidStagingToken(replaceToken)) {
@@ -713,7 +718,15 @@ export async function stageUploadedBackup({
   }
 
   try {
-    const inspection = await inspectBackupZip({ zipPath: tempZipPath, databaseUrl });
+    if (isEncrypted) {
+      if (!key) throw new BackupValidationError('Na serveru chybí klíč k otevření šifrované zálohy.');
+      try {
+        await createDownloadZip({ file: tempZipPath, key, destination: uploadZipPath });
+      } catch {
+        throw new BackupValidationError('Šifrovanou zálohu se nepodařilo otevřít. Zkontrolujte soubor a klíč použitý při vytvoření zálohy.');
+      }
+    }
+    const inspection = await inspectBackupZip({ zipPath: uploadZipPath, databaseUrl });
 
     const token = randomBytes(16).toString('hex');
     const stagedZipPath = path.join(stagingDir, `${token}.zip`);
@@ -724,7 +737,7 @@ export async function stageUploadedBackup({
     const uploadedAt = effectiveNow.toISOString();
     const expiresAt = new Date(effectiveNow.getTime() + ttlMs).toISOString();
 
-    await moveFileAtomic(tempZipPath, stagedZipPath);
+    await moveFileAtomic(uploadZipPath, stagedZipPath);
     try {
       await writeFile(stagedMetaPath, JSON.stringify({
         token,
@@ -751,12 +764,8 @@ export async function stageUploadedBackup({
       issues: buildUploadedInspectionIssues(inspection),
       inspection,
     };
-  } catch (error) {
-    if (error instanceof BackupValidationError) {
-      throw error;
-    }
-    throw error;
   } finally {
+    if (isEncrypted) await rm(uploadZipPath, { force: true }).catch(() => {});
     if (tempZipPath) {
       await rm(tempZipPath, { force: true }).catch(() => {});
     }

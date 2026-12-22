@@ -1218,3 +1218,10 @@ Pravidla: „Provedeno“ a „Ověření“ se nesmí slučovat – změna kód
 - **Provedeno:** Backend získal odkaz na tentýž chráněný soubor klíče jako plánovač týdenních záloh. Použit stávající klíč a propojený účet Google Disku.
 - **Ověření:** Před změnou reprodukována chyba chybějícího klíče. Po restartu API používá stejný zdroj klíče jako plánovač a odesílací funkce prošla k ověření součtu archivu. Týdenní jednotka spuštěná ručně dokončila odeslání, stažení a zkušební obnovu ve 18:54 pražského času. Veřejné API je zdravé a přihlašovací stránka nadále používá Vite DEV. Týdenní časovač zůstal aktivní.
 - **Zbývá / rizika:** Ověřený běh byl vyvolán ručně přes běžnou jednotku. Příští automatický běh zůstává naplánován na pondělí 04:00 pražského času.
+
+### 2026-12-22 · AGY · Obnova přímo z Google Disku a sjednocení větve `main`
+- **Úkol:** Publikovat neodeslané změny z běžícího DEV checkoutu na GitHub `main` před přesunem na nový server.
+- **Změněné soubory:** `docs/CURRENT_STATE.md`, `docs/OPERATIONS.md`, `docs/WORKLOG.md`, `server/ops/backup-loop.mjs`, `server/src/routes/settings.ts`, `server/src/services/backupRuntime.service.ts`, `server/tests/backupFullFlow.browser.mjs`, `server/tests/backupLiveRestore.integration.test.ts`, `src/api/client.ts`, `src/components/views/BackupDeliverySettings.tsx`, `src/components/views/BackupSettings.tsx`.
+- **Provedeno:** V čisté větvi nad `origin/main` (`679a972`) byly sjednoceny změny podpory nahrání a obnovy šifrovaných záloh `.backup` z Google Disku včetně odkazu na složku a souvisejících testů i dokumentace z běžícího DEV checkoutu (`/home/coder/rental-dev-unified`).
+- **Ověření:** `npm run lint` → exit `0`; `tsc --noEmit` v `server/` → exit `0`; `npm run build` (`1980` modulů) → exit `0`; `git diff --check` → exit `0`; `PG_CLIENT_CONTAINER=rental_postgres npm --prefix server run test:audit` → `129/129` PASS (`0` fail, `0` skip).
+- **Zbývá / rizika:** Vizuální ověření přes MCP `cloudcli-browser` nebylo v této relaci použito; lokální necommitnuté pracovní stromy v `/home/coder/workspace` (zastaralé změny z 3. 12.) a `/home/coder/rental-dev-unified` zůstaly nedotčené.

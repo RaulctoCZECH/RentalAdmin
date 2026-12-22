@@ -90,7 +90,7 @@ export function BackupSettings() {
   const [downloadingFilename, setDownloadingFilename] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Side drawer state for uploading a backup ZIP and restoring live data + attachments
+  // Side drawer state for uploading a backup and restoring live data + attachments
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isCheckingFile, setIsCheckingFile] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
@@ -236,7 +236,7 @@ export function BackupSettings() {
       activeUploadTokenRef.current = result.uploadToken;
       setLoadedBackup(result);
     } catch (err) {
-      setDrawerError(err instanceof ApiError ? err.message : 'Vybraný ZIP soubor se nepodařilo zkontrolovat.');
+      setDrawerError(err instanceof ApiError ? err.message : 'Vybraný soubor zálohy se nepodařilo zkontrolovat.');
     } finally {
       setIsCheckingFile(false);
     }
@@ -548,7 +548,7 @@ export function BackupSettings() {
                 <div className="min-w-0">
                   <h2 id="backup-load-title" className="text-base font-semibold text-ink">Nahrát a obnovit zálohu</h2>
                   <p className="text-xs text-muted mt-0.5">
-                    Nahrajte ZIP zálohy a obnovte z něj data aplikace i přílohy.
+                    Nahrajte ZIP zálohy nebo šifrovanou kopii z Google Disku.
                   </p>
                 </div>
               </div>
@@ -567,12 +567,12 @@ export function BackupSettings() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".zip,application/zip"
+                accept=".zip,.backup,application/zip"
                 disabled={isDrawerBusy || Boolean(restoreResult)}
                 onChange={(e) => void handleFileSelected(e)}
                 className="sr-only"
                 tabIndex={-1}
-                aria-label="Vyberte ZIP archiv zálohy"
+                aria-label="Vyberte archiv zálohy"
               />
 
               {drawerError && (
@@ -603,8 +603,8 @@ export function BackupSettings() {
                     <Upload className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="space-y-1">
-                    <p className="font-semibold text-ink">Přetáhněte ZIP zálohy sem nebo jej vyberte z počítače</p>
-                    <p className="text-muted">Pouze ZIP archiv vytvořený touto aplikací.</p>
+                    <p className="font-semibold text-ink">Přetáhněte archiv zálohy sem nebo jej vyberte z počítače</p>
+                    <p className="text-muted">Podporované soubory .zip a .backup vytvořené aplikací.</p>
                   </div>
                   <Button
                     type="button"
@@ -612,12 +612,12 @@ export function BackupSettings() {
                     size="sm"
                     data-initial-focus="true"
                     isLoading={isCheckingFile}
-                    loadingText="Kontroluji ZIP soubor…"
+                    loadingText="Kontroluji archiv…"
                     disabled={isDrawerBusy}
                     onClick={() => fileInputRef.current?.click()}
                   >
                     <Upload className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-                    Vybrat ZIP archiv
+                    Vybrat archiv zálohy
                   </Button>
                 </div>
               )}
