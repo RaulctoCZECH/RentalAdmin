@@ -28,6 +28,7 @@ test('live backup restore endpoint: password gate, RBAC, safety backup, DB + att
   const origDatabaseUrl = process.env.DATABASE_URL;
   const origBackupDir = process.env.BACKUP_DIR;
   const origAttachmentsDir = process.env.ATTACHMENTS_DIR;
+  const origBackupKeyFile = process.env.BACKUP_KEY_FILE;
 
   const workDir = await mkdtemp(path.join(os.tmpdir(), 'audit-live-restore-'));
   const backupDir = path.join(workDir, 'backups');
@@ -233,15 +234,27 @@ test('live backup restore endpoint: password gate, RBAC, safety backup, DB + att
     const cust2Res = await call(adminToken, 'POST', '/customers', { name: 'Zákazník Po Obnově C', variableSymbol: '777303' });
     assert.equal(cust2Res.status, 201);
 
+    // A copy from Google Drive must pass through the same staged restore as the downloaded ZIP.
+    const key = randomBytes(32).toString('base64');
+    const keyFile = path.join(workDir, 'archive.key');
+    const zipFile = path.join(workDir, 'source.zip');
+    const encryptedFile = path.join(workDir, 'drive.backup');
+    await writeFile(keyFile, key, { mode: 0o600 });
+    process.env.BACKUP_KEY_FILE = keyFile;
+    await writeFile(zipFile, backupAZip, { mode: 0o600 });
+    const { encryptZipForBackup } = await import('../ops/backup.mjs');
+    await encryptZipForBackup({ file: zipFile, destination: encryptedFile, key });
+    const encrypted = await readFile(encryptedFile);
     const stage2Res = await call(
       adminToken,
       'POST',
       '/settings/backup-upload',
-      backupAZip,
-      { 'content-type': 'application/zip', 'x-backup-filename': 'zaloha-stav-a-2.zip' },
+      encrypted,
+      { 'content-type': 'application/octet-stream', 'x-backup-filename': 'drive.backup' },
     );
-    assert.equal(stage2Res.status, 200);
+    assert.equal(stage2Res.status, 200, stage2Res.body);
     const token2 = JSON.parse(stage2Res.body).data.uploadToken as string;
+    assert.equal(sha256(await readFile(path.join(backupDir, '.verify-staging', `${token2}.zip`))), sha256(backupAZip));
     const restore2Res = await call(adminToken, 'POST', '/settings/backup-restore', {
       uploadToken: token2,
       password: adminPassword,
@@ -254,6 +267,15 @@ test('live backup restore endpoint: password gate, RBAC, safety backup, DB + att
     const statusAfterRestore2 = JSON.parse((await call(adminToken, 'GET', '/settings/backup-status')).body).data;
     assert.ok(statusAfterRestore2.history.some((h: { filename: string }) => h.filename === restore2Body.safetyBackupFilename));
     assert.equal((await call(adminToken, 'GET', `/settings/backup-download?filename=${encodeURIComponent(restore2Body.safetyBackupFilename)}`)).status, 200);
+
+    encrypted[encrypted.length - 1] ^= 1;
+    const corruptUpload = await call(adminToken, 'POST', '/settings/backup-upload', encrypted, {
+      'content-type': 'application/octet-stream',
+      'x-backup-filename': 'poruseny.backup',
+    });
+    assert.equal(corruptUpload.status, 400);
+    assert.match(corruptUpload.body, /Šifrovanou zálohu se nepodařilo otevřít/);
+    assert.deepEqual(await readdir(path.join(backupDir, '.verify-staging')), []);
   } finally {
     if (origDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = origDatabaseUrl;
@@ -261,6 +283,8 @@ test('live backup restore endpoint: password gate, RBAC, safety backup, DB + att
     else process.env.BACKUP_DIR = origBackupDir;
     if (origAttachmentsDir === undefined) delete process.env.ATTACHMENTS_DIR;
     else process.env.ATTACHMENTS_DIR = origAttachmentsDir;
+    if (origBackupKeyFile === undefined) delete process.env.BACKUP_KEY_FILE;
+    else process.env.BACKUP_KEY_FILE = origBackupKeyFile;
 
     await app?.close().catch(() => {});
     await closeDatabase?.().catch(() => {});

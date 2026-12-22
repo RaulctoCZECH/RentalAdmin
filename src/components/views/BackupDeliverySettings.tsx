@@ -149,15 +149,28 @@ export function BackupDeliverySettings({ hasServerBackup }: { hasServerBackup: b
                   {g?.connected ? (
                     <>
                       Účet <strong className="text-ink">{g.connectedEmail || 'Google účet'}</strong>, složka{' '}
-                      <strong className="text-ink">{g.folderName || 'RentalAdmin Zálohy'}</strong>
+                      {g.folderId ? (
+                        <a
+                          href={`https://drive.google.com/drive/folders/${encodeURIComponent(g.folderId)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex max-w-full items-center gap-1 font-semibold text-primary-ink hover:underline"
+                        >
+                          <span className="break-all">{g.folderName || 'RentalAdmin Zálohy'}</span>
+                          <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      ) : <strong className="text-ink">{g.folderName || 'RentalAdmin Zálohy'}</strong>}
                       {g.lastUploadAt && (
                         <>, poslední nahrání <span className="tabular-nums">{formatDateTime(g.lastUploadAt)}</span></>
                       )}
                     </>
                   ) : (
-                    'Propojte účet Google Disku pro automatické ukládání ověřených ZIP záloh mimo tento server.'
+                    'Propojte účet Google Disku pro automatické ukládání šifrovaných záloh mimo tento server.'
                   )}
                 </p>
+                {g?.connected && (
+                  <p className="text-xs text-muted">Z Google Disku stáhněte soubor .backup a načtěte ho přímo přes Nahrát a obnovit zálohu.</p>
+                )}
                 {g?.lastError && (
                   <p role="status" className="text-xs text-danger break-words">{g.lastError}</p>
                 )}
@@ -595,8 +608,12 @@ function GoogleDriveDrawer({
                   value={folderId}
                   onChange={(e) => setFolderId(e.target.value)}
                   placeholder="Vytvoří se automaticky"
+                  aria-describedby="gdrive-folder-id-hint"
                   className="form-control w-full"
                 />
+                <p id="gdrive-folder-id-hint" className="mt-1 text-muted">
+                  Vyplněné ID určuje cílovou složku. Pro výběr podle názvu nechte ID prázdné.
+                </p>
               </div>
             </div>
 

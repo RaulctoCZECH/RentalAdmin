@@ -551,7 +551,7 @@ try {
   await page.keyboard.press('Enter');
   const restoreDrawer = page.getByRole('dialog', { name: 'Nahrát a obnovit zálohu' });
   await restoreDrawer.waitFor();
-  await page.waitForFunction(() => document.activeElement?.textContent?.includes('Vybrat ZIP archiv'));
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('Vybrat archiv zálohy'));
 
   const corruptedPath = path.join(workDir, 'corrupted-ui.zip');
   const corruptedPayload = Buffer.from(manualZipBuf);

@@ -189,6 +189,7 @@ interface BackupLoopModule {
     directory: string;
     tempZipPath: string;
     originalFilename?: string | null;
+    key?: string;
     ownerUserId?: string | null;
     replaceToken?: string | null;
     now?: Date;
@@ -337,7 +338,9 @@ export async function stageUploadedBackupOp(opts: {
   replaceToken?: string | null;
 }) {
   const { loopMod } = await loadOps();
-  return loopMod.stageUploadedBackup(opts);
+  if (!opts.originalFilename || !/\.backup$/i.test(opts.originalFilename)) return loopMod.stageUploadedBackup(opts);
+  const key = await resolveOptionalBackupKey();
+  return loopMod.stageUploadedBackup({ ...opts, key });
 }
 
 export async function verifyStagedBackupRestoreOp(opts: {

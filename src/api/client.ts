@@ -723,7 +723,7 @@ export const apiClient = {
     createManualBackup: () => fetchApi<BackupCreateResponse>('/settings/backup-create', { method: 'POST' }),
     uploadBackup: async (file: File, replaceToken?: string | null): Promise<BackupLoadResponse> => {
       const headers: Record<string, string> = {
-        'Content-Type': 'application/zip',
+        'Content-Type': /\.backup$/i.test(file.name) ? 'application/octet-stream' : 'application/zip',
         'X-Backup-Filename': encodeURIComponent(file.name),
         'Idempotency-Key': createClientUuid(),
       };
